@@ -8,9 +8,10 @@ import { endTestPool, probeIntegrationDb, purgeOwnerRows, seedTestUser } from "@
 // conditional INSERT rather than a read-then-write, so the case that matters is
 // parallel submits — which only a real database can exercise. The cap itself is
 // `claimOwnerJobSlot` in `server/db/job-slots.ts`, shared with the reference-view
-// recovery claim (its suite drives it inside a character-locked transaction);
-// this suite reaches it through `claimJobSlot`, which adds the request-id and
-// active-dedupe-key convergence.
+// recovery claim (its suite drives it inside a character-locked transaction) and
+// with identity-pack preparation (`images/identity-packs.int.test.ts` drives it
+// against the one-live-per-character read); this suite reaches it through
+// `claimJobSlot`, which adds the request-id and active-dedupe-key convergence.
 
 const ready = await probeIntegrationDb("concurrency.int.test", "jobs");
 

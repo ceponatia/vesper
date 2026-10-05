@@ -1,7 +1,7 @@
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { hasLiveChatJob, JOB_STALE_MS } from "./job-liveness";
-import { db, jobs } from "@/server/db";
+import { hasLiveCharacterJob, hasLiveChatJob, JOB_STALE_MS, liveCharacterJobId, type JobType } from "./job-liveness";
+import { db, jobs, type DbWriter } from "@/server/db";
 import { queueDepth } from "../api/backpressure";
 import { endTestPool, probeIntegrationDb, purgeOwnerRows, seedTestUser } from "@/server/test-support";
 
@@ -36,18 +36,18 @@ async function insertRunning(ageMs: number, createdAgeMs = ageMs): Promise<void>
     });
 }
 
+beforeAll(async () => {
+  if (ready) owner = (await seedTestUser("job-liveness")).id;
+});
+
+beforeEach(clearJobs);
+
 afterAll(async () => {
   if (ready) await purgeOwnerRows([owner]);
   await endTestPool();
 });
 
 describe.skipIf(!ready)("hasLiveChatJob", () => {
-  beforeAll(async () => {
-    owner = (await seedTestUser("job-liveness")).id;
-  });
-
-  beforeEach(clearJobs);
-
   it("reports no live job when the chat has none", async () => {
     expect(await hasLiveChatJob("chat_scene_image", CHAT)).toBe(false);
   });
@@ -93,5 +93,81 @@ describe.skipIf(!ready)("hasLiveChatJob", () => {
         finishedAt: new Date(),
       });
     expect(await hasLiveChatJob("chat_scene_image", CHAT)).toBe(false);
+  });
+});
+
+/**
+ * The character-keyed reading (#715). Identity-pack preparation hands it to the
+ * owner job-slot claim as its `existing` read, so the dedupe and the cap's count
+ * are one decision under the owner's lock. What the claim needs from it is the
+ * live job's id, scoped to this character's payload key, and a read made through
+ * the claim's own transaction: a read that ignored the transaction it was handed
+ * would hold a second pool connection while the claim's is parked on the lock,
+ * and enough concurrent claimants would exhaust the pool with the lock holder
+ * waiting on it. The staleness bound and the chat key are the cases above — the
+ * two readings share one query, so only what differs is pinned here.
+ */
+describe.skipIf(!ready)("liveCharacterJobId", () => {
+  const CHARACTER = "job-liveness-character";
+
+  /** Insert a `running` job for `CHARACTER` (an `identity_pack` with a fresh heartbeat unless `over` says otherwise); returns its id. */
+  async function insertCharacterJob(
+    over: { type?: JobType; payload?: Record<string, unknown>; ageMs?: number } = {},
+    writer: DbWriter = db(),
+  ): Promise<string> {
+    const [row] = await writer
+      .insert(jobs)
+      .values({
+        type: over.type ?? "identity_pack",
+        status: "running",
+        ownerId: owner,
+        payload: over.payload ?? { characterId: CHARACTER },
+        attempts: 1,
+        heartbeatAt: new Date(Date.now() - (over.ageMs ?? 1_000)),
+      })
+      .returning({ id: jobs.id });
+    if (row === undefined) throw new Error("jobs insert returned no row");
+    return row.id;
+  }
+
+  it("returns the id of the character's live job, and null once it settles", async () => {
+    expect(await liveCharacterJobId("identity_pack", CHARACTER)).toBeNull();
+    expect(await hasLiveCharacterJob("identity_pack", CHARACTER)).toBe(false);
+
+    const id = await insertCharacterJob();
+    expect(await liveCharacterJobId("identity_pack", CHARACTER)).toBe(id);
+    expect(await hasLiveCharacterJob("identity_pack", CHARACTER)).toBe(true);
+
+    await db().update(jobs).set({ status: "done", finishedAt: new Date() }).where(eq(jobs.id, id));
+    expect(await liveCharacterJobId("identity_pack", CHARACTER)).toBeNull();
+    expect(await hasLiveCharacterJob("identity_pack", CHARACTER)).toBe(false);
+  });
+
+  it("answers only for this character's payload key, this type and a fresh heartbeat", async () => {
+    await insertCharacterJob({ type: "avatar" });
+    await insertCharacterJob({ payload: { characterId: "another-character" } });
+    // A chat-keyed payload carrying the same value is not a character's job.
+    await insertCharacterJob({ payload: { chatId: CHARACTER } });
+    await insertCharacterJob({ ageMs: JOB_STALE_MS + 60_000 });
+    expect(await liveCharacterJobId("identity_pack", CHARACTER)).toBeNull();
+    expect(await hasLiveCharacterJob("identity_pack", CHARACTER)).toBe(false);
+
+    // And among those decoys it names the one live job, not merely any row.
+    const live = await insertCharacterJob();
+    expect(await liveCharacterJobId("identity_pack", CHARACTER)).toBe(live);
+  });
+
+  it("reads through the transaction it is handed, not through the pool", async () => {
+    const seen = await db().transaction(async (tx) => {
+      const inserted = await insertCharacterJob({}, tx);
+      return {
+        inserted,
+        throughTransaction: await liveCharacterJobId("identity_pack", CHARACTER, tx),
+        // Uncommitted: only the transaction that wrote the row can see it yet.
+        throughPool: await liveCharacterJobId("identity_pack", CHARACTER),
+      };
+    });
+    expect(seen.throughTransaction).toBe(seen.inserted);
+    expect(seen.throughPool).toBeNull();
   });
 });

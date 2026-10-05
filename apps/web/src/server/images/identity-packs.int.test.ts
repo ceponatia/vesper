@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import sharp from "sharp";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import {
@@ -23,6 +23,7 @@ import {
   type TempDataRoot,
 } from "@/server/test-support";
 import { claimJobSlot } from "@/server/api";
+import { log } from "@/server/log";
 import {
   activeJobCount,
   characters,
@@ -1375,7 +1376,26 @@ describe.skipIf(!ready)("background preparation admission", () => {
     expect(first.status).toBe("ready");
     await holdJobSlots(MAX_CONCURRENT_JOBS_PER_USER);
 
-    await runIdentityPackPreparationForTesting(subject.characterId, userId);
+    // A detached job has no diagnostic sink, so the refusal's record is its log
+    // line: the stable code (docs/images/identity-packs.md) and the count the
+    // claim was refused at, read under the owner's lock.
+    const warn = vi.spyOn(log, "warn");
+    try {
+      await runIdentityPackPreparationForTesting(subject.characterId, userId);
+      expect(warn).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.any(String),
+        expect.objectContaining({
+          code: "images.identity_pack.job_cap_refused",
+          characterId: subject.characterId,
+          ownerId: userId,
+          active: MAX_CONCURRENT_JOBS_PER_USER,
+          limit: MAX_CONCURRENT_JOBS_PER_USER,
+        }),
+      );
+    } finally {
+      warn.mockRestore();
+    }
 
     // Refused before anything was written or derived.
     expect(await packJobs(subject.characterId)).toEqual([]);
