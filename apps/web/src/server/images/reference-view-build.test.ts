@@ -589,6 +589,10 @@ describe("a minor's clothed view with no saved outfit", () => {
  */
 describe("a full-length clothed view's saved outfit (#713)", () => {
   const FRONT_CLOTHED: ReferenceView = { angle: "front_full", wardrobe: "clothed" };
+  // The standalone read token schema validates every wardrobe source revision.
+  // This mirrors the loader's `{ owner, entityId, revision }` record instead of
+  // handing the real compiler the old string-only test shorthand.
+  const OUTFIT_REVISION = { owner: "item.library", entityId: "item-outfit", revision: "2026-10-05T00:00:00.000Z" };
 
   it("sends distinct saved corset and skirt detail as the wardrobe edit, without source-preserving either garment", async () => {
     const actual = await vi.importActual<typeof import("./character-prompt-program")>("./character-prompt-program");
@@ -610,7 +614,7 @@ describe("a full-length clothed view's saved outfit (#713)", () => {
           layer: 1,
         },
       ],
-      revisions: ["outfit-revision"],
+      revisions: [OUTFIT_REVISION],
     });
 
     const report = await build([FRONT_CLOTHED]);
@@ -671,7 +675,7 @@ describe("a full-length clothed view's saved outfit (#713)", () => {
         { name: "corset", description: "a black lace corset", coverage: ["chest", "waist"], layer: 1 },
         { name: "skirt", description: "a separate black frilly skirt", coverage: ["pelvis", "thighs"], layer: 1 },
       ],
-      revisions: ["outfit-revision"],
+      revisions: [OUTFIT_REVISION],
     });
 
     const report = await build([FRONT_BARE]);
@@ -688,7 +692,7 @@ describe("a full-length clothed view's saved outfit (#713)", () => {
       "a saved garment's coverage is unreadable",
       {
         wardrobe: [{ name: "corset", description: "a black lace corset", coverage: [], layer: 1 }],
-        revisions: ["outfit-revision"],
+        revisions: [OUTFIT_REVISION],
         coverageUnreliableIds: ["corset"],
       },
     ],
