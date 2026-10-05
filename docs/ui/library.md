@@ -271,8 +271,13 @@ full faceted browse:
   stays as a loud manual flush, and `beforeunload` warns only while something is unsaved or in
   flight. Character AI suggestions stay outside the authored draft until explicitly accepted, so
   pending review does not pause ordinary edits. The item editor retains its own staged-draft
-  review through the SaveBar. Advisory inline validation never blocks: empty Name, a
-  drive with a blank want, a schedule row with a blank activity ("this row is dropped on save").
+  review through the SaveBar. Advisory inline validation covers empty Name and a
+  drive with a blank want. Unfinished Daily rhythm rows remain in the browser draft
+  through saves, tab changes, and recovery. While any row lacks Doing or Where,
+  the entire last complete rhythm remains saved on the server; unrelated complete
+  edits can still save. Completing or removing unfinished rows allows the edited
+  rhythm to save. The SaveBar distinguishes browser-only rhythm from server-saved
+  changes, and warns when browser recovery storage is unavailable.
 - **Attribute accordion summaries**: each collapsed section header previews its set values
   ("auburn, shoulder-length, wavy"), prioritizing defining appearance from the registry's visual
   tiers. Long previews wrap to two lines with a secondary count; unauthored sections read *empty*.

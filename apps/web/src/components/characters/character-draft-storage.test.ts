@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { promoteDraftRecovery, readDraft, writeDraft, type DraftStorage } from "./character-draft-storage";
+import { characterAuthorRecoverySchema } from "./character-author-draft";
 
 function memoryStorage(): DraftStorage {
   const rows = new Map<string, string>();
@@ -50,5 +51,18 @@ describe("character browser draft persistence", () => {
     expect(readDraft('{"revision":"one","data":false}', z.string())).toBeNull();
     const unavailable = { getItem: () => { throw new Error("unavailable"); }, setItem: () => undefined, removeItem: () => undefined };
     expect(writeDraft(unavailable, "draft", null, "new")).toBe("unavailable");
+  });
+
+  it("reads a recovery record containing an unfinished Daily rhythm row", () => {
+    const raw = JSON.stringify({
+      revision: "partial-rhythm",
+      data: {
+        base: { draft: { name: "Iris", profile: { schedule: [] }, tags: [], suggestedItems: [] }, chatModel: "" },
+        authored: { draft: { name: "Iris", profile: { schedule: [{ startMinute: 540, endMinute: 1020, activity: "", locationName: "Dockside Café", days: [1], kind: "work", outfitPresetId: "work-look" }] }, tags: [], suggestedItems: [] }, chatModel: "" },
+        serverUpdatedAt: "2026-10-05T12:00:00.000Z",
+      },
+    });
+    const record = readDraft(raw, characterAuthorRecoverySchema);
+    expect(record?.data?.authored.draft.profile.schedule).toEqual([{ startMinute: 540, endMinute: 1020, activity: "", locationName: "Dockside Café", days: [1], kind: "work", outfitPresetId: "work-look" }]);
   });
 });
