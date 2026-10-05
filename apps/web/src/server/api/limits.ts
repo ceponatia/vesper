@@ -77,6 +77,15 @@ export async function storageQuotaRejection(
   const decision = await checkStorageQuota(user.id, addBytes);
   if (decision.allowed) return null;
 
+  return storageQuotaDecisionRejection(decision, user, req);
+}
+
+/** Emit the established 429 contract for an exact storage-install refusal. */
+export function storageQuotaDecisionRejection(
+  decision: { readonly limit: number; readonly used: number; readonly remaining: number },
+  user: Pick<CurrentUser, "id">,
+  req: NextRequest,
+): LimitedResponse {
   recordAbuseSignal({
     kind: "storage_quota_exceeded",
     ...signalContext(req),

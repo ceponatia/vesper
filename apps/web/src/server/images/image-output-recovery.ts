@@ -1,18 +1,30 @@
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, gt, inArray, sql, type SQL } from "drizzle-orm";
 import { IMAGE_TARGET_ASPECT } from "@vesper/image-core";
 import { diag, DiagnosticCollector, teeSink, type DiagnosticSink } from "@/contracts/diagnostics";
 import { newId } from "@/lib/ids";
 import { log, logDiagnostics } from "@/server/log";
-import { db, images } from "../db";
 import {
+  claimOwnerJobSlot,
+  db,
+  images,
+  jobs,
+  JOB_HEARTBEAT_INTERVAL_MS,
+  JOB_STALE_MS,
+  type JobType,
+} from "../db";
+import {
+  discardStagedWebp,
   imageMeta,
+  lockImageStorageInstall,
   mergeMetaSql,
+  promoteStagedWebp,
   READY_RETIRED_META_KEYS,
   RENDER_LEASE_META_KEY,
-  writeWebpAtomic,
+  stageWebp,
   type ImageKind,
   type ImageRow,
-  type WrittenImageInfo,
+  type ImageStorageQuotaDecision,
+  type StagedImageInfo,
 } from "./asset-storage";
 import { holdRenderLease } from "./assets";
 import {
@@ -35,21 +47,26 @@ import { absoluteImagePath } from "./paths";
  * The failed row records the workflow and the output under `meta.render`
  * (`paidOutputOffer`, `paid-output.ts`): with the failure itself, or before the
  * download started when the process died mid-download. Recovery turns that row
- * into the render it should have been — `ready`, with the output's bytes at its
- * own path — for nothing: no admission, no budget charge, no job, and never a
- * new workflow. Reference views keep their own recovery
+ * into the render it should have been - `ready`, with the output's bytes at its
+ * own path - without a second provider submission or budget charge. It still
+ * takes a durable owner job slot and exact storage admission. Reference views
+ * keep their own recovery
  * (`reference-view-recovery.ts`), because their attempt rows, not their images
  * rows, are what the sheet reads.
  *
- * **The claim** is the row itself. A guarded `failed → pending` transition that
- * re-checks the offer in its own WHERE takes it, stamps a render lease, and
- * names this run with a claim token (`meta.recoveryClaim`). From there the row
+ * **The claim** is a heartbeat-live job row plus the image row, committed in
+ * one transaction. A guarded transition re-checks the offer, stamps a render
+ * lease, and names this run with a claim token (`meta.recoveryClaim`);
+ * `claimOwnerJobSlot` serializes the same transaction against every other job
+ * the owner has in flight. From there the row
  * reads as a live render to everything else: the sweep leaves it alone while
  * the lease beats, retention never sees a `failed` row, the studio and the chat
  * poll it like a render in progress, and a second recovery answers `busy`. The
  * row keeps its `error` and `failedAt` through the claim, so a recovery that
  * gives the row back leaves retention's clock exactly where it was. Every write
- * that ends the claim is guarded on the token, so only this run can end it:
+ * that ends the claim is guarded on the token and settles the job. Install also
+ * requires that job still be running and heartbeat-live, so work stale enough
+ * to free owner/global capacity cannot land later:
  *
  * - **Recovered:** `→ ready`, with the file facts, the output's shape recorded
  *   where a render records its own, `recoveredFrom`, and the failure, lease,
@@ -61,8 +78,11 @@ import { absoluteImagePath } from "./paths";
  * - **Permanent failure** (the provider shows the output is gone, or the bytes
  *   can never be decoded): `→ failed` with `recoveryUnavailableAt`; the offer
  *   is withdrawn.
- * - **The process dies:** the lease goes quiet and the sweep reclaims the row
- *   after `JOB_STALE_MS`, keeping `meta.render`, so the offer stands.
+ * - **Storage refusal:** the attempt's unique staged file is removed, the row
+ *   returns to `failed`, the job settles and the offer stands.
+ * - **The process dies:** both heartbeats go quiet; after `JOB_STALE_MS` the job
+ *   no longer consumes capacity and the sweep reclaims the row, keeping
+ *   `meta.render`, so the offer stands.
  * - **The owner deletes the row mid-recovery:** the answer is `not_found`, and
  *   a file already written is an orphan the sweep removes. Retention never
  *   deletes a claimed row: its purge is guarded on `failed`
@@ -73,7 +93,11 @@ import { absoluteImagePath } from "./paths";
  * recovered scene or selfie appears where its anchor message is, and no lane's
  * `onReady` runs.
  *
- * Every answer is a value and nothing here throws.
+ * Fetch, decode and WebP encoding run outside every database/advisory lock. The
+ * encoded bytes stay at an attempt-unique `*.pending.webp` path until the shared
+ * per-owner storage lock admits their exact replacement delta; only then are
+ * they promoted and the image/job settled. Every answer is a value and nothing
+ * here throws.
  */
 
 /** The one live spelling of the recovery's diagnostic scope. */
@@ -109,6 +133,15 @@ const LANE_SHAPES: Readonly<Record<RecoverableImageKind, PaidOutputLaneShape>> =
   scene: { task: "scene", targetRatio: IMAGE_TARGET_ASPECT, expectedAspect: null },
 };
 
+/** Reuse the ordinary lane's job vocabulary; the payload marks this as recovery. */
+const RECOVERY_JOB_TYPES = {
+  avatar: "avatar",
+  portrait_variant: "portrait_variant",
+  scene: "scene_image",
+} as const satisfies Readonly<Record<RecoverableImageKind, JobType>>;
+
+const RECOVERY_JOB_TYPE_VALUES = ["avatar", "portrait_variant", "scene_image"] as const satisfies readonly JobType[];
+
 /** The meta key naming the recovery run that holds a claimed row. */
 export const RECOVERY_CLAIM_META_KEY = "recoveryClaim";
 
@@ -132,6 +165,8 @@ export type ImageOutputRecoveryRefusal = "not_found" | "ineligible" | "busy" | "
 
 export type RecoverImageOutputResult =
   | { status: "recovered"; image: ImageRow }
+  | { status: "job_cap"; active: number; limit: number }
+  | { status: "quota"; quota: ImageStorageQuotaDecision }
   | { status: ImageOutputRecoveryRefusal };
 
 export interface RecoverImageOutputInput {
@@ -186,24 +221,33 @@ async function recover(input: RecoverImageOutputInput, sink: DiagnosticSink): Pr
   const read = readOffer(await readOwnedRow(input.imageId, input.ownerId));
   if (!read.ok) return { status: read.refusal };
   const token = newId();
-  const claimed = await claimRow(input.ownerId, read.output, token, new Date());
-  if (claimed === null) {
+  const claim = await claimRow(input.ownerId, read.kind, read.output, token, new Date());
+  if (!claim.ok && claim.status === "job_cap") {
+    return { status: "job_cap", active: claim.active, limit: claim.limit };
+  }
+  if (!claim.ok) {
     // The row moved between the read and the claim: answer for what it is now.
     // A row that still reads as an offer lost the claim to another request.
     const now = readOffer(await readOwnedRow(input.imageId, input.ownerId));
     return { status: now.ok ? "busy" : now.refusal };
   }
+  const claimed = claim.row;
   const context = { imageId: claimed.id, kind: read.kind, workflowId: read.output.workflowId };
   const releaseLease = await holdRenderLease(claimed.id);
+  const releaseJobHeartbeat = beatRecoveryJob(claim.jobId, input.ownerId, claimed.id, token);
   try {
-    return await recoverUnderClaim(input, claimed, read.kind, read.output, token, context, sink);
+    return await recoverUnderClaim(input, claimed, read.kind, read.output, token, claim.jobId, context, sink);
   } catch (error) {
     // A defect, or the disk or the database failing after the bytes decoded:
     // transient, so the row goes back with its offer standing.
     reportUnavailable(sink, context, "error", errorText(error));
-    await endClaim(claimed.id, input.ownerId, token, "transient");
+    await endClaim(claimed.id, input.ownerId, token, claim.jobId, "transient", {
+      code: IMAGE_OUTPUT_UNAVAILABLE,
+      error: errorText(error),
+    });
     return { status: "unavailable" };
   } finally {
+    releaseJobHeartbeat();
     releaseLease();
   }
 }
@@ -215,6 +259,7 @@ async function recoverUnderClaim(
   kind: RecoverableImageKind,
   output: PaidOutput,
   token: string,
+  jobId: string,
   context: Record<string, unknown>,
   sink: DiagnosticSink,
 ): Promise<RecoverImageOutputResult> {
@@ -226,7 +271,10 @@ async function recoverUnderClaim(
   });
   if (!recovered.ok) {
     if (recovered.permanent) {
-      const withdrawn = await endClaim(claimed.id, input.ownerId, token, "withdrawn");
+      const withdrawn = await endClaim(claimed.id, input.ownerId, token, jobId, "withdrawn", {
+        code: IMAGE_OUTPUT_EXPIRED,
+        error: null,
+      });
       sink.push(
         diag("warn", IMAGE_OUTPUT_EXPIRED, "a failed image's paid output can never be recovered; its recovery offer is withdrawn", {
           path: SCOPE,
@@ -236,25 +284,53 @@ async function recoverUnderClaim(
       return { status: "expired" };
     }
     reportUnavailable(sink, context, "fetch", recovered.error);
-    await endClaim(claimed.id, input.ownerId, token, "transient");
+    await endClaim(claimed.id, input.ownerId, token, jobId, "transient", {
+      code: IMAGE_OUTPUT_UNAVAILABLE,
+      error: null,
+    });
     return { status: "unavailable" };
   }
 
-  // The one webp writer every stored image goes through, at the row's own path.
-  const written = await writeWebpAtomic(absoluteImagePath(claimed), recovered.shaped.image);
-  const installed = await installRecovered(claimed, input.ownerId, token, output, recovered.shaped, written);
-  if (installed !== null) {
-    sink.push(
-      diag("info", IMAGE_OUTPUT_RECOVERED, "a failed image's paid output was recovered onto its own row, with no new render", {
-        path: SCOPE,
-        context,
-      }),
+  // Decode/encode and disk IO stay outside the database/advisory locks. This
+  // attempt alone owns the staging path and compensates only that path.
+  const staged = await stageWebp(absoluteImagePath(claimed), recovered.shaped.image);
+  try {
+    const installed = await installRecovered(
+      claimed,
+      kind,
+      input.ownerId,
+      token,
+      jobId,
+      output,
+      recovered.shaped,
+      staged,
     );
-    return { status: "recovered", image: installed };
+    if (installed.status === "recovered") {
+      sink.push(
+        diag("info", IMAGE_OUTPUT_RECOVERED, "a failed image's paid output was recovered onto its own row, with no new render", {
+          path: SCOPE,
+          context,
+        }),
+      );
+      return { status: "recovered", image: installed.image };
+    }
+    if (installed.status === "quota") {
+      await endClaim(claimed.id, input.ownerId, token, jobId, "transient", {
+        code: "storage_quota_exceeded",
+        error: null,
+      });
+      return { status: "quota", quota: installed.quota };
+    }
+  } finally {
+    await discardRecoveryStage(staged, claimed.id);
   }
 
   // The claim was lost while the bytes were in flight. Answer for the row as it
   // reads now: gone, landed after all, or held by another recovery.
+  await endClaim(claimed.id, input.ownerId, token, jobId, "transient", {
+    code: IMAGE_OUTPUT_UNAVAILABLE,
+    error: null,
+  });
   const now = await readOwnedRow(input.imageId, input.ownerId);
   if (now === undefined) return { status: "not_found" };
   if (now.status === "ready") return { status: "recovered", image: now };
@@ -267,26 +343,76 @@ async function recoverUnderClaim(
  * lease and this run's claim token, guarded in its own WHERE on the owner, a
  * kind recovered in place, `failed`, the same workflow and output ids, and no
  * withdrawal stamp. The row's other keys — `error` and `failedAt` included —
- * stay as they were. Null when the row no longer matches.
+ * stay as they were. The heartbeat-live job row and the image transition commit
+ * together; a full owner cap or a moved row commits neither.
  */
-async function claimRow(ownerId: string, output: PaidOutput, token: string, now: Date): Promise<ImageRow | null> {
-  const [row] = await db()
-    .update(images)
-    .set({
-      status: "pending",
-      meta: mergeMetaSql({ [RENDER_LEASE_META_KEY]: now.getTime(), [RECOVERY_CLAIM_META_KEY]: token }),
-    })
-    .where(and(
-      eq(images.id, output.imageId),
-      eq(images.ownerId, ownerId),
-      inArray(images.kind, [...RECOVERABLE_IMAGE_KINDS]),
-      eq(images.status, "failed"),
-      sql`(${images.meta} -> 'render' ->> 'predictionId') = ${output.workflowId}`,
-      sql`(${images.meta} -> 'render' ->> 'undeliveredOutputId') = ${output.blobId}`,
-      sql`coalesce(jsonb_typeof(${images.meta} -> ${PAID_OUTPUT_UNAVAILABLE_KEY}::text), 'null') = 'null'`,
-    ))
-    .returning();
-  return row ?? null;
+type ClaimRowResult =
+  | { readonly ok: true; readonly row: ImageRow; readonly jobId: string }
+  | { readonly ok: false; readonly status: "moved" }
+  | { readonly ok: false; readonly status: "job_cap"; readonly active: number; readonly limit: number };
+
+async function claimRow(
+  ownerId: string,
+  kind: RecoverableImageKind,
+  output: PaidOutput,
+  token: string,
+  now: Date,
+): Promise<ClaimRowResult> {
+  return db().transaction(async (tx): Promise<ClaimRowResult> => {
+    const jobId = newId();
+    const slot = await claimOwnerJobSlot(tx, {
+      id: jobId,
+      ownerId,
+      type: RECOVERY_JOB_TYPES[kind],
+      chatId: null,
+      payload: { imageId: output.imageId, recoveryClaim: token, recovery: true },
+    }, {
+      // If the row's render lease was reclaimed while its recovery job still
+      // beats, converge on that job and refuse this attempt instead of replacing
+      // its image token. This is what keeps one recovery per image even when the
+      // two best-effort heartbeats fail independently.
+      existing: async () => {
+        const [live] = await tx
+          .select({ id: jobs.id })
+          .from(jobs)
+          .where(and(
+            eq(jobs.ownerId, ownerId),
+            inArray(jobs.type, [...RECOVERY_JOB_TYPE_VALUES]),
+            eq(jobs.status, "running"),
+            gt(jobs.heartbeatAt, new Date(Date.now() - JOB_STALE_MS)),
+            sql`(${jobs.payload} ->> 'imageId') = ${output.imageId}`,
+            sql`(${jobs.payload} ->> 'recovery') = 'true'`,
+          ))
+          .limit(1);
+        return live?.id ?? null;
+      },
+    });
+    if (!slot.ok) return { ok: false, status: "job_cap", active: slot.active, limit: slot.limit };
+    if (!slot.inserted) return { ok: false, status: "moved" };
+
+    const [row] = await tx
+      .update(images)
+      .set({
+        status: "pending",
+        meta: mergeMetaSql({ [RENDER_LEASE_META_KEY]: now.getTime(), [RECOVERY_CLAIM_META_KEY]: token }),
+      })
+      .where(and(
+        eq(images.id, output.imageId),
+        eq(images.ownerId, ownerId),
+        eq(images.kind, kind),
+        eq(images.status, "failed"),
+        sql`(${images.meta} -> 'render' ->> 'predictionId') = ${output.workflowId}`,
+        sql`(${images.meta} -> 'render' ->> 'undeliveredOutputId') = ${output.blobId}`,
+        sql`coalesce(jsonb_typeof(${images.meta} -> ${PAID_OUTPUT_UNAVAILABLE_KEY}::text), 'null') = 'null'`,
+      ))
+      .returning();
+    if (row !== undefined) return { ok: true, row, jobId: slot.jobId };
+
+    // The guarded image claim lost its race. This transaction must leave no
+    // active job behind for work it did not own.
+    await tx.delete(jobs).where(eq(jobs.id, slot.jobId));
+    return { ok: false, status: "moved" };
+  });
 }
 
 /**
@@ -302,6 +428,11 @@ function heldBy(token: string): SQL | undefined {
   );
 }
 
+function rowHeldBy(row: ImageRow, token: string): boolean {
+  return (row.status === "pending" || row.status === "failed") &&
+    imageMeta(row.meta)[RECOVERY_CLAIM_META_KEY] === token;
+}
+
 /** The keys a recovered row never carries: a failure, a lease, a withdrawn offer, and a claim. */
 const INSTALL_RETIRED_META_KEYS = [...READY_RETIRED_META_KEYS, PAID_OUTPUT_UNAVAILABLE_KEY, RECOVERY_CLAIM_META_KEY] as const;
 
@@ -310,31 +441,77 @@ const INSTALL_RETIRED_META_KEYS = [...READY_RETIRED_META_KEYS, PAID_OUTPUT_UNAVA
  * meta (`recoveredOutputMeta`, in place, so no `recoveredFrom.imageId`) and the
  * file facts the write recorded — the file facts win a key collision, exactly
  * as `saveImageBuffer` lets them. Merged in SQL over the row as it reads now.
- * Null when this run no longer holds the claim.
+ * The owner storage lock serializes the exact encoded-byte decision with every
+ * ordinary visible image save. The image token and a non-stale running job are
+ * both locked and re-checked before the staged file is promoted. Success settles
+ * the image and job in the same database transaction around that promotion.
  */
+type InstallRecoveredResult =
+  | { readonly status: "recovered"; readonly image: ImageRow }
+  | { readonly status: "quota"; readonly quota: ImageStorageQuotaDecision }
+  | { readonly status: "lost" };
+
 async function installRecovered(
   claimed: ImageRow,
+  kind: RecoverableImageKind,
   ownerId: string,
   token: string,
+  jobId: string,
   output: PaidOutput,
   shaped: ShapedProviderOutput,
-  written: WrittenImageInfo,
-): Promise<ImageRow | null> {
-  const claimedMeta = Object.fromEntries(
-    Object.entries(imageMeta(claimed.meta)).filter(([key]) => key !== RECOVERY_CLAIM_META_KEY),
-  );
-  const patch = {
-    ...recoveredOutputMeta(claimedMeta, { workflowId: output.workflowId, blobId: output.blobId }, shaped),
-    width: written.width,
-    height: written.height,
-    bytes: written.bytes,
-  };
-  const [row] = await db()
-    .update(images)
-    .set({ status: "ready", bytes: written.bytes, meta: mergeMetaSql(patch, INSTALL_RETIRED_META_KEYS) })
-    .where(and(eq(images.id, claimed.id), eq(images.ownerId, ownerId), heldBy(token)))
-    .returning();
-  return row ?? null;
+  staged: StagedImageInfo,
+): Promise<InstallRecoveredResult> {
+  return db().transaction(async (tx): Promise<InstallRecoveredResult> => {
+    const admission = await lockImageStorageInstall(tx, ownerId, claimed.id, staged.bytes);
+    if (admission.status === "missing" || !rowHeldBy(admission.row, token)) return { status: "lost" };
+
+    const now = new Date();
+    const [job] = await tx
+      .select({ id: jobs.id })
+      .from(jobs)
+      .where(and(
+        eq(jobs.id, jobId),
+        eq(jobs.ownerId, ownerId),
+        eq(jobs.type, RECOVERY_JOB_TYPES[kind]),
+        eq(jobs.status, "running"),
+        gt(jobs.heartbeatAt, new Date(now.getTime() - JOB_STALE_MS)),
+        sql`(${jobs.payload} ->> 'imageId') = ${claimed.id}`,
+        sql`(${jobs.payload} ->> 'recoveryClaim') = ${token}`,
+      ))
+      .limit(1)
+      .for("update");
+    if (job === undefined) return { status: "lost" };
+    if (admission.status === "quota") return { status: "quota", quota: admission.quota };
+
+    const claimedMeta = Object.fromEntries(
+      Object.entries(imageMeta(admission.row.meta)).filter(([key]) => key !== RECOVERY_CLAIM_META_KEY),
+    );
+    const patch = {
+      ...recoveredOutputMeta(claimedMeta, { workflowId: output.workflowId, blobId: output.blobId }, shaped),
+      width: staged.width,
+      height: staged.height,
+      bytes: staged.bytes,
+    };
+    await promoteStagedWebp(staged);
+    const [row] = await tx
+      .update(images)
+      .set({ status: "ready", bytes: staged.bytes, meta: mergeMetaSql(patch, INSTALL_RETIRED_META_KEYS) })
+      .where(and(eq(images.id, claimed.id), eq(images.ownerId, ownerId), heldBy(token)))
+      .returning();
+    if (row === undefined) throw new Error("locked recovery claim changed during storage install");
+
+    const settled = await tx
+      .update(jobs)
+      .set({
+        status: "done",
+        finishedAt: now,
+        payload: sql`${jobs.payload} || ${JSON.stringify({ recovered: true, imageId: claimed.id })}::jsonb`,
+      })
+      .where(and(eq(jobs.id, jobId), eq(jobs.status, "running")))
+      .returning({ id: jobs.id });
+    if (settled.length === 0) throw new Error("locked recovery job changed during storage install");
+    return { status: "recovered", image: row };
+  });
 }
 
 /**
@@ -345,26 +522,82 @@ async function installRecovered(
  * sweep reclaims it within `JOB_STALE_MS`, keeping its offer. True when this
  * run's claim took the write.
  */
-async function endClaim(imageId: string, ownerId: string, token: string, end: "transient" | "withdrawn"): Promise<boolean> {
+async function endClaim(
+  imageId: string,
+  ownerId: string,
+  token: string,
+  jobId: string,
+  end: "transient" | "withdrawn",
+  settlement: { readonly code: string; readonly error: string | null },
+): Promise<boolean> {
   try {
-    const ended = await db()
-      .update(images)
-      .set({
-        status: "failed",
-        meta: mergeMetaSql(
-          end === "withdrawn" ? { [PAID_OUTPUT_UNAVAILABLE_KEY]: new Date().toISOString() } : {},
-          [RENDER_LEASE_META_KEY, RECOVERY_CLAIM_META_KEY],
-        ),
-      })
-      .where(and(eq(images.id, imageId), eq(images.ownerId, ownerId), heldBy(token)))
-      .returning({ id: images.id });
-    return ended.length > 0;
+    return await db().transaction(async (tx) => {
+      const now = new Date();
+      const ended = await tx
+        .update(images)
+        .set({
+          status: "failed",
+          meta: mergeMetaSql(
+            end === "withdrawn" ? { [PAID_OUTPUT_UNAVAILABLE_KEY]: now.toISOString() } : {},
+            [RENDER_LEASE_META_KEY, RECOVERY_CLAIM_META_KEY],
+          ),
+        })
+        .where(and(eq(images.id, imageId), eq(images.ownerId, ownerId), heldBy(token)))
+        .returning({ id: images.id });
+      await tx
+        .update(jobs)
+        .set({
+          status: settlement.error === null ? "done" : "failed",
+          finishedAt: now,
+          payload: sql`${jobs.payload} || ${JSON.stringify({ recovered: false, code: settlement.code, imageId })}::jsonb`,
+          ...(settlement.error === null ? {} : { error: settlement.error.slice(0, 500) }),
+        })
+        .where(and(eq(jobs.id, jobId), eq(jobs.ownerId, ownerId), eq(jobs.status, "running")));
+      return ended.length > 0;
+    });
   } catch (error) {
-    log.warn("images", "a recovery's claim on its row could not be given back; the sweep reclaims it", {
+    log.warn("images", "a recovery's image and job claims could not be settled; their leases lapse", {
       imageId,
+      jobId,
       error: errorText(error),
     });
     return false;
+  }
+}
+
+/** Keep the durable owner/global-workload row live only while this attempt runs. */
+function beatRecoveryJob(jobId: string, ownerId: string, imageId: string, token: string): () => void {
+  const beat = async (): Promise<void> => {
+    try {
+      await db()
+        .update(jobs)
+        .set({ heartbeatAt: new Date() })
+        .where(and(
+          eq(jobs.id, jobId),
+          eq(jobs.ownerId, ownerId),
+          eq(jobs.status, "running"),
+          sql`(${jobs.payload} ->> 'imageId') = ${imageId}`,
+          sql`(${jobs.payload} ->> 'recoveryClaim') = ${token}`,
+        ));
+    } catch {
+      // Best-effort: an unrefreshed job becomes non-live at JOB_STALE_MS and
+      // the install fence then refuses this attempt.
+    }
+  };
+  const timer = setInterval(() => void beat(), JOB_HEARTBEAT_INTERVAL_MS);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}
+
+/** Attempt-scoped compensation; a later canonical file is never touched. */
+async function discardRecoveryStage(staged: StagedImageInfo, imageId: string): Promise<void> {
+  try {
+    await discardStagedWebp(staged);
+  } catch (error) {
+    log.warn("images", "a recovery's staging cleanup failed; the sweep will collect it", {
+      imageId,
+      error: errorText(error),
+    });
   }
 }
 

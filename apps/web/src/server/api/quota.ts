@@ -1,6 +1,6 @@
 import { and, eq, notInArray, sql } from "drizzle-orm";
 import { db, images, usageCounters } from "@/server/db";
-import { HIDDEN_IMAGE_KINDS } from "@/server/images";
+import { HIDDEN_IMAGE_KINDS, storageQuotaBytes } from "@/server/images";
 import { log } from "@/server/log";
 import { errorText } from "./respond";
 
@@ -53,10 +53,7 @@ export function dailyBudget(kind: UsageCounterKind): number {
   }
 }
 
-/** Total stored image bytes admitted per account. */
-export function storageQuotaBytes(): number {
-  return envInt("LIMIT_STORAGE_BYTES", 2 * 1024 * 1024 * 1024);
-}
+export { storageQuotaBytes };
 
 /** UTC calendar day, `YYYY-MM-DD` — the counter's window key. */
 export function utcDayKey(now: Date = new Date()): string {
@@ -187,7 +184,7 @@ export interface StorageQuotaDecision {
 }
 
 /**
- * Per-owner stored-image quota.
+ * Route-preflight view of the per-owner stored-image quota.
  *
  * Derived from `SUM(images.bytes)` rather than tracked in a counter, and that is
  * deliberate: images are deleted through several paths (single, bulk, chat
@@ -198,7 +195,9 @@ export interface StorageQuotaDecision {
  * system's own bookkeeping, invisible to their owner and not theirs to delete,
  * so they must not eat into the space the user can actually see and manage.
  *
- * Degrades open on a query failure, for the same reason budgets do.
+ * Degrades open on a query failure, for the same reason budgets do. The final
+ * exact-byte decision is owned by `asset-storage.ts`, serialized with the row
+ * install, and does not depend on this unlocked estimate.
  */
 export async function checkStorageQuota(ownerId: string, addBytes = 0): Promise<StorageQuotaDecision> {
   const limit = storageQuotaBytes();
