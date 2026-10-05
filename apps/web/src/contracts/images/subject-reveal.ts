@@ -1,4 +1,4 @@
-import type { ImageWorldFact } from "@vesper/image-core";
+import type { ImageCameraFact, ImageWorldFact } from "@vesper/image-core";
 import { AFFORDANCE_UNIT_ONE } from "../affordances/core";
 import {
   attributeRegistry,
@@ -36,12 +36,9 @@ import type { RealizedBody } from "../species";
 /**
  * Which exposure region uncovers each intimate attribute category. An intimate
  * category with NO entry here never renders in an image — deliberate for the
- * universal `anus` / `perineum` categories: image inclusion is a placeholder
- * pending image-prompt re-evaluation (owner ruling 2026-07-23). Every render
- * views the character from the front, where anal/perineal detail cannot show
- * and would only confuse the model, so those categories stay omitted (they
- * remain fully exposure-gated for chat/prose). Add `anus`/`perineum → "pelvis"`
- * when rear/exposure framing lands.
+ * universal `anus` / `perineum` categories, which remain omitted pending
+ * image-prompt re-evaluation (owner ruling 2026-07-23). Rear views do not opt
+ * these categories in merely by hiding front-facing anatomy.
  */
 export const INTIMATE_CATEGORY_EXPOSURE: Readonly<Record<string, keyof RegionExposure>> = {
   breasts: "torso",
@@ -168,4 +165,24 @@ export function subjectIntimateRevealFacts(input: SubjectIntimateRevealInput): I
     });
   }
   return facts;
+}
+
+export const IMAGE_SUBJECT_ANATOMY_OUT_OF_VIEW = "images.subject_anatomy_out_of_view";
+
+/**
+ * Front-facing intimate anatomy cannot show on a body facing away, even when
+ * bare. This also gates ordinary silhouette facts (breasts.size) so a clothed
+ * rear view cannot reintroduce them through the appearance projection. A head
+ * glance does not turn the torso: both rear orientations have angle `away`.
+ * Front, three-quarter, profile and unspecified angles retain their existing
+ * exposure/applicability rules. No new rear anatomy is opted in here.
+ */
+export function subjectAnatomyVisibleFromCamera(
+  fact: ImageWorldFact,
+  camera: readonly ImageCameraFact[],
+): boolean {
+  if (fact.concept !== "subject.appearance" && fact.concept !== IMAGE_SUBJECT_INTIMATE_ANATOMY_CONCEPT) return true;
+  if (!camera.some((entry) => entry.component === "angle" && entry.band === "away")) return true;
+  const def = attributeRegistry.byId(fact.source.key);
+  return def === undefined || INTIMATE_CATEGORY_EXPOSURE[def.category] === undefined;
 }

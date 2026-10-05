@@ -1840,3 +1840,50 @@ describe("whether a resolved profile sends body images", () => {
     expect(sends(slug, policy)).toBe(expected);
   });
 });
+
+
+describe("rear-view anatomy through the shared prompt seam", () => {
+  const cases = ["qwen/qwen-image-edit-2511", "civitai/qwen-image-2.1"].flatMap((slug) =>
+    ["toward", "side_on", "away"].flatMap((band) =>
+      [false, true].map((bare) => ({ slug, band, bare })),
+    ),
+  );
+
+  it.each(cases)("filters front anatomy for $slug, $band, bare=$bare", ({ slug, band, bare }) => {
+    // Use the production cut and coverage readout, changing only its camera
+    // angle as a reference-view selection does. The default sheet has an ample
+    // bust and puffy nipples, so this catches both ordinary and reveal routes.
+    const cut = laneProbeVariantCut(bare ? [] : laneProbeWardrobe());
+    const angle = band === "away" ? "away" : band === "side_on" ? "side_on" : "toward";
+    const program = compiled(buildCharacterPromptProgram(programInput({
+      profile: programProfile({ slug }),
+      intimateReveal: bare,
+      cuts: [{
+        subjectId: LANE_PROBE_SUBJECT_ID,
+        name: LANE_PROBE_NAME,
+        digest: {
+          ...cut.digest,
+          cameraFacts: [
+            ...cut.digest.cameraFacts.filter((entry) => entry.component !== "angle"),
+            { component: "angle", band: angle, segmentKind: "framing" },
+          ],
+        },
+        attributes: cut.resolved,
+        exposure: cut.exposure,
+        hairOcclusion: cut.hairOcclusion,
+        realizedBody: cut.realizedBody,
+      }],
+    })));
+    if (angle === "away") {
+      expect(program.prompt).not.toMatch(/bust|breast|nipple|puffy|labia/i);
+    } else {
+      expect(program.prompt).toMatch(/ample bust/i);
+      if (bare) expect(program.prompt).toMatch(/puffy/i);
+      else expect(program.prompt).not.toMatch(/puffy/i);
+    }
+    // Hair, identity binding and wardrobe authority remain present.
+    expect(program.prompt).toMatch(/platinum/i);
+    expect(program.prompt).toMatch(/Image 1/i);
+    expect(program.prompt).toMatch(bare ? /bare|naked|nude/i : /cloth|wear|outfit/i);
+  });
+});

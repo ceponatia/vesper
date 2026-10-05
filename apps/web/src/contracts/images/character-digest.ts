@@ -24,6 +24,7 @@ import {
 } from "./character-adapter";
 import { entityReadToken } from "./entity-digest";
 import { projectCameraFacts, standaloneCharacterSourceRevision } from "./subject-digest";
+import { IMAGE_SUBJECT_ANATOMY_OUT_OF_VIEW, subjectAnatomyVisibleFromCamera } from "./subject-reveal";
 import type { VisualImageDigest } from "./visual-digest";
 
 /**
@@ -333,8 +334,8 @@ export interface CharacterWorldDigestAssemblyInput {
   /**
    * Facts a ROUTE states about a subject beyond its committed cut, by subject
    * id — today the intimate reveal a permitting scene rung carries
-   * (`subject-reveal.ts`). Appended to that subject's projected facts untouched:
-   * the route decided them, and this assembly re-decides no value it is handed.
+   * (`subject-reveal.ts`). Merged with that subject's projected facts, then filtered against the
+   * resolved camera so front-facing anatomy cannot be stated in a rear view.
    */
   readonly subjectFacts?: Readonly<Record<string, readonly ImageWorldFact[]>>;
   /** Revisions recorded beside a committed cut, or added to a standalone token. */
@@ -523,9 +524,9 @@ export function assembleCharacterWorldDigest(
   });
   const { read, sourceRevisions, camera } = characterWorldRead(input);
   const routeFacts = input.subjectFacts ?? {};
+  const suppressions = [...slices.suppressions];
   const subjects = slices.subjects.map((subject) => {
     const extra = routeFacts[subject.entityId] ?? [];
-    if (extra.length === 0) return subject;
     // An intimate route may restate the one ordinary-safe silhouette attribute
     // (`breasts.size`) through subject-reveal. Let that route-owned typed fact
     // replace the ordinary appearance spelling so the compiler receives the
@@ -537,7 +538,14 @@ export function assembleCharacterWorldDigest(
       (fact) => !(fact.concept === "subject.appearance" && routeAttributeIds.has(fact.source.key)),
     );
     const known = new Set(baseFacts.map((fact) => fact.key));
-    return { ...subject, facts: [...baseFacts, ...extra.filter((fact) => !known.has(fact.key))] };
+    // Filter after merging both routes: otherwise a rear bare view can lose
+    // its reveal but regain breasts.size from the ordinary appearance facts.
+    const facts = [...baseFacts, ...extra.filter((fact) => !known.has(fact.key))].filter((fact) => {
+      if (subjectAnatomyVisibleFromCamera(fact, camera)) return true;
+      suppressions.push({ key: fact.key, owner: fact.source.owner, reason: IMAGE_SUBJECT_ANATOMY_OUT_OF_VIEW });
+      return false;
+    });
+    return { ...subject, facts };
   });
   const digestInput: ImageWorldDigestInput = {
     read,
@@ -549,7 +557,7 @@ export function assembleCharacterWorldDigest(
     camera,
     operation: input.operation,
     ...(input.references === undefined ? {} : { references: input.references }),
-    suppressions: slices.suppressions,
+    suppressions,
     sourceRevisions,
   };
   const missingRequired = [...new Set(slices.subjects.flatMap((subject) => subject.missingRequired))].sort();

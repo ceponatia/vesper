@@ -697,7 +697,8 @@ function castAssembly(
   // The route's own facts about each person, beside the cut: the intimate
   // reveal, on a route that permits it. Projected here from the cut's resolved
   // attributes and coverage readout, because this is the one place that has
-  // both and the assembly re-decides nothing it is handed.
+  // both. The assembly then filters these and ordinary appearance facts against
+  // the resolved camera before any dialect words them.
   const subjectFacts: Record<string, readonly ImageWorldFact[]> = {};
   for (const cut of cuts) {
     const boundToReference = naming === "reference_binding" && anchored.has(`subject.${cut.subjectId}`);

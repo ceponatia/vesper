@@ -1,11 +1,14 @@
+import { imageAngleBands, type ImageWorldFact } from "@vesper/image-core";
 import { describe, expect, it } from "vitest";
-import type { AttributeValue } from "../attributes";
+import { attributeRegistry, type AttributeValue } from "../attributes";
 import type { RegionExposure } from "../items/visibility";
 import { realizeBody } from "../species";
 import {
   IMAGE_SUBJECT_INTIMATE_ANATOMY_CONCEPT,
   IMAGE_SUBJECT_REVEAL_OWNER,
   subjectIntimateRevealFacts,
+  subjectAnatomyVisibleFromCamera,
+  INTIMATE_CATEGORY_EXPOSURE,
 } from "./subject-reveal";
 
 /**
@@ -98,5 +101,41 @@ describe("subjectIntimateRevealFacts", () => {
       realizedBody: realizeBody({ intimateRegions: [] }),
     });
     expect(facts).toEqual([]);
+  });
+});
+
+
+describe("subjectAnatomyVisibleFromCamera", () => {
+  const fact = (key: string, concept: ImageWorldFact["concept"]): ImageWorldFact => ({
+    key,
+    concept,
+    value: "authored descriptor",
+    semanticTags: [],
+    disposition: "optional_visual",
+    priority: 1,
+    source: { owner: IMAGE_SUBJECT_REVEAL_OWNER, key },
+  });
+
+  // Every front-anatomy registry attribute on both paths, not only nipples.
+  const definitions = attributeRegistry.definitions.filter((def) => INTIMATE_CATEGORY_EXPOSURE[def.category] !== undefined);
+  it.each(imageAngleBands)("gates ordinary and intimate front anatomy for angle %s", (band) => {
+    expect(definitions.length).toBeGreaterThan(0);
+    for (const def of definitions) {
+      for (const concept of ["subject.appearance", "subject.intimate_anatomy"] as const) {
+        expect(subjectAnatomyVisibleFromCamera(fact(def.id, concept), [
+          { component: "angle", band, source: { owner: "test.camera", key: "angle" } },
+        ]), `${band}: ${concept}: ${def.id}`).toBe(band !== "away");
+      }
+    }
+  });
+
+  it("preserves wardrobe and identity facts even when their source key names front anatomy", () => {
+    const camera = [{ component: "angle", band: "away", source: { owner: "test.camera", key: "angle" } }] as const;
+    for (const concept of ["subject.wardrobe", "subject.identity"] as const) {
+      expect(subjectAnatomyVisibleFromCamera(fact("breasts.size", concept), camera)).toBe(true);
+    }
+    expect(subjectAnatomyVisibleFromCamera(fact("hair.color", "subject.appearance"), camera)).toBe(true);
+    expect(subjectAnatomyVisibleFromCamera(fact("unregistered", "subject.appearance"), camera)).toBe(true);
+    expect(subjectAnatomyVisibleFromCamera(fact("breasts.size", "subject.appearance"), [])).toBe(true);
   });
 });
