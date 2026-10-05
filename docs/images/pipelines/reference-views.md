@@ -388,6 +388,14 @@ paid-output rules (`paid-output.ts`); this page owns how a view applies them.
   A process that dies leaves a claim that lapses within `JOB_STALE_MS` (15 minutes), with the
   failed attempt and its offer untouched. The leased row is `failed`, so lease reconciliation and
   a build's own finalize and fail fencing never act on it.
+- **Its claim is one of the owner's job slots.** A recovery's download and decode can hold a
+  worker for minutes, so the claim's job row is admitted like any job: in the same transaction,
+  after the attempt and busy checks, it takes the owner's job-slot lock and counts the owner's
+  in-flight jobs (`claimOwnerJobSlot`, `server/db/job-slots.ts`) — ordinary jobs and other
+  characters' recoveries alike, one count against `MAX_CONCURRENT_JOBS_PER_USER`. A full cap
+  answers `job_cap` and inserts nothing. The lock order is the `characters` row, then the
+  job-slot lock, then nothing; the lock's other taker, a route's job start (`claimJobSlot`), holds
+  no character lock.
 - **A permanent answer withdraws the offer.** When the provider shows the output can never be
   fetched, the failed `images` row gets `recoveryUnavailableAt`, written owner-scoped and only
   while the row is still `failed`; retention's `failedAt` clock is untouched. The answer is
@@ -411,8 +419,14 @@ paid-output rules (`paid-output.ts`); this page owns how a view applies them.
   advanced, its recorded upstream and body-image set unchanged, pointing at the copy, which goes
   `ready` with its byte count in the same transaction that releases the claim. A refusal or a
   throw after the copy exists deletes the copy; the failed original is never deleted.
-- **It is free:** no admission and no budget charge. Its one job row is its own claim, which the
-  character's media jobs show as reference-view work for that slot.
+- **It is admitted as image work and charges nothing.** The route rides the image lane's rate
+  bucket (`image_generate`) and, before the recovery starts, sheds under image-lane backpressure —
+  a tripped image lane, or the queue at `QUEUE_DEPTH_CEILING` — with a 503 and `Retry-After`. That
+  queue-depth shed is the global ceiling, the same one every render route applies; the claim row
+  counts toward the queue depth while it is live. A full job cap is the shared 429
+  `too_many_active_jobs`. Neither refusal writes anything, so the failed attempt and its offer
+  stand for another try. No budget is charged and no workflow is submitted. Its one job row is its
+  own claim, which the character's media jobs show as reference-view work for that slot.
 - **The offer lasts as long as the failed `images` row.** The failed-row retention
   ([../asset-registry.md](../asset-registry.md) §Retention) deletes it a day after the failure, the
   foreign key nulls the link, and the offer ends; a download that lands after that answers
@@ -514,14 +528,16 @@ studio's grid displays them. The body images the views are built with are the hi
 | `POST …/reference-views/:angle/:wardrobe/review`      | `{ attemptId, expectedRevision, verdict, feedback? }` ⇒ `{ view, dependents }`            |
 | `GET …/reference-views/:angle/:wardrobe/history`      | `{ entries, retentionDays, currentAttemptId, currentRevision }`                           |
 | `POST …/reference-views/:angle/:wardrobe/restore`     | `{ attemptId, expectedCurrentAttemptId, expectedCurrentRevision }` ⇒ unreviewed candidate |
-| `POST …/reference-views/:angle/:wardrobe/recover`     | `{ attemptId }` ⇒ the failed attempt's paid output, unreviewed; free                      |
+| `POST …/reference-views/:angle/:wardrobe/recover`     | `{ attemptId }` ⇒ the failed attempt's paid output, unreviewed; uncharged                 |
 
 All routes are owner-only and rooted at the character. A slot the registry has no entry for is a 404.
 A plan-withheld regeneration is refused whole before anything is charged. A review, restoration,
 recovery, or upload that loses eligibility after its initial read returns a recoverable 409
 `ineligible`. A recovery's other refusals are `not_found`, `changed`, `busy`, `incompatible`,
 `unavailable` (transient: the offer stands, and the owner can try again) and `expired` (the paid
-output is gone and the offer is withdrawn) — §Recovering a paid output.
+output is gone and the offer is withdrawn) — §Recovering a paid output. It also answers 429
+`too_many_active_jobs` when the owner's job cap is full and 503 `temporarily_unavailable` while
+the image lane sheds; neither touches the attempt or its offer.
 `dependents` is the queue outcome of what that write unlocked (§Cost and slot leases): nothing
 queued for a rejection or an undo. Withheld slots read `ineligible`. `bodyReferences` is the
 character's body images with `routes` — whether the image model a build would use right now sends

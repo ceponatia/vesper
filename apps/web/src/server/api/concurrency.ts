@@ -1,18 +1,20 @@
-import { and, count, eq, gt, inArray, sql } from "drizzle-orm";
-import { db, jobs, JOB_STALE_MS } from "@/server/db";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import { claimOwnerJobSlot, db, jobs, JOB_STALE_MS, type JobSlotClaim } from "@/server/db";
 import { newId } from "@/lib/ids";
 import type { ApiJobType } from "./job-types";
 
 /**
- * Per-user concurrency caps for background work.
+ * Per-user concurrency caps for background work, as the jobs API claims them.
  *
- * Per-minute limits bound how often a user may *start* work; they say nothing
- * about how much can be in flight at once. Twenty image renders submitted inside
- * one window are twenty simultaneous provider calls, so the queue needs its own
- * ceiling.
+ * The cap itself — its size, its count and the per-owner lock that makes the
+ * count hold under concurrency — is `server/db/job-slots.ts`, shared with every
+ * other claim that admits owned work (the reference-view recovery claim takes a
+ * slot inside its own character-locked transaction). This module adds what a
+ * route's job start needs on top: a stable request id and an active dedupe key
+ * that converge on an existing row instead of taking a second slot.
  */
 
-export const MAX_CONCURRENT_JOBS_PER_USER = 4;
+export { activeJobCount, MAX_CONCURRENT_JOBS_PER_USER, type JobSlotClaim } from "@/server/db";
 
 /**
  * A job orphaned by a crash keeps `status = 'running'` forever. Counting only
@@ -26,10 +28,6 @@ export const MAX_CONCURRENT_JOBS_PER_USER = 4;
 export const JOB_SLOT_STALE_MS = JOB_STALE_MS;
 
 const ACTIVE_STATUSES = ["queued", "running"] as const;
-
-export type JobSlotClaim =
-  | { readonly ok: true; readonly jobId: string; readonly inserted: boolean }
-  | { readonly ok: false; readonly active: number; readonly limit: number };
 
 export interface ClaimJobSlotInput {
   readonly ownerId: string;
@@ -48,74 +46,48 @@ export interface ClaimJobSlotInput {
   readonly limit?: number;
 }
 
-/** Active (queued or running, non-stale) background jobs for one owner. */
-export async function activeJobCount(ownerId: string, staleMs = JOB_SLOT_STALE_MS): Promise<number> {
-  const [row] = await db()
-    .select({ active: count() })
-    .from(jobs)
-    .where(
-      and(
-        eq(jobs.ownerId, ownerId),
-        inArray(jobs.status, [...ACTIVE_STATUSES]),
-        gt(jobs.heartbeatAt, new Date(Date.now() - staleMs)),
-      ),
-    );
-  return row?.active ?? 0;
-}
-
 /**
- * Insert a running job row only if the owner is under their concurrency cap.
+ * Insert a running job row only if the owner is under their concurrency cap
+ * (`claimOwnerJobSlot`, which owns the per-owner lock and why it is needed).
  *
- * The count and the insert run inside one transaction that first takes a
- * per-owner advisory lock, because the conditional-INSERT form alone does NOT
- * hold under concurrency: at READ COMMITTED each parallel statement's subquery
- * counts against a snapshot that excludes the other in-flight uncommitted
- * inserts, so twenty simultaneous submits can all read "under the cap" and all
- * insert (observed: 13 of 20 admitted at a cap of 4). `pg_advisory_xact_lock`
- * serializes claims per owner — the race the UI actually produces (several
- * renders fired at once) queues on the lock and the second claimant counts the
- * first's committed row. The lock releases with the transaction, and distinct
- * owners never contend. The conditional insert stays as the in-transaction
- * check so a refusal writes nothing.
+ * Its own transaction holds no character lock. Under the owner's lock it first
+ * looks for a row this claim converges on — the requested id already inserted,
+ * or a live job carrying the same active dedupe key — and only then counts and
+ * inserts, so two concurrent claims with one key admit one row.
  */
 export async function claimJobSlot(input: ClaimJobSlotInput): Promise<JobSlotClaim> {
-  const limit = input.limit ?? MAX_CONCURRENT_JOBS_PER_USER;
-  const id = input.requestedJobId ?? newId();
-  const staleCutoff = sql`now() - ${JOB_SLOT_STALE_MS} * interval '1 millisecond'`;
+  const payload = input.activeDedupeKey
+    ? { ...input.payload, _activeDedupeKey: input.activeDedupeKey }
+    : input.payload;
 
-  const inserted = await db().transaction(async (tx) => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`job_slot:${input.ownerId}`}, 0))`);
-    if (input.requestedJobId) {
-      const [existing] = await tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, input.requestedJobId)).limit(1);
-      if (existing) return { existing: true, jobId: existing.id, rows: [] };
-    }
-    if (input.activeDedupeKey) {
-      const [active] = await tx.select({ id: jobs.id }).from(jobs).where(and(
-        eq(jobs.ownerId, input.ownerId),
-        eq(jobs.type, input.type),
-        inArray(jobs.status, [...ACTIVE_STATUSES]),
-        gt(jobs.heartbeatAt, new Date(Date.now() - JOB_SLOT_STALE_MS)),
-        sql`${jobs.payload} ->> '_activeDedupeKey' = ${input.activeDedupeKey}`,
-      )).limit(1);
-      if (active) return { existing: true, jobId: active.id, rows: [] };
-    }
-    const payload = input.activeDedupeKey
-      ? { ...input.payload, _activeDedupeKey: input.activeDedupeKey }
-      : input.payload;
-    return tx.execute(sql`
-      INSERT INTO "jobs" ("id", "type", "status", "owner_id", "payload", "attempts", "started_at", "heartbeat_at", "chat_id")
-      SELECT ${id}, ${input.type}, 'running', ${input.ownerId}, ${JSON.stringify(payload)}::jsonb, 1, now(), now(), ${input.chatId ?? null}::text
-      WHERE (
-        SELECT count(*) FROM "jobs"
-        WHERE "jobs"."owner_id" = ${input.ownerId}
-          AND "jobs"."status" IN ('queued', 'running')
-          AND "jobs"."heartbeat_at" > ${staleCutoff}
-      ) < ${limit}
-      RETURNING "id"
-    `);
-  });
-
-  if ("existing" in inserted) return { ok: true, jobId: inserted.jobId, inserted: false };
-  if (inserted.rows.length > 0) return { ok: true, jobId: id, inserted: true };
-  return { ok: false, active: await activeJobCount(input.ownerId), limit };
+  return db().transaction((tx) => claimOwnerJobSlot(
+    tx,
+    {
+      id: input.requestedJobId ?? newId(),
+      ownerId: input.ownerId,
+      type: input.type,
+      payload,
+      chatId: input.chatId ?? null,
+    },
+    {
+      limit: input.limit,
+      existing: async () => {
+        if (input.requestedJobId) {
+          const [existing] = await tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, input.requestedJobId)).limit(1);
+          if (existing) return existing.id;
+        }
+        if (input.activeDedupeKey) {
+          const [active] = await tx.select({ id: jobs.id }).from(jobs).where(and(
+            eq(jobs.ownerId, input.ownerId),
+            eq(jobs.type, input.type),
+            inArray(jobs.status, [...ACTIVE_STATUSES]),
+            gt(jobs.heartbeatAt, new Date(Date.now() - JOB_SLOT_STALE_MS)),
+            sql`${jobs.payload} ->> '_activeDedupeKey' = ${input.activeDedupeKey}`,
+          )).limit(1);
+          if (active) return active.id;
+        }
+        return null;
+      },
+    },
+  ));
 }
