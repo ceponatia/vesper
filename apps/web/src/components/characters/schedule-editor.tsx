@@ -40,8 +40,8 @@ const fromTimeValue = (value: string, fallback: number): number => {
  * `profile.schedule` — rows, not a timetable grid. Each row is a day-part preset
  * (or a custom minute window; windows may wrap past midnight) + what they're
  * doing + where. Chat openers ground "a life meanwhile" in it; in sessions the
- * movement engine walks the same rows. Rows saved with a blank activity/place
- * drop at the trust boundary (element-wise catch) rather than failing the save.
+ * movement engine walks the same rows. An unfinished row stays in the browser
+ * draft while the last complete rhythm remains saved on the server.
  */
 export function ScheduleEditor({ schedule, onChange, outfitPresets = [] }: ScheduleEditorProps) {
   const update = (index: number, patch: Partial<ScheduleEntry>) =>
@@ -115,7 +115,7 @@ export function ScheduleEditor({ schedule, onChange, outfitPresets = [] }: Sched
                   </Field>
                   <Field
                     label="Doing"
-                    error={!entry.activity.trim() ? "Blank — this row is dropped on save." : undefined}
+                    error={!entry.activity.trim() ? "Complete this row to save the rhythm." : undefined}
                   >
                     {(id) => (
                       <Input
@@ -126,7 +126,7 @@ export function ScheduleEditor({ schedule, onChange, outfitPresets = [] }: Sched
                       />
                     )}
                   </Field>
-                  <Field label="Where">
+                  <Field label="Where" error={!entry.locationName.trim() ? "Complete this row to save the rhythm." : undefined}>
                     {(id) => (
                       <Input
                         id={id}

@@ -83,7 +83,7 @@ export default defineConfig({
         test: {
           name: "app",
           environment: "node",
-          include: ["apps/web/src/**/*.test.ts", "scripts/**/*.test.ts"],
+          include: ["apps/web/src/**/*.test.ts", "apps/web/src/**/*.test.tsx", "scripts/**/*.test.ts"],
           exclude: [...configDefaults.exclude, "**/*.int.test.ts"],
           setupFiles: applicationSetup,
         },

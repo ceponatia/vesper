@@ -6,7 +6,7 @@ import { charactersApi, type CharacterDetail, type CharacterDraft } from "@/lib/
 import { characterSaveConflictSchema } from "@/lib/client/api/library";
 import { parseOrNull } from "@/lib/parse";
 import { useToast } from "@/components/ui/toast";
-import { authorRecoveryDisposition, authorSnapshotFromDetail, characterAuthorRecoverySchema, emptyAuthorRecovery, rebaseAuthorRecovery, reconcileCharacterSave, sameAuthorSnapshot, type CharacterAuthorRecovery, type CharacterAuthorSnapshot } from "./character-author-draft";
+import { authorRecoveryDisposition, authorSnapshotFromDetail, characterAuthorRecoverySchema, emptyAuthorRecovery, hasUnfinishedRhythm, projectAuthorSnapshotForSave, rebaseAuthorRecovery, reconcileCharacterSave, sameAuthorSnapshot, type CharacterAuthorRecovery, type CharacterAuthorSnapshot } from "./character-author-draft";
 import type { ProposalChoices } from "./character-proposals";
 import { useCharacterDraftStorage } from "./use-character-draft-storage";
 
@@ -83,11 +83,30 @@ export function useCharacterAuthorDraft(characterId: string, ownerId: string, de
       if (!dirtyRef.current) return true;
       await storage.flush();
       if (storage.isBlocked()) return false;
+      let editorAtSend = current.current;
+      let unfinishedAtSend = hasUnfinishedRhythm(editorAtSend.draft);
+      let sent = projectAuthorSnapshotForSave(editorAtSend, baseline.current.snapshot);
+      // An unfinished rhythm is browser-only until complete. In particular,
+      // never send a no-op PATCH or let autosave retry this same state forever.
+      const settleNoop = async () => {
+        if (!current.current || !baseline.current || !sameAuthorSnapshot(current.current, baseline.current.snapshot)) {
+          if (alive.current && !options.silent && current.current && hasUnfinishedRhythm(current.current.draft))
+            toast.push({ title: "Unfinished Daily rhythm", description: "Complete the row to save it. Your draft is retained in this browser.", tone: "error" });
+          return false;
+        }
+        await storage.clear(storage.revision.current);
+        // A field can change while clear waits for the storage lock. clear's
+        // revision guard preserves the new draft, and this guard preserves UI.
+        if (!current.current || !baseline.current || !sameAuthorSnapshot(current.current, baseline.current.snapshot)) return false;
+        dirtyRef.current = false;
+        if (alive.current) setDirty(false);
+        return true;
+      };
+      if (sameAuthorSnapshot(sent, baseline.current.snapshot)) return settleNoop();
       if (alive.current) setSaving(true);
       // The server compares this version while holding the row lock. A conflict
       // includes its current row, so recovery needs no racy follow-up GET.
       let expectedAuthoringRevision = baseline.current.authoringRevision;
-      let sent = current.current;
       const patch = () => charactersApi.update(characterId, { name: sent.draft.name, tags: sent.draft.tags, profile: sent.draft.profile, suggestedItems: sent.draft.suggestedItems, chatModel: sent.chatModel, expectedAuthoringRevision });
       let response = await patch();
       if (!response.ok) {
@@ -99,8 +118,11 @@ export function useCharacterAuthorDraft(characterId: string, ownerId: string, de
             authoringRevision: changed.character.authoringRevision,
           };
           expectedAuthoringRevision = changed.character.authoringRevision;
-          sent = current.current;
-          persist(sent);
+          editorAtSend = current.current;
+          unfinishedAtSend = hasUnfinishedRhythm(editorAtSend.draft);
+          sent = projectAuthorSnapshotForSave(editorAtSend, baseline.current.snapshot);
+          if (sameAuthorSnapshot(sent, baseline.current.snapshot)) return settleNoop();
+          persist(current.current);
           response = await patch();
         }
       }
@@ -129,8 +151,10 @@ export function useCharacterAuthorDraft(characterId: string, ownerId: string, de
       if (dirtyRef.current) storage.update({ base: acknowledged, authored: reconciled, serverUpdatedAt: response.data.character.updatedAt });
       else await storage.clear(storage.revision.current);
       // A new edit may land during clear: it already published its own UI state.
-      if (alive.current && !options.silent) toast.push({ title: "Character saved", tone: "success" });
-      return true;
+      if (alive.current && !options.silent) toast.push(unfinishedAtSend
+        ? { title: "Complete changes saved", description: "Unfinished Daily rhythm stays in this browser until you complete the row.", tone: "success" }
+        : { title: "Character saved", tone: "success" });
+      return !unfinishedAtSend;
     }).catch(() => { if (alive.current) toast.push({ title: "Save failed", description: "Your browser draft is retained for retry.", tone: "error" }); return false; })
       .finally(() => { writeCount.current -= 1; if (alive.current && !writeCount.current) setSaving(false); });
     tail.current = operation;
@@ -142,7 +166,11 @@ export function useCharacterAuthorDraft(characterId: string, ownerId: string, de
    * dirty and cannot leak into this immutable action input.
    */
   const prepareAction = async (): Promise<CharacterAuthoringActionDraft | null> => {
-    if (!(await save({ silent: true }))) return null;
+    if (!(await save({ silent: true }))) {
+      if (current.current && hasUnfinishedRhythm(current.current.draft) && alive.current && !pending.current && !storage.isBlocked())
+        toast.push({ title: "Finish Daily rhythm first", description: "Complete or remove the unfinished row before continuing.", tone: "error" });
+      return null;
+    }
     const saved = baseline.current;
     return saved
       ? { draft: structuredClone(saved.snapshot.draft), authoringRevision: saved.authoringRevision }
@@ -215,7 +243,11 @@ export function useCharacterAuthorDraft(characterId: string, ownerId: string, de
       load(fresh.data, null);
     } finally { transitionRef.current = false; if (alive.current) setTransitioning(false); }
   };
-  return { draft: authored?.draft ?? null, chatModel: authored?.chatModel ?? "", dirty, saving, recovery, storage, current,
+  const unfinishedRhythm = !!(dirty && authored && hasUnfinishedRhythm(authored.draft));
+  const canAutosave = !!(dirty && authored && baseline.current && (
+    sameAuthorSnapshot(authored, baseline.current.snapshot)
+    || !sameAuthorSnapshot(projectAuthorSnapshotForSave(authored, baseline.current.snapshot), baseline.current.snapshot)));
+  return { draft: authored?.draft ?? null, chatModel: authored?.chatModel ?? "", dirty, saving, unfinishedRhythm, canAutosave, recovery, storage, current,
     blocked: !storage.ready || storage.conflict || recovery !== null || transitioning,
     changeDraft: (draft: CharacterDraft) => { if (current.current) change({ ...current.current, draft }); },
     changeChatModel: (chatModel: string) => { if (current.current) change({ ...current.current, chatModel }); },

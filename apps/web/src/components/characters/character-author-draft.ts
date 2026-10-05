@@ -1,9 +1,21 @@
 import { z } from "zod";
+import { characterProfileObjectSchema, scheduleEntrySchema } from "@/contracts";
 import { characterDraftSchema, type CharacterDetail, type CharacterDraft } from "@/lib/client/api";
 import { resolveChatModelId } from "@/lib/narrative-models";
 import { applyCharacterProposal, proposalConflicts, type CharacterProposal, type ProposalChoices } from "./character-proposals";
 
-export const characterAuthorSnapshotSchema = z.object({ draft: characterDraftSchema, chatModel: z.string() });
+// The domain profile intentionally drops invalid rhythm rows. Browser recovery
+// must retain rows between keystrokes, including a temporarily cleared field on
+// an existing row. This schema only parses local editor state; API responses
+// and persisted profiles continue to use characterDraftSchema.
+const editorScheduleEntrySchema = scheduleEntrySchema.extend({ activity: z.string(), locationName: z.string() });
+export const characterEditorDraftSchema = characterDraftSchema.extend({
+  profile: characterProfileObjectSchema.extend({
+    schedule: z.array(editorScheduleEntrySchema.nullable().catch(null)).catch([]).default([])
+      .transform((entries) => entries.filter((entry): entry is z.infer<typeof editorScheduleEntrySchema> => entry !== null)),
+  }),
+});
+export const characterAuthorSnapshotSchema = z.object({ draft: characterEditorDraftSchema, chatModel: z.string() });
 export type CharacterAuthorSnapshot = z.infer<typeof characterAuthorSnapshotSchema>;
 export const characterAuthorRecoverySchema = z.object({
   base: characterAuthorSnapshotSchema,
@@ -13,6 +25,16 @@ export const characterAuthorRecoverySchema = z.object({
 export type CharacterAuthorRecovery = NonNullable<z.infer<typeof characterAuthorRecoverySchema>>;
 export const emptyAuthorRecovery = () => null;
 export const sameAuthorSnapshot = (a: CharacterAuthorSnapshot, b: CharacterAuthorSnapshot) => JSON.stringify(a) === JSON.stringify(b);
+export const hasUnfinishedRhythm = (draft: CharacterDraft): boolean =>
+  draft.profile.schedule.some((row) => !row.activity.trim() || !row.locationName.trim());
+
+/** Keep a valid saved rhythm as a unit until every edited row is complete.
+ * Rows have no stable ids, so matching an incomplete row by position could
+ * mistake a removal or reordering for deletion of a different saved row. */
+export function projectAuthorSnapshotForSave(editor: CharacterAuthorSnapshot, saved: CharacterAuthorSnapshot): CharacterAuthorSnapshot {
+  if (!hasUnfinishedRhythm(editor.draft)) return editor;
+  return { ...editor, draft: { ...editor.draft, profile: { ...editor.draft.profile, schedule: saved.draft.profile.schedule } } };
+}
 export function authorSnapshotFromDetail(detail: CharacterDetail): CharacterAuthorSnapshot {
   return { draft: characterDraftSchema.parse({ name: detail.name, tags: detail.tags, profile: detail.profile }), chatModel: resolveChatModelId(detail.chatModel) };
 }

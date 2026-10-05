@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { itemDefinitionSchema } from "@/contracts";
 import { characterDraftSchema, emptyCharacterDraft } from "@/lib/client/api";
 import { characterSaveSchema, characterSaveConflictSchema } from "@/lib/client/api/library";
-import { authorModelConflict, authorRecoveryDisposition, authorRecoveryProposal, rebaseAuthorRecovery, reconcileCharacterSave, type CharacterAuthorSnapshot } from "./character-author-draft";
+import { authorModelConflict, authorRecoveryDisposition, authorRecoveryProposal, characterAuthorRecoverySchema, hasUnfinishedRhythm, projectAuthorSnapshotForSave, rebaseAuthorRecovery, reconcileCharacterSave, type CharacterAuthorSnapshot } from "./character-author-draft";
 import { proposalConflicts } from "./character-proposals";
 
 const snapshot = (bio: string, chatModel = "model-a"): CharacterAuthorSnapshot => ({ draft: characterDraftSchema.parse({ name: "Iris", profile: { bio, creationBrief: "Original human concept" } }), chatModel });
@@ -45,6 +45,73 @@ describe("saved author recovery", () => {
     const choices = Object.fromEntries(changes.map((change) => [change.key, "current" as const]));
     expect(rebaseAuthorRecovery(server, record, choices)).toBeNull();
     expect(rebaseAuthorRecovery(server, record, choices, "proposed")).toEqual({ ...server, chatModel: "model-b" });
+  });
+
+  it("keeps an incomplete Daily rhythm row in browser recovery while persisted drafts still reject it", () => {
+    const complete = snapshot("Before");
+    const partial = {
+      ...complete,
+      draft: {
+        ...complete.draft,
+        profile: {
+          ...complete.draft.profile,
+          schedule: [{ startMinute: 540, endMinute: 1020, activity: "", locationName: "Dockside Café", days: [1, 3], kind: "work" as const, outfitPresetId: "work-look" }],
+        },
+      },
+    };
+    const recovered = characterAuthorRecoverySchema.parse({ base: complete, authored: partial, serverUpdatedAt: "version-1" });
+    expect(recovered?.authored.draft.profile.schedule).toEqual(partial.draft.profile.schedule);
+    expect(characterDraftSchema.parse(partial.draft).profile.schedule).toEqual([]);
+  });
+});
+
+describe("unfinished Daily rhythm save projection", () => {
+  const saved: CharacterAuthorSnapshot = {
+    ...snapshot("Saved"),
+    draft: {
+      ...snapshot("Saved").draft,
+      profile: {
+        ...snapshot("Saved").draft.profile,
+        schedule: [{ startMinute: 480, endMinute: 960, activity: "Bakery shift", locationName: "Market", days: [1, 2, 3], kind: "work", outfitPresetId: "work-look" }],
+      },
+    },
+  };
+  const incomplete: CharacterAuthorSnapshot = {
+    ...saved,
+    draft: {
+      ...saved.draft,
+      name: "Iris Vale",
+      profile: {
+        ...saved.draft.profile,
+        schedule: [{ startMinute: 540, endMinute: 1020, activity: "Morning shift", locationName: "", days: [1, 3], kind: "work", outfitPresetId: "work-look" }],
+      },
+    },
+  };
+
+  it("holds the entire saved rhythm while an incomplete row exists but keeps other edits saveable", () => {
+    expect(hasUnfinishedRhythm(incomplete.draft)).toBe(true);
+    const projected = projectAuthorSnapshotForSave(incomplete, saved);
+    expect(projected.draft.name).toBe("Iris Vale");
+    expect(projected.draft.profile.schedule).toEqual(saved.draft.profile.schedule);
+  });
+
+  it("retains the latest incomplete row after a delayed save acknowledgment", () => {
+    const sent = projectAuthorSnapshotForSave(incomplete, saved);
+    const acknowledged = characterDraftSchema.parse(sent.draft);
+    const reconciled = reconcileCharacterSave(incomplete.draft, sent.draft, acknowledged);
+    expect(reconciled.profile.schedule).toEqual(incomplete.draft.profile.schedule);
+    expect(reconciled.profile.schedule[0]).toMatchObject({ days: [1, 3], kind: "work", outfitPresetId: "work-look", activity: "Morning shift", locationName: "" });
+  });
+
+  it("allows a completed row with its day, kind, and outfit fields to persist", () => {
+    const row = incomplete.draft.profile.schedule[0];
+    if (!row) throw new Error("test fixture requires a rhythm row");
+    const complete: CharacterAuthorSnapshot = {
+      ...incomplete,
+      draft: { ...incomplete.draft, profile: { ...incomplete.draft.profile, schedule: [{ ...row, locationName: "Dockside Café" }] } },
+    };
+    expect(hasUnfinishedRhythm(complete.draft)).toBe(false);
+    expect(projectAuthorSnapshotForSave(complete, saved)).toEqual(complete);
   });
 });
 

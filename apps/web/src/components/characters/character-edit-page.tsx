@@ -211,7 +211,7 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
     else toast.push({ title: "Duplicate failed", description: result.error.message, tone: "error" });
   };
   const autosaveSignal = useMemo(() => ({ draft, chatModel }), [draft, chatModel]);
-  const autosave = useAutosave({ enabled: (detail.data?.mine ?? false) && !author.blocked, dirty, saving, save: () => save({ silent: true }), signal: autosaveSignal });
+  const autosave = useAutosave({ enabled: (detail.data?.mine ?? false) && !author.blocked && author.canAutosave, dirty, saving, save: () => save({ silent: true }), signal: autosaveSignal });
   const remove = async () => {
     setDeleting(true);
     await author.settled();
@@ -404,7 +404,12 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
         dirty={dirty}
         saving={saving}
         disabled={author.blocked}
-        status={author.blocked ? "Resolve recovered edits to save" : undefined}
+        status={author.blocked ? "Resolve recovered edits to save"
+          : author.unfinishedRhythm ? author.storage.notice
+            ? "Unfinished Daily rhythm is not saved. Keep this page open until browser storage returns or complete the row."
+            : saving ? "Saving complete changes; unfinished Daily rhythm stays in this browser"
+              : "Unfinished Daily rhythm stays in this browser until completed"
+            : undefined}
         onSave={() => { if (!author.isBlocked()) void save(); }}
       />
       <ConfirmDialog
