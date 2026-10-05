@@ -9,7 +9,12 @@ const mocks = vi.hoisted(() => ({ upload: vi.fn(), read: vi.fn(), toast: vi.fn()
 vi.mock("@/lib/client/api", () => ({ chatsApi: { uploadAttachment: mocks.upload } }));
 vi.mock("./attachment-file", () => ({ fileToAttachmentDataUrl: mocks.read }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ push: mocks.toast }) }));
-vi.mock("@/components/ui/entity-image", () => ({ EntityImage: ({ alt }: { alt: string }) => <span role="img" aria-label={alt} /> }));
+vi.mock("@/components/ui/entity-image", () => {
+  function EntityImage({ alt }: { alt: string }) {
+    return <span role="img" aria-label={alt} />;
+  }
+  return { EntityImage };
+});
 
 type Props = ComponentProps<typeof ChatComposer>;
 type HarnessProps = Partial<Pick<Props, "isMobile" | "archived" | "ready" | "canStop" | "canAttachPhotos" | "sending" | "stopping" | "isCurrent" | "send" | "stopReply" | "openRemember">> & {
