@@ -43,7 +43,7 @@ acceptance itself, which makes the explicit build action available.
   asked for one routinely resolved it as a glance back over the shoulder, undoing the back view it
   was meant to produce. The replacement states the resting geometry the shot already has instead of
   naming a motion away from something, which is what rule 3 below actually requires.
-- The two wardrobe states are `clothed` (as the portrait is dressed) and `bare` (undressed).
+- The two wardrobe states are `clothed` (the saved default outfit at full length) and `bare` (undressed).
   `bare` carries `intimate: true`, and that flag is the single gate for three things: the age
   refusal, the intimate reveal, and eligibility to be sent to a lane running without intimate
   allowance.
@@ -62,8 +62,12 @@ The portrait-variant lane's machinery pointed at a fixed camera
 - The cut comes from `buildStandaloneSubjectCut` **directly**, under the angle's own camera and
   camera id — not `buildStandaloneLaneCut`, whose intimate consent gate is welded shut for every
   standalone lane.
-- `clothed` loads the saved default outfit exactly as the variant lane does. `bare` passes **no
-  garments**, so the coverage readout reads fully bare and the adapter's exposure facts state it;
+- `clothed` materializes the saved default outfit through the shared garment owner at the fixed
+  `full_figure` framing. In this lane, its visible garment identities, authored descriptions and visual appearance
+  notes therefore reach the compiled request, including a lower-body piece an accepted bust portrait
+  cannot show. The portrait remains the identity anchor and supplies only the clothing style it visibly
+  establishes; the saved outfit is authoritative for unseen clothing. `bare` passes **no garments**,
+  so the coverage readout reads fully bare and the adapter's exposure facts state it;
   no prompt text asserts nudity — except the `civitai/qwen-image-2.1` dialect
   (`qwen_21_instruction_edit`), which states it explicitly since this endpoint pairs no anatomy
   LoRA for `bare` (owner ruling 2026-10-01; see [../prompt-programs.md](../prompt-programs.md)
@@ -78,8 +82,10 @@ The portrait-variant lane's machinery pointed at a fixed camera
   resolves. On every other model it runs on the anatomy LoRA paired with
   `qwen/qwen-image-edit-2511`, and a pairing that cannot be assembled fails that view alone, with
   the missing leg's own words; the clothed views are unaffected.
-- The instruction is the angle clause, the wardrobe clause and the backdrop clause, name-bound. The
-  compiler supplies the identity lock (adapted to the angle's face visibility), the age anchor and
+- The instruction is the angle clause, the wardrobe clause and the backdrop clause, name-bound. A
+  clothed view is a `subject.wardrobe` edit, so the compiler never asks it to preserve the saved
+  garment facts unchanged from the portrait source while it supplies those facts as the requested
+  outfit. The compiler supplies the identity lock (adapted to the angle's face visibility), the age anchor and
   the exposure facts; none of them is hand-written. On `civitai/qwen-image-2.1`, `back_full`'s
   `hidden` face visibility drops "face" from the identity lock — asking the identity images for
   skin tone and apparent age only, and stating positively that the face stays hidden for this shot

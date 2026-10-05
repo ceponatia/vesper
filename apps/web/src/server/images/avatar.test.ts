@@ -46,6 +46,7 @@ import {
   loadDefaultWardrobeWithRevisions,
   wardrobeOutfitText,
 } from "./avatar";
+import { standaloneWardrobeGarments } from "./avatar-wardrobe";
 import { AVATAR_REPLAY_REFUSAL_TEXT } from "./avatar-replay";
 import { resolveImageProfileForTask } from "./model-profiles";
 import { renderImageIntent } from "./render-intent";
@@ -99,6 +100,41 @@ describe("wardrobeOutfitText (the chat scenario's Starting Outfit phrase)", () =
 
   it("is empty for an empty wardrobe", () => {
     expect(wardrobeOutfitText([])).toBe("");
+  });
+});
+
+describe("standalone wardrobe garment projection", () => {
+  it("keeps a bounded saved-detail garment identifiable, includes below-waist clothing only in a full figure, and leaves ordinary lanes name-only", () => {
+    const corset = {
+      name: "obsidian corset",
+      description: `hand-stitched corset with ${"intricate black lace and boned satin panels ".repeat(4)}`,
+      appearance: "matte silk trim",
+      coverage: ["chest", "waist"],
+      layer: 1,
+    };
+    const skirt = {
+      name: "black frilly skirt",
+      description: "a separate black frilly skirt",
+      coverage: ["pelvis", "thighs"],
+      layer: 1,
+    };
+    const input = { characterId: "chr-1", wardrobe: [corset, skirt] };
+
+    const detailedFullFigure = standaloneWardrobeGarments({ ...input, framing: "full_figure", includeSavedDetails: true });
+    const detailedNames = detailedFullFigure.store.instances.map((instance) => instance.name);
+    expect(detailedNames).toHaveLength(2);
+    expect(detailedNames[0]).toContain("obsidian corset");
+    expect(detailedNames[0]).toContain("hand-stitched corset");
+    expect(detailedNames[0]).toContain("matte silk trim");
+    expect(detailedNames[0]?.length).toBeLessThanOrEqual(120);
+    expect(detailedNames[0]).not.toBe("garment");
+    expect(detailedNames).toContain("a separate black frilly skirt");
+
+    const detailedWaistUp = standaloneWardrobeGarments({ ...input, framing: "waist_up", includeSavedDetails: true });
+    expect(detailedWaistUp.store.instances.map((instance) => instance.name)).toEqual([detailedNames[0]]);
+
+    const ordinaryFullFigure = standaloneWardrobeGarments({ ...input, framing: "full_figure" });
+    expect(ordinaryFullFigure.store.instances.map((instance) => instance.name)).toEqual([corset.name, skirt.name]);
   });
 });
 

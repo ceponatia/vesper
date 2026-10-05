@@ -21,7 +21,7 @@ import type { VisualStateLaneGarments } from "@/server/visual-state";
  * The default-outfit wardrobe as the image lanes load it, and its one mapping
  * onto the shared worn-item shape.
  *
- * Nothing here phrases a prompt. A standalone render uses the full wardrobe
+ * A standalone render uses the full wardrobe
  * for coverage and camera perception, then materializes the visible rows into
  * the same garment-owner contract a chat lane uses. Both halves consume
  * {@link toWornInputs}, so garment identity cannot drift from what the cut says
@@ -82,6 +82,53 @@ export interface AvatarWardrobeItem {
  */
 export function wardrobeGarmentKey(item: AvatarWardrobeItem, index: number): string {
   return item.garmentId ?? `w${index}`;
+}
+
+/**
+ * For a reference view, keep the saved item's name and authored visual detail
+ * together in the garment fact. The description may already contain the name;
+ * avoid repeating it in that case. The adapter supplies a subtype label when
+ * needed, so it does not need to be embedded in this name.
+ */
+function wardrobeVisualPhrase(item: AvatarWardrobeItem): string {
+  const name = item.name.trim();
+  const description = item.description?.trim();
+  const lead =
+    description === undefined || description.length === 0 || description.toLowerCase() === name.toLowerCase()
+      ? name
+      : description.toLowerCase().includes(name.toLowerCase())
+        ? description
+        : `${name}: ${description}`;
+  const appearance = item.appearance?.trim();
+  const phrase = appearance === undefined || appearance.length === 0 || lead.toLowerCase().includes(appearance.toLowerCase())
+    ? lead
+    : `${lead} (${appearance})`;
+  // Garment instances cap their name at 120 characters. Crossing that bound
+  // makes the store replace the whole phrase with "garment", losing identity.
+  if (phrase.length <= 120) return phrase;
+  const boundedName = name.slice(0, 120);
+  const descriptionDetail = description === undefined || description.length === 0
+    || description.toLowerCase() === name.toLowerCase()
+    ? undefined
+    : description;
+  const appearanceDetail = appearance === undefined || appearance.length === 0
+    || appearance.toLowerCase() === name.toLowerCase()
+    || appearance.toLowerCase() === descriptionDetail?.toLowerCase()
+    ? undefined
+    : appearance;
+  if (descriptionDetail === undefined || appearanceDetail === undefined) {
+    const detail = appearanceDetail ?? descriptionDetail;
+    const room = 120 - boundedName.length - 2;
+    return detail === undefined || room <= 0 ? boundedName : `${boundedName}: ${detail.slice(0, room).trimEnd()}`;
+  }
+  const room = 120 - boundedName.length - 4; // ": " and "; "
+  if (room < 2) return boundedName;
+  // Reserve a short description excerpt, then give explicit appearance first
+  // claim on the remaining space. A long description must not erase trim or color.
+  const reservedDescription = Math.min(descriptionDetail.length, Math.max(1, Math.floor(room / 3)));
+  const appearanceLength = Math.min(appearanceDetail.length, room - reservedDescription);
+  const descriptionLength = Math.min(descriptionDetail.length, room - appearanceLength);
+  return `${boundedName}: ${descriptionDetail.slice(0, descriptionLength).trimEnd()}; ${appearanceDetail.slice(0, appearanceLength).trimEnd()}`;
 }
 
 function clampWornLayer(layer: number): ClothingLayer {
@@ -152,6 +199,8 @@ export function standaloneWardrobeGarments(input: {
   readonly characterId: string;
   readonly wardrobe: ReadonlyArray<AvatarWardrobeItem>;
   readonly framing: VisualFramingBand;
+  /** Reference views need saved visual detail absent from a cropped portrait. */
+  readonly includeSavedDetails?: boolean;
 }): VisualStateLaneGarments {
   const worn = toWornInputs(input.wardrobe);
   const visibility = resolveGarmentVisibility(worn);
@@ -173,7 +222,8 @@ export function standaloneWardrobeGarments(input: {
   for (const row of visibleRows) {
     seeds.set(row.definitionId, {
       definitionId: row.definitionId,
-      name: row.item.name,
+      // Other standalone lanes retain their existing name-only garment facts.
+      name: input.includeSavedDetails === true ? wardrobeVisualPhrase(row.item) : row.item.name,
       coverage: row.item.coverage,
       ...(row.item.hairOcclusion === undefined ? {} : { hairOcclusion: row.item.hairOcclusion }),
       ...(row.item.category === undefined ? {} : { categoryId: row.item.category }),

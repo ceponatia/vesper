@@ -163,6 +163,17 @@ describe("the reference view registry", () => {
   it("marks exactly the undressed wardrobe intimate", () => {
     expect(referenceViewWardrobeEntries.filter((entry) => entry.intimate).map((entry) => entry.id)).toEqual(["bare"]);
   });
+
+  it("takes a clothed view's outfit from saved wardrobe facts while using the portrait only for visible consistency", () => {
+    const clothed = referenceViewWardrobeEntries.find((entry) => entry.id === "clothed");
+    expect(clothed?.instruction).toContain("saved outfit");
+    expect(clothed?.instruction).toContain("visible in the reference");
+    expect(clothed?.instruction).not.toContain("exactly the clothing the reference shows");
+  });
+
+  it("keeps reviewed views current before owner-graded output evidence for the outfit-authority change", () => {
+    expect(REFERENCE_VIEW_GENERATION_VERSION).toBe(1);
+  });
 });
 
 describe("the phrasing rules that keep a view from painting a second person", () => {
