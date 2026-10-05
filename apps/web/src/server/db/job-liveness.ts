@@ -20,7 +20,7 @@ import { jobs } from "./schema";
  * into its render, wedged that chat's scene rendering for good).
  *
  * So liveness is bounded exactly as the per-user concurrency cap already bounds
- * its slot count (`server/api/concurrency.ts` — same constant, same reasoning):
+ * its slot count (`job-slots.ts` — same constant, same reasoning):
  * a job whose heartbeat is older than {@link JOB_STALE_MS} is presumed dead and
  * no longer blocks a new one. Active runners refresh that timestamp, so a long
  * healthy render keeps its lease while a dead process releases it.
