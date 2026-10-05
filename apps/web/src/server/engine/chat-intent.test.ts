@@ -187,7 +187,7 @@ describe("readSceneMovement (bounded combined scene read, #704)", () => {
     try {
       result = readSceneMovement(input);
     } finally {
-      normalizedChars = replace.mock.contexts.reduce((total, receiver) => total + String(receiver).length, 0);
+      normalizedChars = replace.mock.contexts.reduce<number>((total, receiver) => total + String(receiver).length, 0);
       negationCalls = negation.mock.calls.length;
       irrealisCalls = irrealis.mock.calls.length;
       replace.mockRestore();

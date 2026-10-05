@@ -53,7 +53,7 @@ describe("chat input evidence primitives", () => {
     try {
       for (const candidate of candidates) results.push(chatEvidenceCandidateIsHistorical(sentence, candidate));
     } finally {
-      normalizedChars = replace.mock.contexts.reduce((total, receiver) => total + String(receiver).length, 0);
+      normalizedChars = replace.mock.contexts.reduce<number>((total, receiver) => total + String(receiver).length, 0);
       replace.mockRestore();
     }
     expect(results).toEqual(candidates.map(() => false));
