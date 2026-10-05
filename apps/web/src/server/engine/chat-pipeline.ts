@@ -83,9 +83,9 @@ import { CHAT_ATTACHMENTS_MAX, describeChatPhotos } from "./chat-vision";
 import {
   buildChatReplyGates,
   deriveChatSensoryAllowance,
-  detectSceneMovement,
-  detectWithinPlaceMovement,
   mentionsCharacter,
+  readSceneMovement,
+  SCENE_MOVEMENT_MAX_INPUT_CHARS,
   spokeInReply,
 } from "./chat-intent";
 import { reconcileMessageMemory } from "./chat-memory";
@@ -698,8 +698,19 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
       narratorInput,
       playerNames: [player.name],
     };
-    const movedTo = playerContent ? detectSceneMovement(playerContent, sceneMovementContext) : null;
-    const withinPlaceMove = playerContent ? detectWithinPlaceMovement(playerContent, sceneMovementContext) : null;
+    const movementRead = playerContent ? readSceneMovement(playerContent, sceneMovementContext) : null;
+    if (movementRead?.status === "input_too_large") {
+      sink.push(
+        diag(
+          "warn",
+          "chat_scene.movement.degraded",
+          `movement read skipped: input exceeds the ${SCENE_MOVEMENT_MAX_INPUT_CHARS}-UTF-16-code-unit supported size`,
+          { context: { chars: playerContent.length, maxChars: SCENE_MOVEMENT_MAX_INPUT_CHARS } },
+        ),
+      );
+    }
+    const movedTo = movementRead?.place ?? null;
+    const withinPlaceMove = movementRead?.withinPlace ?? null;
     const preSceneCurrent = baseScenario.sceneMemory.current;
     const nextSceneMemory = movedTo ? switchScenePlace(baseScenario.sceneMemory, movedTo) : baseScenario.sceneMemory;
     const sceneChanged =

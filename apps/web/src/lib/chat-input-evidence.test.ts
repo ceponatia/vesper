@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  chatEvidenceCandidateIsHistorical,
   chatEvidenceCandidateFlags,
   chatEvidenceSentences,
   hasChatEvidenceNegation,
@@ -40,5 +41,22 @@ describe("chat input evidence primitives", () => {
     const plainPast = "I touched her cheek.";
     expect(chatEvidenceCandidateFlags(perfect, perfect.indexOf("touched")).historical).toBe(true);
     expect(chatEvidenceCandidateFlags(plainPast, plainPast.indexOf("touched")).historical).toBe(false);
+  });
+
+  it("normalizes only bounded candidate windows across a 100,000-character sentence", () => {
+    const sentence = "x".repeat(100_000);
+    const candidates = [1_000, 10_000, 25_000, 40_000, 55_000, 70_000, 85_000, 99_000];
+    const replace = vi.spyOn(String.prototype, "replace");
+    let normalizedChars = 0;
+    const results: boolean[] = [];
+
+    try {
+      for (const candidate of candidates) results.push(chatEvidenceCandidateIsHistorical(sentence, candidate));
+    } finally {
+      normalizedChars = replace.mock.contexts.reduce((total, receiver) => total + String(receiver).length, 0);
+      replace.mockRestore();
+    }
+    expect(results).toEqual(candidates.map(() => false));
+    expect(normalizedChars).toBeLessThanOrEqual(80 * candidates.length);
   });
 });

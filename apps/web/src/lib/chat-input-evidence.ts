@@ -81,9 +81,10 @@ export function hasChatEvidenceIrrealis(sentence: string): boolean {
  * as prior/background action.
  */
 export function chatEvidenceCandidateIsHistorical(sentence: string, candidateIndex: number): boolean {
-  const text = normalizeChatEvidenceText(sentence);
   const start = Math.max(0, candidateIndex - 80);
-  const before = text.slice(start, candidateIndex);
+  // Only this bounded window can affect the result. Normalizing an entire long
+  // sentence for each candidate makes a sequence of verbs quadratic.
+  const before = normalizeChatEvidenceText(sentence.slice(start, candidateIndex));
   return (
     /(?:\b(?:have|has|had)\b|['’](?:ve|d))\s+(?:[\p{L}\p{N}'-]+\s+){0,3}$/iu.test(before) ||
     /\bused to\s+(?:[\p{L}\p{N}'-]+\s+){0,2}$/iu.test(before)

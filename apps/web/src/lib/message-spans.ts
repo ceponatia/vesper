@@ -251,20 +251,41 @@ function trimmedRange(text: string, rawStart: number, rawEnd: number): { body: s
  */
 function walkMessageSpans(text: string, context: MessageSpanContext): SpanEntry[] {
   const entries: SpanEntry[] = [];
-  let buf = "";
+  // The next closer for each sigil at each offset. In particular, repeatedly
+  // searching for a missing `))` after every `((` is quadratic on malformed
+  // narration. Reverse indexing preserves the earliest-close grammar.
+  const nextQuote = new Int32Array(text.length + 1);
+  const nextStar = new Int32Array(text.length + 1);
+  const nextUnderscore = new Int32Array(text.length + 1);
+  const nextDoubleParen = new Int32Array(text.length + 1);
+  let quote = -1;
+  let star = -1;
+  let underscore = -1;
+  let doubleParen = -1;
+  for (let k = text.length; k >= 0; k -= 1) {
+    if (text[k] === '"') quote = k;
+    if (text[k] === "*") star = k;
+    if (text[k] === "_") underscore = k;
+    if (text[k] === ")" && text[k + 1] === ")") doubleParen = k;
+    nextQuote[k] = quote;
+    nextStar[k] = star;
+    nextUnderscore[k] = underscore;
+    nextDoubleParen[k] = doubleParen;
+  }
   // Where the current narration buffer began. The buffer only ever accumulates
   // CONTIGUOUS input (each append starts where the previous one ended), so one
   // start index plus the buffer length always bounds its raw text.
   let bufStart = 0;
+  let bufEnd = 0;
   const append = (piece: string, at: number): void => {
-    if (buf.length === 0) bufStart = at;
-    buf += piece;
+    if (bufEnd === bufStart) bufStart = at;
+    bufEnd = at + piece.length;
   };
   const flush = (): void => {
-    if (buf.length === 0) return;
-    const { body, start, end } = trimmedRange(text, bufStart, bufStart + buf.length);
+    if (bufEnd === bufStart) return;
+    const { body, start, end } = trimmedRange(text, bufStart, bufEnd);
     if (body) entries.push({ span: { kind: "narration", text: body }, start, end });
-    buf = "";
+    bufStart = bufEnd;
   };
   const pushSigil = (span: MessageSpan, innerStart: number, innerEnd: number): void => {
     const { start, end } = trimmedRange(text, innerStart, innerEnd);
@@ -277,7 +298,7 @@ function walkMessageSpans(text: string, context: MessageSpanContext): SpanEntry[
 
     // OOC — double parens only (a single `(` stays narration).
     if (ch === "(" && text[i + 1] === "(") {
-      const close = text.indexOf("))", i + 2);
+      const close = nextDoubleParen[i + 2] ?? -1;
       if (close !== -1) {
         const inner = text.slice(i + 2, close).trim();
         if (inner) {
@@ -293,7 +314,7 @@ function walkMessageSpans(text: string, context: MessageSpanContext): SpanEntry[
 
     // Speech — the outermost `"..."` wins over any sigils nested inside it.
     if (ch === '"') {
-      const close = text.indexOf('"', i + 1);
+      const close = nextQuote[i + 1] ?? -1;
       if (close !== -1) {
         const inner = text.slice(i + 1, close).trim();
         if (inner) {
@@ -309,7 +330,7 @@ function walkMessageSpans(text: string, context: MessageSpanContext): SpanEntry[
 
     // Thought / comms / styled emphasis.
     if (ch === "*") {
-      const close = text.indexOf("*", i + 1);
+      const close = nextStar[i + 1] ?? -1;
       if (close !== -1) {
         const inner = text.slice(i + 1, close).trim();
         if (inner) {
@@ -326,7 +347,7 @@ function walkMessageSpans(text: string, context: MessageSpanContext): SpanEntry[
 
     // Italic styling only.
     if (ch === "_") {
-      const close = text.indexOf("_", i + 1);
+      const close = nextUnderscore[i + 1] ?? -1;
       if (close !== -1) {
         const inner = text.slice(i + 1, close).trim();
         if (inner) {
