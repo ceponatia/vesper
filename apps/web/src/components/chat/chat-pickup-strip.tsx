@@ -26,6 +26,7 @@ const PICKUP_OPTIONS: { label: string; amount: ChatSkipAmount | null }[] = [
  * ("→ Friday evening") so a skip is never a leap in the dark.
  */
 export function ChatPickupStrip({
+  compact = false,
   who,
   busy,
   clock,
@@ -33,6 +34,7 @@ export function ChatPickupStrip({
   onPick,
   onInitiative,
 }: {
+  compact?: boolean;
   who: string;
   busy: boolean;
   /** Current story clock + anchor, for the landing preview on each chip. */
@@ -59,11 +61,12 @@ export function ChatPickupStrip({
   const landings = clock || simClock != null ? PICKUP_OPTIONS.filter((opt) => opt.amount !== null) : [];
   return (
     <div className="flex flex-col gap-0.5">
-      <div role="group" aria-label={`Pick up with ${who}`} className="flex flex-wrap items-center gap-1.5">
-        <span className="text-xs text-paper-500">Pick up:</span>
+      <div role="group" aria-label={`Pick up with ${who}`} className={compact ? "grid grid-cols-2 gap-1.5" : "flex flex-wrap items-center gap-1.5"}>
+        <span className={compact ? "col-span-2 text-xs text-paper-500" : "text-xs text-paper-500"}>Pick up:</span>
         {PICKUP_OPTIONS.map((opt) => (
-          <Button key={opt.label} size="sm" variant="quiet" disabled={busy} title={landing(opt.amount)} onClick={() => onPick(opt.amount)}>
+          <Button style={compact ? { height: "auto", minHeight: 44, gap: 2 } : undefined} className={compact ? "flex-col items-start px-2 py-2 text-left" : undefined} key={opt.label} size="sm" variant="quiet" disabled={busy} title={landing(opt.amount)} onClick={() => onPick(opt.amount)}>
             {opt.label}
+            {compact && opt.amount ? <span className="text-[11px] text-paper-500">{landing(opt.amount)}</span> : null}
           </Button>
         ))}
         {onInitiative ? (
@@ -73,7 +76,7 @@ export function ChatPickupStrip({
             disabled={busy}
             onClick={onInitiative}
             title={`${who} reaches out first — with their own reasons`}
-            className="text-accent-300"
+            className={compact ? "col-span-2 min-h-11 justify-start text-accent-300" : "text-accent-300"}
           >
             Let {who} start <span aria-hidden>✦</span>
           </Button>
@@ -81,7 +84,7 @@ export function ChatPickupStrip({
       </div>
       {/* Landing previews visible without hover (the title tooltips above are invisible on
           touch, so a phone tap used to commit to a skip blind). */}
-      {landings.length > 0 ? (
+      {!compact && landings.length > 0 ? (
         <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[10px] text-paper-600">
           {landings.map((opt) => (
             <span key={opt.label}>

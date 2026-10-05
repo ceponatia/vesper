@@ -1,10 +1,10 @@
 "use client";
 
-import type { TextareaHTMLAttributes } from "react";
+import type { ComponentProps } from "react";
 import { cx } from "./cx";
 import { controlClass } from "./input";
 
-export function Textarea({ className, rows = 4, style, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea({ className, rows = 4, style, ...rest }: ComponentProps<"textarea">) {
   return (
     <textarea
       rows={rows}

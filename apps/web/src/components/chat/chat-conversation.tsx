@@ -7,12 +7,14 @@ import {
   CHAT_DEFAULT_CALENDAR_START,
   CHAT_SKIP_MINUTES,
   chatCapabilitiesForLane,
+  chatGameTime,
+  formatChatTime,
   formatChatMoment,
   type ChatSkipAmount,
 } from "@/contracts";
 import { charactersApi, chatsApi, type ApiResult, type ChatWorld } from "@/lib/client/api";
 import { resolveChatModelId } from "@/lib/narrative-models";
-import { formatStoryClockShort, storyClockAt } from "@/lib/simulation/clock";
+import { formatStoryClockShort, storyCalendarParams, storyClockAt } from "@/lib/simulation/clock";
 import { decideDraftSeed } from "@/components/hooks/draft-seed";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { useIsAdmin } from "@/components/hooks/use-is-admin";
@@ -45,6 +47,7 @@ import { cx } from "@/components/ui/cx";
 import { Dialog } from "@/components/ui/dialog";
 import { EntityImage } from "@/components/ui/entity-image";
 import { ErrorState } from "@/components/ui/error-state";
+import { MoodChip } from "@/components/ui/mood-chip";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { Sheet } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -230,6 +233,9 @@ export function ChatConversation({ chatId }: { chatId: string }) {
   const sceneModelChainRef = useRef<Promise<void>>(Promise.resolve());
   /** Wraps the menu trigger + desktop popover, for the popover's outside-click test. */
   const menuWrapRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const attachInputRef = useRef<HTMLInputElement>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement>(null);
 
   const { scrollRef, contentRef, pinned, setPinned, pin, preparePrepend, onScroll, jumpToLatest } =
     useChatScroll(chatId, lines);
@@ -582,45 +588,6 @@ export function ChatConversation({ chatId }: { chatId: string }) {
     }
   };
 
-  /** Menu actions close the menu, then open their surface (dialog/modal). */
-  const menuAction = (open: () => void) => () => {
-    setMenuOpen(false);
-    open();
-  };
-  const menuBody = (
-    <ConversationMenu
-      chatModel={chatModel}
-      onChatModelChange={saveChatModel}
-      narratorPromptControl={isAdmin ? <NarratorPromptSelect selection={narratorPrompt} /> : undefined}
-      agentReasoningControl={isAdmin ? <AgentReasoningSelect chatId={chatId} /> : undefined}
-      sceneComposerControl={isAdmin ? <SceneComposerSelect chatId={chatId} /> : undefined}
-      hasState={chatState !== null}
-      archived={archived}
-      archiveBusy={archiveBusy}
-      skipBusy={skipBusy || sending}
-      onScenario={menuAction(() => setScenarioOpen(true))}
-      onStateTools={menuAction(() => setToolsOpen(true))}
-      onRelationship={menuAction(() => setRelationshipOpen(true))}
-      onTimeSkip={(amount) => {
-        setMenuOpen(false);
-        void skipTime(amount);
-      }}
-      onRename={menuAction(() => setRenameOpen(true))}
-      onArchiveToggle={() => void toggleArchived()}
-      onDelete={menuAction(() => setDeleteOpen(true))}
-      onInspector={
-        isAdmin
-          ? // Open the inspector in a NEW tab so it never unmounts the live conversation
-            // (a same-tab navigation would tear down a streaming reply / the composer).
-            menuAction(() => window.open(`/chat/${chatId}/inspector`, "_blank", "noopener,noreferrer"))
-          : undefined
-      }
-      onPermissions={isAdmin ? menuAction(() => setPermissionsOpen(true)) : undefined}
-      onRoster={menuAction(() => setRosterOpen(true))}
-      privacyMode={privacyMode}
-      onTogglePrivacy={() => setPrivacyMode(!privacyMode)}
-    />
-  );
   const roster = bootstrap.data?.roster ?? [];
   const capabilities = bootstrap.data?.chat.capabilities ?? chatCapabilitiesForLane(simRouted);
   // The dialogue-tag vocabulary for rendering replies: every roster member's name (primary
@@ -641,6 +608,134 @@ export function ChatConversation({ chatId }: { chatId: string }) {
     : chatState
       ? formatChatMoment(chatState.clockMinutes, chatState.calendarStart)
       : "";
+
+  const mobileClockLabel = (() => {
+    if (!chatState) return "";
+    const sim = chatState.simClock;
+    if (sim && !sim.calendarStart) return formatStoryClockShort(storyClockAt(sim.storySecond));
+    const params = sim?.calendarStart != null
+      ? storyCalendarParams(sim.storySecond, sim.calendarStart)
+      : { clockMinutes: chatState.clockMinutes, calendarStart: chatState.calendarStart };
+    const time = chatGameTime(params.clockMinutes, params.calendarStart);
+    return `${time.weekday.slice(0, 3)} · ${formatChatTime(time)}`;
+  })();
+
+  // Restore focus after the sheet unmounts, unless a newly opened dialog has
+  // already claimed it. Draft/mode actions return directly to composition.
+  const closeMenu = (compose = false) => {
+    setMenuOpen(false);
+    requestAnimationFrame(() => {
+      if (!isCurrent() || document.activeElement !== document.body) return;
+      if (compose) composerInputRef.current?.focus();
+      else menuTriggerRef.current?.focus();
+    });
+  };
+  const timeSkipLanding = (amount: ChatSkipAmount) => {
+    const sim = chatState?.simClock;
+    if (sim?.calendarStart != null) {
+      const params = storyCalendarParams(sim.storySecond + CHAT_SKIP_MINUTES[amount] * 60, sim.calendarStart);
+      return formatChatMoment(params.clockMinutes, params.calendarStart);
+    }
+    if (sim) return formatStoryClockShort(storyClockAt(sim.storySecond + CHAT_SKIP_MINUTES[amount] * 60));
+    return chatState ? formatChatMoment(chatState.clockMinutes + CHAT_SKIP_MINUTES[amount], chatState.calendarStart) : "";
+  };
+  const pickupControl = ready && !archived && lines.length > 0 && !pickupDismissed && !sending ? (
+    <ChatPickupStrip
+      who={who} busy={skipBusy} compact={isMobile}
+      clock={chatState ? { clockMinutes: chatState.clockMinutes, calendarStart: chatState.calendarStart } : undefined}
+      simClock={chatState?.simClock ?? null}
+      onPick={(amount) => {
+        if (isMobile) closeMenu();
+        if (amount === null) setPickupDismissed(true);
+        else void skipTime(amount);
+      }}
+      onInitiative={() => { if (isMobile) closeMenu(); void requestInitiative(); }}
+    />
+  ) : null;
+  const mobileActions = isMobile && !archived ? (
+    <div className="flex flex-col gap-3 border-b border-ink-600 px-2 pt-1 pb-3">
+      <section aria-label="Continue the conversation" className="flex flex-col gap-1.5">
+        <h3 className="text-xs font-medium tracking-wide text-paper-400 uppercase">Continue</h3>
+        {chatState ? <MoodChip emotion={chatState.emotion} className="text-xs" /> : null}
+        {pickupControl}
+        {wantsSay && !sending ? (
+          <Button variant="quiet" className="min-h-11 justify-start" onClick={() => { closeMenu(); void letThemSpeak(); }}>
+            Let {who} speak
+          </Button>
+        ) : null}
+        {lines.length === 0 ? (
+          <Button variant="quiet" className="min-h-11 justify-start" disabled={sending || !ready} onClick={() => { closeMenu(); void promptCharacter(); }}>
+            Prompt {who}
+          </Button>
+        ) : canGoOn ? (
+          <Button variant="quiet" className="min-h-11 justify-start" onClick={() => { closeMenu(); void goOn(); }}>Go on →</Button>
+        ) : null}
+        {chatState && capabilities.canUseLegacyActionBeats ? (
+          <div aria-label="Suggestions" className="[&_button]:min-h-11"><ActionChips busy={actionBusy} disabled={sending} onAction={(a) => { closeMenu(); void runAction(a); }} /></div>
+        ) : null}
+      </section>
+      <section aria-label="Message options" className="flex flex-col gap-1.5">
+        <h3 className="text-xs font-medium tracking-wide text-paper-400 uppercase">Message</h3>
+        <Button variant="quiet" className="min-h-11 justify-start" disabled={!ready || attachments.length > 0} aria-pressed={narratorMode}
+          title={attachments.length > 0 ? "Photos send as you — remove them to write narration" : undefined}
+          onClick={() => { setNarratorMode((v) => !v); closeMenu(true); }}>
+          {narratorMode ? "Write as: Narrator" : "Write as: You"}
+        </Button>
+        {attachments.length > 0 ? <p className="text-xs text-paper-500">Remove the staged photos to write as the narrator.</p> : null}
+        {capabilities.canAttachPhotos ? (
+          <Button variant="quiet" className="min-h-11 justify-start" disabled={!ready || attachBusy || attachments.length >= 4 || narratorMode}
+            title={narratorMode ? "Switch back to You to attach a photo" : "Up to 4 photos per message"}
+            onClick={() => { attachInputRef.current?.click(); closeMenu(true); }}>Attach a photo</Button>
+        ) : null}
+        {capabilities.canAttachPhotos && (narratorMode || attachBusy || attachments.length >= 4) ? (
+          <p className="text-xs text-paper-500">{narratorMode ? "Switch back to You to attach a photo." : attachBusy ? "Uploading photos…" : "Four photos are staged. Remove one to attach another."}</p>
+        ) : null}
+        <Button variant="quiet" className="min-h-11 justify-start" disabled={!ready} onClick={() => { closeMenu(); openRemember(""); }}>Remember this…</Button>
+      </section>
+    </div>
+  ) : undefined;
+
+  /** Menu actions close the menu, then open their surface (dialog/modal). */
+  const menuAction = (open: () => void) => () => {
+    closeMenu();
+    open();
+  };
+  const menuBody = (
+    <ConversationMenu
+      mobileActions={mobileActions}
+      timeSkipLanding={isMobile && chatState ? timeSkipLanding : undefined}
+      chatModel={chatModel}
+      onChatModelChange={saveChatModel}
+      narratorPromptControl={isAdmin ? <NarratorPromptSelect selection={narratorPrompt} /> : undefined}
+      agentReasoningControl={isAdmin ? <AgentReasoningSelect chatId={chatId} /> : undefined}
+      sceneComposerControl={isAdmin ? <SceneComposerSelect chatId={chatId} /> : undefined}
+      hasState={chatState !== null}
+      archived={archived}
+      archiveBusy={archiveBusy}
+      skipBusy={skipBusy || sending}
+      onScenario={menuAction(() => setScenarioOpen(true))}
+      onStateTools={menuAction(() => setToolsOpen(true))}
+      onRelationship={menuAction(() => setRelationshipOpen(true))}
+      onTimeSkip={(amount) => {
+        closeMenu();
+        void skipTime(amount);
+      }}
+      onRename={menuAction(() => setRenameOpen(true))}
+      onArchiveToggle={() => void toggleArchived()}
+      onDelete={menuAction(() => setDeleteOpen(true))}
+      onInspector={
+        isAdmin
+          ? // Open the inspector in a NEW tab so it never unmounts the live conversation
+            // (a same-tab navigation would tear down a streaming reply / the composer).
+            menuAction(() => window.open(`/chat/${chatId}/inspector`, "_blank", "noopener,noreferrer"))
+          : undefined
+      }
+      onPermissions={isAdmin ? menuAction(() => setPermissionsOpen(true)) : undefined}
+      onRoster={menuAction(() => setRosterOpen(true))}
+      privacyMode={privacyMode}
+      onTogglePrivacy={() => setPrivacyMode(!privacyMode)}
+    />
+  );
   const worldLocationLabel = world.loading && world.data === null
     ? "Loading world…"
     : world.error
@@ -701,7 +796,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
         <Link
           href="/chat"
           aria-label="Back to chats"
-          className="touch-target -ml-1 inline-flex shrink-0 items-center justify-center rounded-md px-1.5 py-1 text-paper-400 transition-colors hover:text-paper-100"
+          className="max-md:min-h-11 max-md:min-w-11 touch-target -ml-1 inline-flex shrink-0 items-center justify-center rounded-md px-1.5 py-1 text-paper-400 transition-colors hover:text-paper-100"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="size-5">
             <path d="M15 18l-6-6 6-6" />
@@ -714,7 +809,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
               onClick={() => setPortraitOpen(true)}
               disabled={!character.avatarImageId || privacyMode}
               aria-label={privacyMode ? `${who}'s portrait is hidden — privacy mode is on` : `View ${who}'s portrait`}
-              className="shrink-0 cursor-pointer rounded-full disabled:cursor-default"
+              className="max-md:size-11 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-default"
             >
               <EntityImage
                 imageId={character.avatarImageId}
@@ -739,13 +834,14 @@ export function ChatConversation({ chatId }: { chatId: string }) {
         )}
         <div ref={menuWrapRef} className="relative shrink-0">
           <button
+            ref={menuTriggerRef}
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
-            aria-haspopup="menu"
+            aria-haspopup={isMobile ? "dialog" : "menu"}
             aria-expanded={menuOpen}
             aria-label="Conversation menu"
             disabled={!ready}
-            className="touch-target inline-flex cursor-pointer items-center justify-center rounded-md px-2 py-1 text-paper-400 transition-colors hover:text-paper-100 disabled:cursor-not-allowed disabled:text-paper-600"
+            className="max-md:min-h-11 max-md:min-w-11 touch-target inline-flex cursor-pointer items-center justify-center rounded-md px-2 py-1 text-paper-400 transition-colors hover:text-paper-100 disabled:cursor-not-allowed disabled:text-paper-600"
           >
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className="size-5">
               <circle cx="5" cy="12" r="1.6" />
@@ -754,11 +850,12 @@ export function ChatConversation({ chatId }: { chatId: string }) {
             </svg>
           </button>
           {!isMobile && menuOpen ? (
-            <MenuPopover wrapRef={menuWrapRef} onClose={() => setMenuOpen(false)}>
+            <MenuPopover wrapRef={menuWrapRef} onClose={() => closeMenu()}>
               {menuBody}
             </MenuPopover>
           ) : null}
         </div>
+        {mobileClockLabel ? <span aria-label={`Story time: ${mobileClockLabel}`} className="max-w-28 shrink-0 text-right text-[11px] text-paper-400 md:hidden">{mobileClockLabel}</span> : null}
       </header>
 
       {capabilities.canUseWorldActions ? (
@@ -786,7 +883,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
       ) : null}
 
       {isMobile ? (
-        <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} side="bottom" title="Conversation">
+        <Sheet open={menuOpen} onClose={() => closeMenu()} side="bottom" title="Conversation">
           {menuBody}
         </Sheet>
       ) : null}
@@ -1012,28 +1109,11 @@ export function ChatConversation({ chatId }: { chatId: string }) {
 
       <div className="shrink-0 border-t border-ink-600 bg-ink-900/95 px-4 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-3xl flex-col gap-2">
-          {/* Reopen pickup: a lightweight, dismissable choice — Continue is the default no-op. */}
-          {ready && !archived && lines.length > 0 && !pickupDismissed && !sending ? (
-            <ChatPickupStrip
-              who={who}
-              busy={skipBusy}
-              clock={
-                chatState
-                  ? { clockMinutes: chatState.clockMinutes, calendarStart: chatState.calendarStart }
-                  : undefined
-              }
-              simClock={chatState?.simClock ?? null}
-              onPick={(amount) => {
-                if (amount === null) setPickupDismissed(true);
-                else void skipTime(amount);
-              }}
-              onInitiative={() => void requestInitiative()}
-            />
-          ) : null}
+          {!isMobile ? pickupControl : null}
           {/* "Has something to say" opener: the tapped marker's one-tap beat.
               v2: the marker also fires on unseen milestones, so the banner no longer
               requires open loops — a loop-less tap runs the full initiative opener. */}
-          {wantsSay && !archived && !sending ? (
+          {!isMobile && wantsSay && !archived && !sending ? (
             <div className="flex items-center justify-between gap-2 rounded-card border border-accent-500/30 bg-accent-500/10 px-3 py-1.5 text-xs text-paper-300">
               <span className="truncate" title={chatState?.openLoops[0]}>
                 {who} has something on their mind.
@@ -1043,7 +1123,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
               </Button>
             </div>
           ) : null}
-          {premise && !archived ? (
+          {!isMobile && premise && !archived ? (
             <button
               type="button"
               onClick={() => setScenarioOpen(true)}
@@ -1053,7 +1133,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
               Scenario: {premise}
             </button>
           ) : null}
-          {!archived ? (
+          {!isMobile && !archived ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
               {chatState ? <StatusStrip state={chatState} onOpenScenario={() => setScenarioOpen(true)} /> : <span />}
               {lines.length === 0 ? (
@@ -1080,10 +1160,11 @@ export function ChatConversation({ chatId }: { chatId: string }) {
               )}
             </div>
           ) : null}
-          {chatState && !archived && capabilities.canUseLegacyActionBeats ? (
+          {!isMobile && chatState && !archived && capabilities.canUseLegacyActionBeats ? (
             <ActionChips busy={actionBusy} disabled={sending} onAction={(a) => void runAction(a)} />
           ) : null}
           <ChatComposer
+            isMobile={isMobile} attachInputRef={attachInputRef} composerInputRef={composerInputRef}
             chatId={chatId} isCurrent={isCurrent} who={who} ready={ready} archived={archived}
             input={input} setInput={setInput} oocActive={oocActive} setOocActive={setOocActive}
             narratorMode={narratorMode} setNarratorMode={setNarratorMode}

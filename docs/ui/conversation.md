@@ -44,6 +44,9 @@ prompt (`narrator-prompt-badge.tsx`, linking to that template in the Lab). The b
 deliberately outside the closed menu, because an override nobody remembers turning on is how
 prompt-specific behavior becomes a false production bug report.
 
+Below `md`, the header also shows a small, persistent story-time readout. Scenario setup and
+the world clock card retain the calendar editing entry points.
+
 The **menu** — a bottom `Sheet` under `md`, an AccountMenu-style popover at ≥`md` — holds:
 
 - the **narrator model** select (the same curated list and serialized save-on-pick as the editor
@@ -153,7 +156,24 @@ Below the clock, on successor-engine chats only, sits the **World card**
 
 ## Bottom cluster
 
-A slim scenario-premise line (tap → Scenario setup), then the status strip:
+Below `md`, the footer holds the compact composer: a one-row input beside Send, with Stop
+only when the conversation lane supports it. Longer drafts grow up to the smaller of 8rem
+and 24dvh, with a 44px minimum, then scroll inside the input. Narrator/OOC cues and selected
+photo previews with removal controls remain beside composition. The textarea and hidden file
+picker stay mounted while the menu opens, closes, or the page crosses the breakpoint; the
+page continues to own draft, register, and attachment state.
+
+The phone menu groups secondary actions under **Continue** and **Message**. Continue holds
+the reopen pickup choices, character initiative or speak cue, Prompt / Go on, and available
+legacy action suggestions, alongside the character's derived mood readout. Message holds the You / Narrator switch, photo attachment, and
+Remember. Scenario, character state, outfit, and relationship details use the existing menu
+entry points. Pickup and time-skip choices show their landing text beside the action on
+phones, without requiring hover. Actions close the sheet before starting an exchange or
+opening a dialog; mode changes return focus to composition, and dismissing the sheet returns
+focus to its trigger without taking focus from a newly opened dialog.
+
+At ≥`md`, the bottom cluster retains its inline controls. A slim scenario-premise line
+(tap → Scenario setup), then the status strip:
 
 - an **ambient story-time chip** — weekday-first, "Fri · 2:10pm", tap → Scenario setup, always
   visible during play so the player cannot silently disagree with the narrator about what day it
@@ -186,7 +206,7 @@ Then the action affordances:
 
 A stage-change toast fires when the affinity stage moves.
 
-The composer carries an **OOC assist**: typing `((` auto-inserts the closing `))` with the caret
+The composer at every width carries an **OOC assist**: typing `((` auto-inserts the closing `))` with the caret
 left between them (Backspace on the empty pair removes both rather than stranding the `))`;
 skipped when `))` already follows, and paste is untouched — only a literal `(` keypress triggers
 it). While the caret sits inside a `((…))` block the textarea tints amber with an **OOC** badge

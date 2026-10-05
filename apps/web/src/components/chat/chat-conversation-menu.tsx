@@ -14,6 +14,8 @@ import { ModelSelect } from "@/components/ui/model-select";
  * ≥md): the narrator-model pick + the conversation's lifecycle actions.
  */
 export function ConversationMenu({
+  mobileActions,
+  timeSkipLanding,
   chatModel,
   onChatModelChange,
   narratorPromptControl,
@@ -36,6 +38,8 @@ export function ConversationMenu({
   privacyMode,
   onTogglePrivacy,
 }: {
+  mobileActions?: ReactNode;
+  timeSkipLanding?: (amount: ChatSkipAmount) => string;
   chatModel: string;
   onChatModelChange: (modelId: string) => void;
   /** Owner-admin-only narrator-prompt experiment picker; absent for ordinary users. */
@@ -71,6 +75,7 @@ export function ConversationMenu({
 }) {
   return (
     <div className="flex flex-col p-2">
+      {mobileActions}
       <label className="flex flex-col gap-1 px-2 pt-1 pb-2">
         <span className="text-xs font-medium tracking-wide text-paper-400 uppercase">Narrator model</span>
         <ModelSelect
@@ -121,9 +126,10 @@ export function ConversationMenu({
                 type="button"
                 disabled={skipBusy}
                 onClick={() => onTimeSkip(amount)}
-                className="cursor-pointer rounded-md border border-ink-600 px-2 py-1 text-xs text-paper-300 transition-colors hover:border-accent-500/50 hover:text-paper-100 disabled:cursor-not-allowed disabled:text-paper-600"
+                className="max-md:min-h-11 cursor-pointer rounded-md border border-ink-600 px-2 py-1 text-xs text-paper-300 transition-colors hover:border-accent-500/50 hover:text-paper-100 disabled:cursor-not-allowed disabled:text-paper-600"
               >
                 {label}
+                {timeSkipLanding ? <span className="block text-[11px] text-paper-500">→ {timeSkipLanding(amount)}</span> : null}
               </button>
             ))}
           </div>
@@ -162,7 +168,7 @@ function MenuItem({
       disabled={disabled}
       aria-pressed={pressed}
       className={cx(
-        "touch-target block w-full cursor-pointer rounded-md px-2 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:text-paper-600",
+        "max-md:min-h-11 touch-target block w-full cursor-pointer rounded-md px-2 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:text-paper-600",
         danger ? "text-danger-300 hover:bg-danger-500/10" : "text-paper-200 hover:bg-ink-700",
       )}
     >
