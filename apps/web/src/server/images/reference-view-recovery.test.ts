@@ -30,7 +30,9 @@ import { expectDiagnostic } from "@/test/diagnostics";
  *    or database failure after them is transient and leaves it standing. The
  *    implementation this kills answers `unavailable` forever for garbage
  *    bytes, re-downloading them on every click.
- * 4. A slot another writer holds refuses before anything is fetched.
+ * 4. A slot another writer holds refuses before anything is fetched, and so
+ *    does a full owner job cap (#708), which also hands the route's 429 the
+ *    cap's own numbers.
  * 5. The claim is beaten while the download runs and not after: a claim that
  *    is never beaten lapses mid-download and lets a paid regenerate in.
  *
@@ -232,6 +234,19 @@ describe("recoverReferenceView and its claim on the slot (#682)", () => {
     vi.mocked(claimReferenceViewRecovery).mockResolvedValue({ ok: false, refusal: "busy" });
 
     expect(await recoverReferenceView(INPUT)).toEqual({ status: "busy" });
+    expect(recoverCivitaiOutput).not.toHaveBeenCalled();
+    expect(releaseReferenceViewRecoveryClaim).not.toHaveBeenCalled();
+  });
+
+  // #708: a full job cap is the same kind of refusal as a busy slot — before
+  // any fetch, with nothing claimed to release — except that its numbers are
+  // what the route's 429 reports, so they must arrive as the claim gave them.
+  it("fetches nothing and passes the cap's own numbers on when the owner's job cap is full", async () => {
+    admitRecovery();
+    // Distinct numbers, so a swapped or dropped pair cannot pass.
+    vi.mocked(claimReferenceViewRecovery).mockResolvedValue({ ok: false, refusal: "job_cap", active: 5, limit: 4 });
+
+    expect(await recoverReferenceView(INPUT)).toEqual({ status: "job_cap", active: 5, limit: 4 });
     expect(recoverCivitaiOutput).not.toHaveBeenCalled();
     expect(releaseReferenceViewRecoveryClaim).not.toHaveBeenCalled();
   });
