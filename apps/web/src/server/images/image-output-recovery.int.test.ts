@@ -42,7 +42,7 @@ vi.mock("@/server/auth", async () => (await import("@/server/test-support")).rou
 
 import { recoverCivitaiOutput } from "../ai";
 import { POST as recoverRoute } from "../../app/api/images/[id]/recover/route";
-import { activeJobCount, characters, db, images, jobs, JOB_STALE_MS, MAX_CONCURRENT_JOBS_PER_USER, usageCounters } from "../db";
+import { activeJobCount, characters, db, images, jobs, JOB_HEARTBEAT_INTERVAL_MS, JOB_STALE_MS, MAX_CONCURRENT_JOBS_PER_USER, usageCounters } from "../db";
 import {
   apiRequest,
   bindAuthUser,
@@ -145,7 +145,12 @@ async function imageRow(imageId: string) {
 
 async function recoveryJob(imageId: string) {
   const rows = await db().select().from(jobs).where(eq(jobs.ownerId, ownerId));
-  return rows.find((job) => job.payload.imageId === imageId && job.payload.recovery === true);
+  return rows.find((job) => {
+    const payload: unknown = job.payload;
+    if (payload === null || typeof payload !== "object" || Array.isArray(payload)) return false;
+    const record = payload as Record<string, unknown>;
+    return record.imageId === imageId && record.recovery === true;
+  });
 }
 
 /** A download held open until the test lets it land — a recovery caught mid-flight. */
@@ -236,6 +241,29 @@ describe.skipIf(!ready)("recovering a paid output in place (#686)", () => {
     }
   });
 
+  it("trips image backpressure from transient paid-output failures, while permanent outcomes stay neutral", async () => {
+    const failed = await failedPaidRender("avatar", await character());
+    mockRecover.mockResolvedValue({ ok: false, permanent: true, error: "output gone" });
+    await expectApiError(await postRecovery(failed.id), 409, "expired");
+    expect(laneHealth("image")).toBe("healthy");
+
+    const decodeFailure = await failedPaidRender("scene", await character());
+    mockRecover.mockResolvedValue({ ok: true, image: Buffer.from("not an image") });
+    await expectApiError(await postRecovery(decodeFailure.id), 409, "expired");
+    expect(laneHealth("image")).toBe("healthy");
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const transient = await failedPaidRender("portrait_variant", await character());
+      mockRecover.mockResolvedValue({ ok: false, permanent: false, error: "provider temporarily unavailable" });
+      await expectApiError(await postRecovery(transient.id), 409, "unavailable");
+    }
+    expect(laneHealth("image")).toBe("unhealthy");
+    const shed = await failedPaidRender("avatar", await character());
+    await expectApiError(await postRecovery(shed.id), 503, "temporarily_unavailable");
+    expect(mockRecover).toHaveBeenCalledTimes(7);
+    expect(imageOutputRecoverable(await imageRow(shed.id) ?? shed)).toBe(true);
+  });
+
   it("maps exact install quota refusal to 429 and leaves the offer and stage recoverable", async () => {
     const previousLimit = process.env.LIMIT_STORAGE_BYTES;
     process.env.LIMIT_STORAGE_BYTES = "1";
@@ -323,7 +351,7 @@ describe.skipIf(!ready)("recovering a paid output in place (#686)", () => {
       .where(eq(jobs.id, job.id));
 
     held.land({ ok: true, image: await testPngBuffer(600, 800) });
-    expect((await inFlight).status).toBe("busy");
+    expect((await inFlight).status).toBe("unavailable");
 
     const row = await imageRow(failed.id);
     if (row === undefined) throw new Error("the stale recovery row is gone");
@@ -339,23 +367,65 @@ describe.skipIf(!ready)("recovering a paid output in place (#686)", () => {
     expect((await recoverImageOutput({ imageId: failed.id, ownerId })).status).toBe("recovered");
   });
 
+  it("stops image-lease renewal when the owned job renewal matches no row, then lets the hung claim age and reclaim", async () => {
+    const failed = await failedPaidRender("scene", await character());
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      const held = heldDownload();
+      const inFlight = recoverImageOutput({ imageId: failed.id, ownerId });
+      await held.started;
+      const job = await recoveryJob(failed.id);
+      const claimed = await imageRow(failed.id);
+      if (job === undefined || claimed === undefined) throw new Error("the recovery claims were not committed");
+      const originalLease = imageMeta(claimed.meta)[RENDER_LEASE_META_KEY];
+      await db().update(jobs).set({ status: "done", finishedAt: new Date() }).where(eq(jobs.id, job.id));
+
+      await vi.advanceTimersByTimeAsync(JOB_HEARTBEAT_INTERVAL_MS);
+      const afterFailedRenewal = await imageRow(failed.id);
+      expect(imageMeta(afterFailedRenewal?.meta)[RENDER_LEASE_META_KEY]).toBe(originalLease);
+      const later = new Date(Date.now() + JOB_STALE_MS + 1);
+      expect(await reclaimStalePendingRows(later, ownerId)).toContain(failed.id);
+      const reclaimed = await imageRow(failed.id);
+      if (reclaimed === undefined) throw new Error("the reclaimed recovery row is gone");
+      expect(reclaimed.status).toBe("failed");
+      expect(imageOutputRecoverable(reclaimed)).toBe(true);
+
+      held.land({ ok: false, permanent: false, error: "provider request remained hung" });
+      expect((await inFlight).status).toBe("unavailable");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the job-live recovery admissible after only the image lease is reclaimed", async () => {
     const failed = await failedPaidRender("avatar", await character());
-    const held = heldDownload();
-    const inFlight = recoverImageOutput({ imageId: failed.id, ownerId });
-    await held.started;
-    const pending = await imageRow(failed.id);
-    if (pending === undefined) throw new Error("the recovery image row is gone");
-    await db().update(images).set({
-      meta: { ...imageMeta(pending.meta), [RENDER_LEASE_META_KEY]: Date.now() - JOB_STALE_MS - 1 },
-    }).where(eq(images.id, failed.id));
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      const held = heldDownload();
+      const inFlight = recoverImageOutput({ imageId: failed.id, ownerId });
+      await held.started;
+      const initial = await imageRow(failed.id);
+      if (initial === undefined) throw new Error("the recovery image row is gone");
+      const initialLease = imageMeta(initial.meta)[RENDER_LEASE_META_KEY];
 
-    expect(await reclaimStalePendingRows(new Date(), ownerId)).toContain(failed.id);
-    expect(await activeJobCount(ownerId)).toBe(1);
-    held.land({ ok: true, image: await testPngBuffer(600, 800) });
-    expect((await inFlight).status).toBe("recovered");
-    expect((await imageRow(failed.id))?.status).toBe("ready");
-    expect(await activeJobCount(ownerId)).toBe(0);
+      await vi.advanceTimersByTimeAsync(JOB_HEARTBEAT_INTERVAL_MS);
+      const renewed = await imageRow(failed.id);
+      if (renewed === undefined) throw new Error("the renewed recovery image row is gone");
+      expect(imageMeta(renewed.meta)[RENDER_LEASE_META_KEY]).toBeGreaterThan(initialLease as number);
+      expect(await activeJobCount(ownerId)).toBe(1);
+      await db().update(images).set({
+        meta: { ...imageMeta(renewed.meta), [RENDER_LEASE_META_KEY]: Date.now() - JOB_STALE_MS - 1 },
+      }).where(eq(images.id, failed.id));
+
+      expect(await reclaimStalePendingRows(new Date(), ownerId)).toContain(failed.id);
+      expect(await activeJobCount(ownerId)).toBe(1);
+      held.land({ ok: true, image: await testPngBuffer(600, 800) });
+      expect((await inFlight).status).toBe("recovered");
+      expect((await imageRow(failed.id))?.status).toBe("ready");
+      expect(await activeJobCount(ownerId)).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("serializes a paid-output recovery against a clone installing for the same destination owner", async () => {
