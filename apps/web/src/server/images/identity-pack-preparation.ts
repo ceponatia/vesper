@@ -8,7 +8,8 @@ import {
 } from "@vesper/image-core";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { runInBatches } from "@/lib/batches";
-import { characters, db, hasLiveCharacterJob, jobs, JOB_HEARTBEAT_INTERVAL_MS } from "../db";
+import { newId } from "@/lib/ids";
+import { characters, claimOwnerJobSlot, db, jobs, JOB_HEARTBEAT_INTERVAL_MS, liveCharacterJobId } from "../db";
 import { log } from "@/server/log";
 import { ensureIdentityPack, runDerivation } from "./identity-pack-ensure";
 import { invalidateIdentityPackForSource } from "./identity-pack-maintenance";
@@ -49,13 +50,21 @@ import { currentPackRow, errorMessage, isLiveReservation } from "./identity-pack
  * character will have a pack for whatever portrait it ends up pointing at", not
  * "this particular click got a derivation".
  *
- * The job row is inserted here rather than through `startJob` for an
+ * The job is one of the owner's job slots, admitted like every other job
+ * (`claimOwnerJobSlot`, `server/db/job-slots.ts`): accepting portraits on many
+ * characters cannot start more concurrent derivations than the cap allows. Being
+ * refused at the cap is not being dropped either: the invalidation has already
+ * run, and the character is covered by its next acceptance or by the first
+ * identity render's lazy `ensureIdentityPack`, the same fallback a thrown or
+ * unconverged job leaves it to.
+ *
+ * The job row is claimed here rather than through `startJob` for an
  * architectural reason, not a preference: `@/server/api` re-exports `clone.ts`,
  * which imports `@/server/images`, so calling into that barrel from this module
- * would close an import cycle. The shape is the same as the image sweep's own
- * job row (`asset-maintenance.ts`), which is likewise local, provider-free work — hence
- * `providerLaneFor("identity_pack") === null`, since a failure here says
- * something about this app, not about an upstream.
+ * would close an import cycle. The admission itself lives in `@/server/db`, below
+ * both, so it is the same one `startJob` uses. The work is local and
+ * provider-free — hence `providerLaneFor("identity_pack") === null`, since a
+ * failure here says something about this app, not about an upstream.
  */
 export function queueIdentityPackPreparation(characterId: string, ownerId: string): void {
   void prepareIdentityPackJob(characterId, ownerId).catch((err: unknown) => {
@@ -90,25 +99,40 @@ async function prepareIdentityPackJob(
     });
   }
 
-  // One live derivation per character: clicking through three portraits in a row
-  // must not start three. The staleness bound inside the helper keeps a job
+  // One live derivation per character, and one of the owner's job slots, decided
+  // together. The claim takes the owner's job-slot lock, reads the character's
+  // live job through its own transaction, and only then counts and inserts, so
+  // two acceptances of one character cannot both pass the dedupe, and
+  // acceptances across characters cannot pass the cap. The transaction locks no
+  // `characters` row and runs nothing but that read, the count and the insert:
+  // the invalidation above committed on its own, and the convergence below runs
+  // after this commits.
+  //
+  // A live job converges (`inserted: false`): accepting three portraits in a row
+  // must not start three. The staleness bound inside the read keeps a job
   // orphaned by a deploy from wedging this character forever. Suppression is only
   // safe because the live job CONVERGES — it re-reads the pointer after its own
   // derivation settles — so a click swallowed here is still served by it.
-  if (await hasLiveCharacterJob("identity_pack", characterId)) return;
-
-  const [job] = await db()
-    .insert(jobs)
-    .values({
-      type: "identity_pack",
+  const claim = await db().transaction((tx) => claimOwnerJobSlot(
+    tx,
+    { id: newId(), ownerId, type: "identity_pack", payload: { characterId, identityPackIds: [] }, chatId: null },
+    { existing: () => liveCharacterJobId("identity_pack", characterId, tx) },
+  ));
+  if (!claim.ok) {
+    // The cap is full: nothing was written, and the previous pack is already
+    // invalidated. The next acceptance or the first identity render's lazy
+    // ensure prepares this character.
+    log.warn("images", "identity pack preparation refused at the owner's job cap", {
+      code: "images.identity_pack.job_cap_refused",
+      characterId,
       ownerId,
-      status: "running",
-      payload: { characterId, identityPackIds: [] },
-      attempts: 1,
-      startedAt: new Date(),
-    })
-    .returning({ id: jobs.id });
-  if (!job) return;
+      active: claim.active,
+      limit: claim.limit,
+    });
+    return;
+  }
+  if (!claim.inserted) return;
+  const jobId = claim.jobId;
 
   const passes: PreparationPass[] = [];
   const beat = setInterval(() => {
@@ -117,7 +141,7 @@ async function prepareIdentityPackJob(
         await db()
           .update(jobs)
           .set({ heartbeatAt: new Date() })
-          .where(and(eq(jobs.id, job.id), eq(jobs.status, "running")));
+          .where(and(eq(jobs.id, jobId), eq(jobs.status, "running")));
       } catch {
         // Best effort. A sustained database outage lets the ordinary lease expire.
       }
@@ -133,7 +157,7 @@ async function prepareIdentityPackJob(
         payload: preparationPayload(characterId, passes, convergence),
         finishedAt: new Date(),
       })
-      .where(and(eq(jobs.id, job.id), eq(jobs.status, "running")));
+      .where(and(eq(jobs.id, jobId), eq(jobs.status, "running")));
   } catch (err) {
     // NO recheck from here, deliberately. `ensureIdentityPack` contains its own
     // failures and returns `blocked` rather than throwing, so reaching this catch
@@ -152,7 +176,7 @@ async function prepareIdentityPackJob(
         payload: preparationPayload(characterId, passes, "threw"),
         finishedAt: new Date(),
       })
-      .where(and(eq(jobs.id, job.id), eq(jobs.status, "running")));
+      .where(and(eq(jobs.id, jobId), eq(jobs.status, "running")));
   } finally {
     clearInterval(beat);
   }
@@ -168,8 +192,8 @@ async function prepareIdentityPackJob(
  * make every assertion about the settled state a race against the job's own last
  * write. This is the same function the production entry calls, with only the
  * `void`/`catch` wrapper removed, so nothing about the behavior under test is
- * test-shaped: the invalidation, the dedupe, the job row and the convergence loop
- * are all exactly what a portrait promotion runs.
+ * test-shaped: the invalidation, the dedupe and admission, the job row and the
+ * convergence loop are all exactly what a portrait acceptance runs.
  */
 export function runIdentityPackPreparationForTesting(
   characterId: string,

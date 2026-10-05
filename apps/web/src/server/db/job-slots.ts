@@ -19,17 +19,15 @@ import { jobs } from "./schema";
  * self-healing without a reaper process, and the one-live-per-chat dedupe
  * (`job-liveness.ts`) reads "in flight" by the same bound.
  *
- * Two claims admit owned work here, each inside its own caller's transaction,
+ * Three claims admit owned work here, each inside its own caller's transaction,
  * under ONE advisory lock per owner:
  *
  * - `claimJobSlot` (`server/api/concurrency.ts`), for every job a route starts;
  * - the reference-view recovery claim (`server/images/reference-view-store.ts`),
- *   which must insert its row in the same transaction as its character lock.
- *
- * A row inserted any other way is counted by every claim while it is live but
- * is not itself admitted: identity-pack preparation
- * (`server/images/identity-pack-preparation.ts`) inserts its own running job,
- * bounded only to one live job per character.
+ *   which must insert its row in the same transaction as its character lock;
+ * - identity-pack preparation (`server/images/identity-pack-preparation.ts`),
+ *   whose one-live-per-character dedupe is its `existing` read, so the dedupe
+ *   and the count are one decision under the same lock.
  *
  * Why a lock, and not the conditional insert alone: at READ COMMITTED each
  * parallel statement's subquery counts against a snapshot that excludes the

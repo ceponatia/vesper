@@ -131,9 +131,15 @@ deleted crop for the loser. Retry backoff is **derived from the revision rows** 
 row's timestamp the clock — 60s doubling to an hour, five attempts per set of source bytes), so no second scheduler
 exists, and expected failure is a value — `blocked` with an actionable code — not an exception. Preparation is queued
 fire-and-forget by **portrait acceptance** as an `identity_pack` job (local lane, one
-live per character); a pack failure never fails the acceptance. **That live job converges, which is what makes the dedupe
-safe**: once its `ensure` settles it re-reads the character's canonical pointer and derives again when the current
-revision doesn't cover it — otherwise accepting portrait B mid-derivation left B prepared by nobody (B's trigger
+live per character); a pack failure never fails the acceptance. The job is one of the owner's job slots
+(`claimOwnerJobSlot`, [../streaming-api.md](../streaming-api.md) §Rate limits & cost controls): the one-live dedupe and
+the cap's count are read under the same per-owner lock in one transaction that locks no character row, so two
+acceptances of one character admit at most one job and acceptances across characters never pass the cap. At a full
+cap nothing is written and the refusal is logged (`images.identity_pack.job_cap_refused`); the previous pack is already
+stale, and the next acceptance or the first identity render's lazy ensure prepares the character. **That live job
+converges, which is what makes the dedupe safe**: once its `ensure` settles it re-reads the character's canonical
+pointer and derives again when the current revision doesn't cover it — otherwise accepting portrait B mid-derivation
+left B prepared by nobody (B's trigger
 correctly invalidated A's pack and was correctly suppressed by A's job; A's derivation then correctly lost its finalize).
 A pass is only repeated because the accepted pointer MOVED (a recheck naming the source that pass just targeted means
 the same call with the same arguments, so it stops and leaves the retry to the backoff clock); bounded at 3 passes, each
