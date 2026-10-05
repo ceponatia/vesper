@@ -43,7 +43,8 @@ policy when both lanes use the model.
 
 For Featherless, `scripts/eval/featherless-narrator/` contains separate opt-in,
 billed runtime and field probes. Use those only when the exact task authorizes
-provider spend. Other hosts need evidence from their own supported interfaces;
+provider spend, and run them against a worktree only through the eval sandbox
+(`scripts/eval/sandbox/README.md`), launched from the main checkout. Other hosts need evidence from their own supported interfaces;
 do not rename a Featherless result into a universal text-model fact.
 
 When the host offers a rendered-prompt or chat-format debug surface, inspect the

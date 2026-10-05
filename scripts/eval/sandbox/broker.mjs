@@ -1,0 +1,219 @@
+// The eval sandbox's credential broker (#703). See ./README.md.
+//
+// Trusted code: it runs in the launcher's process, OUTSIDE the sandbox, and is the
+// only holder of a provider credential during a run. A sandboxed process reaches it
+// through one Unix socket and can ask for exactly the requests listed in PROVIDERS;
+// the broker strips whatever authorization the request carried, attaches the real
+// token, and forwards to the fixed upstream. Nothing the sandbox sends can name an
+// upstream, add a route, or read the token back.
+import http from "node:http";
+import https from "node:https";
+import { pipeline } from "node:stream";
+import zlib from "node:zlib";
+
+/**
+ * Every upstream the broker can reach and the only requests it forwards there. A run
+ * grants a subset by name (`--provider`); the table itself is fixed here so the code
+ * under test cannot widen it.
+ */
+export const PROVIDERS = Object.freeze({
+  featherless: Object.freeze({
+    origin: "https://api.featherless.ai",
+    tokenEnv: "FEATHERLESS_API_TOKEN",
+    routes: Object.freeze([
+      Object.freeze({ method: "POST", path: /^\/v1\/chat\/completions$/ }),
+      // The field probe's model-detail read: `/v1/models/<org>/<name>`.
+      Object.freeze({ method: "GET", path: /^\/v1\/models\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)?$/ }),
+    ]),
+  }),
+  openrouter: Object.freeze({
+    origin: "https://openrouter.ai",
+    tokenEnv: "OPENROUTER_API_KEY",
+    routes: Object.freeze([Object.freeze({ method: "POST", path: /^\/api\/v1\/chat\/completions$/ })]),
+  }),
+});
+
+/** Request headers worth keeping. Everything else — authorization and cookies included — is dropped. */
+const FORWARD_REQUEST_HEADERS = ["accept", "content-type", "user-agent", "http-referer", "x-title"];
+/** Response headers never relayed: hop-by-hop framing (re-done locally), cookies, and encodings the broker decodes. */
+const DROP_RESPONSE_HEADERS = new Set([
+  "connection",
+  "content-encoding",
+  "content-length",
+  "keep-alive",
+  "proxy-authenticate",
+  "set-cookie",
+  "trailer",
+  "transfer-encoding",
+  "upgrade",
+]);
+const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
+const UPSTREAM_TIMEOUT_MS = 15 * 60 * 1000;
+
+function decoderFor(encoding) {
+  switch ((encoding ?? "identity").toLowerCase()) {
+    case "gzip":
+      return zlib.createGunzip();
+    case "br":
+      return zlib.createBrotliDecompress();
+    case "deflate":
+      return zlib.createInflate();
+    default:
+      return null;
+  }
+}
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(new Error("request body too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
+/**
+ * Start the broker on `socketPath`.
+ *
+ * @param {object} options
+ * @param {string} options.socketPath Unix socket to listen on.
+ * @param {Map<string, string>} options.grants provider name → real token, for the providers this run may use.
+ * @param {number} options.maxRequests forwarded-request cap for the whole run (the declared spend cap).
+ * @param {Record<string, string>} [options.upstreamOverrides] provider → loopback http origin; the canary test's fake upstream.
+ * @returns {Promise<{ stats: object, close: () => Promise<void> }>}
+ */
+export async function startBroker({ socketPath, grants, maxRequests, upstreamOverrides = {} }) {
+  // Counts only. A refused request's path is chosen by the code under test, so it is
+  // never recorded — a path is a channel a probe could write a secret into.
+  const stats = {
+    forwarded: 0,
+    refused: { provider: 0, route: 0, body: 0, cap: 0 },
+    upstreamErrors: 0,
+    byStatus: {},
+    requests: [],
+  };
+  const agents = { "http:": new http.Agent({ keepAlive: true }), "https:": new https.Agent({ keepAlive: true }) };
+
+  function refuse(res, status, reason, message) {
+    stats.refused[reason] += 1;
+    const body = JSON.stringify({ error: { message: `vesper eval broker: ${message}`, type: "vesper_eval_broker", code: reason } });
+    res.writeHead(status, {
+      "content-type": "application/json",
+      "content-length": Buffer.byteLength(body),
+      connection: "close",
+    });
+    res.end(body);
+  }
+
+  async function handle(req, res) {
+    const url = new URL(req.url ?? "/", "http://broker.invalid");
+    const [, providerName = "", ...rest] = url.pathname.split("/");
+    const upstreamPath = `/${rest.join("/")}`;
+    const provider = Object.hasOwn(PROVIDERS, providerName) ? PROVIDERS[providerName] : undefined;
+    const token = grants.get(providerName);
+    if (provider === undefined || token === undefined) {
+      refuse(res, 403, "provider", "that provider is not granted to this run");
+      return;
+    }
+    const allowed = provider.routes.some((route) => route.method === req.method && route.path.test(upstreamPath));
+    if (url.search !== "" || !allowed) {
+      refuse(res, 403, "route", "that route is not on the provider's allowlist");
+      return;
+    }
+    let body;
+    try {
+      body = await readBody(req, MAX_REQUEST_BYTES);
+    } catch {
+      refuse(res, 413, "body", `request bodies are capped at ${MAX_REQUEST_BYTES} bytes`);
+      return;
+    }
+    // Checked and taken in one synchronous step, so concurrent requests cannot overshoot.
+    if (stats.forwarded >= maxRequests) {
+      refuse(res, 403, "cap", `this run's request cap (${maxRequests}) is spent`);
+      return;
+    }
+    stats.forwarded += 1;
+    const record = { n: stats.forwarded, provider: providerName, method: req.method, path: upstreamPath, status: null, requestBytes: body.length, responseBytes: 0, ms: 0 };
+    stats.requests.push(record);
+    const startedAt = Date.now();
+
+    const target = new URL(upstreamPath, upstreamOverrides[providerName] ?? provider.origin);
+    const headers = { authorization: `Bearer ${token}`, "accept-encoding": "identity", host: target.host };
+    for (const name of FORWARD_REQUEST_HEADERS) {
+      const value = req.headers[name];
+      if (typeof value === "string") headers[name] = value;
+    }
+    headers["user-agent"] ??= "vesper-eval-broker";
+    if (body.length > 0) headers["content-length"] = String(body.length);
+
+    const client = target.protocol === "https:" ? https : http;
+    const upstreamReq = client.request(target, { method: req.method, headers, agent: agents[target.protocol] });
+    upstreamReq.setTimeout(UPSTREAM_TIMEOUT_MS, () => upstreamReq.destroy(new Error("upstream timed out")));
+    res.on("close", () => {
+      if (!res.writableFinished) upstreamReq.destroy();
+    });
+    upstreamReq.on("response", (upstreamRes) => {
+      const status = upstreamRes.statusCode ?? 502;
+      record.status = status;
+      stats.byStatus[status] = (stats.byStatus[status] ?? 0) + 1;
+      const outHeaders = {};
+      for (const [name, value] of Object.entries(upstreamRes.headers)) {
+        if (value !== undefined && !DROP_RESPONSE_HEADERS.has(name)) outHeaders[name] = value;
+      }
+      res.writeHead(status, outHeaders);
+      upstreamRes.on("data", (chunk) => {
+        record.responseBytes += chunk.length;
+      });
+      const decoder = decoderFor(upstreamRes.headers["content-encoding"]);
+      const stages = decoder === null ? [upstreamRes, res] : [upstreamRes, decoder, res];
+      pipeline(stages, () => {
+        record.ms = Date.now() - startedAt;
+      });
+    });
+    upstreamReq.on("error", () => {
+      record.ms = Date.now() - startedAt;
+      stats.upstreamErrors += 1;
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+      const message = JSON.stringify({ error: { message: "vesper eval broker: the upstream request failed", type: "vesper_eval_broker", code: "upstream" } });
+      res.writeHead(502, { "content-type": "application/json", "content-length": Buffer.byteLength(message) });
+      res.end(message);
+    });
+    upstreamReq.end(body);
+  }
+
+  const server = http.createServer((req, res) => {
+    handle(req, res).catch(() => {
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(socketPath, () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+
+  return {
+    stats,
+    close: () =>
+      new Promise((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+        for (const agent of Object.values(agents)) agent.destroy();
+      }),
+  };
+}
