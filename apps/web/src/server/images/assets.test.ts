@@ -20,7 +20,7 @@ vi.mock("./asset-storage", async (importOriginal) => {
 
 import { db, JOB_HEARTBEAT_INTERVAL_MS, type Db } from "../db";
 import { absoluteImagePath, dataRoot, imageRelativePath } from "./paths";
-import { imageMeta, refreshRenderLease, writeWebpAtomic } from "./asset-storage";
+import { discardStagedWebp, imageMeta, promoteStagedWebp, refreshRenderLease, stageWebp, writeWebpAtomic } from "./asset-storage";
 import { planFailedImageRetirement } from "./asset-maintenance";
 import {
   runImagePipeline,
@@ -133,17 +133,32 @@ describe("writeWebpAtomic", () => {
     await expect(fs.access(outside)).rejects.toThrow();
   });
 
-  it.skipIf(!symlinksAvailable)("does not follow a pre-planted pending-file symlink", async () => {
+  it("gives concurrent writes attempt-unique stages and removing a stale stage preserves the canonical winner", async () => {
+    const target = path.join(tmp, "images", "owner1", "img1.webp");
+    const older = await stageWebp(target, await testPngBuffer(8, 12));
+    const newer = await stageWebp(target, await testPngBuffer(12, 8));
+    expect(older.stagedPath).not.toBe(newer.stagedPath);
+    expect(older.targetPath).toBe(newer.targetPath);
+
+    await promoteStagedWebp(newer);
+    const winner = await fs.readFile(target);
+    await discardStagedWebp(older);
+
+    expect(await fs.readFile(target)).toEqual(winner);
+    await expect(fs.access(older.stagedPath)).rejects.toThrow();
+    await expect(fs.access(newer.stagedPath)).rejects.toThrow();
+  });
+
+  it.skipIf(!symlinksAvailable)("does not follow a symlinked directory beneath DATA_ROOT", async () => {
     const ownerDir = path.join(tmp, "images", "owner1");
     const target = path.join(ownerDir, "img1.webp");
-    const pending = path.join(ownerDir, "img1.pending.webp");
-    const outside = path.join(path.dirname(tmp), `${path.basename(tmp)}-outside.webp`);
-    await fs.mkdir(ownerDir, { recursive: true });
-    await fs.writeFile(outside, "untouched");
-    await fs.symlink(outside, pending, "file");
+    const outside = path.join(path.dirname(tmp), `${path.basename(tmp)}-outside`);
+    await fs.mkdir(path.dirname(ownerDir), { recursive: true });
+    await fs.mkdir(outside, { recursive: true });
+    await fs.symlink(outside, ownerDir, "junction");
 
     await expect(writeWebpAtomic(target, await testPngBuffer())).rejects.toThrow("symbolic link");
-    expect(await fs.readFile(outside, "utf8")).toBe("untouched");
+    expect(await fs.readdir(outside)).toEqual([]);
   });
 });
 

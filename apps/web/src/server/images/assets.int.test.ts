@@ -22,6 +22,7 @@ import { characters, db, images, items, JOB_STALE_MS, locations } from "../db";
 import { absoluteImagePath, dataRoot } from "./paths";
 import {
   createImageAsset,
+  discardStagedWebp,
   failImage,
   GALLERY_IMAGE_KINDS,
   imageMeta,
@@ -30,6 +31,7 @@ import {
   RENDER_ATTEMPT_META_KEY,
   RENDER_LEASE_META_KEY,
   saveImageBuffer,
+  stageWebp,
   writeWebpAtomic,
   type ImageRow,
 } from "./asset-storage";
@@ -96,6 +98,33 @@ async function pendingRowAt(ownerId: string, now: Date, ageMs: number, leaseAgeM
 }
 
 describe.skipIf(!ready)("asset registry protocol", () => {
+  it("serializes concurrent visible installs at the exact encoded-byte quota", async () => {
+    const previousLimit = process.env.LIMIT_STORAGE_BYTES;
+    const ownerId = await sweepOwner("images-int-quota-race");
+    const buffer = await testPngBuffer(800, 1200);
+    const probe = await stageWebp(path.join(dataRoot(), "images", ownerId, "probe.webp"), buffer);
+    const exactBytes = probe.bytes;
+    await discardStagedWebp(probe);
+    process.env.LIMIT_STORAGE_BYTES = String(exactBytes);
+    try {
+      const first = await createImageAsset({ ownerId, kind: "avatar" });
+      const second = await createImageAsset({ ownerId, kind: "avatar" });
+
+      const results = await Promise.all([
+        saveImageBuffer(first.id, buffer),
+        saveImageBuffer(second.id, buffer),
+      ]);
+
+      expect(results.filter((row) => row?.status === "ready")).toHaveLength(1);
+      expect(results.filter((row) => row?.status === "failed")).toHaveLength(1);
+      const rows = await db().select().from(images).where(eq(images.ownerId, ownerId));
+      expect(rows.reduce((total, row) => total + row.bytes, 0)).toBe(exactBytes);
+    } finally {
+      if (previousLimit === undefined) delete process.env.LIMIT_STORAGE_BYTES;
+      else process.env.LIMIT_STORAGE_BYTES = previousLimit;
+    }
+  });
+
   it("creates a pending row, then writes the file and flips to ready", async () => {
     const asset = await createImageAsset({ ownerId: userId, kind: "entity", entityKind: "world", prompt: "p" });
     expect(asset.status).toBe("pending");

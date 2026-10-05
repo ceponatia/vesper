@@ -1,9 +1,12 @@
+import fs from "node:fs/promises";
+import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
 import { emptyCharacterProfile } from "@/contracts";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import { expectDiagnostic } from "@/test/diagnostics";
+import { claimJobSlot } from "@/server/api";
 
 /**
  * **A failed portrait, avatar or scene whose render was paid for is recovered
@@ -33,7 +36,7 @@ vi.mock("../ai", async (importOriginal) => {
 });
 
 import { recoverCivitaiOutput } from "../ai";
-import { characters, db, images, JOB_STALE_MS } from "../db";
+import { activeJobCount, characters, db, images, jobs, JOB_STALE_MS, MAX_CONCURRENT_JOBS_PER_USER } from "../db";
 import {
   endTestPool,
   probeIntegrationDb,
@@ -124,6 +127,11 @@ async function imageRow(imageId: string) {
   return row;
 }
 
+async function recoveryJob(imageId: string) {
+  const rows = await db().select().from(jobs).where(eq(jobs.ownerId, ownerId));
+  return rows.find((job) => job.payload.imageId === imageId && job.payload.recovery === true);
+}
+
 /** A download held open until the test lets it land — a recovery caught mid-flight. */
 function heldDownload() {
   let land: (answer: Awaited<ReturnType<typeof recoverCivitaiOutput>>) => void = () => undefined;
@@ -137,6 +145,60 @@ function heldDownload() {
 }
 
 describe.skipIf(!ready)("recovering a paid output in place (#686)", () => {
+  it("admits recovery beside ordinary jobs under the shared owner cap, then frees the slot", async () => {
+    const first = await failedPaidRender("avatar", await character());
+    const second = await failedPaidRender("portrait_variant", await character());
+    const ordinaryJobIds: string[] = [];
+    for (let index = 0; index < MAX_CONCURRENT_JOBS_PER_USER - 1; index++) {
+      const claim = await claimJobSlot({ ownerId, type: "entity_image", payload: { recoveryAdmission: index } });
+      expect(claim.ok).toBe(true);
+      if (claim.ok) ordinaryJobIds.push(claim.jobId);
+    }
+    const held = heldDownload();
+    const inFlight = recoverImageOutput({ imageId: first.id, ownerId });
+    await held.started;
+
+    expect(await activeJobCount(ownerId)).toBe(MAX_CONCURRENT_JOBS_PER_USER);
+    expect(await recoverImageOutput({ imageId: second.id, ownerId })).toEqual({
+      status: "job_cap", active: MAX_CONCURRENT_JOBS_PER_USER, limit: MAX_CONCURRENT_JOBS_PER_USER,
+    });
+    expect(mockRecover).toHaveBeenCalledTimes(1);
+    const refused = await imageRow(second.id);
+    if (refused === undefined) throw new Error("the refused recovery row is gone");
+    expect(imageOutputRecoverable(refused)).toBe(true);
+
+    held.land({ ok: true, image: await testPngBuffer(600, 800) });
+    expect((await inFlight).status).toBe("recovered");
+    expect(await activeJobCount(ownerId)).toBe(MAX_CONCURRENT_JOBS_PER_USER - 1);
+    mockRecover.mockResolvedValue({ ok: true, image: await testPngBuffer(600, 800) });
+    expect((await recoverImageOutput({ imageId: second.id, ownerId })).status).toBe("recovered");
+    await db().update(jobs).set({ status: "done", finishedAt: new Date() }).where(inArray(jobs.id, ordinaryJobIds));
+  });
+
+  it("refuses exact encoded-byte quota and restores the paid offer while settling its job", async () => {
+    const previousLimit = process.env.LIMIT_STORAGE_BYTES;
+    process.env.LIMIT_STORAGE_BYTES = "1";
+    try {
+      const failed = await failedPaidRender("scene", await character());
+      mockRecover.mockResolvedValue({ ok: true, image: await testPngBuffer(600, 800) });
+
+      expect(await recoverImageOutput({ imageId: failed.id, ownerId })).toMatchObject({ status: "quota" });
+
+      const row = await imageRow(failed.id);
+      if (row === undefined) throw new Error("the quota-refused recovery row is gone");
+      expect(row?.status).toBe("failed");
+      expect(imageOutputRecoverable(row)).toBe(true);
+      expect(imageMeta(row?.meta)).not.toHaveProperty(RECOVERY_CLAIM_META_KEY);
+      await expect(fs.access(absoluteImagePath(row))).rejects.toThrow();
+      expect((await recoveryJob(failed.id))?.status).toBe("done");
+      const siblings = await fs.readdir(path.dirname(absoluteImagePath(failed)));
+      expect(siblings.some((name) => name.endsWith(".pending.webp"))).toBe(false);
+    } finally {
+      if (previousLimit === undefined) delete process.env.LIMIT_STORAGE_BYTES;
+      else process.env.LIMIT_STORAGE_BYTES = previousLimit;
+    }
+  });
+
   it.each([
     ["a portrait variant", "portrait_variant", {}],
     ["an avatar", "avatar", {}],
@@ -152,6 +214,7 @@ describe.skipIf(!ready)("recovering a paid output in place (#686)", () => {
     const result = await recoverImageOutput({ imageId: failed.id, ownerId, sink });
 
     expect(result.status).toBe("recovered");
+    expect((await recoveryJob(failed.id))?.status).toBe("done");
     expect(mockRecover).toHaveBeenCalledTimes(1);
     expect(mockRecover).toHaveBeenCalledWith({ workflowId: WORKFLOW_ID, blobId: BLOB_ID });
     expectDiagnostic(sink, IMAGE_OUTPUT_RECOVERED);
@@ -216,6 +279,7 @@ describe.skipIf(!ready)("recovering a paid output in place (#686)", () => {
     if (row === undefined) throw new Error("the withdrawn row is gone");
     expect(row.status).toBe("failed");
     expect(paidOutputOffer(row)).toEqual({ state: "withdrawn" });
+    expect((await recoveryJob(failed.id))?.status).toBe("done");
     expect(imageOutputRecoverable(row)).toBe(false);
     // The withdrawn offer is not fetched again.
     expect(await recoverImageOutput({ imageId: failed.id, ownerId })).toEqual({ status: "expired" });
@@ -234,6 +298,7 @@ describe.skipIf(!ready)("recovering a paid output in place (#686)", () => {
     const row = await imageRow(failed.id);
     if (row === undefined) throw new Error("the given-back row is gone");
     expect(row.status).toBe("failed");
+    expect((await recoveryJob(failed.id))?.status).toBe("done");
     const stored = imageMeta(row.meta);
     // Retention's clock never moved, and nothing of the claim is left.
     expect(stored.error).toBe(before.error);
