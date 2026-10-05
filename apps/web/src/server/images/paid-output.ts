@@ -38,8 +38,11 @@ import { shapeProviderOutput, type ProviderOutputShapeRequest, type ShapedProvid
  * - **The fetch** ({@link recoverPaidOutput}): read-only from the stored ids,
  *   never a new workflow or a charge; then the decode rule; then the output's
  *   shape, exactly as the live render would have cropped it. Its answer says
- *   whether a failure is `permanent` — the caller withdraws the offer — or
- *   transient, and the offer stands.
+ *   whether a failure is `permanent` - the caller withdraws the offer - or
+ *   transient, and the offer stands. A caller may inject provider-health
+ *   reporting: a fetched output is success, a transient fetch failure is
+ *   failure, and permanent absence is neutral. Decode and everything after it
+ *   are deliberately outside that signal.
  * - **The recovered row's meta** ({@link recoveredOutputMeta}).
  *
  * Nothing here writes an image file or settles a lane's own record: each
@@ -215,6 +218,8 @@ export async function recoverPaidOutput(input: {
   blobId: string;
   shape: ProviderOutputShapeRequest;
   sink?: DiagnosticSink;
+  /** Optional API-owned breaker feedback, called only for a provider fetch outcome. */
+  reportProviderOutcome?: (ok: boolean) => void;
 }): Promise<PaidOutputRecovery> {
   let fetched: Awaited<ReturnType<typeof recoverCivitaiOutput>>;
   try {
@@ -222,7 +227,11 @@ export async function recoverPaidOutput(input: {
   } catch (error) {
     fetched = { ok: false, permanent: false, error: errorText(error) };
   }
-  if (!fetched.ok) return { ok: false, permanent: fetched.permanent, error: fetched.error };
+  if (!fetched.ok) {
+    if (!fetched.permanent) input.reportProviderOutcome?.(false);
+    return { ok: false, permanent: fetched.permanent, error: fetched.error };
+  }
+  input.reportProviderOutcome?.(true);
   const undecodable = await undecodableReason(fetched.image);
   if (undecodable !== null) {
     return { ok: false, permanent: true, error: `the fetched output cannot be decoded and stored: ${undecodable}` };

@@ -26,7 +26,6 @@ import {
   type ImageStorageQuotaDecision,
   type StagedImageInfo,
 } from "./asset-storage";
-import { holdRenderLease } from "./assets";
 import {
   PAID_OUTPUT_UNAVAILABLE_KEY,
   paidOutputOffer,
@@ -80,9 +79,10 @@ import { absoluteImagePath } from "./paths";
  *   is withdrawn.
  * - **Storage refusal:** the attempt's unique staged file is removed, the row
  *   returns to `failed`, the job settles and the offer stands.
- * - **The process dies:** both heartbeats go quiet; after `JOB_STALE_MS` the job
- *   no longer consumes capacity and the sweep reclaims the row, keeping
- *   `meta.render`, so the offer stands.
+ * - **The process dies, or its durable job can no longer be renewed:** the one
+ *   job-authoritative heartbeat stops renewing both claims; after
+ *   `JOB_STALE_MS` the job no longer consumes capacity and the sweep reclaims
+ *   the row, keeping `meta.render`, so the offer stands.
  * - **The owner deletes the row mid-recovery:** the answer is `not_found`, and
  *   a file already written is an orphan the sweep removes. Retention never
  *   deletes a claimed row: its purge is guarded on `failed`
@@ -174,6 +174,8 @@ export interface RecoverImageOutputInput {
   ownerId: string;
   /** Where the recovery's diagnostics are also said. They always reach the process log. */
   sink?: DiagnosticSink;
+  /** API-owned image-lane breaker feedback; only paid-output fetch calls it. */
+  reportProviderOutcome?: (ok: boolean) => void;
 }
 
 /** Recover one failed row's paid output onto the row itself. Never throws. */
@@ -233,8 +235,7 @@ async function recover(input: RecoverImageOutputInput, sink: DiagnosticSink): Pr
   }
   const claimed = claim.row;
   const context = { imageId: claimed.id, kind: read.kind, workflowId: read.output.workflowId };
-  const releaseLease = await holdRenderLease(claimed.id);
-  const releaseJobHeartbeat = beatRecoveryJob(claim.jobId, input.ownerId, claimed.id, token);
+  const stopBeating = beatRecoveryClaim(claim.jobId, input.ownerId, claimed.id, token);
   try {
     return await recoverUnderClaim(input, claimed, read.kind, read.output, token, claim.jobId, context, sink);
   } catch (error) {
@@ -247,8 +248,7 @@ async function recover(input: RecoverImageOutputInput, sink: DiagnosticSink): Pr
     });
     return { status: "unavailable" };
   } finally {
-    releaseJobHeartbeat();
-    releaseLease();
+    stopBeating();
   }
 }
 
@@ -268,6 +268,7 @@ async function recoverUnderClaim(
     blobId: output.blobId,
     shape: recordedShapeRequest(claimed.meta, LANE_SHAPES[kind]),
     sink,
+    ...(input.reportProviderOutcome === undefined ? {} : { reportProviderOutcome: input.reportProviderOutcome }),
   });
   if (!recovered.ok) {
     if (recovered.permanent) {
@@ -369,8 +370,8 @@ async function claimRow(
     }, {
       // If the row's render lease was reclaimed while its recovery job still
       // beats, converge on that job and refuse this attempt instead of replacing
-      // its image token. This is what keeps one recovery per image even when the
-      // two best-effort heartbeats fail independently.
+      // its image token. This is what keeps one recovery per image when the
+      // sweep reclaims an image between a confirmed job beat and its image beat.
       existing: async () => {
         const [live] = await tx
           .select({ id: jobs.id })
@@ -565,28 +566,66 @@ async function endClaim(
   }
 }
 
-/** Keep the durable owner/global-workload row live only while this attempt runs. */
-function beatRecoveryJob(jobId: string, ownerId: string, imageId: string, token: string): () => void {
+/**
+ * Keep the durable job and image claim live as one job-authoritative heartbeat.
+ * A matching job row must accept its renewal before the image lease may move.
+ * If that write matches nothing or throws, this timer stops: a provider fetch
+ * may still be hung, but its image can no longer remain permanently `busy`
+ * after the durable work owner has gone stale or disappeared.
+ *
+ * The image update remains best-effort. Zero rows is compatible with the sweep
+ * having reclaimed this token's image while the job stayed live; install is
+ * deliberately allowed to land through that state. A thrown image write stops
+ * both future renewals so the pair lapses instead of splitting indefinitely.
+ */
+function beatRecoveryClaim(jobId: string, ownerId: string, imageId: string, token: string): () => void {
+  let stopped = false;
+  let beating = false;
+  let timer: ReturnType<typeof setInterval> | null = null;
+  const stop = (): void => {
+    stopped = true;
+    if (timer !== null) clearInterval(timer);
+  };
   const beat = async (): Promise<void> => {
+    if (stopped || beating) return;
+    beating = true;
     try {
-      await db()
+      const now = new Date();
+      const renewed = await db()
         .update(jobs)
-        .set({ heartbeatAt: new Date() })
+        .set({ heartbeatAt: now })
         .where(and(
           eq(jobs.id, jobId),
           eq(jobs.ownerId, ownerId),
           eq(jobs.status, "running"),
           sql`(${jobs.payload} ->> 'imageId') = ${imageId}`,
           sql`(${jobs.payload} ->> 'recoveryClaim') = ${token}`,
+        ))
+        .returning({ id: jobs.id });
+      if (renewed.length === 0) {
+        stop();
+        return;
+      }
+      if (stopped) return;
+      await db()
+        .update(images)
+        .set({ meta: mergeMetaSql({ [RENDER_LEASE_META_KEY]: now.getTime() }) })
+        .where(and(
+          eq(images.id, imageId),
+          eq(images.ownerId, ownerId),
+          eq(images.status, "pending"),
+          sql`(${images.meta} ->> ${RECOVERY_CLAIM_META_KEY}::text) = ${token}`,
         ));
     } catch {
-      // Best-effort: an unrefreshed job becomes non-live at JOB_STALE_MS and
-      // the install fence then refuses this attempt.
+      stop();
+    } finally {
+      beating = false;
     }
   };
-  const timer = setInterval(() => void beat(), JOB_HEARTBEAT_INTERVAL_MS);
-  timer.unref?.();
-  return () => clearInterval(timer);
+  const scheduled = setInterval(() => void beat(), JOB_HEARTBEAT_INTERVAL_MS);
+  timer = scheduled;
+  scheduled.unref?.();
+  return stop;
 }
 
 /** Attempt-scoped compensation; a later canonical file is never touched. */

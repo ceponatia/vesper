@@ -3,6 +3,7 @@ import {
   jobCapRejection,
   jsonError,
   jsonOk,
+  recordProviderOutcome,
   storageQuotaDecisionRejection,
   withAuthorizedResource,
 } from "@/server/api";
@@ -51,7 +52,11 @@ export const POST = withAuthorizedResource<Params, ImageRow>(
   async (user, row, req) => {
     const shed = await backpressureRejection("image", user, req);
     if (shed) return shed;
-    const result = await recoverImageOutput({ imageId: row.id, ownerId: user.id });
+    const result = await recoverImageOutput({
+      imageId: row.id,
+      ownerId: user.id,
+      reportProviderOutcome: (ok) => recordProviderOutcome("image", ok),
+    });
     if (result.status === "job_cap") return jobCapRejection(result, user, req);
     if (result.status === "quota") return storageQuotaDecisionRejection(result.quota, user, req);
     if (result.status !== "recovered") {

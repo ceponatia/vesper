@@ -299,8 +299,10 @@ service answers `ineligible` for them.
   job-cap lock, inserts a running job, and a guarded `failed → pending` transition re-checks the
   owner, recoverable kind, workflow/output ids and withdrawal stamp in the same transaction. A cap
   refusal commits neither write. The image stamps the run's token (`meta.recoveryClaim`) and render
-  lease; the job payload carries the same image/token pair. Both heartbeat every 30 seconds. The
-  row keeps `error` and `failedAt`, reads as a live render, and a second recovery answers `busy`.
+  lease; the job payload carries the same image/token pair. One heartbeat renews the matching job
+  first, then and only then the image lease. A zero/failed job renewal stops the heartbeat, so a
+  hung fetch cannot keep the image `busy` after its durable work owner lapses. The row keeps
+  `error` and `failedAt`, reads as a live render, and a second recovery answers `busy`.
   The running job contributes to the soft global queue-depth reading and to the same hard owner cap
   as normal image jobs.
 - **The bytes** come read-only from the stored ids (`recoverPaidOutput`: the decode rule, then
@@ -319,9 +321,10 @@ service answers `ineligible` for them.
     and `failedAt` stand, so retention's clock does not move, the offer stands, and the job settles;
   - **permanent failure** (the provider shows the output is gone, or its bytes can never be
     decoded): `→ failed` with `recoveryUnavailableAt`; the offer is withdrawn and the job settles.
-- **A recovery whose process dies** stops both heartbeats. Its job ceases to consume owner/global
-  capacity after `JOB_STALE_MS`; the sweep reclaims the pending image while keeping `meta.render`,
-  so the offer stands. A stale job cannot install even if its work resumes. **A row its owner deletes
+- **A recovery whose process dies, or whose job can no longer renew,** stops its coupled heartbeat.
+  Its job ceases to consume owner/global capacity after `JOB_STALE_MS`; the image lease likewise
+  ages until the sweep reclaims the pending row while keeping `meta.render`, so the offer stands. A
+  stale job cannot install even if its work resumes. **A row its owner deletes
   mid-recovery** answers `not_found`; the attempt removes only its own staging file. Retention never
   deletes a claimed row (§Retention).
 - **Nothing else settles** (owner ruling 2026-10-02). No lane's `onReady` runs and no pointer
@@ -331,7 +334,9 @@ service answers `ineligible` for them.
 - **It reuses paid provider work:** image-lane backpressure runs before service work, the shared
   `image_generate` rate tier applies, owner-job and exact storage admission apply, but there is no
   second workflow or `provider_image_day` charge. Job-cap and quota refusals use the standard 429
-  contracts and leave the offer standing. Diagnostics:
+  contracts and leave the offer standing. The read-only paid-output fetch reports success or a
+  transient provider failure to the image breaker; permanent absence is neutral, and decode or
+  storage failure is not provider evidence. Diagnostics:
   `images.output_recovery.recovered` (info), `.expired` and `.unavailable` (warn), each with
   `imageId`, `kind` and `workflowId`, always logged.
 
