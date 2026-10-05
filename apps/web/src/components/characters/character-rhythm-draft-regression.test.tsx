@@ -32,10 +32,10 @@ function itemAt<T>(items: readonly T[], index: number): T {
   return item;
 }
 
-function RhythmDraftHarness({ onAction }: { onAction?: (value: string) => void }) {
+function RhythmDraftHarness({ delayMs = 20, onAction }: { delayMs?: number; onAction?: (value: string) => void }) {
   const [tab, setTab] = useState<"rhythm" | "profile">("rhythm");
   const author = useCharacterAuthorDraft("iris", "owner", detail, () => {});
-  const autosave = useAutosave({ enabled: author.canAutosave, dirty: author.dirty, saving: author.saving, save: () => author.save({ silent: true }), signal: author.draft, delayMs: 20 });
+  const autosave = useAutosave({ enabled: author.canAutosave, dirty: author.dirty, saving: author.saving, save: () => author.save({ silent: true }), signal: author.draft, delayMs });
   const draft = author.draft;
   if (!draft) return <p>Loading draft</p>;
   return (
@@ -98,7 +98,7 @@ describe("Daily rhythm browser draft regression (#710)", () => {
 
   it("sends complete rows with optional rhythm fields and retains them after a failed save for recovery", async () => {
     update.mockResolvedValue({ ok: false, error: { message: "offline", body: null } });
-    const first = render(<RhythmDraftHarness />);
+    const first = render(<RhythmDraftHarness delayMs={1500} />);
     await screen.findByRole("button", { name: "+ Add row" });
     fireEvent.click(screen.getByRole("button", { name: "+ Add row" }));
     const doing = itemAt(screen.getAllByLabelText("Doing"), 1);
@@ -113,7 +113,7 @@ describe("Daily rhythm browser draft regression (#710)", () => {
     expect(update.mock.calls[0]?.[1]).toMatchObject({ profile: { schedule: expect.arrayContaining([expect.objectContaining({ activity: "Late lunch", locationName: "Market", days: [1], kind: "meal", outfitPresetId: "work-look" })]) } });
     await waitFor(() => expect(localStorage.getItem("vesper:character-author:owner:iris")).toContain("Late lunch"));
     first.unmount();
-    render(<RhythmDraftHarness />);
+    render(<RhythmDraftHarness delayMs={1500} />);
     await screen.findByRole("button", { name: "+ Add row" });
     expect((itemAt(screen.getAllByLabelText("Doing"), 1) as HTMLInputElement).value).toBe("Late lunch");
     expect((itemAt(screen.getAllByLabelText("Where"), 1) as HTMLInputElement).value).toBe("Market");
