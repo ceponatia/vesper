@@ -123,7 +123,15 @@ describe("Daily rhythm browser draft regression (#710)", () => {
     const first = { resolve: undefined as ((value: unknown) => void) | undefined };
     update
       .mockImplementationOnce(() => new Promise((resolve) => { first.resolve = resolve; }))
-      .mockImplementationOnce((_id: unknown, patch: { name: string; profile: CharacterDetail["profile"] }) => Promise.resolve({ ok: true, data: { character: { ...detail, name: patch.name, profile: patch.profile, updatedAt: "2026-10-05T12:02:00.000Z", authoringRevision: 3 }, diagnostics: [], materializedSuggestions: [] }));
+      .mockImplementationOnce((_id: unknown, patch: { name: string; profile: CharacterDetail["profile"] }) =>
+        Promise.resolve({
+          ok: true,
+          data: {
+            character: { ...detail, name: patch.name, profile: patch.profile, updatedAt: "2026-10-05T12:02:00.000Z", authoringRevision: 3 },
+            diagnostics: [],
+            materializedSuggestions: [],
+          },
+        }));
     render(<RhythmDraftHarness />);
     await screen.findByRole("button", { name: "+ Add row" });
     fireEvent.click(screen.getByRole("button", { name: "Rename character" }));
