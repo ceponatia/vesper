@@ -81,13 +81,22 @@ export interface WrittenImageInfo {
   bytes: number;
 }
 
-/** One encoded file that has not yet been admitted onto its canonical path. */
-export interface StagedImageInfo extends WrittenImageInfo {
+/** Attempt-scoped paths for bytes not yet admitted onto a canonical path. */
+export interface StagedFilePaths {
   /** Attempt-unique file; only the attempt that created it may remove it. */
   readonly stagedPath: string;
   /** The row's canonical file path. */
   readonly targetPath: string;
 }
+
+/** One byte-preserving file copy waiting for storage admission. */
+export interface StagedFileInfo extends StagedFilePaths {
+  /** Exact stored bytes the quota decision must admit. */
+  readonly bytes: number;
+}
+
+/** One newly encoded image, including the dimensions its ready row records. */
+export interface StagedImageInfo extends WrittenImageInfo, StagedFilePaths {}
 
 /** Storage encode quality. Exported so reference preparation encodes at the
  * SAME fidelity — preparation must not cost more than storage does, and one
@@ -119,15 +128,12 @@ export const SHARP_DECODE_LIMITS = { limitInputPixels: 40_000_000, failOn: "erro
  * bytes.
  */
 export async function stageWebp(absolutePath: string, buffer: Buffer): Promise<StagedImageInfo> {
-  let targetPath = containedAbsoluteImagePath(absolutePath);
+  const checkedTargetPath = containedAbsoluteImagePath(absolutePath);
   const { data, info } = await sharp(buffer, SHARP_DECODE_LIMITS)
     .webp({ quality: WEBP_QUALITY })
     .toBuffer({ resolveWithObject: true });
 
-  await fs.mkdir(path.dirname(targetPath), { recursive: true });
-  // Directory creation may have exposed a pre-existing symlink component.
-  targetPath = containedAbsoluteImagePath(targetPath);
-  const stagedPath = containedAbsoluteImagePath(pendingPathFor(targetPath, newId()));
+  const { targetPath, stagedPath } = await freshStagingPaths(checkedTargetPath);
   const flags = constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW;
   const handle = await fs.open(stagedPath, flags, 0o600);
   try {
@@ -139,8 +145,41 @@ export async function stageWebp(absolutePath: string, buffer: Buffer): Promise<S
   return { stagedPath, targetPath, width: info.width, height: info.height, bytes: info.size };
 }
 
+/**
+ * Copy one already-stored image byte-for-byte to an attempt-unique stage.
+ * Cloning uses this instead of re-encoding a WebP: publication remains a true
+ * self-contained copy, while the exact physical byte count joins the same
+ * admission protocol as newly encoded images. All file IO completes before the
+ * caller opens its install transaction.
+ */
+export async function stageStoredImageCopy(
+  sourceAbsolutePath: string,
+  targetAbsolutePath: string,
+): Promise<StagedFileInfo> {
+  const sourcePath = containedAbsoluteImagePath(sourceAbsolutePath);
+  const { targetPath, stagedPath } = await freshStagingPaths(targetAbsolutePath);
+  try {
+    await fs.copyFile(sourcePath, stagedPath, constants.COPYFILE_EXCL);
+    const handle = await fs.open(stagedPath, constants.O_RDWR | constants.O_NOFOLLOW);
+    try {
+      await handle.sync();
+      const stat = await handle.stat();
+      return { stagedPath, targetPath, bytes: stat.size };
+    } finally {
+      await handle.close();
+    }
+  } catch (error) {
+    try {
+      await fs.unlink(stagedPath);
+    } catch {
+      // Missing, or crash debris for image_sweep. Never mask the copy failure.
+    }
+    throw error;
+  }
+}
+
 /** Promote exactly this attempt's staged bytes to the canonical path. */
-export async function promoteStagedWebp(staged: StagedImageInfo): Promise<void> {
+export async function promoteStagedWebp(staged: StagedFilePaths): Promise<void> {
   await fs.rename(
     containedAbsoluteImagePath(staged.stagedPath),
     containedAbsoluteImagePath(staged.targetPath),
@@ -148,7 +187,7 @@ export async function promoteStagedWebp(staged: StagedImageInfo): Promise<void> 
 }
 
 /** Remove exactly this attempt's staging file. Missing means it was promoted. */
-export async function discardStagedWebp(staged: StagedImageInfo): Promise<void> {
+export async function discardStagedWebp(staged: StagedFilePaths): Promise<void> {
   try {
     await fs.unlink(containedAbsoluteImagePath(staged.stagedPath));
   } catch (error) {
@@ -175,6 +214,15 @@ function pendingPathFor(absolutePath: string, attemptId: string): string {
   return absolutePath.endsWith(".webp")
     ? `${absolutePath.slice(0, -".webp".length)}.${attemptId}.pending.webp`
     : `${absolutePath}.${attemptId}.pending.webp`;
+}
+
+async function freshStagingPaths(absolutePath: string): Promise<StagedFilePaths> {
+  let targetPath = containedAbsoluteImagePath(absolutePath);
+  await fs.mkdir(path.dirname(targetPath), { recursive: true });
+  // Directory creation may have exposed a pre-existing symlink component.
+  targetPath = containedAbsoluteImagePath(targetPath);
+  const stagedPath = containedAbsoluteImagePath(pendingPathFor(targetPath, newId()));
+  return { stagedPath, targetPath };
 }
 
 function errorCode(error: unknown): string | undefined {
@@ -587,6 +635,22 @@ export type ImageStorageInstallAdmission =
   | { readonly status: "missing" };
 
 /**
+ * Admit a new row's exact stored bytes under the canonical owner lock. The row
+ * does not exist yet, so there is no replacement credit and no row lock to
+ * take. The caller may promote its stage and insert the ready row only while
+ * this transaction still holds the lock.
+ */
+export async function lockNewImageStorageInstall(
+  tx: ImageRowTransaction,
+  ownerId: string,
+  kind: ImageKind,
+  storedBytes: number,
+): Promise<ImageStorageQuotaDecision> {
+  await lockImageStorageOwner(tx, ownerId);
+  return imageStorageQuotaDecision(tx, ownerId, kind, 0, storedBytes);
+}
+
+/**
  * Serialize one exact-byte image install for an owner.
  *
  * The caller supplies an open transaction and, after this returns `admitted`,
@@ -606,7 +670,7 @@ export async function lockImageStorageInstall(
   imageId: string,
   encodedBytes: number,
 ): Promise<ImageStorageInstallAdmission> {
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`image_storage:${ownerId}`}, 0))`);
+  await lockImageStorageOwner(tx, ownerId);
   const [row] = await tx
     .select()
     .from(images)
@@ -615,10 +679,25 @@ export async function lockImageStorageInstall(
     .for("update");
   if (row === undefined) return { status: "missing" };
 
+  const quota = await imageStorageQuotaDecision(tx, ownerId, row.kind, row.bytes, encodedBytes);
+  return quota.allowed ? { status: "admitted", row, quota } : { status: "quota", row, quota };
+}
+
+async function lockImageStorageOwner(tx: ImageRowTransaction, ownerId: string): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`image_storage:${ownerId}`}, 0))`);
+}
+
+async function imageStorageQuotaDecision(
+  tx: ImageRowTransaction,
+  ownerId: string,
+  kind: ImageKind,
+  replacedBytes: number,
+  installedBytes: number,
+): Promise<ImageStorageQuotaDecision> {
   const limit = storageQuotaBytes();
-  const hidden = HIDDEN_IMAGE_KINDS.some((kind) => kind === row.kind);
+  const hidden = HIDDEN_IMAGE_KINDS.some((hiddenKind) => hiddenKind === kind);
   if (hidden) {
-    return { status: "admitted", row, quota: { allowed: true, limit, used: 0, remaining: limit } };
+    return { allowed: true, limit, used: 0, remaining: limit };
   }
 
   const [usage] = await tx
@@ -626,9 +705,8 @@ export async function lockImageStorageInstall(
     .from(images)
     .where(and(eq(images.ownerId, ownerId), notInArray(images.kind, [...HIDDEN_IMAGE_KINDS])));
   const used = Number(usage?.used ?? 0);
-  const allowed = used - row.bytes + encodedBytes <= limit;
-  const quota = { allowed, limit, used, remaining: Math.max(0, limit - used) };
-  return allowed ? { status: "admitted", row, quota } : { status: "quota", row, quota };
+  const allowed = used - replacedBytes + installedBytes <= limit;
+  return { allowed, limit, used, remaining: Math.max(0, limit - used) };
 }
 
 /**

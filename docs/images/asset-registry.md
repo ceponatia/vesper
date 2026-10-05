@@ -34,12 +34,16 @@ row to `ready`. Encoding is outside database and advisory locks. Each attempt cl
 staging path; it never removes a canonical file that later work may own. A crash-left staging file
 is swept after the ordinary pending-file grace period.
 
-For a user-visible kind, exact admission takes `pg_advisory_xact_lock` on the owner, locks the target
-row, sums visible `images.bytes`, and applies the replacement delta (`used - old bytes + new bytes`).
-Every visible `saveImageBuffer` install and in-place paid-output recovery takes this same lock, so
-concurrent normal writes and recoveries cannot each spend the same remaining headroom. Hidden kinds
-skip the sum because they do not count toward quota. The canonical rename and row update then run
-inside that short transaction; only decode and WebP encoding stay outside it.
+For a user-visible kind, exact admission takes `pg_advisory_xact_lock` on the owner, sums visible
+`images.bytes`, and applies the replacement delta (`used - old bytes + new bytes`). An existing-row
+install locks its target row first; a new clone has no row or replacement credit until admission.
+Every visible `saveImageBuffer` install, in-place paid-output recovery and entity-clone file copy
+takes this same lock, so competing writes cannot each spend the same remaining headroom. A clone
+copies its already-stored WebP byte-for-byte to a unique stage outside the lock, then admits the
+exact copy size and inserts its ready row with that byte count. Hidden kinds skip the sum because
+they do not count toward quota. The canonical rename and row update or insert then run inside that
+short transaction; a refused clone leaves no row or canonical file. Slow file reads, copies, decode
+and WebP encoding stay outside it.
 
 ## Serving
 
