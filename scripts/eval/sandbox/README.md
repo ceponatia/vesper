@@ -24,9 +24,9 @@ send it anywhere.
 The launcher refuses a `--target` that contains the launcher itself or the operator's home
 directory, and runs its host-side tools, `bwrap` and `git`, by absolute path resolved from its
 own `PATH`, skipping relative entries and anything inside the target, so a tool planted in the
-tree (`node_modules/.bin/bwrap`) never runs on the host. A worktree's own copy of these three files is as untrusted as the rest of it, so the
-launcher, the broker and the `verify` skill's `fly-api.sh` are always run by absolute path from
-the main checkout.
+tree (`node_modules/.bin/bwrap`) never runs on the host. A worktree's own copy of these three
+files is as untrusted as the rest of it, so the launcher, the broker and the `verify` skill's
+`fly-api.sh` are always run by absolute path from the main checkout.
 
 ## Running a probe
 
@@ -55,13 +55,13 @@ inside the sandbox; run the script file a `pnpm probe:*` or `pnpm eval:*` entry 
 | `--max-requests <n>` | Required with `--provider`. The run's request cap across every granted provider — derive it from the brief's spend cap and the probe's worst-case request count. |
 | `--out <dir>` | The evidence directory, the sandbox's only writable host path. It must lie below `eval-images/` in the target or in the launcher's checkout, every component a plain directory (a symlink is refused); missing directories are created. |
 | `--env KEY=VALUE` | Sets one more variable inside the sandbox (repeatable). |
-| `--env-file <path>` | Where provider tokens are read from when the launcher's own environment lacks them. Defaults to the launcher's checkout `.env`; it may not lie inside the target. |
+| `--credentials-file <path>` | The dotenv file provider tokens are read from when the launcher's own environment lacks them. Defaults to the launcher's checkout `.env`; it may not lie inside the target. (Not `--env-file`, which Node itself intercepts.) |
 | `--test-upstream <provider>=<origin>` | Points a granted provider at a loopback `http` origin instead of the real host. Exists for `sandbox.test.ts`; it refuses any non-loopback origin. |
 
-`PROBE_*` variables in the launcher's environment pass into the sandbox unchanged. Any
-variable — passed or set with `--env` — whose name reads as a credential (`TOKEN`, `SECRET`,
-`PASSWORD`, `API_KEY`, `COOKIE`, `SESSION`, `AUTH`, `DATABASE_URL`, …) is refused, as is a name
-the launcher sets itself. A refused run exits 2 before anything starts.
+`PROBE_*` variables in the launcher's environment pass into the sandbox unchanged. Any variable
+— passed or set with `--env` — whose name reads as a credential (`TOKEN`, `SECRET`, `PASSWORD`,
+`API_KEY`, a `KEY` segment, `COOKIE`, `SESSION`, `AUTH`, `DATABASE_URL`, …) is refused, as is a
+name the launcher sets itself. A refused run exits 2 before anything starts.
 
 ## What the sandbox sees
 
@@ -100,13 +100,14 @@ For each forwarded request the broker drops every header except `accept`, `conte
 `user-agent`, `http-referer` and `x-title`, attaches `Authorization: Bearer <real token>`,
 requests an unencoded response, and streams the reply back without `set-cookie`. It answers
 `403` to a provider the run does not grant, a route not in the table, any query string, and
-every request past the cap; `413` to a body over 8 MiB; `502` when the upstream fails. A `403`
-is not retried by the AI SDK, so a spent cap ends a call rather than multiplying it.
+every request past the cap; `413` to a body over 8 MiB (drained, never forwarded); `502` when
+the upstream fails. A `403` is not retried by the AI SDK, so a spent cap ends a call rather
+than multiplying it.
 
 The cap counts forwarded requests, not probe calls: a narrator's hidden retry and the AI SDK's
 transport retries each spend one. Size it to the probe's worst-case request count.
 
-The token comes from the launcher's environment, else the env file. It never enters the
+The token comes from the launcher's environment, else the credentials file. It never enters the
 sandbox. Instead, once a run grants any provider, **every** provider's token variable inside
 holds the placeholder `vesper-eval-brokered`. The application treats a missing
 `OPENROUTER_API_KEY` as demo mode, so a Featherless-only run without the placeholder would
@@ -157,18 +158,30 @@ bubblewrap and lifts the restriction on its disposable runner.
 
 ## Proof
 
-`sandbox.test.ts` runs the launcher against a fixture: a worktree laid out inside a fake
-main checkout, synthetic secrets in the main `.env`, in `~/.fly`, `~/.cache/vesper` and
-`~/.config/gh`, in the worktree's own env files and in the launcher's environment, and a probe
-whose dependency (`canary/dependency.mjs`) tries every way out — reading those files, `/proc`
-and its environment, connecting to host TCP and Unix listeners, resolving and fetching an
-external name, writing to the tree, planting a symlink, and calling the broker for an
-unlisted route, a query string, an ungranted provider and an unknown one — then makes
-legitimate calls through the broker to a local fake upstream. The suite asserts that no
-synthetic secret or token appears in anything the code observed, printed or left behind; that
-the fake upstream received exactly the capped, allowlisted requests carrying the real token
-while the code held only the placeholder; and that the launcher refuses each unsafe invocation.
-It also runs in CI, where a missing sandbox fails it.
+`sandbox.test.ts` runs the launcher with plain fixtures and a local fake upstream; every secret
+in it is a random synthetic value planted where a real one lives. Its suites prove:
+
+- **Hostile tested code.** A worktree laid out inside a fake main checkout runs a probe whose
+  dependency (`canary/dependency.mjs`) tries every way out. Synthetic secrets sit in the main
+  `.env`, under `~/.fly`, `~/.cache/vesper` and `~/.config/gh`, in another worktree, in the
+  tree's own env files and in the launcher's environment. The suite asserts that nothing the
+  code observed, printed or left behind carries a secret or the provider token; that it sees
+  only the system directories and the path to its own tree, only its own processes, and only
+  the declared variables with the placeholder credential; that every env-file spelling and
+  `.git` read as empty while a template stays visible; that host listeners, DNS and outbound
+  connections are unreachable; that the broker refuses unlisted routes, query strings,
+  ungranted and unknown providers and an oversize body, drops the code's own `authorization`
+  and `cookie` headers and the upstream's `set-cookie`, attaches the real token, streams a
+  reply as it arrives, and never forwards more than the cap even under concurrent calls; that
+  writes land only in the evidence directory and planted links are removed; and that a
+  `bwrap` or `git` planted in the tree's `node_modules/.bin` never runs on the host.
+- **The recorded build.** In a throwaway launcher repository, the manifest's commit, branch and
+  dirty count come from the launcher's repository even when the worktree's `.git` and
+  `GIT_DIR` point elsewhere; the launcher's own commit and modified flag are recorded; a
+  clone's `.git` directory is masked; and the command's exit code passes through.
+- **Refusals.** Each unsafe or malformed invocation exits 2 with its refusal.
+
+In CI a sandbox that cannot start fails the suite; elsewhere the sandbox suites skip.
 
 ## Limits
 

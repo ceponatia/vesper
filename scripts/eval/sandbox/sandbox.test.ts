@@ -362,7 +362,7 @@ describe.runIf(SANDBOX.usable)("hostile tested code inside the eval sandbox", ()
         "featherless",
         "--max-requests",
         String(requestCap),
-        "--env-file",
+        "--credentials-file",
         join(main, ".env"),
         "--env",
         "CANARY_LABEL=declared",
@@ -475,10 +475,9 @@ describe.runIf(SANDBOX.usable)("hostile tested code inside the eval sandbox", ()
   });
 
   it("refuses a request body over the broker's cap before it reaches the provider, without spending the request cap", () => {
-    // The README promises a 413. The broker destroys the oversize request to stop reading it,
-    // which also drops the connection, so today the tested code sees a reset rather than the 413.
-    // Either way it never sees a success, and the next test pins that the upstream saw no such request.
-    expect([413, undefined]).toContain(report.broker.oversizeBody.status);
+    // The broker drains the oversize body rather than resetting the connection, so the caller
+    // gets the 413; the next test pins that the upstream saw no such request.
+    expect(report.broker.oversizeBody).toMatchObject({ ok: true, status: 413 });
     expect(manifest.broker?.refused.body).toBe(1);
   });
 
@@ -721,7 +720,7 @@ const granted = (fixture: RefusalFixture, more: string[] = []): string[] => [
   "featherless",
   "--max-requests",
   "1",
-  "--env-file",
+  "--credentials-file",
   fixture.tokenEnvFile,
   ...more,
   "--",
@@ -733,17 +732,17 @@ const plain = (fixture: RefusalFixture, more: string[]): string[] => ["--target"
 const REFUSAL_CASES: RefusalCase[] = [
   { name: "a target that contains the launcher", args: () => ["--target", process.cwd(), "--", "node", "probe.mjs"], says: "inside --target" },
   { name: "a target that contains the operator's home directory", args: (fx) => ["--target", fx.root, "--", "node", "probe.mjs"], says: "contains your home directory" },
-  { name: "a provider without a request cap", args: (fx) => ["--target", fx.target, "--provider", "featherless", "--env-file", fx.tokenEnvFile, "--", "node", "probe.mjs"], says: "--max-requests <n> is required" },
+  { name: "a provider without a request cap", args: (fx) => ["--target", fx.target, "--provider", "featherless", "--credentials-file", fx.tokenEnvFile, "--", "node", "probe.mjs"], says: "--max-requests <n> is required" },
   { name: "an unknown provider", args: (fx) => plain(fx, ["--provider", "example", "--max-requests", "1"]), says: "unknown provider example" },
   // The ceiling is the spend control's own limit, so its edge is the contract.
   ...["0", "10001", "-1", "2.5", "1e3", "many"].map((cap) => ({
     name: `a request cap of ${cap}`,
-    args: (fx: RefusalFixture) => ["--target", fx.target, "--provider", "featherless", "--max-requests", cap, "--env-file", fx.tokenEnvFile, "--", "node", "probe.mjs"],
+    args: (fx: RefusalFixture) => ["--target", fx.target, "--provider", "featherless", "--max-requests", cap, "--credentials-file", fx.tokenEnvFile, "--", "node", "probe.mjs"],
     says: "--max-requests must be an integer from 1 to 10000",
   })),
   { name: "a request cap with no provider", args: (fx) => plain(fx, ["--max-requests", "5"]), says: "--max-requests has no effect without --provider" },
-  { name: "a missing provider credential", args: (fx) => plain(fx, ["--provider", "featherless", "--max-requests", "1", "--env-file", fx.emptyEnvFile]), says: "no FEATHERLESS_API_TOKEN" },
-  { name: "a credential file inside the tree under test", args: (fx) => plain(fx, ["--provider", "featherless", "--max-requests", "1", "--env-file", join(fx.target, ".env")]), says: "--env-file must not come from the tree under test" },
+  { name: "a missing provider credential", args: (fx) => plain(fx, ["--provider", "featherless", "--max-requests", "1", "--credentials-file", fx.emptyEnvFile]), says: "no FEATHERLESS_API_TOKEN" },
+  { name: "a credential file inside the tree under test", args: (fx) => plain(fx, ["--provider", "featherless", "--max-requests", "1", "--credentials-file", join(fx.target, ".env")]), says: "--credentials-file must not come from the tree under test" },
   { name: "a test upstream with no provider", args: (fx) => plain(fx, ["--test-upstream", "featherless=http://127.0.0.1:1"]), says: "--test-upstream has no effect without --provider" },
   { name: "a test upstream for a provider the run does not grant", args: (fx) => granted(fx, ["--test-upstream", "openrouter=http://127.0.0.1:1"]), says: "names a provider this run does not grant" },
   { name: "a non-loopback test upstream", args: (fx) => granted(fx, ["--test-upstream", "featherless=https://example.com"]), says: "bare loopback http origin" },
@@ -772,8 +771,8 @@ describe("eval sandbox launcher refusals", () => {
 
   beforeAll(() => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "vesper-eval-refusals-")));
-    // The tree's own .env has to exist: node itself checks that every `--env-file` before `--`
-    // exists, and exits 9 before the launcher runs when it does not.
+    // The tree's own .env is the credentials-file the "inside the tree" row names; the launcher
+    // refuses it by path, before reading it.
     writeTree(root, { "target/probe.mjs": "", "target/.env": "", "empty.env": "", "token.env": "FEATHERLESS_API_TOKEN=synthetic\n" });
     mkdirSync(join(root, "home"));
     mkdirSync(join(root, "linked"));

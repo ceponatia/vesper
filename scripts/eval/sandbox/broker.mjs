@@ -63,20 +63,21 @@ function decoderFor(encoding) {
   }
 }
 
+/**
+ * The request body, or a rejection once it passes `limit`. An oversize body is drained
+ * and discarded rather than cut off: destroying the request would reset the connection
+ * and the caller would never see the 413.
+ */
 function readBody(req, limit) {
   return new Promise((resolve, reject) => {
-    const chunks = [];
+    let chunks = [];
     let size = 0;
     req.on("data", (chunk) => {
       size += chunk.length;
-      if (size > limit) {
-        reject(new Error("request body too large"));
-        req.destroy();
-        return;
-      }
-      chunks.push(chunk);
+      if (size > limit) chunks = [];
+      else chunks.push(chunk);
     });
-    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("end", () => (size > limit ? reject(new Error("request body too large")) : resolve(Buffer.concat(chunks))));
     req.on("error", reject);
   });
 }

@@ -34,7 +34,7 @@ const REFUSED = 2;
 const LOG_PREFIX = "[eval-sandbox]";
 
 /** Names that read as a credential. The sandbox gets provider access only through `--provider`. */
-const SECRET_NAME = /(TOKEN|SECRET|PASSW|PASSPHRASE|API_?KEY|PRIVATE|CREDENTIAL|COOKIE|SESSION|AUTH|DATABASE_URL|DSN)/i;
+const SECRET_NAME = /(TOKEN|SECRET|PASSW|PASSPHRASE|API_?KEY|(?:^|_)KEYS?(?:_|$)|PRIVATE|CREDENTIAL|CREDS|COOKIE|SESSION|AUTH|DATABASE_URL|DSN)/i;
 /** Names the launcher sets itself. */
 const RESERVED_NAME = /^(PATH|HOME|TMPDIR|LANG|TERM|NODE_OPTIONS|NODE_PATH|LD_[A-Z0-9_]+|VESPER_EVAL_[A-Z0-9_]*)$/;
 const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -45,7 +45,7 @@ const UNWALKED_DIRS = new Set(["node_modules", ".git", ".next"]);
 
 const USAGE = `usage: node <main checkout>/scripts/eval/sandbox/run.mjs --target <worktree>
          [--provider <${Object.keys(PROVIDERS).join("|")}> ... --max-requests <n>]
-         [--out <dir under eval-images/>] [--env KEY=VALUE ...] [--env-file <path>]
+         [--out <dir under eval-images/>] [--env KEY=VALUE ...] [--credentials-file <path>]
          -- <command> [args...]
 
 Runs <command> from <worktree> in a bubblewrap sandbox with no network and no host
@@ -59,7 +59,7 @@ function isInside(child, parent) {
 }
 
 function parseArgs(argv) {
-  const options = { target: undefined, providers: [], maxRequests: undefined, out: undefined, env: [], envFile: undefined, testUpstreams: [], command: [], help: false };
+  const options = { target: undefined, providers: [], maxRequests: undefined, out: undefined, env: [], credentialsFile: undefined, testUpstreams: [], command: [], help: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--") {
@@ -90,8 +90,10 @@ function parseArgs(argv) {
       case "--env":
         options.env.push(value());
         break;
-      case "--env-file":
-        options.envFile = value();
+      // Not `--env-file`: Node itself scans argv for that spelling, even after the script
+      // name, and exits 9 on a missing path before this launcher runs.
+      case "--credentials-file":
+        options.credentialsFile = value();
         break;
       case "--test-upstream":
         options.testUpstreams.push(value());
@@ -179,8 +181,8 @@ function resolveGrants(options, target) {
     throw new Refusal(`--max-requests must be an integer from 1 to ${MAX_REQUESTS_CEILING}`);
   }
 
-  const envFile = path.resolve(options.envFile ?? path.join(LAUNCHER_ROOT, ".env"));
-  if (isInside(envFile, target)) throw new Refusal("--env-file must not come from the tree under test");
+  const envFile = path.resolve(options.credentialsFile ?? path.join(LAUNCHER_ROOT, ".env"));
+  if (isInside(envFile, target)) throw new Refusal("--credentials-file must not come from the tree under test");
   let fileValues;
   const fromFile = (name) => {
     if (fileValues === undefined) {
