@@ -18,6 +18,7 @@ import {
 import type { CharacterProfile } from "@/contracts/world/profile";
 import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
 import { recordPaidRenderOutput } from "../ai";
+import { checkStorageQuota } from "../api/quota";
 import { characters, db, images, items, JOB_STALE_MS, locations } from "../db";
 import { absoluteImagePath, dataRoot } from "./paths";
 import {
@@ -30,6 +31,7 @@ import {
   refreshRenderLease,
   RENDER_ATTEMPT_META_KEY,
   RENDER_LEASE_META_KEY,
+  readImageBytes,
   saveImageBuffer,
   stageWebp,
   writeWebpAtomic,
@@ -39,6 +41,7 @@ import { deleteOwnedImage, deleteOwnedImages } from "./asset-deletion";
 import { planFailedImageRetirement, purgeRetiredFailedRows, reclaimStalePendingRows, sweepOrphans } from "./asset-maintenance";
 import { ImageProduceError, runImagePipeline } from "./assets";
 import { paidOutputOffer } from "./paid-output";
+import { cloneEntityImages } from "./asset-clone";
 import { monogramSvg } from "./monogram";
 import { generateAvatar, generateAvatarsBatch } from "./avatar";
 import { generateEntityImage, generateEntityImagesBatch, missingEntityImageIds } from "./entity";
@@ -98,6 +101,95 @@ async function pendingRowAt(ownerId: string, now: Date, ageMs: number, leaseAgeM
 }
 
 describe.skipIf(!ready)("asset registry protocol", () => {
+  it("stores exact clone bytes, shares quota admission with normal installs, and cleans refused stages", async () => {
+    const previousLimit = process.env.LIMIT_STORAGE_BYTES;
+    const source = await createImageAsset({
+      ownerId: userId,
+      kind: "avatar",
+      entityKind: "character",
+      entityId: "quota-clone-source",
+    });
+    const sourceReady = await saveImageBuffer(source.id, await testPngBuffer(800, 1200));
+    if (sourceReady?.status !== "ready") throw new Error("the clone source image did not store");
+    const destinationOwner = await sweepOwner("images-int-clone-exact");
+    const buffer = await testPngBuffer(800, 1200);
+    process.env.LIMIT_STORAGE_BYTES = String(sourceReady.bytes);
+    try {
+      const exactCloneMap = await cloneEntityImages(
+        "character", "quota-clone-source", userId, "quota-clone-exact-target", destinationOwner,
+      );
+      const exactCloneId = exactCloneMap.get(source.id);
+      if (exactCloneId === undefined) throw new Error("the exact-byte clone was refused despite empty quota");
+      const exactClone = await db().select().from(images).where(eq(images.id, exactCloneId));
+      if (exactClone[0] === undefined) throw new Error("the admitted clone row is missing");
+      expect(exactClone[0].bytes).toBe(sourceReady.bytes);
+      const [sourceBytes, clonedBytes] = await Promise.all([readImageBytes(sourceReady), readImageBytes(exactClone[0])]);
+      expect(sourceBytes).not.toBeNull();
+      expect(clonedBytes).not.toBeNull();
+      expect(clonedBytes).toEqual(sourceBytes);
+      expect((await checkStorageQuota(destinationOwner)).used).toBe(sourceReady.bytes);
+
+      // This owner is exactly full. The physical copy is staged then refused,
+      // leaving the admitted canonical image as the only file.
+      expect(await cloneEntityImages(
+        "character", "quota-clone-source", userId, "quota-clone-refused-target", destinationOwner,
+      )).toEqual(new Map());
+      const exactFiles = await fs.readdir(path.join(dataRoot(), "images", destinationOwner));
+      expect(exactFiles.filter((name) => name.endsWith(".webp"))).toHaveLength(1);
+      expect(exactFiles.some((name) => name.endsWith(".pending.webp"))).toBe(false);
+
+      const raceOwner = await sweepOwner("images-int-clone-race");
+      const ordinary = await createImageAsset({
+        ownerId: raceOwner,
+        kind: "avatar",
+        entityKind: "character",
+        entityId: "quota-normal-install",
+      });
+      const [cloneMap, ordinarySave] = await Promise.all([
+        cloneEntityImages("character", "quota-clone-source", userId, "quota-clone-race-target", raceOwner),
+        saveImageBuffer(ordinary.id, buffer),
+      ]);
+
+      const destinationRows = await db().select().from(images).where(eq(images.ownerId, raceOwner));
+      const readyRows = destinationRows.filter((row) => row.status === "ready");
+      expect(readyRows).toHaveLength(1);
+      expect(readyRows[0]?.bytes).toBe(sourceReady.bytes);
+      expect(destinationRows.reduce((total, row) => total + row.bytes, 0)).toBe(sourceReady.bytes);
+      expect([cloneMap.has(source.id), ordinarySave?.status === "ready"].filter(Boolean)).toHaveLength(1);
+
+      // Whichever writer wins, another clone has no headroom and must not leave
+      // its attempt-unique stage behind.
+      expect(await cloneEntityImages(
+        "character", "quota-clone-source", userId, "quota-clone-race-refused-target", raceOwner,
+      )).toEqual(new Map());
+      const afterRefusal = await fs.readdir(path.join(dataRoot(), "images", raceOwner));
+      expect(afterRefusal.filter((name) => name.endsWith(".webp"))).toHaveLength(1);
+      expect(afterRefusal.some((name) => name.endsWith(".pending.webp"))).toBe(false);
+    } finally {
+      if (previousLimit === undefined) delete process.env.LIMIT_STORAGE_BYTES;
+      else process.env.LIMIT_STORAGE_BYTES = previousLimit;
+    }
+  });
+
+  it("charges replacements by byte delta and permits hidden installs beyond visible quota", async () => {
+    const previousLimit = process.env.LIMIT_STORAGE_BYTES;
+    const ownerId = await sweepOwner("images-int-storage-delta");
+    const buffer = await testPngBuffer(800, 1200);
+    const visible = await createImageAsset({ ownerId, kind: "avatar" });
+    const initial = await saveImageBuffer(visible.id, buffer);
+    if (initial?.status !== "ready") throw new Error("the visible quota fixture did not store");
+    process.env.LIMIT_STORAGE_BYTES = String(initial.bytes);
+    try {
+      expect((await saveImageBuffer(visible.id, buffer))?.status).toBe("ready");
+      const hidden = await createImageAsset({ ownerId, kind: "reference_view" });
+      expect((await saveImageBuffer(hidden.id, buffer))?.status).toBe("ready");
+      expect((await checkStorageQuota(ownerId)).used).toBe(initial.bytes);
+    } finally {
+      if (previousLimit === undefined) delete process.env.LIMIT_STORAGE_BYTES;
+      else process.env.LIMIT_STORAGE_BYTES = previousLimit;
+    }
+  });
+
   it("serializes concurrent visible installs at the exact encoded-byte quota", async () => {
     const previousLimit = process.env.LIMIT_STORAGE_BYTES;
     const ownerId = await sweepOwner("images-int-quota-race");

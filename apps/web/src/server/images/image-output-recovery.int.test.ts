@@ -1,12 +1,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
 import { emptyCharacterProfile } from "@/contracts";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import { expectDiagnostic } from "@/test/diagnostics";
-import { claimJobSlot } from "@/server/api";
+import { claimJobSlot, laneHealth, recordProviderOutcome, resetProviderHealth } from "@/server/api";
 
 /**
  * **A failed portrait, avatar or scene whose render was paid for is recovered
@@ -35,12 +35,23 @@ vi.mock("../ai", async (importOriginal) => {
   return { ...actual, recoverCivitaiOutput: vi.fn() };
 });
 
+const authState = vi.hoisted(() => ({
+  user: { id: "", email: "", name: "Image recovery", role: "user" as const },
+}));
+vi.mock("@/server/auth", async () => (await import("@/server/test-support")).routeAuthModule(authState));
+
 import { recoverCivitaiOutput } from "../ai";
-import { activeJobCount, characters, db, images, jobs, JOB_STALE_MS, MAX_CONCURRENT_JOBS_PER_USER } from "../db";
+import { POST as recoverRoute } from "../../app/api/images/[id]/recover/route";
+import { activeJobCount, characters, db, images, jobs, JOB_STALE_MS, MAX_CONCURRENT_JOBS_PER_USER, usageCounters } from "../db";
 import {
+  apiRequest,
+  bindAuthUser,
   endTestPool,
+  expectApiError,
+  expectJson,
   probeIntegrationDb,
   purgeOwnerRows,
+  routeCtx,
   seedTestUser,
   testPngBuffer,
   withTempDataRoot,
@@ -49,6 +60,7 @@ import {
 import { listOwnedPortraits } from "../../app/api/characters/[id]/portraits/owned";
 import { createImageAsset, failImage, imageMeta, readImageBytes, RENDER_LEASE_META_KEY, saveImageBuffer, type ImageKind } from "./asset-storage";
 import { deleteOwnedImage } from "./asset-deletion";
+import { cloneEntityImages } from "./asset-clone";
 import { reclaimStalePendingRows } from "./asset-maintenance";
 import {
   IMAGE_OUTPUT_EXPIRED,
@@ -71,20 +83,24 @@ const UNDELIVERED = "Civitai output download failed (civitai_output_undelivered;
 const RENDER = { modelSlug: CIVITAI_QWEN_IMAGE_21_SLUG, predictionId: WORKFLOW_ID, undeliveredOutputId: BLOB_ID };
 
 let ownerId = "";
+const extraOwnerIds: string[] = [];
 let temp: TempDataRoot | undefined;
 
 beforeAll(async () => {
   if (!ready) return;
   temp = await withTempDataRoot("vesper-image-output-recovery-int");
-  ownerId = (await seedTestUser("image-output-recovery")).id;
+  const owner = await seedTestUser("image-output-recovery");
+  ownerId = owner.id;
+  bindAuthUser(authState, owner);
 });
 afterAll(async () => {
-  if (ready) await purgeOwnerRows([ownerId]);
+  if (ready) await purgeOwnerRows([ownerId, ...extraOwnerIds]);
   await temp?.cleanup();
   await endTestPool();
 });
 beforeEach(() => {
   mockRecover.mockReset();
+  resetProviderHealth();
   // No network at all: the only provider call a recovery makes is the mocked
   // read-only fetch above, so any real request here would be a submit.
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("no network in this suite"));
@@ -145,6 +161,102 @@ function heldDownload() {
 }
 
 describe.skipIf(!ready)("recovering a paid output in place (#686)", () => {
+  const postRecovery = (imageId: string) => recoverRoute(
+    apiRequest(`/api/images/${imageId}/recover`, { method: "POST" }),
+    routeCtx({ id: imageId }),
+  );
+
+  it("routes recovery through image admission, reuses stored output ids, and charges no render budget", async () => {
+    const failed = await failedPaidRender("avatar", await character());
+    mockRecover.mockResolvedValue({ ok: true, image: await testPngBuffer(600, 800) });
+
+    const body = await expectJson<{ image: { id: string; status: string; recoverable: boolean } }>(await postRecovery(failed.id), 200);
+
+    expect(body.image).toMatchObject({ id: failed.id, status: "ready", recoverable: false });
+    expect(mockRecover).toHaveBeenCalledTimes(1);
+    expect(mockRecover).toHaveBeenCalledWith({ workflowId: WORKFLOW_ID, blobId: BLOB_ID });
+    expect(await db().select({ id: usageCounters.id }).from(usageCounters).where(and(
+      eq(usageCounters.ownerId, ownerId), eq(usageCounters.kind, "provider_image_day"),
+    ))).toEqual([]);
+  });
+
+  it("uses the shared image_generate bucket rather than the looser write window", async () => {
+    const probe = await seedTestUser("image-recovery-rate-limit");
+    extraOwnerIds.push(probe.id);
+    const original = authState.user;
+    bindAuthUser(authState, probe);
+    try {
+      // The resource belongs to the suite owner, so every admitted request
+      // ends at the owner-scoped 404 after consuming this user's image bucket.
+      for (let request = 0; request < 12; request++) {
+        await expectApiError(await postRecovery("rate-limit-probe-image"), 404, "not_found");
+      }
+      const denied = await postRecovery("rate-limit-probe-image");
+      const error = await expectApiError(denied, 429, "rate_limited");
+      expect(denied.headers.get("RateLimit-Limit")).toBe("12");
+      expect(error.message).toContain("image_generate");
+    } finally {
+      authState.user = original;
+    }
+  });
+
+  it("maps a full owner job cap to the shared 429 without fetching or claiming the offer", async () => {
+    const failed = await failedPaidRender("scene", await character());
+    const heldJobIds: string[] = [];
+    for (let index = 0; index < MAX_CONCURRENT_JOBS_PER_USER; index++) {
+      const claim = await claimJobSlot({ ownerId, type: "entity_image", payload: { routeCap: index } });
+      if (!claim.ok) throw new Error("could not fill the route admission cap");
+      heldJobIds.push(claim.jobId);
+    }
+    try {
+      await expectApiError(await postRecovery(failed.id), 429, "too_many_active_jobs");
+      expect(mockRecover).not.toHaveBeenCalled();
+      const row = await imageRow(failed.id);
+      if (row === undefined) throw new Error("the job-cap refused recovery row is gone");
+      expect(imageOutputRecoverable(row)).toBe(true);
+    } finally {
+      await db().update(jobs).set({ status: "done", finishedAt: new Date() }).where(inArray(jobs.id, heldJobIds));
+    }
+  });
+
+  it("applies image-lane backpressure before service work", async () => {
+    const failed = await failedPaidRender("avatar", await character());
+    for (let failures = 0; failures < 100 && laneHealth("image") !== "unhealthy"; failures++) {
+      recordProviderOutcome("image", false);
+    }
+    try {
+      expect(laneHealth("image")).toBe("unhealthy");
+      await expectApiError(await postRecovery(failed.id), 503, "temporarily_unavailable");
+      expect(mockRecover).not.toHaveBeenCalled();
+      const row = await imageRow(failed.id);
+      if (row === undefined) throw new Error("the backpressure-refused recovery row is gone");
+      expect(imageOutputRecoverable(row)).toBe(true);
+    } finally {
+      resetProviderHealth();
+    }
+  });
+
+  it("maps exact install quota refusal to 429 and leaves the offer and stage recoverable", async () => {
+    const previousLimit = process.env.LIMIT_STORAGE_BYTES;
+    process.env.LIMIT_STORAGE_BYTES = "1";
+    try {
+      const failed = await failedPaidRender("scene", await character());
+      mockRecover.mockResolvedValue({ ok: true, image: await testPngBuffer(600, 800) });
+
+      await expectApiError(await postRecovery(failed.id), 429, "storage_quota_exceeded");
+
+      const row = await imageRow(failed.id);
+      if (row === undefined) throw new Error("the quota-refused recovery row is gone");
+      expect(row.status).toBe("failed");
+      expect(imageOutputRecoverable(row)).toBe(true);
+      const siblings = await fs.readdir(path.dirname(absoluteImagePath(row)));
+      expect(siblings.some((name) => name.endsWith(".pending.webp"))).toBe(false);
+    } finally {
+      if (previousLimit === undefined) delete process.env.LIMIT_STORAGE_BYTES;
+      else process.env.LIMIT_STORAGE_BYTES = previousLimit;
+    }
+  });
+
   it("admits recovery beside ordinary jobs under the shared owner cap, then frees the slot", async () => {
     const first = await failedPaidRender("avatar", await character());
     const second = await failedPaidRender("portrait_variant", await character());
@@ -193,6 +305,95 @@ describe.skipIf(!ready)("recovering a paid output in place (#686)", () => {
       expect((await recoveryJob(failed.id))?.status).toBe("done");
       const siblings = await fs.readdir(path.dirname(absoluteImagePath(failed)));
       expect(siblings.some((name) => name.endsWith(".pending.webp"))).toBe(false);
+    } finally {
+      if (previousLimit === undefined) delete process.env.LIMIT_STORAGE_BYTES;
+      else process.env.LIMIT_STORAGE_BYTES = previousLimit;
+    }
+  });
+
+  it("does not install a staged recovery after its job heartbeat goes stale, then permits a fresh retry", async () => {
+    const failed = await failedPaidRender("scene", await character());
+    const held = heldDownload();
+    const inFlight = recoverImageOutput({ imageId: failed.id, ownerId });
+    await held.started;
+    const job = await recoveryJob(failed.id);
+    if (job === undefined) throw new Error("the recovery job was not committed with its image claim");
+    await db().update(jobs)
+      .set({ heartbeatAt: new Date(Date.now() - JOB_STALE_MS - 1) })
+      .where(eq(jobs.id, job.id));
+
+    held.land({ ok: true, image: await testPngBuffer(600, 800) });
+    expect((await inFlight).status).toBe("busy");
+
+    const row = await imageRow(failed.id);
+    if (row === undefined) throw new Error("the stale recovery row is gone");
+    expect(row.status).toBe("failed");
+    expect(imageOutputRecoverable(row)).toBe(true);
+    await expect(fs.access(absoluteImagePath(row))).rejects.toThrow();
+    expect(await activeJobCount(ownerId)).toBe(0);
+    const siblings = await fs.readdir(path.dirname(absoluteImagePath(row)));
+    expect(siblings.some((name) => name.endsWith(".pending.webp"))).toBe(false);
+
+    mockRecover.mockReset();
+    mockRecover.mockResolvedValue({ ok: true, image: await testPngBuffer(600, 800) });
+    expect((await recoverImageOutput({ imageId: failed.id, ownerId })).status).toBe("recovered");
+  });
+
+  it("keeps the job-live recovery admissible after only the image lease is reclaimed", async () => {
+    const failed = await failedPaidRender("avatar", await character());
+    const held = heldDownload();
+    const inFlight = recoverImageOutput({ imageId: failed.id, ownerId });
+    await held.started;
+    const pending = await imageRow(failed.id);
+    if (pending === undefined) throw new Error("the recovery image row is gone");
+    await db().update(images).set({
+      meta: { ...imageMeta(pending.meta), [RENDER_LEASE_META_KEY]: Date.now() - JOB_STALE_MS - 1 },
+    }).where(eq(images.id, failed.id));
+
+    expect(await reclaimStalePendingRows(new Date(), ownerId)).toContain(failed.id);
+    expect(await activeJobCount(ownerId)).toBe(1);
+    held.land({ ok: true, image: await testPngBuffer(600, 800) });
+    expect((await inFlight).status).toBe("recovered");
+    expect((await imageRow(failed.id))?.status).toBe("ready");
+    expect(await activeJobCount(ownerId)).toBe(0);
+  });
+
+  it("serializes a paid-output recovery against a clone installing for the same destination owner", async () => {
+    const bytes = await testPngBuffer(600, 800);
+    const source = await createImageAsset({
+      ownerId,
+      kind: "avatar",
+      entityKind: "character",
+      entityId: "recovery-clone-race-source",
+    });
+    const sourceReady = await saveImageBuffer(source.id, bytes);
+    if (sourceReady?.status !== "ready") throw new Error("the clone race source did not store");
+    const destination = await seedTestUser("image-recovery-clone-race");
+    extraOwnerIds.push(destination.id);
+    const failed = await createImageAsset({ ownerId: destination.id, kind: "avatar" });
+    await failImage(failed.id, UNDELIVERED, { render: RENDER });
+    const previousLimit = process.env.LIMIT_STORAGE_BYTES;
+    process.env.LIMIT_STORAGE_BYTES = String(sourceReady.bytes);
+    mockRecover.mockResolvedValue({ ok: true, image: bytes });
+    try {
+      const [cloneMap, recovery] = await Promise.all([
+        cloneEntityImages(
+          "character", "recovery-clone-race-source", ownerId,
+          "recovery-clone-race-target", destination.id,
+        ),
+        recoverImageOutput({ imageId: failed.id, ownerId: destination.id }),
+      ]);
+
+      const destinationRows = await db().select().from(images).where(eq(images.ownerId, destination.id));
+      expect(destinationRows.filter((row) => row.status === "ready")).toHaveLength(1);
+      expect(destinationRows.reduce((total, row) => total + row.bytes, 0)).toBe(sourceReady.bytes);
+      expect([cloneMap.has(source.id), recovery.status === "recovered"].filter(Boolean)).toHaveLength(1);
+      expect(await activeJobCount(destination.id)).toBe(0);
+      const siblings = await fs.readdir(path.dirname(absoluteImagePath(failed)));
+      expect(siblings.filter((name) => name.endsWith(".webp"))).toHaveLength(1);
+      expect(siblings.some((name) => name.endsWith(".pending.webp"))).toBe(false);
+      if (cloneMap.size === 0) expect(recovery.status).toBe("recovered");
+      else expect(recovery.status).toBe("quota");
     } finally {
       if (previousLimit === undefined) delete process.env.LIMIT_STORAGE_BYTES;
       else process.env.LIMIT_STORAGE_BYTES = previousLimit;
