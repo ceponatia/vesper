@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as chatInputEvidence from "@/lib/chat-input-evidence";
 import {
   buildChatReplyGates,
   chatCueInviteLine,
@@ -7,8 +8,10 @@ import {
   detectSceneMovement,
   detectSensoryFocus,
   detectWithinPlaceMovement,
+  readSceneMovement,
   isCheckInReply,
   replyEndsInQuestion,
+  SCENE_MOVEMENT_MAX_INPUT_CHARS,
   type ChatCueHint,
   type SceneMovementContext,
 } from "./chat-intent";
@@ -129,6 +132,160 @@ const NO_MOVE = { place: null, within: null };
 const stubDesk = { name: "desk", details: [], connections: [] };
 /** The same name, established by the fiction as a place (a nook called "the desk"). */
 const establishedDesk = { name: "desk", details: ["a reading nook everyone calls the desk"], connections: [] };
+/** A punctuation-free movement-shaped sentence: every candidate must scan the same raw sentence for a destination. */
+const expensiveMovement = "I am making my way ";
+
+function wholeRepeatsToLength(text: string, length: number): string {
+  const repeated = text.repeat(Math.floor(length / text.length));
+  return repeated + " ".repeat(length - repeated.length);
+}
+
+describe("readSceneMovement (bounded combined scene read, #704)", () => {
+  it("preserves the combined last-place precedence and within-place semantics for admitted input", () => {
+    expect(readSceneMovement("I walk over to her desk and into the back room.")).toEqual({
+      place: "back room",
+      withinPlace: null,
+      status: "read",
+    });
+    expect(readSceneMovement("I walk over to her desk.")).toEqual({
+      place: null,
+      withinPlace: "desk",
+      status: "read",
+    });
+  });
+
+  it("reads the 100,000-character budget through its recognized candidates without inventing a destination", () => {
+    const atBudget = wholeRepeatsToLength(expensiveMovement, SCENE_MOVEMENT_MAX_INPUT_CHARS);
+
+    expect(atBudget).toHaveLength(SCENE_MOVEMENT_MAX_INPUT_CHARS);
+    expect(readSceneMovement(atBudget)).toEqual({ place: null, withinPlace: null, status: "read" });
+  });
+
+  it("finds a late destination in the same punctuation-free sentence after 100,000 characters of movement-shaped input", () => {
+    const lateMove = "I am making my way to the kitchen.";
+    const prefix = wholeRepeatsToLength(expensiveMovement, SCENE_MOVEMENT_MAX_INPUT_CHARS - lateMove.length);
+    const maximumAdmittedMessage = `${prefix}${lateMove}`;
+    expect(maximumAdmittedMessage).toHaveLength(SCENE_MOVEMENT_MAX_INPUT_CHARS);
+
+    expect(readSceneMovement(maximumAdmittedMessage)).toEqual({
+      place: "kitchen",
+      withinPlace: null,
+      status: "read",
+    });
+  });
+
+  it("evaluates shared negation and irrealis gates once for a punctuation-free 100,000-character sentence", () => {
+    const input = wholeRepeatsToLength(expensiveMovement, SCENE_MOVEMENT_MAX_INPUT_CHARS);
+    const negation = vi.spyOn(chatInputEvidence, "hasChatEvidenceNegation");
+    const irrealis = vi.spyOn(chatInputEvidence, "hasChatEvidenceIrrealis");
+    const replace = vi.spyOn(String.prototype, "replace");
+    let result: ReturnType<typeof readSceneMovement> | undefined;
+    let normalizedChars = 0;
+    let negationCalls = 0;
+    let irrealisCalls = 0;
+
+    try {
+      result = readSceneMovement(input);
+    } finally {
+      normalizedChars = replace.mock.contexts.reduce<number>((total, receiver) => total + String(receiver).length, 0);
+      negationCalls = negation.mock.calls.length;
+      irrealisCalls = irrealis.mock.calls.length;
+      replace.mockRestore();
+      negation.mockRestore();
+      irrealis.mockRestore();
+    }
+    expect(result).toEqual({ place: null, withinPlace: null, status: "read" });
+    // One unsplit sentence owns one shared gate evaluation. The aggregate replace
+    // bound also catches a restored per-candidate `chatEvidenceCandidateFlags` path,
+    // even when ESM local bindings bypass the namespace spies above.
+    expect(negationCalls).toBeLessThanOrEqual(1);
+    expect(irrealisCalls).toBeLessThanOrEqual(1);
+    expect(normalizedChars).toBeLessThanOrEqual(32 * input.length);
+  });
+
+  it("preserves player, storyteller, and within-place semantics beyond the old 4,096-character ceiling", () => {
+    const longLead = "I am making my way. ".repeat(300);
+
+    expect(readSceneMovement(`${longLead} I walk to the kitchen.`)).toEqual({
+      place: "kitchen",
+      withinPlace: null,
+      status: "read",
+    });
+    expect(readSceneMovement(`${longLead} I walk over to the desk.`)).toEqual({
+      place: null,
+      withinPlace: "desk",
+      status: "read",
+    });
+    expect(readSceneMovement(`${longLead} Mara walks to the kitchen.`, { narratorInput: true })).toEqual({
+      place: "kitchen",
+      withinPlace: null,
+      status: "read",
+    });
+    expect(readSceneMovement(`${longLead}\nI walk to the kitchen.`)).toEqual({
+      place: "kitchen",
+      withinPlace: null,
+      status: "read",
+    });
+  });
+
+  it("joins a very long destination phrase a bounded number of times", () => {
+    const destination = "z".repeat(49_000);
+    const input = `${"x ".repeat(25_000)}I walk to the ${destination}`;
+    expect(input.length).toBeLessThanOrEqual(SCENE_MOVEMENT_MAX_INPUT_CHARS);
+    const original = Array.prototype.join;
+    const join = vi.spyOn(Array.prototype, "join");
+    let joinedChars = 0;
+    join.mockImplementation(function (this: unknown[], separator?: string): string {
+      if (this.every((entry): entry is string => typeof entry === "string")) {
+        for (const entry of this) joinedChars += entry.length;
+      }
+      return original.call(this, separator);
+    });
+    let result: ReturnType<typeof readSceneMovement> | undefined;
+
+    try {
+      result = readSceneMovement(input);
+    } finally {
+      join.mockRestore();
+    }
+    expect(result).toEqual({ place: destination, withinPlace: null, status: "read" });
+    expect(joinedChars).toBeLessThanOrEqual(4 * input.length);
+  });
+
+  it("returns the over-budget fallback before reading movement context", () => {
+    const context = Object.defineProperty({}, "knownPlaces", {
+      get() {
+        throw new Error("the detector must not read context after rejecting input");
+      },
+    }) as SceneMovementContext;
+
+    expect(wholeRepeatsToLength(expensiveMovement, SCENE_MOVEMENT_MAX_INPUT_CHARS + 1)).toHaveLength(
+      SCENE_MOVEMENT_MAX_INPUT_CHARS + 1,
+    );
+    expect(readSceneMovement(wholeRepeatsToLength(expensiveMovement, SCENE_MOVEMENT_MAX_INPUT_CHARS + 1), context)).toEqual({
+      place: null,
+      withinPlace: null,
+      status: "input_too_large",
+    });
+  });
+
+  it("returns the over-budget fallback before reaching the evidence parser", () => {
+    const evidence = vi.spyOn(chatInputEvidence, "chatEvidenceSentences").mockImplementation(() => {
+      throw new Error("the detector must not parse rejected input");
+    });
+
+    try {
+      expect(readSceneMovement(wholeRepeatsToLength(expensiveMovement, SCENE_MOVEMENT_MAX_INPUT_CHARS + 1))).toEqual({
+        place: null,
+        withinPlace: null,
+        status: "input_too_large",
+      });
+      expect(evidence).not.toHaveBeenCalled();
+    } finally {
+      evidence.mockRestore();
+    }
+  });
+});
 
 describe("detectSceneMovement (chat scene memory)", () => {
   it("captures a destination after a movement verb + preposition + article", () => {

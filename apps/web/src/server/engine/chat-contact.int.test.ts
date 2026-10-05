@@ -97,6 +97,8 @@ import { codes } from "@/test/diagnostics";
 const mock = vi.hoisted(() => ({ archivist: { value: null as ChatArchivist | null, degraded: false } }));
 /** Every system prompt the live turn handed the narrator, oldest first. */
 const prompts = vi.hoisted(() => ({ systems: [] as string[] }));
+/** Counts the pipeline seam without replacing the deterministic movement reader. */
+const movementReader = vi.hoisted(() => ({ calls: 0 }));
 
 vi.mock("./chat-memory", async () => {
   const { chatMemoryMockModule } = await import("../test-support/chat-archivist-mock");
@@ -118,6 +120,17 @@ vi.mock("./character-chat", async () => {
     streamCharacterChat: (input: Parameters<typeof actual.streamCharacterChat>[0]) => {
       prompts.systems.push(input.system);
       return actual.streamCharacterChat(input);
+    },
+  };
+});
+
+vi.mock("./chat-intent", async () => {
+  const actual = await vi.importActual<typeof import("./chat-intent")>("./chat-intent");
+  return {
+    ...actual,
+    readSceneMovement: (...args: Parameters<typeof actual.readSceneMovement>) => {
+      movementReader.calls += 1;
+      return actual.readSceneMovement(...args);
     },
   };
 });
@@ -897,6 +910,29 @@ describe.runIf(ready)("the leg ends contacts as well as starting them", () => {
     expect(sceneProximityFact(movedScene, CHAT_CONTACT_PLAYER_SUBJECT, target())).toBeUndefined();
 
     // The scene memory really did move — the end and the place switch read the same signal.
+    const scenario = await loadChatScenario(chat.chatId);
+    expect(scenario?.sceneMemory.current).toBeTruthy();
+  });
+
+  it("reads a long movement turn once, preserves it, and clears the contact when its late move changes scenes", async () => {
+    process.env.CHAT_CONTACT_ACTIONS = "on";
+    const { chat } = await touchedChat();
+    const longLead = "I am making my way. ".repeat(300);
+    const longMove = `${longLead}${LEAVE}`;
+    expect(longMove.length).toBeGreaterThan(4_096);
+    movementReader.calls = 0;
+
+    const turn = await sayWithDiagnostics(chat, longMove);
+
+    expect(turn.reply.length).toBeGreaterThan(0);
+    expect(movementReader.calls).toBe(1);
+    expect(turn.codes).not.toContain("chat_scene.movement.degraded");
+    await expect(playerLineId(chat.chatId, longMove)).resolves.toEqual(expect.any(String));
+    const { row } = await endRow(chat.chatId);
+    expect(row.payload).toMatchObject({ kind: "contact_ended", reason: "scene_changed" });
+    const movedScene = await storedScene(chat.chatId);
+    expect(activeContactsOf(movedScene.contacts)).toEqual([]);
+    expect(sceneProximityFact(movedScene, CHAT_CONTACT_PLAYER_SUBJECT, target())).toBeUndefined();
     const scenario = await loadChatScenario(chat.chatId);
     expect(scenario?.sceneMemory.current).toBeTruthy();
   });

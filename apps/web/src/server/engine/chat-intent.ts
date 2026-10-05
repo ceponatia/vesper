@@ -17,8 +17,11 @@
  */
 
 import {
+  chatEvidenceCandidateIsHistorical,
   chatEvidenceCandidateFlags,
   chatEvidenceSentences,
+  hasChatEvidenceIrrealis,
+  hasChatEvidenceNegation,
   normalizeChatEvidenceText,
 } from "@/lib/chat-input-evidence";
 import { parseMessageSpans } from "@/lib/message-spans";
@@ -222,6 +225,13 @@ export interface SceneMovementContext {
   readonly playerNames?: readonly string[];
 }
 
+/** Matches the API's MESSAGE_CONTENT_MAX UTF-16 limit; longer direct calls degrade explicitly. */
+export const SCENE_MOVEMENT_MAX_INPUT_CHARS = 100_000;
+
+export type SceneMovementRead =
+  | { readonly place: string | null; readonly withinPlace: string | null; readonly status: "read" }
+  | { readonly place: null; readonly withinPlace: null; readonly status: "input_too_large" };
+
 function sceneWordSet(words: string): ReadonlySet<string> {
   return new Set(words.split(/\s+/u).filter(Boolean));
 }
@@ -396,6 +406,12 @@ interface SceneReadContext {
   readonly established: ReadonlySet<string>;
 }
 
+interface SceneSentenceReadContext extends SceneReadContext {
+  /** Per-sentence KMP results; the first matching name form keeps its priority. */
+  readonly nameAt: readonly number[];
+  readonly nameEndsAt: readonly boolean[];
+}
+
 function scenePlayerNameForms(names: readonly string[] | undefined): readonly (readonly string[])[] {
   const forms: string[][] = [];
   for (const name of names ?? []) {
@@ -412,26 +428,46 @@ function scenePlayerNameForms(names: readonly string[] | undefined): readonly (r
 }
 
 /** How many tokens from `start` spell a player name (0 when none does). */
-function sceneNameLengthAt(tokens: readonly SceneToken[], start: number, read: SceneReadContext): number {
-  for (const form of read.names) {
-    const matches = form.every((word, offset) => {
-      const token = tokens[start + offset];
-      return token !== undefined && token.word && token.text === word;
-    });
-    const first = tokens[start];
-    if (!matches || first === undefined) continue;
-    // A one-word name that is also a function word ("Will") counts only as written, capitalized.
-    if (form.length === 1 && sceneIsFunctionWord(first.text) && !sceneIsCapitalized(first)) continue;
-    return form.length;
-  }
-  return 0;
+function sceneNameLengthAt(start: number, read: SceneSentenceReadContext): number {
+  return read.nameAt[start] ?? 0;
 }
 
-function sceneNameEndsAt(tokens: readonly SceneToken[], end: number, read: SceneReadContext): boolean {
-  return read.names.some((form) => {
-    const start = end - form.length + 1;
-    return start >= 0 && sceneNameLengthAt(tokens, start, { ...read, names: [form] }) === form.length;
-  });
+function sceneNameEndsAt(end: number, read: SceneSentenceReadContext): boolean {
+  return read.nameEndsAt[end] ?? false;
+}
+
+/** Mark every occurrence of each name form in one token pass per form. */
+function sceneNameMatches(tokens: readonly SceneToken[], forms: readonly (readonly string[])[]): {
+  readonly at: readonly number[];
+  readonly endsAt: readonly boolean[];
+} {
+  const at = new Array<number>(tokens.length).fill(0);
+  const endsAt = new Array<boolean>(tokens.length).fill(false);
+  for (const form of forms) {
+    if (form.length === 0 || form.length > tokens.length) continue;
+    const failure = new Array<number>(form.length).fill(0);
+    for (let k = 1, matched = 0; k < form.length; k += 1) {
+      while (matched > 0 && form[k] !== form[matched]) matched = failure[matched - 1] ?? 0;
+      if (form[k] === form[matched]) matched += 1;
+      failure[k] = matched;
+    }
+    let matched = 0;
+    for (let k = 0; k < tokens.length; k += 1) {
+      const token = tokens[k];
+      if (token === undefined) continue;
+      while (matched > 0 && (!token.word || token.text !== form[matched])) matched = failure[matched - 1] ?? 0;
+      if (token.word && token.text === form[matched]) matched += 1;
+      if (matched !== form.length) continue;
+      const start = k - form.length + 1;
+      const first = tokens[start];
+      if (first !== undefined && (form.length !== 1 || !sceneIsFunctionWord(first.text) || sceneIsCapitalized(first))) {
+        if (at[start] === 0) at[start] = form.length;
+        endsAt[k] = true;
+      }
+      matched = failure[matched - 1] ?? 0;
+    }
+  }
+  return { at, endsAt };
 }
 
 /**
@@ -459,17 +495,6 @@ function sceneOfUsAfter(tokens: readonly SceneToken[], from: number): boolean {
   return false;
 }
 
-/** The first index of the clause that ends at `end`: just past the nearest boundary. */
-function sceneClauseStart(tokens: readonly SceneToken[], end: number): number {
-  let k = end;
-  while (k >= 0) {
-    const token = tokens[k];
-    if (token === undefined || sceneIsBoundary(token)) break;
-    k -= 1;
-  }
-  return k + 1;
-}
-
 /** A lowercase word a determiner opens within three words is a noun ("the old bartender"). */
 function sceneHeadsNounPhrase(tokens: readonly SceneToken[], k: number, from: number): boolean {
   for (let j = k - 1; j >= Math.max(from, k - 3); j -= 1) {
@@ -483,34 +508,23 @@ function sceneHeadsNounPhrase(tokens: readonly SceneToken[], k: number, from: nu
   return false;
 }
 
-/**
- * The subject of the verb's OWN clause (`from`..`to`, the words before the verb): the
- * nearest nominal, read right to left — so "I watch the bartender walk" is the bartender's
- * walk and "she watches me walk" is the player's. Adverbs and auxiliaries are read past, and
- * so is an unknown lowercase word no determiner opens (a verb: "I decide to walk"). Null
- * when the clause names no subject (a shared-subject predicate or an imperative).
- */
-function sceneSubjectBeforeVerb(
+/** The rightmost subject signal at one token; a clause prefix keeps the nearest one. */
+function sceneSubjectAtToken(
   tokens: readonly SceneToken[],
   from: number,
-  to: number,
+  k: number,
   firstWord: number,
-  read: SceneReadContext,
+  read: SceneSentenceReadContext,
 ): ScenePersonRole | null {
-  for (let k = to; k >= from; k -= 1) {
-    const token = tokens[k];
-    if (token === undefined) continue;
-    if (sceneNameEndsAt(tokens, k, read)) return "player";
-    const role = sceneWordRole(token.text, read.narratorInput);
-    if (role !== null) return role;
-    if (SCENE_SUBJECT_SKIP_WORDS.has(sceneBaseWord(token.text))) continue;
-    // "Lets go outside": the apostrophe-less imperative contraction.
-    if (k === firstWord && token.text === "lets") return read.narratorInput ? "other" : "player";
-    // A name as written, a sentence-initial word right before the verb ("Emily walks"), or a
-    // determiner-opened noun phrase ("the bartender", "my friend") is a third party.
-    if (k === firstWord || sceneIsCapitalized(token) || SCENE_NP_DETERMINERS.has(token.text)) return "other";
-    if (sceneHeadsNounPhrase(tokens, k, from)) return "other";
-  }
+  const token = tokens[k];
+  if (token === undefined) return null;
+  if (sceneNameEndsAt(k, read)) return "player";
+  const role = sceneWordRole(token.text, read.narratorInput);
+  if (role !== null) return role;
+  if (SCENE_SUBJECT_SKIP_WORDS.has(sceneBaseWord(token.text))) return null;
+  if (k === firstWord && token.text === "lets") return read.narratorInput ? "other" : "player";
+  if (k === firstWord || sceneIsCapitalized(token) || SCENE_NP_DETERMINERS.has(token.text)) return "other";
+  if (sceneHeadsNounPhrase(tokens, k, from)) return "other";
   return null;
 }
 
@@ -551,12 +565,12 @@ function sceneLeadingSubject(
   from: number,
   to: number,
   firstWord: number,
-  read: SceneReadContext,
+  read: SceneSentenceReadContext,
 ): ScenePersonRole | null {
   for (let k = from; k <= to; k += 1) {
     const token = tokens[k];
     if (token === undefined) continue;
-    if (sceneNameLengthAt(tokens, k, read) > 0) return "player";
+    if (sceneNameLengthAt(k, read) > 0) return "player";
     const role = sceneWordRole(token.text, read.narratorInput);
     if (role !== null) return role;
     if (SCENE_NP_DETERMINERS.has(token.text)) {
@@ -572,15 +586,17 @@ function sceneLeadingSubject(
 }
 
 /** "Brian and Mara walk …": a bare player reference joined by "and" to the verb's own subject. */
-function sceneCoordinatedWithPlayer(tokens: readonly SceneToken[], ownStart: number, read: SceneReadContext): boolean {
+function sceneCoordinatedWithPlayer(
+  tokens: readonly SceneToken[], ownStart: number, clauseStartAt: readonly number[], read: SceneSentenceReadContext,
+): boolean {
   if (tokens[ownStart - 1]?.text !== "and") return false;
   const end = ownStart - 2;
-  const start = sceneClauseStart(tokens, end);
+  const start = clauseStartAt[end] ?? end + 1;
   const length = end - start + 1;
   const only = tokens[start];
   if (length <= 0 || only === undefined) return false;
   if (length === 1 && sceneWordRole(only.text, read.narratorInput) === "player") return true;
-  return sceneNameLengthAt(tokens, start, read) === length;
+  return sceneNameLengthAt(start, read) === length;
 }
 
 /**
@@ -588,22 +604,52 @@ function sceneCoordinatedWithPlayer(tokens: readonly SceneToken[], ownStart: num
  * into the kitchen, I grab a glass" is the player's move, "…, she grabs a glass" is not.
  * Null when the verb is no participle, or that clause names no subject.
  */
-function sceneParticipleSubject(
-  tokens: readonly SceneToken[],
-  v: number,
-  firstWord: number,
-  read: SceneReadContext,
-): ScenePersonRole | null {
-  if (!(tokens[v]?.text ?? "").endsWith("ing")) return null;
-  const comma = tokens.findIndex((token, k) => k > v && !token.word);
-  if (comma < 0) return null;
-  let end = comma;
-  for (let k = comma + 1; k < tokens.length; k += 1) {
+interface SceneSubjectIndex {
+  readonly clauseStartAt: readonly number[];
+  readonly ownBefore: readonly (ScenePersonRole | null)[];
+  readonly previousLeading: readonly (ScenePersonRole | null)[];
+  readonly nextPunctuation: readonly number[];
+  readonly leadingAtStart: readonly (ScenePersonRole | null)[];
+}
+
+/** One prefix and one suffix pass, with each clause's leading read performed once. */
+function sceneSubjectIndex(tokens: readonly SceneToken[], firstWord: number, read: SceneSentenceReadContext): SceneSubjectIndex {
+  const clauseStartAt = new Array<number>(tokens.length);
+  const ownBefore = new Array<ScenePersonRole | null>(tokens.length);
+  const previousLeading = new Array<ScenePersonRole | null>(tokens.length);
+  const leadingAtStart = new Array<ScenePersonRole | null>(tokens.length + 1).fill(null);
+  let start = 0;
+  let own: ScenePersonRole | null = null;
+  let previous: ScenePersonRole | null = null;
+  for (let k = 0; k <= tokens.length; k += 1) {
     const token = tokens[k];
-    if (token === undefined || sceneIsBoundary(token)) break;
-    end = k;
+    if (token === undefined || sceneIsBoundary(token)) {
+      if (k > start) {
+        const leading = sceneLeadingSubject(tokens, start, k - 1, firstWord, read);
+        leadingAtStart[start] = leading;
+        if (leading !== null) previous = leading;
+      }
+      if (token !== undefined) {
+        clauseStartAt[k] = k + 1;
+        ownBefore[k] = null;
+        previousLeading[k] = previous;
+      }
+      start = k + 1;
+      own = null;
+      continue;
+    }
+    clauseStartAt[k] = start;
+    ownBefore[k] = own;
+    previousLeading[k] = previous;
+    own = sceneSubjectAtToken(tokens, start, k, firstWord, read) ?? own;
   }
-  return end > comma ? sceneLeadingSubject(tokens, comma + 1, end, firstWord, read) : null;
+  const nextPunctuation = new Array<number>(tokens.length).fill(-1);
+  let punctuation = -1;
+  for (let k = tokens.length - 1; k >= 0; k -= 1) {
+    nextPunctuation[k] = punctuation;
+    if (tokens[k]?.word === false) punctuation = k;
+  }
+  return { clauseStartAt, ownBefore, previousLeading, nextPunctuation, leadingAtStart };
 }
 
 /**
@@ -613,30 +659,26 @@ function sceneParticipleSubject(
  * an imperative or subject-dropped beat: the player's own in player input (never in
  * storyteller input, which is not the player's POV).
  */
-function sceneSubjectIsPlayer(tokens: readonly SceneToken[], v: number, firstWord: number, read: SceneReadContext): boolean {
-  const ownStart = sceneClauseStart(tokens, v - 1);
-  const own = sceneSubjectBeforeVerb(tokens, ownStart, v - 1, firstWord, read);
+function sceneSubjectIsPlayer(tokens: readonly SceneToken[], v: number, index: SceneSubjectIndex, read: SceneSentenceReadContext): boolean {
+  const ownStart = index.clauseStartAt[v] ?? v;
+  const own = index.ownBefore[v] ?? null;
   if (own === "player") return true;
-  if (own === "other") return sceneCoordinatedWithPlayer(tokens, ownStart, read);
-  let boundary = ownStart - 1;
-  while (boundary >= 0) {
-    const clauseStart = sceneClauseStart(tokens, boundary - 1);
-    if (clauseStart <= boundary - 1) {
-      const lead = sceneLeadingSubject(tokens, clauseStart, boundary - 1, firstWord, read);
-      if (lead !== null) return lead === "player";
-    }
-    boundary = clauseStart - 1;
-  }
-  const participle = sceneParticipleSubject(tokens, v, firstWord, read);
+  if (own === "other") return sceneCoordinatedWithPlayer(tokens, ownStart, index.clauseStartAt, read);
+  const previous = index.previousLeading[v] ?? null;
+  if (previous !== null) return previous === "player";
+  const comma = index.nextPunctuation[v] ?? -1;
+  const participle = (tokens[v]?.text ?? "").endsWith("ing") && comma >= 0
+    ? index.leadingAtStart[comma + 1] ?? null
+    : null;
   if (participle !== null) return participle === "player";
   return !read.narratorInput;
 }
 
 /** The verb's direct object is the player ("she leads ME", "leads BRIAN", "leads the two of US"). */
-function sceneObjectIsPlayer(tokens: readonly SceneToken[], at: number, read: SceneReadContext): boolean {
+function sceneObjectIsPlayer(tokens: readonly SceneToken[], at: number, read: SceneSentenceReadContext): boolean {
   const token = tokens[at];
   if (token === undefined || !token.word) return false;
-  if (sceneNameLengthAt(tokens, at, read) > 0) return true;
+  if (sceneNameLengthAt(at, read) > 0) return true;
   if (sceneWordRole(token.text, read.narratorInput) === "player") return true;
   return !read.narratorInput && SCENE_NP_DETERMINERS.has(token.text) && sceneOfUsAfter(tokens, at + 1);
 }
@@ -694,25 +736,6 @@ interface SceneDestinationWords {
   readonly bare: string | null;
 }
 
-/** Scan forward from the verb, inside its clause, for its destination. */
-function sceneDestinationAfter(tokens: readonly SceneToken[], from: number): SceneDestinationWords {
-  let bare: string | null = null;
-  for (let k = from; k < tokens.length; k += 1) {
-    const token = tokens[k];
-    if (token === undefined || sceneIsBoundary(token)) break;
-    if (SCENE_DEST_PREPOSITIONS.has(token.text)) {
-      const determiner = tokens[k + 1];
-      // "walk over to talk", "go to bed", "walk over to Wren": no destination phrase.
-      if (determiner === undefined || !SCENE_DEST_DETERMINERS.has(determiner.text)) break;
-      const phrase = sceneNounPhrase(tokens, k + 2);
-      // "move closer to her on the couch": a person, not a destination.
-      return { phrase: phrase.length > 0 ? phrase : null, bare };
-    }
-    bare ??= sceneBareDestinationAt(tokens, k);
-  }
-  return { phrase: null, bare };
-}
-
 type SceneDestinationKind = "place" | "within_place";
 
 /** Null for a gesture or an idiom (a body part, garment, or abstraction: no destination at all). */
@@ -747,68 +770,86 @@ function sceneEstablishedPlaceNames(places: readonly SceneMovementPlace[] | unde
 function sceneChosenDestination(
   words: SceneDestinationWords,
   read: SceneReadContext,
+  phraseCache: Map<readonly string[], { readonly name: string; readonly kind: SceneDestinationKind | null }>,
 ): { readonly name: string; readonly withinPlace: boolean } | null {
   const { phrase, bare } = words;
-  const kind = phrase === null ? null : sceneDestinationKind(phrase, read);
-  if (phrase !== null && kind === "place") return { name: phrase.join(" "), withinPlace: false };
+  let cached = phrase === null ? null : phraseCache.get(phrase);
+  if (phrase !== null && cached === undefined) {
+    cached = { name: phrase.join(" "), kind: sceneDestinationKind(phrase, read) };
+    phraseCache.set(phrase, cached);
+  }
+  if (cached !== null && cached !== undefined && cached.kind === "place") {
+    return { name: cached.name, withinPlace: false };
+  }
   if (bare !== null) return { name: bare, withinPlace: false };
-  if (phrase !== null && kind === "within_place") return { name: phrase.join(" "), withinPlace: true };
+  if (cached !== null && cached !== undefined && cached.kind === "within_place") {
+    return { name: cached.name, withinPlace: true };
+  }
   return null;
 }
 
-/** The index of the first clause boundary at or after `from`: where that segment ends. */
-function sceneSegmentEnd(tokens: readonly SceneToken[], from: number): number {
-  let k = from;
-  while (k < tokens.length) {
-    const token = tokens[k];
-    if (token === undefined || sceneIsBoundary(token)) break;
-    k += 1;
-  }
-  return k;
+interface SceneDestinationOutcome {
+  readonly place: string | null;
+  readonly withinPlace: string | null;
 }
 
 /**
- * Where the verbless segment continuing a verb's path begins, past the boundary at `at`
- * ("I walk past her AND INTO the kitchen", "…, THEN THROUGH to the kitchen"), or null. Only a
- * comma or dash, "and", or "then" joins one, and the segment must open on a path word — so a
- * coordinated clause with its own subject ("and we head outside") or its own verb ("and lean
- * against it") is never read as the same motion; it gets its own read.
+ * Reverse suffixes retain the first preposition and first preceding bare destination
+ * in each segment. Each offset also retains only the LAST destination of each type
+ * down its path-continuation chain; allocating a destination array per verb would
+ * itself be quadratic on many verbs sharing a long path.
  */
-function scenePathContinuationAt(tokens: readonly SceneToken[], at: number): number | null {
-  let k = at;
-  while (k < tokens.length) {
+function sceneDestinationIndex(tokens: readonly SceneToken[], read: SceneReadContext): readonly SceneDestinationOutcome[] {
+  const length = tokens.length;
+  const emptyWords: SceneDestinationWords = { phrase: null, bare: null };
+  const emptyOutcome: SceneDestinationOutcome = { place: null, withinPlace: null };
+  const phraseCache = new Map<readonly string[], { readonly name: string; readonly kind: SceneDestinationKind | null }>();
+  const suffix = new Array<SceneDestinationWords>(length + 1);
+  const segmentEnd = new Array<number>(length + 1);
+  const continuation = new Array<number | null>(length + 1);
+  const outcome = new Array<SceneDestinationOutcome>(length + 1);
+  suffix[length] = emptyWords;
+  segmentEnd[length] = length;
+  continuation[length] = null;
+  outcome[length] = emptyOutcome;
+  let nextWord = length;
+  let allJoins = true;
+  for (let k = length - 1; k >= 0; k -= 1) {
     const token = tokens[k];
-    if (token === undefined) return null;
-    if (!sceneIsBoundary(token)) break;
-    if (!SCENE_CONTINUATION_JOINS.has(token.text)) return null;
-    k += 1;
+    if (token === undefined) continue;
+    if (sceneIsBoundary(token)) {
+      allJoins = allJoins && SCENE_CONTINUATION_JOINS.has(token.text);
+      continuation[k] = allJoins && SCENE_PATH_WORDS.has(tokens[nextWord]?.text ?? "") ? nextWord : null;
+      segmentEnd[k] = k;
+      suffix[k] = emptyWords;
+    } else {
+      nextWord = k;
+      allJoins = true;
+      continuation[k] = null;
+      segmentEnd[k] = segmentEnd[k + 1] ?? length;
+      if (SCENE_DEST_PREPOSITIONS.has(token.text)) {
+        const determiner = tokens[k + 1];
+        const phrase = determiner !== undefined && SCENE_DEST_DETERMINERS.has(determiner.text)
+          ? sceneNounPhrase(tokens, k + 2)
+          : [];
+        suffix[k] = { phrase: phrase.length > 0 ? phrase : null, bare: null };
+      } else {
+        const following = suffix[k + 1] ?? emptyWords;
+        suffix[k] = { phrase: following.phrase, bare: sceneBareDestinationAt(tokens, k) ?? following.bare };
+      }
+    }
+    const selected = sceneChosenDestination(suffix[k] ?? emptyWords, read, phraseCache);
+    const tailStart = continuation[segmentEnd[k] ?? length];
+    const tail = tailStart === null || tailStart === undefined ? emptyOutcome : outcome[tailStart] ?? emptyOutcome;
+    outcome[k] = {
+      place: tail.place ?? (selected !== null && !selected.withinPlace ? selected.name : null),
+      withinPlace: tail.withinPlace ?? (selected !== null && selected.withinPlace ? selected.name : null),
+    };
   }
-  const first = tokens[k];
-  return first !== undefined && SCENE_PATH_WORDS.has(first.text) ? k : null;
+  return outcome;
 }
 
-/**
- * Every destination one verb's motion reaches, in order: its own segment's, then each path
- * continuation's ("I walk over to her desk and into the back room" → `desk`, `back room`).
- */
-function sceneVerbDestinations(
-  tokens: readonly SceneToken[],
-  from: number,
-  read: SceneReadContext,
-): readonly { readonly name: string; readonly withinPlace: boolean }[] {
-  const destinations: { readonly name: string; readonly withinPlace: boolean }[] = [];
-  let start: number | null = from;
-  while (start !== null) {
-    const destination = sceneChosenDestination(sceneDestinationAfter(tokens, start), read);
-    if (destination !== null) destinations.push(destination);
-    start = scenePathContinuationAt(tokens, sceneSegmentEnd(tokens, start));
-  }
-  return destinations;
-}
-
-interface SceneMoveCandidate {
-  readonly destination: string;
-  readonly withinPlace: boolean;
+interface SceneMoveCandidate extends SceneDestinationOutcome {
   /** The player's own body moves (subject or direct object) — not merely a third party's. */
   readonly playerMoves: boolean;
 }
@@ -817,43 +858,48 @@ function sceneMoveCandidatesAt(
   sentence: string,
   tokens: readonly SceneToken[],
   v: number,
-  firstWord: number,
-  read: SceneReadContext,
-): readonly SceneMoveCandidate[] {
+  subjectIndex: SceneSubjectIndex,
+  destinationIndex: readonly SceneDestinationOutcome[],
+  sentenceFlags: { readonly question: boolean; readonly negated: boolean; readonly irrealis: boolean },
+  read: SceneSentenceReadContext,
+): SceneMoveCandidate | null {
   const verb = tokens[v];
-  if (verb === undefined) return [];
+  if (verb === undefined) return null;
   const makesWay =
     SCENE_MAKE_WAY_VERBS.has(verb.text) &&
     SCENE_POSSESSIVES.has(tokens[v + 1]?.text ?? "") &&
     tokens[v + 2]?.text === "way";
-  if (!SCENE_MOVE_VERBS.has(verb.text) && !makesWay) return [];
-  const flags = chatEvidenceCandidateFlags(sentence, verb.index);
-  if (flags.question || flags.negated || flags.irrealis || flags.historical) return [];
+  if (!SCENE_MOVE_VERBS.has(verb.text) && !makesWay) return null;
+  if (sentenceFlags.question || sentenceFlags.negated || sentenceFlags.irrealis ||
+    chatEvidenceCandidateIsHistorical(sentence, verb.index)) return null;
   const objectAt = makesWay ? null : v + 1;
-  if (objectAt !== null && sceneObjectIsGesture(tokens, objectAt)) return [];
+  if (objectAt !== null && sceneObjectIsGesture(tokens, objectAt)) return null;
 
-  const destinations = sceneVerbDestinations(tokens, makesWay ? v + 3 : v + 1, read);
-  if (destinations.length === 0) return [];
+  const destination = destinationIndex[makesWay ? v + 3 : v + 1];
+  if (destination === undefined || (destination.place === null && destination.withinPlace === null)) return null;
 
   // One mover for the verb's whole path, continuations included.
   const playerMoves =
-    (objectAt !== null && sceneObjectIsPlayer(tokens, objectAt, read)) || sceneSubjectIsPlayer(tokens, v, firstWord, read);
-  return destinations.map((destination) => ({
-    destination: destination.name,
-    withinPlace: destination.withinPlace,
-    playerMoves,
-  }));
+    (objectAt !== null && sceneObjectIsPlayer(tokens, objectAt, read)) || sceneSubjectIsPlayer(tokens, v, subjectIndex, read);
+  return { ...destination, playerMoves };
 }
 
 /**
- * The one read both exported detectors derive from, so they can never disagree: every
- * movement verb in the line's narration, the last place change the line establishes, and —
- * only when there is none — the player's last within-place move.
+ * The one read both exported detectors and the pipeline derive from, so they can never
+ * disagree: every movement verb in the line's narration, the last place change the line
+ * establishes, and — only when there is none — the player's last within-place move.
+ *
+ * The raw UTF-16-code-unit guard comes before evidence normalization and span parsing. An
+ * over-budget input deliberately reports no movement rather than truncating or otherwise
+ * changing the player line that the rest of the exchange persists and narrates from.
  */
-function sceneMovementRead(
+export function readSceneMovement(
   input: string,
-  context: SceneMovementContext,
-): { readonly place: string | null; readonly withinPlace: string | null } {
+  context: SceneMovementContext = {},
+): SceneMovementRead {
+  if (input.length > SCENE_MOVEMENT_MAX_INPUT_CHARS) {
+    return { place: null, withinPlace: null, status: "input_too_large" };
+  }
   const read: SceneReadContext = {
     narratorInput: context.narratorInput === true,
     names: scenePlayerNameForms(context.playerNames),
@@ -864,17 +910,23 @@ function sceneMovementRead(
   for (const { text } of chatEvidenceSentences(input, ["narration"])) {
     const tokens = sceneTokens(text);
     const firstWord = tokens.findIndex((token) => token.word);
+    const names = sceneNameMatches(tokens, read.names);
+    const sentenceRead: SceneSentenceReadContext = { ...read, nameAt: names.at, nameEndsAt: names.endsAt };
+    const subjectIndex = sceneSubjectIndex(tokens, firstWord, sentenceRead);
+    const destinationIndex = sceneDestinationIndex(tokens, sentenceRead);
+    const sentenceFlags = {
+      question: text.includes("?"),
+      negated: hasChatEvidenceNegation(text),
+      irrealis: hasChatEvidenceIrrealis(text),
+    };
     for (let v = 0; v < tokens.length; v += 1) {
-      for (const candidate of sceneMoveCandidatesAt(text, tokens, v, firstWord, read)) {
-        if (candidate.withinPlace) {
-          if (candidate.playerMoves) withinPlace = candidate.destination;
-        } else if (candidate.playerMoves || read.narratorInput) {
-          place = candidate.destination;
-        }
-      }
+      const candidate = sceneMoveCandidatesAt(text, tokens, v, subjectIndex, destinationIndex, sentenceFlags, sentenceRead);
+      if (candidate === null) continue;
+      if (candidate.playerMoves && candidate.withinPlace !== null) withinPlace = candidate.withinPlace;
+      if ((candidate.playerMoves || read.narratorInput) && candidate.place !== null) place = candidate.place;
     }
   }
-  return { place, withinPlace: place === null ? withinPlace : null };
+  return { place, withinPlace: place === null ? withinPlace : null, status: "read" };
 }
 
 /**
@@ -889,7 +941,7 @@ function sceneMovementRead(
  * carries that signal instead.
  */
 export function detectSceneMovement(input: string, context: SceneMovementContext = {}): string | null {
-  return sceneMovementRead(input, context).place;
+  return readSceneMovement(input, context).place;
 }
 
 /**
@@ -902,7 +954,7 @@ export function detectSceneMovement(input: string, context: SceneMovementContext
  * and in storyteller input unless the mover is the player ("you", the persona's name).
  */
 export function detectWithinPlaceMovement(input: string, context: SceneMovementContext = {}): string | null {
-  return sceneMovementRead(input, context).withinPlace;
+  return readSceneMovement(input, context).withinPlace;
 }
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   formatCommsReply,
   parseEmphasisRuns,
@@ -270,6 +270,29 @@ describe("parseMessageSpansWithOffsets — the same walker, plus where each span
     const only = spans[0]!;
     expect(only.kind).toBe("narration");
     expect(input.slice(only.start, only.end)).toBe(only.text);
+  });
+
+  it("retains 100,000 unmatched opening parens as one raw narration span with exact offsets", () => {
+    const input = "((".repeat(50_000);
+    expect(input).toHaveLength(100_000);
+    const original = String.prototype.indexOf;
+    const indexOf = vi.spyOn(String.prototype, "indexOf");
+    let inspectedChars = 0;
+    indexOf.mockImplementation(function (this: string, searchString: string, position?: number): number {
+      if (this === input && searchString === "))") inspectedChars += this.length - (position ?? 0);
+      return original.call(this, searchString, position);
+    });
+
+    try {
+      expect(parseMessageSpansWithOffsets(input)).toEqual([
+        { kind: "narration", text: input, start: 0, end: input.length },
+      ]);
+    } finally {
+      indexOf.mockRestore();
+    }
+    // A missing closer may be searched at most once across the raw input; the prior
+    // per-opener indexOf walk inspected a near-full suffix for every `((`.
+    expect(inspectedChars).toBeLessThanOrEqual(input.length);
   });
 
   it("bounds a comms span by its whole inner region (the parsed text is the body only)", () => {
