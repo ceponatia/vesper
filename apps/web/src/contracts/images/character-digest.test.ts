@@ -13,8 +13,10 @@ import {
   characterPortraitImageOperation,
   characterSceneImageOperation,
   characterVariantImageOperation,
+  type CharacterCameraAssemblyInput,
 } from "./character-digest";
 import { standaloneCharacterReadToken } from "./subject-digest";
+import { IMAGE_SUBJECT_ANATOMY_OUT_OF_VIEW } from "./subject-reveal";
 import { buildVisualImageDigest, type VisualImageDigest } from "./visual-digest";
 
 /**
@@ -216,6 +218,82 @@ describe("assembleCharacterWorldDigest", () => {
       reveal,
     ]);
   });
+
+  // Filtering owns the final camera, after context, lane overrides and silence
+  // resolve. Both the ordinary silhouette and route reveal must obey it.
+  const cameraCases: readonly {
+    name: string;
+    context: "toward" | "away";
+    lane?: CharacterCameraAssemblyInput;
+    visible: boolean;
+  }[] = [
+    { name: "a rear context without lane facts", context: "away", visible: false },
+    { name: "a front context without lane facts", context: "toward", visible: true },
+    {
+      name: "a rear lane overriding front context",
+      context: "toward",
+      lane: { facts: [{ component: "angle", band: "away", source: { owner: "test.camera", key: "angle" } }] },
+      visible: false,
+    },
+    {
+      name: "a front lane overriding rear context",
+      context: "away",
+      lane: { facts: [{ component: "angle", band: "toward", source: { owner: "test.camera", key: "angle" } }] },
+      visible: true,
+    },
+    { name: "a silenced rear context", context: "away", lane: { silent: ["angle"] }, visible: true },
+  ];
+  it.each(cameraCases.flatMap((entry) => [false, true].map((reveal) => ({ ...entry, reveal }))))(
+    "uses the resolved camera for $name, reveal=$reveal",
+    ({ context, lane, visible, reveal }) => {
+      const source = joinedSources()[SUBJECT];
+      if (source === undefined) throw new Error("fixture subject source is missing");
+      const routeFact = (key: string, concept: ImageWorldFact["concept"]): ImageWorldFact => ({
+        key: `subject.${SUBJECT}.route.${concept}.${key}`,
+        concept,
+        value: "authored descriptor",
+        subjectRef: `subject.${SUBJECT}`,
+        semanticTags: [],
+        disposition: "optional_visual",
+        priority: 1,
+        source: { owner: "test.route", key, entityId: SUBJECT },
+      });
+      const wardrobe = routeFact("outfit", "subject.wardrobe");
+      const accessory = { ...routeFact("accessory", "subject.wardrobe"), value: "silver earrings" };
+      const digest = visualDigest();
+      const assembly = assembleCharacterWorldDigest({
+        digest: {
+          ...digest,
+          cameraFacts: [{ component: "angle", band: context, segmentKind: "framing" }],
+        },
+        sources: {
+          [SUBJECT]: {
+            ...source,
+            attributes: [...(source.attributes ?? []), { id: "breasts.size", value: "medium", source: "creation" }],
+            realizedBody: realizeBody({ intimateRegions: ["breasts"] }),
+          },
+        },
+        operation: characterVariantImageOperation(),
+        read: { kind: "committed_cut", token: "cut_fixture" },
+        ...(lane === undefined ? {} : { camera: lane }),
+        subjectFacts: {
+          [SUBJECT]: [wardrobe, accessory, ...(reveal ? [routeFact("breasts.size", "subject.intimate_anatomy")] : [])],
+        },
+      });
+      const facts = assembly.input.subjects?.[0]?.facts ?? [];
+      const anatomy = facts.filter((fact) => fact.source.key === "breasts.size");
+      expect(anatomy).toHaveLength(visible ? 1 : 0);
+      if (visible) expect(anatomy[0]?.concept).toBe(reveal ? "subject.intimate_anatomy" : "subject.appearance");
+      expect(facts).toContainEqual(wardrobe);
+      expect(facts).toContainEqual(accessory);
+      expect(facts.some((fact) => fact.source.key === "hair.color")).toBe(true);
+      const hiddenAnatomy = assembly.input.suppressions?.filter(
+        (entry) => entry.reason === IMAGE_SUBJECT_ANATOMY_OUT_OF_VIEW,
+      ) ?? [];
+      expect(hiddenAnatomy).toHaveLength(visible ? 0 : 1);
+      if (!visible) expect(hiddenAnatomy[0]?.key).toContain("breasts.size");
+    },
+  );
 });
 
 describe("characterChangeContract", () => {

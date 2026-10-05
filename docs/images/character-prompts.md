@@ -728,8 +728,16 @@ a successfully resolved intimate route, with or without its LoRA — passes `int
 seam, which projects each cut's exposed intimate anatomy as optional `subject.intimate_anatomy`
 facts beside the digest (`contracts/images/subject-reveal.ts`): silhouette through clothing, surface detail when
 the region reads bare, untagged anatomy when its region is exposed, sensory never. The facts
-are the route's, sourced `images.subject_reveal`, and the assembly appends them to the subject
-untouched. A lane that passes nothing compiles the cut alone: the portrait, ordinary variant
+are the route's, sourced `images.subject_reveal`. After merging them with ordinary appearance
+facts, the assembly filters front-facing intimate anatomy against the resolved camera angle.
+An `away` body states no breast, vulva, penis or testicle descriptors, including the ordinary
+bust silhouette. A glance back keeps the torso facing away. Front, three-quarter, profile and
+unspecified angles retain the coverage and applicability rules. This filter preserves wardrobe,
+accessory, exposure and identity facts, opts in no anal/perineal detail, and records each omission
+as `images.subject_anatomy_out_of_view`. Lane camera overrides and silence apply before this
+filter, so all dialects receive the same visible facts.
+
+A lane that passes nothing compiles the cut alone, with the same camera filter: the portrait, ordinary variant
 and chat-look lanes ([pipelines/scene-subjects.md](pipelines/scene-subjects.md) §Subject body
 reveal, [pipelines/portrait-variants.md](pipelines/portrait-variants.md) §The `nsfw test`
 anatomy bench).
