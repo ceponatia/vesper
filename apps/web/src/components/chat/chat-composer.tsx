@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import type { RefObject, Dispatch, SetStateAction, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { chatsApi } from "@/lib/client/api";
 import { caretInOocBlock } from "@/components/characters/message-markup";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,9 @@ import type { PerChatState } from "./chat-conversation-state";
 
 type Setter<K extends keyof PerChatState> = Dispatch<SetStateAction<PerChatState[K]>>;
 interface ComposerProps {
+  isMobile: boolean;
+  attachInputRef: RefObject<HTMLInputElement | null>;
+  composerInputRef: RefObject<HTMLTextAreaElement | null>;
   chatId: string;
   isCurrent: () => boolean;
   who: string;
@@ -38,12 +41,11 @@ interface ComposerProps {
 }
 
 /** The composition controls consume page-owned draft state and reply actions. */
-export function ChatComposer({ chatId, isCurrent, who, ready, archived, input, setInput,
+export function ChatComposer({ isMobile, attachInputRef, composerInputRef, chatId, isCurrent, who, ready, archived, input, setInput,
   oocActive, setOocActive, narratorMode, setNarratorMode, attachments, setAttachments,
   attachBusy, setAttachBusy, sending, stopping, canAttachPhotos, canStop,
   send, stopReply, openRemember }: ComposerProps) {
   const toast = useToast();
-  const attachInputRef = useRef<HTMLInputElement | null>(null);
   /** Downscale + upload picked files, staging the returned ids (cap 4 total). */
   const pickAttachments = async (files: FileList | null) => {
     if (!files?.length || archived) return;
@@ -125,7 +127,7 @@ export function ChatComposer({ chatId, isCurrent, who, ready, archived, input, s
         <span className="rounded-sm bg-accent-500/15 px-1.5 py-0.5 font-medium tracking-wide text-accent-300 uppercase">
           OOC
         </span>
-        <span className="text-paper-500">To the storyteller — no one in the scene hears this.</span>
+        <span className="text-paper-500">{isMobile ? "To the storyteller" : "To the storyteller — no one in the scene hears this."}</span>
       </div>
     ) : null}
     {narratorMode && !archived ? (
@@ -135,7 +137,7 @@ export function ChatComposer({ chatId, isCurrent, who, ready, archived, input, s
           Narrator
         </span>
         <span className="text-paper-500">
-          Writing the story, not as you — narrate events, side characters, the world.
+          {isMobile ? "Writing the story" : "Writing the story, not as you — narrate events, side characters, the world."}
         </span>
       </div>
     ) : null}
@@ -149,9 +151,9 @@ export function ChatComposer({ chatId, isCurrent, who, ready, archived, input, s
               type="button"
               aria-label="Remove photo"
               onClick={() => setAttachments((prev) => prev.filter((a) => a !== imageId))}
-              className="absolute -top-1.5 -right-1.5 flex size-5 cursor-pointer items-center justify-center rounded-full bg-ink-700 text-xs text-paper-300 hover:bg-ink-600 hover:text-paper-100"
+              className="absolute -top-1.5 -right-1.5 flex size-11 cursor-pointer items-center justify-center rounded-full text-xs text-paper-300 md:size-5"
             >
-              ×
+              <span className="flex size-5 items-center justify-center rounded-full bg-ink-700 hover:bg-ink-600 hover:text-paper-100">×</span>
             </button>
           </div>
         ))}
@@ -160,15 +162,8 @@ export function ChatComposer({ chatId, isCurrent, who, ready, archived, input, s
     ) : attachBusy ? (
       <span className="text-xs text-paper-500">Uploading…</span>
     ) : null}
-    {/* Below `sm` the textarea owns its own full-width row (order-1) — sharing
-        it with the persona toggle + two icon buttons + Send left it ~153px
-        wide at 390px; flex-wrap drops the rest to
-        a row beneath (order-2+), Send pushed to that row's right edge so it
-        stays the obvious primary action. At `sm`+ flex-nowrap plus each
-        control's sm:order restore the original single-row layout, textarea
-        back to flex-1. */}
-    <div className="flex flex-wrap items-end gap-2 sm:flex-nowrap">
-      {!archived ? (
+    <div className="flex items-end gap-2">
+      {!archived && !isMobile ? (
         // Player ↔ narrator register toggle: narrator sends the line as story
         // narration, not the player's POV.
         <button
@@ -194,7 +189,10 @@ export function ChatComposer({ chatId, isCurrent, who, ready, archived, input, s
         </button>
       ) : null}
       <Textarea
-        rows={2}
+        ref={composerInputRef}
+        aria-label={narratorMode ? "Narrate the story" : `Message ${who}`}
+        rows={isMobile ? 1 : 2}
+        style={isMobile ? { minHeight: "44px", maxHeight: "max(44px, min(8rem, 24dvh))" } : undefined}
         value={input}
         onChange={(e) => {
           setInput(e.currentTarget.value);
@@ -211,7 +209,7 @@ export function ChatComposer({ chatId, isCurrent, who, ready, archived, input, s
               : `Message ${who}…  (Enter to send, Shift+Enter for a new line)`
         }
         className={cx(
-          "order-1 w-full sm:order-2 sm:w-auto sm:flex-1",
+          "order-2 min-w-0 flex-1",
           oocActive && "border-accent-500 ring-1 ring-accent-500/40",
           narratorMode && !oocActive && "border-ink-500 ring-1 ring-ink-500/60",
         )}
@@ -230,7 +228,7 @@ export function ChatComposer({ chatId, isCurrent, who, ready, archived, input, s
               e.currentTarget.value = ""; // re-picking the same file must re-fire
             }}
           />
-          <button
+          {!isMobile ? <button
             type="button"
             onClick={() => attachInputRef.current?.click()}
             disabled={!ready || attachBusy || attachments.length >= 4 || narratorMode}
@@ -241,10 +239,10 @@ export function ChatComposer({ chatId, isCurrent, who, ready, archived, input, s
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="size-4.5">
               <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
             </svg>
-          </button>
+          </button> : null}
         </>
       ) : null}
-      {!archived ? (
+      {!archived && !isMobile ? (
         <button
           type="button"
           onClick={() => openRemember("")}
@@ -265,7 +263,7 @@ export function ChatComposer({ chatId, isCurrent, who, ready, archived, input, s
           busy={stopping}
           onClick={() => void stopReply()}
           title="Stop the reply — keeps what has streamed so far"
-          className="order-5 ml-auto sm:ml-0"
+          className="order-5 max-md:min-h-11"
         >
           Stop
         </Button>
@@ -274,7 +272,7 @@ export function ChatComposer({ chatId, isCurrent, who, ready, archived, input, s
           variant="ghost"
           busy
           title="The successor engine is finishing this turn"
-          className="order-5 ml-auto sm:ml-0"
+          className="order-5 max-md:min-h-11"
         >
           Replying…
         </Button>
@@ -285,7 +283,7 @@ export function ChatComposer({ chatId, isCurrent, who, ready, archived, input, s
           disabled={
             archived || !ready || attachBusy || (!input.trim() && (narratorMode || !attachments.length))
           }
-          className="order-5 ml-auto sm:ml-0"
+          className="order-5 max-md:min-h-11"
         >
           Send
         </Button>

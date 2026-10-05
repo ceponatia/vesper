@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+// Regression for #709: compact composition must retain drafts, photos and reply controls.
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useRef, useState, type ComponentProps } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ChatComposer } from "./chat-composer";
+
+const mocks = vi.hoisted(() => ({ upload: vi.fn(), read: vi.fn(), toast: vi.fn() }));
+vi.mock("@/lib/client/api", () => ({ chatsApi: { uploadAttachment: mocks.upload } }));
+vi.mock("./attachment-file", () => ({ fileToAttachmentDataUrl: mocks.read }));
+vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ push: mocks.toast }) }));
+vi.mock("@/components/ui/entity-image", () => {
+  function EntityImage({ alt }: { alt: string }) {
+    return <span role="img" aria-label={alt} />;
+  }
+  return { EntityImage };
+});
+
+type Props = ComponentProps<typeof ChatComposer>;
+type HarnessProps = Partial<Pick<Props, "isMobile" | "archived" | "ready" | "canStop" | "canAttachPhotos" | "sending" | "stopping" | "isCurrent" | "send" | "stopReply" | "openRemember">> & {
+  initialInput?: string;
+  initialAttachments?: string[];
+};
+
+// Only the controlled draft lives in this harness; action guards remain in production.
+function ComposerHarness({ initialInput = "", initialAttachments = [], ...overrides }: HarnessProps) {
+  const attachInputRef = useRef<HTMLInputElement>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement>(null);
+  const [input, setInput] = useState(initialInput);
+  const [attachments, setAttachments] = useState(initialAttachments);
+  const [oocActive, setOocActive] = useState(false);
+  const [narratorMode, setNarratorMode] = useState(false);
+  const [attachBusy, setAttachBusy] = useState(false);
+  return <ChatComposer
+    isMobile attachInputRef={attachInputRef} composerInputRef={composerInputRef}
+    chatId="chat-709" isCurrent={() => true} who="Iris" ready archived={false}
+    input={input} setInput={setInput} attachments={attachments} setAttachments={setAttachments}
+    oocActive={oocActive} setOocActive={setOocActive} narratorMode={narratorMode} setNarratorMode={setNarratorMode}
+    attachBusy={attachBusy} setAttachBusy={setAttachBusy} sending={false} stopping={false}
+    canAttachPhotos canStop send={async () => {}} stopReply={async () => {}} openRemember={() => {}}
+    {...overrides}
+  />;
+}
+
+function textarea() {
+  const node = screen.getByRole("textbox");
+  if (!(node instanceof HTMLTextAreaElement)) throw new Error("missing composer textarea");
+  return node;
+}
+function fileInput(container: HTMLElement) {
+  const node = container.querySelector('input[type="file"]');
+  if (!(node instanceof HTMLInputElement)) throw new Error("missing attachment input");
+  return node;
+}
+
+beforeEach(() => {
+  mocks.upload.mockReset();
+  mocks.read.mockReset();
+  mocks.toast.mockReset();
+  mocks.read.mockResolvedValue("data:image/png;base64,photo");
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => window.setTimeout(() => callback(0), 0));
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => window.clearTimeout(id));
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe("compact composer (#709)", () => {
+  it("keeps a long draft and staged photo when switching between phone and desktop controls", () => {
+    const draft = "A long message\n".repeat(80);
+    const view = render(<ComposerHarness initialInput={draft} initialAttachments={["photo-1"]} />);
+    const input = textarea();
+    input.focus();
+    input.setSelectionRange(7, 12);
+    expect(input.value).toBe(draft);
+    expect(input.rows).toBe(1);
+    expect(input.style.minHeight).toBe("44px");
+    expect(input.style.maxHeight).toContain("dvh");
+    expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "You" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Attach a photo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remember this…" })).toBeNull();
+    view.rerender(<ComposerHarness isMobile={false} />);
+    expect(textarea()).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(7);
+    expect(input.selectionEnd).toBe(12);
+    expect(textarea().value).toBe(draft);
+    expect(textarea().rows).toBe(2);
+    expect(textarea().style.maxHeight).toBe("");
+    expect(screen.getByRole("img", { name: "Photo to send" })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "You" }) as HTMLButtonElement).disabled).toBe(true);
+    view.rerender(<ComposerHarness />);
+    expect(textarea()).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(7);
+    expect(input.selectionEnd).toBe(12);
+    expect(textarea().value).toBe(draft);
+    fireEvent.click(screen.getByRole("button", { name: "Remove photo" }));
+    expect(screen.queryByRole("img", { name: "Photo to send" })).toBeNull();
+    expect(textarea().value).toBe(draft);
+  });
+
+  it("preserves Enter send, Shift+Enter editing and paired OOC caret assistance", async () => {
+    const send = vi.fn(async () => {});
+    render(<ComposerHarness send={send} initialInput="Hello" />);
+    fireEvent.keyDown(textarea(), { key: "Enter", shiftKey: true });
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.keyDown(textarea(), { key: "Enter" });
+    expect(send).toHaveBeenCalledOnce();
+    fireEvent.change(textarea(), { target: { value: "(" } });
+    textarea().setSelectionRange(1, 1);
+    fireEvent.keyDown(textarea(), { key: "(" });
+    await waitFor(() => expect(textarea().selectionStart).toBe(2));
+    expect(textarea().value).toBe("(())");
+    expect(screen.getByText("OOC")).toBeTruthy();
+    fireEvent.keyDown(textarea(), { key: "Backspace" });
+    await waitFor(() => expect(textarea().selectionStart).toBe(1));
+    expect(textarea().value).toBe("(");
+    expect(screen.queryByText("OOC")).toBeNull();
+  });
+
+  it("keeps desktop narrator and remember actions with photo restrictions", () => {
+    const remember = vi.fn();
+    render(<ComposerHarness isMobile={false} openRemember={remember} initialInput="The rain begins." />);
+    fireEvent.click(screen.getByRole("button", { name: "You" }));
+    expect(screen.getByRole("button", { name: "Narrator" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("textbox", { name: "Narrate the story" })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Attach a photo" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Remember this…" }));
+    expect(remember).toHaveBeenCalledWith("");
+    fireEvent.click(screen.getByRole("button", { name: "Narrator" }));
+    expect(textarea().value).toBe("The rain begins.");
+  });
+
+  it.each([true, false])("offers only the supported reply control when canStop=%s", (canStop) => {
+    const stopReply = vi.fn(async () => {});
+    const view = render(<ComposerHarness sending canStop={canStop} stopReply={stopReply} />);
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+    if (canStop) {
+      fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+      expect(stopReply).toHaveBeenCalledOnce();
+      view.rerender(<ComposerHarness sending stopping canStop stopReply={stopReply} />);
+      fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+      expect(stopReply).toHaveBeenCalledOnce();
+    } else {
+      expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+      expect((screen.getByRole("button", { name: "Replying…" }) as HTMLButtonElement).disabled).toBe(true);
+      expect(stopReply).not.toHaveBeenCalled();
+    }
+  });
+
+  it("disables sending blank or archived drafts while allowing a photo-only message", () => {
+    const view = render(<ComposerHarness initialInput="  " />);
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+    view.unmount();
+    const photos = render(<ComposerHarness initialAttachments={["photo-1"]} />);
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false);
+    photos.rerender(<ComposerHarness archived />);
+    expect(textarea().disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("retains the mobile file picker and allows picking the same photo again up to four", async () => {
+    let uploaded = 0;
+    mocks.upload.mockImplementation(async () => ({ ok: true, data: { id: `photo-${++uploaded}` } }));
+    const view = render(<ComposerHarness />);
+    const picker = fileInput(view.container);
+    const file = new File(["image"], "photo.png", { type: "image/png" });
+    for (let count = 1; count <= 4; count++) {
+      fireEvent.change(picker, { target: { files: [file] } });
+      await waitFor(() => expect(screen.getAllByRole("img", { name: "Photo to send" })).toHaveLength(count));
+      await waitFor(() => expect(screen.queryByText("Uploading…")).toBeNull());
+      expect(picker.value).toBe("");
+    }
+    fireEvent.change(picker, { target: { files: [file] } });
+    expect(mocks.upload).toHaveBeenCalledTimes(4);
+    expect(screen.getAllByRole("img", { name: "Photo to send" })).toHaveLength(4);
+  });
+
+  it("does not stage an upload that completes after this conversation stops being current", async () => {
+    let resolveUpload: ((result: unknown) => void) | undefined;
+    mocks.upload.mockImplementation(() => new Promise((resolve) => { resolveUpload = resolve; }));
+    let current = true;
+    const view = render(<ComposerHarness isCurrent={() => current} />);
+    fireEvent.change(fileInput(view.container), { target: { files: [new File(["image"], "photo.png", { type: "image/png" })] } });
+    await waitFor(() => expect(mocks.upload).toHaveBeenCalledOnce());
+    current = false;
+    if (!resolveUpload) throw new Error("upload did not begin");
+    const settleUpload = resolveUpload;
+    const uploadPromise = mocks.upload.mock.results[0]?.value;
+    await act(async () => {
+      settleUpload({ ok: true, data: { id: "stale-photo" } });
+      await uploadPromise;
+    });
+    expect(screen.queryByRole("img", { name: "Photo to send" })).toBeNull();
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+});
