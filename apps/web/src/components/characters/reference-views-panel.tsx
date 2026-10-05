@@ -384,14 +384,17 @@ export function ReferenceViewsPanel({ characterId, name, planKey, acceptance, on
   };
 
   /**
-   * Recover a failed attempt's already-paid-for render. Free — no admission,
-   * no charge — so unlike upload or regenerate this never needs to ask
-   * whether the slot can afford to start one. Tracked in `recovering`, not
-   * `busySlot`: Civitai can take minutes to answer, and only this slot (and a
-   * batch submission that includes it) should wait on it. A refusal means the
-   * offer is gone (Civitai lost the bytes, or the render no longer matches
-   * what it would be built from), so the server's own message explains it and
-   * a refetch drops the tile's recover action along with it.
+   * Recover a failed attempt's already-paid-for render. No charge, so unlike
+   * upload or regenerate this never needs to ask whether the slot can afford
+   * to start one; the server still admits it as image work, against the
+   * owner's job cap (429) and image-lane backpressure (503). Tracked in
+   * `recovering`, not `busySlot`: Civitai can take minutes to answer, and only
+   * this slot (and a batch submission that includes it) should wait on it.
+   * Every refusal shows the server's own message, and the refetch reads the
+   * offer afresh: one that is gone (Civitai lost the bytes, or the render no
+   * longer matches what it would be built from) drops the tile's recover
+   * action, and one that stands — a transient failure, a full job cap, a
+   * shed — keeps it for another try.
    */
   const recoverView = async (view: ReferenceViewSummary) => {
     if (view.attemptId === null) return;

@@ -6,7 +6,12 @@ import { endTestPool, probeIntegrationDb, purgeOwnerRows, seedTestUser } from "@
 
 // Integration suite for the per-user concurrency cap. The cap is enforced by a
 // conditional INSERT rather than a read-then-write, so the case that matters is
-// parallel submits — which only a real database can exercise.
+// parallel submits — which only a real database can exercise. The cap itself is
+// `claimOwnerJobSlot` in `server/db/job-slots.ts`, shared with the reference-view
+// recovery claim (its suite drives it inside a character-locked transaction) and
+// with identity-pack preparation (`images/identity-packs.int.test.ts` drives it
+// against the one-live-per-character read); this suite reaches it through
+// `claimJobSlot`, which adds the request-id and active-dedupe-key convergence.
 
 const ready = await probeIntegrationDb("concurrency.int.test", "jobs");
 
@@ -123,6 +128,39 @@ describe.skipIf(!ready)("per-user job concurrency cap", () => {
       payload: { probe: true },
     });
     expect(duplicate).toEqual({ ok: true, jobId: first.jobId, inserted: false });
+  });
+
+  // The convergence read runs under the owner's lock BEFORE the count. A retry
+  // of a request that already holds a slot, or a second request for work that
+  // is already in flight, must come back as that row rather than be refused for
+  // a cap its own row is part of.
+  it("converges a repeated request id or an active dedupe key on its own row even at a full cap", async () => {
+    const requestedJobId = crypto.randomUUID();
+    const key = `media:${crypto.randomUUID()}`;
+    const first = await claimJobSlot({
+      ownerId: ownerA,
+      type: "entity_image",
+      requestedJobId,
+      activeDedupeKey: key,
+      payload: { probe: true },
+    });
+    expect(first).toEqual({ ok: true, jobId: requestedJobId, inserted: true });
+    for (let i = 1; i < MAX_CONCURRENT_JOBS_PER_USER; i++) await claim(ownerA);
+    expect((await claim(ownerA)).ok).toBe(false);
+    expect(await activeJobCount(ownerA)).toBe(MAX_CONCURRENT_JOBS_PER_USER);
+
+    const retry = await claimJobSlot({ ownerId: ownerA, type: "entity_image", requestedJobId, payload: { probe: true } });
+    const sibling = await claimJobSlot({
+      ownerId: ownerA,
+      type: "entity_image",
+      requestedJobId: crypto.randomUUID(),
+      activeDedupeKey: key,
+      payload: { probe: true },
+    });
+
+    expect(retry).toEqual({ ok: true, jobId: requestedJobId, inserted: false });
+    expect(sibling).toEqual({ ok: true, jobId: requestedJobId, inserted: false });
+    expect(await activeJobCount(ownerA)).toBe(MAX_CONCURRENT_JOBS_PER_USER);
   });
 
   it("stores the owner and payload it was given", async () => {

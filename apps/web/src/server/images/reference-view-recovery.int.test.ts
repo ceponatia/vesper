@@ -2,8 +2,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { NextRequest } from "next/server";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { and, eq, sql } from "drizzle-orm";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
 import {
   emptyCharacterProfile,
@@ -40,25 +40,52 @@ import { expectDiagnostic } from "@/test/diagnostics";
  *   under retention) surviving on disk instead of being deleted;
  * - a withdrawn or still-standing offer read wrong — fetched bytes that can
  *   never be decoded, or a link retention already nulled, offered forever, or
- *   a merely slow output withdrawn.
+ *   a merely slow output withdrawn;
+ * - a recovery admitted outside the owner's job cap (#708): recoveries on
+ *   several characters, beside ordinary jobs, holding more work in flight than
+ *   the cap admits, a slot a finished recovery never gives back, or a refusal
+ *   — the cap, or the route's image-lane backpressure — that fetches, charges
+ *   or touches the failed attempt and its offer.
  *
  * The transport's read-only fetch of a paid output is the one collaborator
  * replaced here: it is another lane's network call, and these claims are about
- * the rows, the lock and the bytes on disk. Everything else is real.
+ * the rows, the lock and the bytes on disk. The session is the suite's owner,
+ * for the cases that go through the route. Everything else is real.
  */
 vi.mock("../ai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../ai")>();
   return { ...actual, recoverCivitaiOutput: vi.fn() };
 });
 
+const authState = vi.hoisted(() => ({
+  user: { id: "", email: "", name: "Reference recovery", role: "user" as const },
+}));
+vi.mock("@/server/auth", async () => (await import("@/server/test-support")).routeAuthModule(authState));
+
 import { recoverCivitaiOutput } from "../ai";
 import { regenerateReferenceViews } from "../../app/api/characters/[id]/reference-views/shared";
-import { characterReferenceViews, characters, db, images, jobs, JOB_STALE_MS, usageCounters } from "@/server/db";
+import { POST as recoverRoute } from "../../app/api/characters/[id]/reference-views/[angleId]/[wardrobe]/recover/route";
+import { claimJobSlot, laneHealth, recordProviderOutcome, resetProviderHealth } from "@/server/api";
 import {
+  activeJobCount,
+  characterReferenceViews,
+  characters,
+  db,
+  images,
+  jobs,
+  JOB_STALE_MS,
+  MAX_CONCURRENT_JOBS_PER_USER,
+  usageCounters,
+} from "@/server/db";
+import {
+  apiRequest,
+  bindAuthUser,
   endTestPool,
+  expectApiError,
   expectJson,
   probeIntegrationDb,
   purgeOwnerRows,
+  routeCtx,
   seedTestUser,
   testPngBuffer,
   withTempDataRoot,
@@ -113,7 +140,9 @@ let temp: TempDataRoot | undefined;
 beforeAll(async () => {
   if (!ready) return;
   temp = await withTempDataRoot("vesper-reference-recovery-int");
-  ownerId = (await seedTestUser("reference-recovery")).id;
+  const owner = await seedTestUser("reference-recovery");
+  ownerId = owner.id;
+  bindAuthUser(authState, owner);
   otherOwnerId = (await seedTestUser("reference-recovery-other")).id;
 });
 afterAll(async () => {
@@ -609,5 +638,161 @@ describe.skipIf(!ready)("a failed render's paid output", () => {
     });
     expect((await recoverReferenceView(other.request)).status).toBe("incompatible");
     expect(await referenceViewAssets(other.characterId)).toEqual([other.failedImageId]);
+  });
+});
+
+type FailedRender = Awaited<ReturnType<typeof failedRender>>;
+
+/** Ordinary image work started through the real admission, holding `count` of the owner's job slots. */
+async function holdJobSlots(count: number): Promise<void> {
+  for (let held = 0; held < count; held++) {
+    const claim = await claimJobSlot({ ownerId, type: "entity_image", payload: { probe: "reference-recovery" } });
+    if (!claim.ok) throw new Error("an ordinary job slot was refused while the cap was being filled");
+  }
+}
+
+/** Settle everything the owner still has in flight, so no case's slots leak into another's. */
+async function settleOwnerJobs(): Promise<void> {
+  if (ownerId === "") return;
+  await db().update(jobs).set({ status: "done", finishedAt: new Date() }).where(and(
+    eq(jobs.ownerId, ownerId), inArray(jobs.status, ["queued", "running"]),
+  ));
+}
+
+/** The failed attempt and its offer exactly as they were before a refused recovery. */
+async function expectOfferStanding(state: FailedRender, view: ReferenceView): Promise<void> {
+  expect(await viewRow(state.attemptId)).toMatchObject({ status: "failed", imageId: state.failedImageId });
+  expect(await getReferenceViewSummary(state.characterId, ownerId, view)).toMatchObject({ state: "failed", recoverable: true });
+  expect(imageMeta((await imageRow(state.failedImageId))?.meta)).not.toHaveProperty(PAID_OUTPUT_UNAVAILABLE_KEY);
+  expect(await recoveryClaims(state.characterId)).toEqual([]);
+}
+
+// A recovery's download and decode can hold a worker for minutes, so its
+// claim is a job like any other: one of the owner's slots, counted under the
+// same lock as every ordinary job start and every other character's recovery.
+describe.skipIf(!ready)("a recovery's admission (#708)", () => {
+  beforeEach(settleOwnerJobs);
+  afterEach(settleOwnerJobs);
+
+  it("takes one of the owner's job slots, counted with ordinary work and other characters' recoveries", async () => {
+    const first = await failedRender(FRONT);
+    const second = await failedRender(FRONT);
+    await holdJobSlots(MAX_CONCURRENT_JOBS_PER_USER - 1);
+    const download = heldDownload();
+    const inFlight = recoverReferenceView(first.request);
+    await download.started;
+
+    // The recovery holds the last slot: an ordinary job start is refused, and
+    // so is another character's recovery, before it fetches or writes anything.
+    expect(await activeJobCount(ownerId)).toBe(MAX_CONCURRENT_JOBS_PER_USER);
+    expect((await claimJobSlot({ ownerId, type: "entity_image", payload: {} })).ok).toBe(false);
+    expect(await recoverReferenceView(second.request)).toEqual({
+      status: "job_cap", active: MAX_CONCURRENT_JOBS_PER_USER, limit: MAX_CONCURRENT_JOBS_PER_USER,
+    });
+    expect(mockRecover).toHaveBeenCalledTimes(1);
+    await expectOfferStanding(second, FRONT);
+
+    // The install gives the slot back in the transaction that installs, and
+    // the refused recovery then goes through.
+    download.land({ ok: true, image: await testPngBuffer(600, 800) });
+    expect((await inFlight).status).toBe("recovered");
+    expect(await activeJobCount(ownerId)).toBe(MAX_CONCURRENT_JOBS_PER_USER - 1);
+    mockRecover.mockResolvedValue({ ok: true, image: await testPngBuffer(600, 800) });
+    expect((await recoverReferenceView(second.request)).status).toBe("recovered");
+  });
+
+  it("gives its job slot back when it ends without installing", async () => {
+    const transient = await failedRender(FRONT);
+    const permanent = await failedRender(FRONT);
+    await holdJobSlots(MAX_CONCURRENT_JOBS_PER_USER - 1);
+
+    mockRecover.mockResolvedValueOnce({ ok: false, permanent: false, error: "Civitai answered 503" });
+    expect((await recoverReferenceView(transient.request)).status).toBe("unavailable");
+    expect(await activeJobCount(ownerId)).toBe(MAX_CONCURRENT_JOBS_PER_USER - 1);
+
+    mockRecover.mockResolvedValueOnce({ ok: false, permanent: true, error: "the blob is no longer available" });
+    expect((await recoverReferenceView(permanent.request)).status).toBe("expired");
+    expect(await activeJobCount(ownerId)).toBe(MAX_CONCURRENT_JOBS_PER_USER - 1);
+
+    // The transient offer stood, and the slot its first try gave back admits the retry.
+    mockRecover.mockResolvedValueOnce({ ok: true, image: await testPngBuffer(600, 800) });
+    expect((await recoverReferenceView(transient.request)).status).toBe("recovered");
+    expect(mockRecover).toHaveBeenCalledTimes(3);
+  });
+
+  // Each claim on its own character takes a different character lock, so only
+  // the owner's job-slot lock stands between them: without it, every claim
+  // counts a snapshot missing the others' uncommitted rows and all are admitted.
+  it("never admits past the cap when recoveries on several characters race ordinary job starts", async () => {
+    const states: FailedRender[] = [];
+    for (let index = 0; index <= MAX_CONCURRENT_JOBS_PER_USER; index++) states.push(await failedRender(FRONT));
+
+    const [recoveries, starts] = await Promise.all([
+      Promise.all(states.map(async (state) => ({ state, claim: await claimReferenceViewRecovery(state.request) }))),
+      Promise.all(Array.from({ length: MAX_CONCURRENT_JOBS_PER_USER + 1 }, () =>
+        claimJobSlot({ ownerId, type: "entity_image", payload: { probe: "race" } }))),
+    ]);
+
+    const admitted = recoveries.filter((entry) => entry.claim.ok).length + starts.filter((start) => start.ok).length;
+    expect(admitted).toBe(MAX_CONCURRENT_JOBS_PER_USER);
+    expect(await activeJobCount(ownerId)).toBe(MAX_CONCURRENT_JOBS_PER_USER);
+    for (const { state, claim } of recoveries) {
+      if (claim.ok) continue;
+      expect(claim).toEqual({
+        ok: false, refusal: "job_cap", active: MAX_CONCURRENT_JOBS_PER_USER, limit: MAX_CONCURRENT_JOBS_PER_USER,
+      });
+      await expectOfferStanding(state, FRONT);
+    }
+  });
+
+  describe("through its route", () => {
+    const post = (state: FailedRender) => recoverRoute(
+      apiRequest(`/api/characters/${state.characterId}/reference-views/${FRONT.angle}/${FRONT.wardrobe}/recover`, {
+        body: { attemptId: state.attemptId },
+      }),
+      routeCtx({ id: state.characterId, angleId: FRONT.angle, wardrobe: FRONT.wardrobe }),
+    );
+
+    it("recovers the paid output with no budget charge and no new workflow", async () => {
+      const state = await failedRender(FRONT);
+      mockRecover.mockResolvedValue({ ok: true, image: await testPngBuffer(600, 800) });
+
+      const body = await expectJson<{ view: { attemptId: string; state: string } }>(await post(state), 200);
+
+      expect(body.view).toMatchObject({ attemptId: state.attemptId, state: "unreviewed" });
+      expect(mockRecover).toHaveBeenCalledTimes(1);
+      expect(mockRecover).toHaveBeenCalledWith({ workflowId: WORKFLOW_ID, blobId: BLOB_ID });
+      expect(await db().select({ id: usageCounters.id }).from(usageCounters).where(and(
+        eq(usageCounters.ownerId, ownerId), eq(usageCounters.kind, "provider_image_day"),
+      ))).toEqual([]);
+    });
+
+    it("answers a full job cap with the shared 429, leaving the attempt and its offer for a retry", async () => {
+      const state = await failedRender(FRONT);
+      await holdJobSlots(MAX_CONCURRENT_JOBS_PER_USER);
+
+      await expectApiError(await post(state), 429, "too_many_active_jobs");
+
+      expect(mockRecover).not.toHaveBeenCalled();
+      await expectOfferStanding(state, FRONT);
+    });
+
+    it("sheds under image-lane backpressure before anything starts, leaving the attempt and its offer", async () => {
+      const state = await failedRender(FRONT);
+      for (let failures = 0; failures < 100 && laneHealth("image") !== "unhealthy"; failures++) {
+        recordProviderOutcome("image", false);
+      }
+      try {
+        expect(laneHealth("image")).toBe("unhealthy");
+        const shed = await post(state);
+        expect(shed.headers.get("Retry-After")).not.toBeNull();
+        await expectApiError(shed, 503, "temporarily_unavailable");
+      } finally {
+        resetProviderHealth();
+      }
+
+      expect(mockRecover).not.toHaveBeenCalled();
+      await expectOfferStanding(state, FRONT);
+    });
   });
 });

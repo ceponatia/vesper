@@ -1,5 +1,5 @@
 import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
-import { db } from "./client";
+import { db, type Db } from "./client";
 import { jobs } from "./schema";
 
 /**
@@ -20,7 +20,7 @@ import { jobs } from "./schema";
  * into its render, wedged that chat's scene rendering for good).
  *
  * So liveness is bounded exactly as the per-user concurrency cap already bounds
- * its slot count (`server/api/concurrency.ts` — same constant, same reasoning):
+ * its slot count (`job-slots.ts` — same constant, same reasoning):
  * a job whose heartbeat is older than {@link JOB_STALE_MS} is presumed dead and
  * no longer blocks a new one. Active runners refresh that timestamp, so a long
  * healthy render keeps its lease while a dead process releases it.
@@ -78,24 +78,42 @@ export async function reclaimOrphanedJobs(now: Date = new Date()): Promise<numbe
  * can see.
  */
 export function hasLiveChatJob(type: JobType, chatId: string): Promise<boolean> {
-  return hasLiveJobForSubject(type, "chatId", chatId);
+  return liveJobIdForSubject(type, "chatId", chatId).then((id) => id !== null);
 }
 
 /**
- * The same dedupe keyed on a CHARACTER — identity-pack preparation is queued from
- * every canonical-portrait write (generate, upload/promote, clone), and a user
- * clicking through three portraits in a row must not start three derivations of
- * the same face.
+ * The same liveness keyed on a CHARACTER — the portrait studio's "still
+ * rendering" read, and (as {@link liveCharacterJobId}) identity-pack
+ * preparation's one live derivation per character: a user accepting three
+ * portraits in a row must not start three derivations of the same face.
  *
  * Same staleness bound, for the same reason: a deploy that kills a derivation
  * mid-flight must not wedge that character's pack forever.
  */
 export function hasLiveCharacterJob(type: JobType, characterId: string): Promise<boolean> {
-  return hasLiveJobForSubject(type, "characterId", characterId);
+  return liveCharacterJobId(type, characterId).then((id) => id !== null);
+}
+
+/**
+ * The live job itself, for a caller that converges on it rather than only
+ * declining: identity-pack preparation's job-slot claim reads it as its
+ * `existing` row (`claimOwnerJobSlot`), under the owner's lock and through the
+ * claim's own transaction, so the dedupe and the cap's count are one serialized
+ * decision. Null when nothing of `type` is live for the character.
+ */
+export function liveCharacterJobId(
+  type: JobType,
+  characterId: string,
+  executor: JobLivenessReader = db(),
+): Promise<string | null> {
+  return liveJobIdForSubject(type, "characterId", characterId, executor);
 }
 
 /** The payload id fields a one-live-per-subject dedupe may key on. */
 type LiveJobSubject = "chatId" | "characterId";
+
+/** Where a liveness read runs: standalone, or inside a caller's transaction. */
+type JobLivenessReader = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /**
  * The shared query behind both dedupes. The payload key is interpolated with
@@ -104,8 +122,13 @@ type LiveJobSubject = "chatId" | "characterId";
  * resolve); the value can only ever be a member of the closed union above, so
  * nothing user-supplied reaches the statement text.
  */
-function hasLiveJobForSubject(type: JobType, subject: LiveJobSubject, id: string): Promise<boolean> {
-  return db()
+function liveJobIdForSubject(
+  type: JobType,
+  subject: LiveJobSubject,
+  id: string,
+  executor: JobLivenessReader = db(),
+): Promise<string | null> {
+  return executor
     .select({ id: jobs.id })
     .from(jobs)
     .where(
@@ -117,5 +140,5 @@ function hasLiveJobForSubject(type: JobType, subject: LiveJobSubject, id: string
       ),
     )
     .limit(1)
-    .then((rows) => rows.length > 0);
+    .then(([row]) => row?.id ?? null);
 }

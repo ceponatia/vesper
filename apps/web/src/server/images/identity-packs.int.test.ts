@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import sharp from "sharp";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import {
   type DetectedFaceCandidate,
@@ -22,7 +22,18 @@ import {
   withTempDataRoot,
   type TempDataRoot,
 } from "@/server/test-support";
-import { characters, db, imageIdentityPacks, images, jobs, JOB_STALE_MS } from "../db";
+import { claimJobSlot } from "@/server/api";
+import { log } from "@/server/log";
+import {
+  activeJobCount,
+  characters,
+  db,
+  imageIdentityPacks,
+  images,
+  jobs,
+  JOB_STALE_MS,
+  MAX_CONCURRENT_JOBS_PER_USER,
+} from "../db";
 import { absoluteImagePath } from "./paths";
 import { createImageAsset, saveImageBuffer, type ImageRow } from "./asset-storage";
 import {
@@ -1324,5 +1335,149 @@ describe.skipIf(!ready)("background preparation convergence", () => {
     expect(rows.every((row) => !row.current && row.status === "stale")).toBe(true);
     expect(await cropRows(subject.characterId)).toHaveLength(0);
     expect(await packJobs(subject.characterId)).toHaveLength(1);
+  }, 20_000);
+});
+
+/** Ordinary work started through the real admission, holding `count` of the owner's job slots. */
+async function holdJobSlots(count: number): Promise<void> {
+  for (let held = 0; held < count; held += 1) {
+    const claim = await claimJobSlot({ ownerId: userId, type: "entity_image", payload: { probe: "identity-packs" } });
+    if (!claim.ok) throw new Error("an ordinary job slot was refused while the cap was being filled");
+  }
+}
+
+/** Settle everything the owner still has in flight, so no case's slots leak into another's. */
+async function settleOwnerJobs(): Promise<void> {
+  if (userId === "") return;
+  await db().update(jobs).set({ status: "done", finishedAt: new Date() }).where(and(
+    eq(jobs.ownerId, userId), inArray(jobs.status, ["queued", "running"]),
+  ));
+}
+
+/**
+ * Background preparation as one of the owner's job slots (#715).
+ *
+ * Accepting portraits used to insert a running job per character with no
+ * count, and a dedupe read that ran apart from the insert: N characters'
+ * acceptances started N concurrent derivations whatever the cap said, and two
+ * acceptances of one character could both pass the dedupe. These cases drive the
+ * real job through `runIdentityPackPreparationForTesting` against the real
+ * per-owner lock and the real `jobs` count.
+ */
+describe.skipIf(!ready)("background preparation admission", () => {
+  beforeEach(settleOwnerJobs);
+  afterEach(settleOwnerJobs);
+
+  it("writes no job at a full cap, still invalidates the previous pack, and a later trigger prepares it", async () => {
+    const subject = await seedSubject("Capped Preparation Subject");
+    let detections = 0;
+    setIdentityFaceDetectorForTesting(fakeDetector([], { onDetect: async () => { detections += 1; } }));
+    const first = await ensureIdentityPack({ ownerId: userId, characterId: subject.characterId, purpose: "identity_render" });
+    expect(first.status).toBe("ready");
+    await holdJobSlots(MAX_CONCURRENT_JOBS_PER_USER);
+
+    // A detached job has no diagnostic sink, so the refusal's record is its log
+    // line: the stable code (docs/images/identity-packs.md) and the count the
+    // claim was refused at, read under the owner's lock.
+    const warn = vi.spyOn(log, "warn");
+    try {
+      await runIdentityPackPreparationForTesting(subject.characterId, userId);
+      expect(warn).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.any(String),
+        expect.objectContaining({
+          code: "images.identity_pack.job_cap_refused",
+          characterId: subject.characterId,
+          ownerId: userId,
+          active: MAX_CONCURRENT_JOBS_PER_USER,
+          limit: MAX_CONCURRENT_JOBS_PER_USER,
+        }),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+
+    // Refused before anything was written or derived.
+    expect(await packJobs(subject.characterId)).toEqual([]);
+    expect(await activeJobCount(userId)).toBe(MAX_CONCURRENT_JOBS_PER_USER);
+    expect(detections).toBe(1);
+    // The invalidation ran first and unconditionally: no pack stays current for
+    // an acceptance the cap turned away.
+    const rows = await packRows(subject.characterId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ current: false, status: "stale" });
+
+    // The next trigger with a slot free prepares the character.
+    await settleOwnerJobs();
+    await runIdentityPackPreparationForTesting(subject.characterId, userId);
+    const [job] = await packJobs(subject.characterId);
+    expect(job?.status).toBe("done");
+    expect((await packRows(subject.characterId)).filter((row) => row.current && row.status === "ready")).toHaveLength(1);
+    expect(detections).toBe(2);
+  }, 20_000);
+
+  // The dedupe is the claim's `existing` read, made under the owner's lock: the
+  // second and third acceptances find the first's committed row instead of
+  // passing a check the first had not yet written past.
+  it("admits one live job when one character's preparations race", async () => {
+    const subject = await seedSubject("Racing Preparation Subject");
+    const gate = gatedDetector();
+    setIdentityFaceDetectorForTesting(gate.detector);
+
+    const runs = Array.from({ length: 3 }, () => runIdentityPackPreparationForTesting(subject.characterId, userId, 10));
+    for (let attempt = 0; attempt < 400 && gate.calls() === 0; attempt += 1) await sleep(25);
+    expect(gate.calls()).toBe(1);
+    gate.release();
+    await Promise.all(runs);
+
+    const admitted = await packJobs(subject.characterId);
+    expect(admitted).toHaveLength(1);
+    expect(admitted[0]?.status).toBe("done");
+  }, 20_000);
+
+  // Distinct characters never share a character key, so only the owner's
+  // job-slot lock stands between their preparations and ordinary job starts.
+  it("never admits past the cap when preparations on several characters race ordinary job starts", async () => {
+    const subjects: Subject[] = [];
+    for (let index = 0; index <= MAX_CONCURRENT_JOBS_PER_USER; index += 1) {
+      subjects.push(await seedSubject(`Crowded Preparation Subject ${index}`));
+    }
+    // Every admitted preparation parks inside its derivation, so it stays in
+    // flight while the cap is read; a refused one returns at once.
+    const gate = gatedDetector();
+    setIdentityFaceDetectorForTesting(gate.detector);
+    let returned = 0;
+    const runs = subjects.map((subject) =>
+      runIdentityPackPreparationForTesting(subject.characterId, userId, 10).then(() => {
+        returned += 1;
+      }));
+    const starts = await Promise.all(Array.from({ length: MAX_CONCURRENT_JOBS_PER_USER - 1 }, () =>
+      claimJobSlot({ ownerId: userId, type: "entity_image", payload: { probe: "identity-packs-race" } })));
+    for (let attempt = 0; attempt < 400 && returned + gate.calls() < subjects.length; attempt += 1) await sleep(25);
+    expect(returned + gate.calls()).toBe(subjects.length);
+
+    const admittedStarts = starts.filter((start) => start.ok).length;
+    expect(gate.calls() + admittedStarts).toBe(MAX_CONCURRENT_JOBS_PER_USER);
+    expect(await activeJobCount(userId)).toBe(MAX_CONCURRENT_JOBS_PER_USER);
+    const preparationJobs = (await Promise.all(subjects.map((subject) => packJobs(subject.characterId)))).flat();
+    expect(preparationJobs).toHaveLength(gate.calls());
+
+    gate.release();
+    await Promise.all(runs);
+    expect((await Promise.all(subjects.map((subject) => packJobs(subject.characterId)))).flat()
+      .every((job) => job.status === "done")).toBe(true);
+  }, 30_000);
+
+  it("settles an admitted preparation done and gives its slot back", async () => {
+    const subject = await seedSubject("Admitted Preparation Subject");
+    setIdentityFaceDetectorForTesting(fakeDetector([]));
+    await holdJobSlots(MAX_CONCURRENT_JOBS_PER_USER - 1);
+
+    await runIdentityPackPreparationForTesting(subject.characterId, userId);
+
+    const [job] = await packJobs(subject.characterId);
+    expect(job?.status).toBe("done");
+    expect(job?.payload).toMatchObject({ characterId: subject.characterId, convergence: "converged", outcome: "ready" });
+    expect(await activeJobCount(userId)).toBe(MAX_CONCURRENT_JOBS_PER_USER - 1);
   }, 20_000);
 });

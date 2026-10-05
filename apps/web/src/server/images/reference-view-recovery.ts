@@ -33,8 +33,11 @@ import {
  * images row (`failReferenceView`), and that row records the workflow and the
  * output blob. While the output is still on offer and the attempt still fits
  * the sheet, the slot projects `recoverable`, and this service turns it back
- * into the attempt it should have been — `ready`, unreviewed — for nothing:
- * no admission, no budget charge, and never a new workflow.
+ * into the attempt it should have been — `ready`, unreviewed — with no budget
+ * charge and never a new workflow. It is still image work in flight, a
+ * download and a decode that can hold a worker for minutes, so its claim takes
+ * one of the owner's job slots like any job, and its route sheds it under
+ * image-lane backpressure before it starts.
  *
  * It is restoration's shape (`restoreReferenceView`): read and check outside the
  * lock, do the slow work outside the lock, then re-check everything and commit
@@ -46,10 +49,12 @@ import {
  * 2. **Claim the slot** (`claimReferenceViewRecovery`) under the character
  *    lock, as a heartbeat-live lease every other writer reads: from here to
  *    the commit, regenerating, uploading, restoring or recovering the slot in
- *    any tab or process answers `busy`, and the sheet reads `building`. This
- *    run beats the claim until it ends, whatever happens to the client, and a
- *    process that dies leaves a claim that lapses within `JOB_STALE_MS`, with
- *    the offer untouched.
+ *    any tab or process answers `busy`, and the sheet reads `building`. The
+ *    same transaction admits the claim against the owner's job cap, with
+ *    every other job they have in flight; a full cap answers `job_cap` and
+ *    writes nothing. This run beats the claim until it ends, whatever happens
+ *    to the client, and a process that dies leaves a claim that lapses within
+ *    `JOB_STALE_MS`, with the offer untouched.
  * 3. **Download, decode, shape** — the shared paid-output step
  *    (`recoverPaidOutput`, `paid-output.ts`): read-only from the stored
  *    workflow and blob, then the decode rule, then the render's own output
@@ -123,7 +128,12 @@ async function recover(input: RecoverReferenceViewInput, sink: DiagnosticSink): 
   const read = await readReferenceViewRecovery(input);
   if (!read.ok) return { status: read.refusal };
   const claim = await claimReferenceViewRecovery(input);
-  if (!claim.ok) return { status: claim.refusal };
+  if (!claim.ok) {
+    // Refused before anything was fetched or written: the offer stands.
+    return claim.refusal === "job_cap"
+      ? { status: "job_cap", active: claim.active, limit: claim.limit }
+      : { status: claim.refusal };
+  }
 
   const stopBeating = beatWhileRunning(claim.jobId);
   const run: ClaimedRun = { copy: null, installed: false };

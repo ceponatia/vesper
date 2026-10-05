@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { and, asc, desc, eq, gt, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
+import { newId } from "@/lib/ids";
 import { parseOr, parseOrNull } from "@/lib/parse";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import {
@@ -36,7 +37,7 @@ import {
   type ReferenceViewSummary,
   type ReferenceViewReviewRequest,
 } from "@/contracts";
-import { characterReferenceViews, characters, db, images, jobs, JOB_STALE_MS } from "../db";
+import { characterReferenceViews, characters, claimOwnerJobSlot, db, images, jobs, JOB_STALE_MS } from "../db";
 import {
   createImageAsset,
   failImage,
@@ -1763,11 +1764,14 @@ export async function restoreReferenceView(input: {
 /**
  * What a recovery answers (`recoverReferenceView`). `unavailable` is transient —
  * the offer stands and the owner may try again; `expired` means the paid
- * output is gone for good and the offer is withdrawn.
+ * output is gone for good and the offer is withdrawn. `job_cap` means the owner
+ * already has as many jobs in flight as their cap admits (`active` of `limit`):
+ * nothing was claimed or written, and the offer stands for a later try.
  */
 export type RecoverReferenceViewResult =
   | { status: "recovered"; view: ReferenceViewSummary }
-  | { status: ReferenceViewWriteRefusal };
+  | { status: ReferenceViewWriteRefusal }
+  | { status: "job_cap"; active: number; limit: number };
 
 /** A recovery the pre-read admits: the failed attempt, its failed render's row, and the output to fetch. */
 export type ReferenceViewRecoveryRead =
@@ -1849,18 +1853,32 @@ export async function readReferenceViewRecovery(input: {
  * process dying, which leaves the failed attempt and its offer exactly as they
  * were. The leased row is `failed`, never `pending`, so lease reconciliation
  * and the build's own finalize and fail fencing never act on it.
+ *
+ * The claim is work in flight like any job's — a download and a decode that
+ * can hold a worker for minutes — so it takes one of the owner's job slots
+ * (`claimOwnerJobSlot`, `server/db/job-slots.ts`) and is refused `job_cap`
+ * when none is free. It charges no budget.
  */
 export type ReferenceViewRecoveryClaim =
   | { readonly ok: true; readonly jobId: string }
-  | { readonly ok: false; readonly refusal: "changed" | "busy" | "unavailable" };
+  | { readonly ok: false; readonly refusal: "changed" | "busy" }
+  | { readonly ok: false; readonly refusal: "job_cap"; readonly active: number; readonly limit: number };
 
 /**
  * Take the slot for one recovery, under the character lock: the slot's current
  * row must still be this failed attempt (`changed` otherwise), and nothing may
  * be building on the slot or below it (`busy`) — the pre-read's checks, made
- * again where they cannot race. The claim is free: no admission and no budget,
- * and it is not counted in through the per-user job cap, though while it is
- * live it is in-flight work for the cap's own count.
+ * again where they cannot race. Then, in the same transaction, the claim row
+ * is admitted against the owner's job cap exactly as every other job is: one
+ * count under the owner's job-slot lock, with ordinary jobs and other
+ * characters' recoveries alike, and a refusal (`job_cap`) that inserts nothing.
+ * Every refusal here writes nothing, so the failed attempt and its offer stand.
+ *
+ * Lock order: the `characters` row (`withReferenceViewLock`), then the owner's
+ * job-slot advisory lock, then nothing — the order `claimOwnerJobSlot` requires.
+ * The lock's only other taker, `claimJobSlot`, holds no character lock in its
+ * transaction, and the build's lease claim takes the character lock only after
+ * its job slot's transaction has committed.
  */
 export async function claimReferenceViewRecovery(input: {
   characterId: string;
@@ -1875,28 +1893,23 @@ export async function claimReferenceViewRecovery(input: {
       return { ok: false, refusal: "changed" };
     }
     if (await referenceViewReplacementBusy(characterId, ownerId, view, tx)) return { ok: false, refusal: "busy" };
-    const now = new Date();
-    const [job] = await tx
-      .insert(jobs)
-      .values({
-        ownerId,
-        type: "reference_views",
-        status: "running",
-        attempts: 1,
-        startedAt: now,
-        heartbeatAt: now,
-        payload: {
-          characterId,
-          targets: [slotKey(view)],
-          leases: [{ angle: view.angle, wardrobe: view.wardrobe, attemptId: input.attemptId }],
-          // The character media-jobs read lists this attempt, with its image
-          // once the recovery has installed one.
-          referenceViewAttemptIds: [input.attemptId],
-          recovery: true,
-        },
-      })
-      .returning({ id: jobs.id });
-    return job === undefined ? { ok: false, refusal: "unavailable" } : { ok: true, jobId: job.id };
+    const slot = await claimOwnerJobSlot(tx, {
+      id: newId(),
+      ownerId,
+      type: "reference_views",
+      chatId: null,
+      payload: {
+        characterId,
+        targets: [slotKey(view)],
+        leases: [{ angle: view.angle, wardrobe: view.wardrobe, attemptId: input.attemptId }],
+        // The character media-jobs read lists this attempt, with its image
+        // once the recovery has installed one.
+        referenceViewAttemptIds: [input.attemptId],
+        recovery: true,
+      },
+    });
+    if (!slot.ok) return { ok: false, refusal: "job_cap", active: slot.active, limit: slot.limit };
+    return { ok: true, jobId: slot.jobId };
   });
 }
 
