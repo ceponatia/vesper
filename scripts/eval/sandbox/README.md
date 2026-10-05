@@ -22,7 +22,9 @@ send it anywhere.
 | Untrusted | The tree under test: its scripts, its application code, its `node_modules`, and everything they import | Only inside the sandbox |
 
 The launcher refuses a `--target` that contains the launcher itself or the operator's home
-directory. A worktree's own copy of these three files is as untrusted as the rest of it, so the
+directory, and runs its host-side tools, `bwrap` and `git`, by absolute path resolved from its
+own `PATH`, skipping relative entries and anything inside the target, so a tool planted in the
+tree (`node_modules/.bin/bwrap`) never runs on the host. A worktree's own copy of these three files is as untrusted as the rest of it, so the
 launcher, the broker and the `verify` skill's `fly-api.sh` are always run by absolute path from
 the main checkout.
 

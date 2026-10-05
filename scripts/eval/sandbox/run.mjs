@@ -131,7 +131,9 @@ function resolveTarget(raw) {
  * launcher's checkout. It is walked component by component from the checkout root
  * and every component must be a plain directory, because a symlink committed into the
  * tree under test (`eval-images -> ~/.ssh`) would otherwise aim the sandbox's one
- * writable bind at a host directory.
+ * writable bind at a host directory. No tested code runs between this walk and the
+ * bind; a separate host process racing to swap a component is outside the threat
+ * this guards.
  */
 function resolveOut(raw, target) {
   if (raw === undefined) return undefined;
@@ -268,12 +270,38 @@ function envFilesIn(target) {
   return found;
 }
 
+/**
+ * Resolve a host tool to an absolute path from the LAUNCHER's own PATH, skipping
+ * relative entries and anything inside the target. Every host-side spawn uses the
+ * result: a bare command name would be resolved against the spawn's `env.PATH`, and
+ * the sandbox's PATH starts with the target's `node_modules/.bin`, so a tree under
+ * test could otherwise plant `node_modules/.bin/bwrap` and run on the host before
+ * the sandbox exists. Returns null when the tool is not installed.
+ */
+function hostTool(name, target) {
+  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+    if (dir === "" || !path.isAbsolute(dir)) continue;
+    const candidate = path.join(dir, name);
+    let real;
+    try {
+      real = fs.realpathSync(candidate);
+      fs.accessSync(real, fs.constants.X_OK);
+    } catch {
+      continue;
+    }
+    if (isInside(candidate, target) || isInside(real, target) || !fs.statSync(real).isFile()) continue;
+    return real;
+  }
+  return null;
+}
+
 /** git run by the trusted side against trusted metadata, with no inherited GIT_* steering and no fsmonitor or hooks. */
-function trustedGit(args) {
+function trustedGit(gitPath, args) {
+  if (gitPath === null) return null;
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
   env.GIT_OPTIONAL_LOCKS = "0";
   env.GIT_TERMINAL_PROMPT = "0";
-  const result = spawnSync("git", ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], {
+  const result = spawnSync(gitPath, ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], {
     encoding: "utf8",
     env,
     timeout: 30_000,
@@ -286,9 +314,9 @@ function trustedGit(args) {
  * target: a `.git` file inside the tree under test is attacker-controlled and could
  * point git at a gitdir whose config runs a command on `git status`.
  */
-function buildUnderTest(target) {
+function buildUnderTest(gitPath, target) {
   const result = { commit: null, branch: null, dirtyEntries: null, registeredWorktree: false };
-  const list = trustedGit(["-C", LAUNCHER_ROOT, "worktree", "list", "--porcelain"]);
+  const list = trustedGit(gitPath, ["-C", LAUNCHER_ROOT, "worktree", "list", "--porcelain"]);
   if (list === null) return result;
   for (const block of list.split("\n\n")) {
     const lines = block.split("\n");
@@ -306,7 +334,7 @@ function buildUnderTest(target) {
     result.branch = lines.find((line) => line.startsWith("branch "))?.slice("branch ".length) ?? null;
   }
   if (!result.registeredWorktree) return result;
-  const common = trustedGit(["-C", LAUNCHER_ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"])?.trim();
+  const common = trustedGit(gitPath, ["-C", LAUNCHER_ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"])?.trim();
   if (!common) return result;
   const adminRoot = path.join(common, "worktrees");
   let ids = [];
@@ -323,7 +351,7 @@ function buildUnderTest(target) {
       continue;
     }
     if (pointsAt !== target) continue;
-    const status = trustedGit([
+    const status = trustedGit(gitPath, [
       "--git-dir",
       path.join(adminRoot, id),
       "--work-tree",
@@ -338,18 +366,20 @@ function buildUnderTest(target) {
   return result;
 }
 
-function launcherState() {
-  const commit = trustedGit(["-C", LAUNCHER_ROOT, "rev-parse", "HEAD"])?.trim() ?? null;
-  const status = trustedGit(["-C", LAUNCHER_ROOT, "status", "--porcelain=v1", "--", path.relative(LAUNCHER_ROOT, HERE)]);
+function launcherState(gitPath) {
+  const commit = trustedGit(gitPath, ["-C", LAUNCHER_ROOT, "rev-parse", "HEAD"])?.trim() ?? null;
+  const status = trustedGit(gitPath, ["-C", LAUNCHER_ROOT, "status", "--porcelain=v1", "--", path.relative(LAUNCHER_ROOT, HERE)]);
   return { path: HERE, commit, modified: status === null ? null : status.trim() !== "" };
 }
 
-function requireBubblewrap() {
+function requireBubblewrap(target) {
   if (process.platform !== "linux") throw new Refusal("the eval sandbox needs Linux and bubblewrap");
-  const probe = spawnSync("bwrap", ["--version"], { encoding: "utf8" });
-  if (probe.error !== undefined || probe.status !== 0) {
+  const bwrap = hostTool("bwrap", target);
+  const probe = bwrap === null ? null : spawnSync(bwrap, ["--version"], { encoding: "utf8" });
+  if (probe === null || probe.error !== undefined || probe.status !== 0) {
     throw new Refusal("bubblewrap (bwrap) is not installed; see scripts/eval/sandbox/README.md");
   }
+  return bwrap;
 }
 
 /** A private run directory. Unix socket paths are capped near 108 bytes, so a long TMPDIR falls back to /tmp. */
@@ -440,11 +470,12 @@ async function main() {
   const { grants, maxRequests, overrides } = resolveGrants(options, target);
   const variables = passedVariables(options);
   const out = resolveOut(options.out, target);
-  requireBubblewrap();
+  const bwrap = requireBubblewrap(target);
+  const git = hostTool("git", target);
 
-  const launcher = launcherState();
+  const launcher = launcherState(git);
   if (launcher.modified) console.error(`${LOG_PREFIX} warning: the launcher in ${HERE} has uncommitted changes`);
-  const build = buildUnderTest(target);
+  const build = buildUnderTest(git, target);
   const runDir = makeRunDir();
   const startedAt = new Date();
   let broker;
@@ -533,7 +564,9 @@ async function main() {
 
     // stdout/stderr go through pipes this process owns: an inherited descriptor to a
     // host file could be reopened read-only from inside through /proc/self/fd.
-    const child = spawn("bwrap", args, { env, stdio: ["ignore", "pipe", "pipe", "pipe"] });
+    // `bwrap` is an absolute path from hostTool: with a bare name, Node would search
+    // this sandbox env's PATH, which starts inside the tree under test.
+    const child = spawn(bwrap, args, { env, stdio: ["ignore", "pipe", "pipe", "pipe"] });
     child.stdout.pipe(process.stdout);
     child.stderr.pipe(process.stderr);
     let statusText = "";
