@@ -270,6 +270,18 @@ function envFilesIn(target) {
   return found;
 }
 
+/** The launcher's PATH without empty, relative, or in-target entries: the only PATH any host-side process gets. */
+function hostPathEntries(target) {
+  return (process.env.PATH ?? "").split(path.delimiter).filter((dir) => {
+    if (dir === "" || !path.isAbsolute(dir) || isInside(dir, target)) return false;
+    try {
+      return !isInside(fs.realpathSync(dir), target);
+    } catch {
+      return false;
+    }
+  });
+}
+
 /**
  * Resolve a host tool to an absolute path from the LAUNCHER's own PATH, skipping
  * relative entries and anything inside the target. Every host-side spawn uses the
@@ -279,8 +291,7 @@ function envFilesIn(target) {
  * the sandbox exists. Returns null when the tool is not installed.
  */
 function hostTool(name, target) {
-  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
-    if (dir === "" || !path.isAbsolute(dir)) continue;
+  for (const dir of hostPathEntries(target)) {
     const candidate = path.join(dir, name);
     let real;
     try {
@@ -295,13 +306,19 @@ function hostTool(name, target) {
   return null;
 }
 
-/** git run by the trusted side against trusted metadata, with no inherited GIT_* steering and no fsmonitor or hooks. */
-function trustedGit(gitPath, args) {
-  if (gitPath === null) return null;
+/**
+ * git run by the trusted side against trusted metadata, with no inherited GIT_* steering
+ * and no fsmonitor or hooks. Its PATH is `hostPathEntries`: `git status` in the target
+ * can run a filter driver from the operator's git config through `sh`, and a relative
+ * PATH entry would resolve that driver inside the tree under test.
+ */
+function trustedGit(host, args) {
+  if (host.git === null) return null;
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
+  env.PATH = host.path;
   env.GIT_OPTIONAL_LOCKS = "0";
   env.GIT_TERMINAL_PROMPT = "0";
-  const result = spawnSync(gitPath, ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], {
+  const result = spawnSync(host.git, ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], {
     encoding: "utf8",
     env,
     timeout: 30_000,
@@ -314,9 +331,9 @@ function trustedGit(gitPath, args) {
  * target: a `.git` file inside the tree under test is attacker-controlled and could
  * point git at a gitdir whose config runs a command on `git status`.
  */
-function buildUnderTest(gitPath, target) {
+function buildUnderTest(host, target) {
   const result = { commit: null, branch: null, dirtyEntries: null, registeredWorktree: false };
-  const list = trustedGit(gitPath, ["-C", LAUNCHER_ROOT, "worktree", "list", "--porcelain"]);
+  const list = trustedGit(host, ["-C", LAUNCHER_ROOT, "worktree", "list", "--porcelain"]);
   if (list === null) return result;
   for (const block of list.split("\n\n")) {
     const lines = block.split("\n");
@@ -334,7 +351,7 @@ function buildUnderTest(gitPath, target) {
     result.branch = lines.find((line) => line.startsWith("branch "))?.slice("branch ".length) ?? null;
   }
   if (!result.registeredWorktree) return result;
-  const common = trustedGit(gitPath, ["-C", LAUNCHER_ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"])?.trim();
+  const common = trustedGit(host, ["-C", LAUNCHER_ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"])?.trim();
   if (!common) return result;
   const adminRoot = path.join(common, "worktrees");
   let ids = [];
@@ -351,7 +368,7 @@ function buildUnderTest(gitPath, target) {
       continue;
     }
     if (pointsAt !== target) continue;
-    const status = trustedGit(gitPath, [
+    const status = trustedGit(host, [
       "--git-dir",
       path.join(adminRoot, id),
       "--work-tree",
@@ -366,9 +383,9 @@ function buildUnderTest(gitPath, target) {
   return result;
 }
 
-function launcherState(gitPath) {
-  const commit = trustedGit(gitPath, ["-C", LAUNCHER_ROOT, "rev-parse", "HEAD"])?.trim() ?? null;
-  const status = trustedGit(gitPath, ["-C", LAUNCHER_ROOT, "status", "--porcelain=v1", "--", path.relative(LAUNCHER_ROOT, HERE)]);
+function launcherState(host) {
+  const commit = trustedGit(host, ["-C", LAUNCHER_ROOT, "rev-parse", "HEAD"])?.trim() ?? null;
+  const status = trustedGit(host, ["-C", LAUNCHER_ROOT, "status", "--porcelain=v1", "--", path.relative(LAUNCHER_ROOT, HERE)]);
   return { path: HERE, commit, modified: status === null ? null : status.trim() !== "" };
 }
 
@@ -471,11 +488,11 @@ async function main() {
   const variables = passedVariables(options);
   const out = resolveOut(options.out, target);
   const bwrap = requireBubblewrap(target);
-  const git = hostTool("git", target);
+  const host = { git: hostTool("git", target), path: hostPathEntries(target).join(path.delimiter) };
 
-  const launcher = launcherState(git);
+  const launcher = launcherState(host);
   if (launcher.modified) console.error(`${LOG_PREFIX} warning: the launcher in ${HERE} has uncommitted changes`);
-  const build = buildUnderTest(git, target);
+  const build = buildUnderTest(host, target);
   const runDir = makeRunDir();
   const startedAt = new Date();
   let broker;
