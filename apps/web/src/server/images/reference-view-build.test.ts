@@ -581,6 +581,136 @@ describe("a minor's clothed view with no saved outfit", () => {
 });
 
 /**
+ * A portrait can establish a face and the upper half of a corset while cropping
+ * out the lower outfit. The full-length clothed view must therefore take its
+ * garment truth from the saved wardrobe, through the same projection that
+ * owns an ordinary standalone cut, rather than asking the edit model to keep
+ * invisible clothing from its portrait source.
+ */
+describe("a full-length clothed view's saved outfit (#713)", () => {
+  const FRONT_CLOTHED: ReferenceView = { angle: "front_full", wardrobe: "clothed" };
+  // The standalone read token schema validates every wardrobe source revision.
+  // This mirrors the loader's `{ owner, entityId, revision }` record instead of
+  // handing the real compiler the old string-only test shorthand.
+  const OUTFIT_REVISION = { owner: "item.library", entityId: "item-outfit", revision: "2026-10-05T00:00:00.000Z" };
+
+  it("sends distinct saved corset and skirt detail as the wardrobe edit, without source-preserving either garment", async () => {
+    const actual = await vi.importActual<typeof import("./character-prompt-program")>("./character-prompt-program");
+    mockProgram.mockImplementation(actual.buildCharacterPromptProgram);
+    vi.mocked(loadDefaultWardrobeWithRevisions).mockResolvedValue({
+      wardrobe: [
+        {
+          name: "corset",
+          description: "a black lace corset",
+          appearance: "boned with satin trim",
+          coverage: ["chest", "waist"],
+          layer: 1,
+        },
+        {
+          name: "skirt",
+          description: "a separate black frilly skirt",
+          appearance: "layered ruffles",
+          coverage: ["pelvis", "thighs"],
+          layer: 1,
+        },
+      ],
+      revisions: [OUTFIT_REVISION],
+    });
+
+    const report = await build([FRONT_CLOTHED]);
+    const request = mockIntent.mock.calls[0]?.[0];
+
+    expect(report).toMatchObject({ built: 1, failed: 0 });
+    expect(request?.prompt).toContain("black lace corset");
+    expect(request?.prompt).toContain("boned with satin trim");
+    expect(request?.prompt).toContain("separate black frilly skirt");
+    expect(request?.prompt).toContain("layered ruffles");
+    expect(request?.prompt).toContain("from the top of Nyx's head down to the floor Nyx stands on");
+
+    // The operation's typed change concept, rather than one incidental dialect
+    // spelling, is what removes ALL existing clothing facts from the preserve
+    // set. A pose edit would keep `source/wardrobe` and ask the model to retain
+    // an outfit that this full-frame request replaces from saved state.
+    const operation = mockProgram.mock.calls[0]?.[0].operation;
+    if (operation === undefined) throw new Error("the reference-view prompt did not receive an operation");
+    const changed = operation([
+      {
+        kind: "subject",
+        ref: "subject.nyx",
+        entityId: "nyx",
+        label: "Nyx",
+        facts: [
+          {
+            key: "source/identity",
+            concept: "subject.identity",
+            value: "Nyx",
+            semanticTags: [],
+            disposition: "required_visual",
+            priority: 1,
+            source: { owner: "test", key: "identity" },
+          },
+          {
+            key: "source/wardrobe",
+            concept: "subject.wardrobe",
+            value: "a portrait-only outfit",
+            semanticTags: [],
+            disposition: "required_visual",
+            priority: 1,
+            source: { owner: "test", key: "wardrobe" },
+          },
+        ],
+        morphology: [],
+        missingRequired: [],
+      },
+    ]).change;
+    expect(changed?.concept).toBe("subject.wardrobe");
+    expect(changed?.preserve).toEqual(["source/identity"]);
+  });
+
+  it("keeps the saved wardrobe out of a bare view", async () => {
+    const actual = await vi.importActual<typeof import("./character-prompt-program")>("./character-prompt-program");
+    mockProgram.mockImplementation(actual.buildCharacterPromptProgram);
+    vi.mocked(loadDefaultWardrobeWithRevisions).mockResolvedValue({
+      wardrobe: [
+        { name: "corset", description: "a black lace corset", coverage: ["chest", "waist"], layer: 1 },
+        { name: "skirt", description: "a separate black frilly skirt", coverage: ["pelvis", "thighs"], layer: 1 },
+      ],
+      revisions: [OUTFIT_REVISION],
+    });
+
+    const report = await build([FRONT_BARE]);
+    const request = mockIntent.mock.calls[0]?.[0];
+
+    expect(report).toMatchObject({ built: 1, failed: 0 });
+    expect(request?.prompt).not.toContain("black lace corset");
+    expect(request?.prompt).not.toContain("separate black frilly skirt");
+  });
+
+  it.each([
+    ["the saved outfit cannot be loaded", { wardrobe: [], revisions: [], failed: true }],
+    [
+      "a saved garment's coverage is unreadable",
+      {
+        wardrobe: [{ name: "corset", description: "a black lace corset", coverage: [], layer: 1 }],
+        revisions: [OUTFIT_REVISION],
+        coverageUnreliableIds: ["corset"],
+      },
+    ],
+  ])("keeps a clothed view conservatively covered when %s", async (_label, load) => {
+    const actual = await vi.importActual<typeof import("./character-prompt-program")>("./character-prompt-program");
+    mockProgram.mockImplementation(actual.buildCharacterPromptProgram);
+    vi.mocked(loadDefaultWardrobeWithRevisions).mockResolvedValue(load);
+
+    const report = await build([FRONT_CLOTHED]);
+    const request = mockIntent.mock.calls[0]?.[0];
+
+    expect(report).toMatchObject({ built: 1, failed: 0 });
+    expect(request?.prompt).not.toMatch(/\b(?:bare|topless|nude)\b/i);
+    expect(request?.prompt).not.toContain("black lace corset");
+  });
+});
+
+/**
  * **A view renders from the approved view it is built from** (#670).
  *
  * The sheet shares one body because each dependent view renders with its

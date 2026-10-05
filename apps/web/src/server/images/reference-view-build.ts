@@ -12,6 +12,7 @@ import {
   referenceViewUpstream,
   referenceViewUpstreamBinding,
   referenceViewWardrobeById,
+  REFERENCE_VIEW_FRAMING,
   REFERENCE_VIEW_BACKGROUND_CLAUSE,
   REFERENCE_VIEW_GENERATION_VERSION,
   type BodyReferenceImage,
@@ -41,7 +42,7 @@ import {
 import { runImagePipeline } from "./assets";
 import { deleteOwnedImage } from "./asset-deletion";
 import { loadDefaultWardrobeWithRevisions, type AvatarWardrobeLoad } from "./avatar";
-import { toWornInputs } from "./avatar-wardrobe";
+import { standaloneWardrobeGarments, toWornInputs } from "./avatar-wardrobe";
 import { loadBodyReferencesForBuild, type LoadedBodyReference } from "./body-reference-store";
 import {
   buildCharacterPromptProgram,
@@ -173,8 +174,8 @@ function report(status: ReferenceViewBuildReport["status"], planned = 0, built =
  * Assembled here rather than stored per view because the three parts have
  * different owners — the angle registry, the wardrobe registry, and the sheet's
  * one setting rule — and a stored sentence would freeze a copy of all three.
- * `REFERENCE_VIEW_GENERATION_VERSION` is what makes a row built under earlier
- * wording read stale.
+ * `REFERENCE_VIEW_GENERATION_VERSION` governs staleness after an owner-graded
+ * version change; wording changes alone do not invalidate approved views.
  */
 export function referenceViewInstruction(view: ReferenceView, name: string): string | null {
   const angle = referenceViewAngleById(view.angle);
@@ -615,11 +616,11 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
             characterVariantImageOperation({
               change: characterChangeContract(
                 {
-                  // A clothed view moves the body and keeps everything else, so it
-                  // names the pose; a bare view also drops the garments, so it names
-                  // the wardrobe — otherwise the preserve set would insist on exactly
-                  // the clothing the instruction asks the model to remove.
-                  concept: intimate ? "subject.wardrobe" : "subject.pose",
+                  // This is a wardrobe edit on both axes. A full-length clothed
+                  // view supplies the saved outfit as authoritative text, including
+                  // garments below a bust portrait's crop; it must not also ask the
+                  // model to preserve those garments unchanged from that portrait.
+                  concept: "subject.wardrobe",
                   value: instruction,
                 },
                 subjects,
@@ -844,9 +845,11 @@ function viewPrecondition(inputs: {
  * degraded to a failed row with a diagnostic before any spend, exactly as the
  * variant lane's `tryBuildVariantCut` does.
  *
- * The two wardrobe states differ in ONE input each and nowhere else: `bare`
- * passes no garments (so the coverage readout reads fully bare, and the
+ * `bare` passes no garments (so the coverage readout reads fully bare, and the
  * adapter's exposure facts state it) and opens the digest's intimate lane.
+ * A clothed full-length view materializes the saved outfit into the shared
+ * garment owner, so its identity and visual details reach the final prompt
+ * even when the accepted portrait crops them out.
  */
 function tryBuildViewCut(
   context: BuildContext,
@@ -857,10 +860,21 @@ function tryBuildViewCut(
 ): StandaloneSubjectCut | null {
   const load = context.wardrobe;
   try {
+    const coverageUnreadable = load.failed === true || (load.coverageUnreliableIds?.length ?? 0) > 0;
     return buildStandaloneSubjectCut({
       characterId: context.characterId,
       profile: context.profile,
       worn: intimate ? [] : toWornInputs(load.wardrobe),
+      ...(!intimate && !coverageUnreadable
+        ? {
+            garments: standaloneWardrobeGarments({
+              characterId: context.characterId,
+              wardrobe: load.wardrobe,
+              framing: REFERENCE_VIEW_FRAMING,
+              includeSavedDetails: true,
+            }),
+          }
+        : {}),
       // A failed or unreadable wardrobe is unknown state, never a bare body —
       // and it says nothing about a view that is bare by construction, so the
       // degrade flags ride the clothed axis only.

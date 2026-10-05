@@ -248,9 +248,11 @@ export const referenceViewWardrobeEntries: readonly ReferenceViewWardrobeEntry[]
   {
     id: "clothed",
     label: "As dressed",
-    // The reference image already shows the garments; naming them would invite
-    // the model to redesign them. The clause only pins them in place.
-    instruction: "{name} wearing exactly the clothing the reference shows, changing nothing else about the garments",
+    // The saved wardrobe facts in the request own the outfit, including a
+    // garment a portrait crop cannot show. The portrait still anchors identity
+    // and whatever style it visibly establishes; this clause prevents the edit
+    // instruction from granting its clothing authority over unseen pieces.
+    instruction: "{name} wearing the saved outfit described in this request, keeping any clothing visible in the reference consistent with it",
     intimate: false,
     buildsFrom: null,
     buildsFromBinding: null,
@@ -284,10 +286,9 @@ export const REFERENCE_VIEW_BACKGROUND_CLAUSE =
   "set against a plain, even, neutral studio backdrop, an empty seamless surface behind {name}";
 
 /**
- * Bumped when instruction wording, the shared full-length clause, the background
- * clause, or the way the parts are assembled changes. A stored row whose version
- * is behind the current one projects `stale`: it depicts an edit this code no
- * longer asks for.
+ * A stored row whose version is behind the current one projects `stale`.
+ * Bump this only with owner-graded output evidence: changing prompt wording
+ * alone must not invalidate already approved views.
  */
 export const REFERENCE_VIEW_GENERATION_VERSION = 1;
 
