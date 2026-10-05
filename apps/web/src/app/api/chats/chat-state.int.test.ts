@@ -94,9 +94,10 @@ async function messageCount(chatId: string): Promise<number> {
 }
 
 /** Create the conversation for a seeded character through the real POST /api/chats handler. */
-async function createChat(characterId: string): Promise<string> {
+async function createChat(characterIds: string | string[]): Promise<string> {
+  const ids = Array.isArray(characterIds) ? characterIds : [characterIds];
   const res = await chatsCreate(
-    apiRequest("/api/chats", { body: { characterIds: [characterId], memory: "fresh" } }),
+    apiRequest("/api/chats", { body: { characterIds: ids, memory: "fresh" } }),
     routeCtx(),
   );
   return (await expectJson<{ id: string }>(res, 201)).id;
@@ -202,6 +203,45 @@ describe.runIf(ready)("POST …/time-skip", () => {
     const scenario = await scenarioRow(ids.skipper.chatId);
     expect(scenario?.clockMinutes).toBe(180); // the clock lives on the shared scenario
     expect(scenario?.pendingSkipNote).not.toBe("");
+  });
+
+  it("refuses an oversized secondary member without changing the shared clock or any roster state", async () => {
+    const [primary, secondary, oversized] = await db().insert(characters).values([
+      { ownerId: authState.user.id, name: "Skip Primary", profile: {} },
+      { ownerId: authState.user.id, name: "Skip Secondary", profile: {} },
+      {
+        ownerId: authState.user.id,
+        name: "Oversized Routine",
+        profile: {
+          schedule: Array.from({ length: 65 }, (_, index) => ({
+            startMinute: index,
+            endMinute: index + 1,
+            locationName: "home",
+            activity: `routine ${index}`,
+          })),
+        },
+      },
+    ]).returning();
+    if (!primary || !secondary || !oversized) throw new Error("failed to seed multi-member skip fixture");
+    const chatId = await createChat([primary.id, secondary.id, oversized.id]);
+    for (const [characterId, regard] of [[primary.id, 31], [secondary.id, 47], [oversized.id, 59]] as const) {
+      const stateResponse = await statePatch(
+        apiRequest(`/api/chats/${chatId}/state?characterId=${characterId}`, {
+          method: "PATCH",
+          body: { regard, meters: { hygiene: regard / 100, energy: 0.23 } },
+        }),
+        ctx(chatId),
+      );
+      expect(stateResponse.status).toBe(200);
+    }
+    const beforeScenario = await db().select().from(characterChats).where(eq(characterChats.id, chatId));
+    const beforeStates = await db().select().from(characterChatState).where(eq(characterChatState.chatId, chatId));
+    expect(beforeStates).toHaveLength(3);
+
+    const response = await timeSkip(skipReq(chatId, "hours"), ctx(chatId));
+    expect(response.status).toBe(409);
+    expect(await db().select().from(characterChats).where(eq(characterChats.id, chatId))).toEqual(beforeScenario);
+    expect(await db().select().from(characterChatState).where(eq(characterChatState.chatId, chatId))).toEqual(beforeStates);
   });
 
   it("expires timed conditions, drifts meters across the skipped minutes, records the ring, and the next exchange clears the note", async () => {

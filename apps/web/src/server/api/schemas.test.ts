@@ -50,6 +50,34 @@ describe("character body schemas", () => {
     expect(characterPatchSchema.safeParse({ profile: { bio: 5 } }).success).toBe(false);
     expect(characterPatchSchema.safeParse({ name: "" }).success).toBe(false);
   });
+
+  it("bounds create and schedule edits after exact duplicate normalization", () => {
+    const row = { startMinute: 360, endMinute: 420, locationName: "home", activity: "rest" };
+    const schedule = Array.from({ length: 65 }, (_, index) => ({ ...row, activity: `rest ${index}` }));
+    expect(characterCreateSchema.safeParse({ name: "Maya", profile: { schedule } }).success).toBe(false);
+    expect(characterPatchSchema.safeParse({ profile: { schedule } }).success).toBe(false);
+    expect(characterCreateSchema.parse({ name: "Maya", profile: { schedule: Array(65).fill(row) } }).profile.schedule).toEqual([row]);
+    expect(characterPatchSchema.parse({ profile: { schedule: Array(65).fill(row) } }).profile.schedule).toEqual([row]);
+  });
+
+  it("reports the schedule budget error at the nested profile.schedule path for create and PATCH", () => {
+    const schedule = Array.from({ length: 65 }, (_, index) => ({
+      startMinute: index,
+      endMinute: index + 1,
+      locationName: "home",
+      activity: `routine ${index}`,
+    }));
+    const expected = expect.objectContaining({
+      path: ["profile", "schedule"],
+      message: "schedule may contain at most 64 distinct rows",
+    });
+    const create = characterCreateSchema.safeParse({ name: "Maya", profile: { schedule } });
+    const patch = characterPatchSchema.safeParse({ profile: { schedule } });
+    expect(create.success).toBe(false);
+    expect(patch.success).toBe(false);
+    if (!create.success) expect(create.error.issues).toContainEqual(expected);
+    if (!patch.success) expect(patch.error.issues).toContainEqual(expected);
+  });
 });
 
 describe("persona body schemas", () => {

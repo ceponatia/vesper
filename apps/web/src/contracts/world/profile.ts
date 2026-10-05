@@ -65,6 +65,27 @@ export const scheduleEntrySchema = z.object({
 
 export type ScheduleEntry = z.infer<typeof scheduleEntrySchema>;
 
+/** Selected authored-complexity budget and hard bound for recurring routine expansion. */
+export const CHARACTER_SCHEDULE_MAX_ROWS = 64;
+
+/** Remove only field-for-field duplicate rows; overlapping authored windows remain distinct. */
+export function normalizeScheduleEntries(entries: readonly ScheduleEntry[]): ScheduleEntry[] {
+  const seen = new Set<string>();
+  const result: ScheduleEntry[] = [];
+  for (const entry of entries) {
+    const key = JSON.stringify(entry);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(entry);
+  }
+  return result;
+}
+
+/** Fast refusal for runtime consumers; duplicate rows should be normalized at profile parsing. */
+export function scheduleExceedsComplexityBudget(schedule: readonly ScheduleEntry[]): boolean {
+  return schedule.length > CHARACTER_SCHEDULE_MAX_ROWS;
+}
+
 /**
  * The day-part vocabulary the schedule authoring surfaces speak — rows, not a
  * timetable grid: the editor
@@ -359,7 +380,7 @@ export const characterProfileObjectSchema = z.object({
     .array(scheduleEntrySchema.nullable().catch(null))
     .catch([])
     .default([])
-    .transform((entries) => entries.filter((e): e is ScheduleEntry => e !== null)),
+    .transform((entries) => normalizeScheduleEntries(entries.filter((e): e is ScheduleEntry => e !== null))),
 });
 
 export const characterProfileSchema = z.preprocess(liftLegacyDefaultOutfit, characterProfileObjectSchema);

@@ -1,3 +1,4 @@
+import { CHARACTER_SCHEDULE_MAX_ROWS } from "@/contracts";
 import { cloneToLibrary, jsonError, jsonOk, storageQuotaRejection, withUser } from "@/server/api";
 
 type Params = { id: string };
@@ -16,7 +17,14 @@ export const POST = withUser<Params>(
     if (overQuota) return overQuota;
 
     const result = await cloneToLibrary("character", id, user.id);
-    if (!result.ok) return jsonError("not_found", "character not found", 404);
+    if (!result.ok && result.code === "not_found") return jsonError("not_found", "character not found", 404);
+    if (!result.ok) {
+      return jsonError(
+        "schedule_too_complex",
+        `character cannot be copied until its authored schedule is reduced to ${CHARACTER_SCHEDULE_MAX_ROWS} distinct rows or fewer`,
+        409,
+      );
+    }
     return jsonOk({ id: result.id }, 201);
   },
   { limit: "clone" },

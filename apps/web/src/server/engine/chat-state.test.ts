@@ -163,6 +163,40 @@ describe("seedChatState", () => {
       outfit: "",
       outfitExposed: false,
     });
+    const oversized = makeProfile({
+      outfits: [{ id: "sleep", name: "Sleep", items: ["itemid9xyz"] }],
+      schedule: Array.from({ length: 65 }, (_, index) => ({
+        startMinute: index,
+        endMinute: index + 1,
+        locationName: "home",
+        activity: `routine ${index}`,
+        outfitPresetId: "sleep",
+      })),
+    });
+    expect(rhythmOutfitPatch(oversized, 30, midnight)).toEqual({});
+  });
+
+  it("wraparound rhythm outfit masks follow the weekday the window starts on", () => {
+    const outfits = [
+      { id: "monday", name: "Monday", items: ["itemid1abc"] },
+      { id: "tuesday", name: "Tuesday", items: ["itemid9xyz"] },
+    ];
+    const monday = makeProfile({
+      outfits,
+      schedule: [{ startMinute: 1_380, endMinute: 60, locationName: "home", activity: "sleeping", days: [1], outfitPresetId: "monday" }],
+    });
+    const tuesday = makeProfile({
+      outfits,
+      schedule: [{ startMinute: 1_380, endMinute: 60, locationName: "home", activity: "sleeping", days: [2], outfitPresetId: "tuesday" }],
+    });
+    const mondayMidnight = { year: 2024, month: 1, day: 1, hour: 0, minute: 0 };
+    const mondayLate = 1_410;
+    const tuesdayEarly = 1_470;
+    const mondayPatch = { wornItemIds: ["itemid1abc"], outfitPresetId: "monday", outfit: "", outfitExposed: false };
+    expect(rhythmOutfitPatch(monday, mondayLate, mondayMidnight)).toEqual(mondayPatch);
+    expect(rhythmOutfitPatch(monday, tuesdayEarly, mondayMidnight)).toEqual(mondayPatch);
+    expect(rhythmOutfitPatch(tuesday, mondayLate, mondayMidnight)).toEqual({});
+    expect(rhythmOutfitPatch(tuesday, tuesdayEarly, mondayMidnight)).toEqual({});
   });
 
   it("applyTimeSkip re-dresses only when given a profile with a rhythm row", () => {
@@ -589,8 +623,13 @@ describe("time skips (split across scenario + member halves)", () => {
     });
     const clock = CHAT_SKIP_MINUTES.overnight;
     const drifted = driftChatState(tired, makeProfile(), { clockMinutes: clock, calendarStart: CAL });
-    const present = skipChatMember(tired, "overnight", clock, makeProfile());
-    const away = skipChatMember({ ...tired, presence: "away" }, "overnight", clock, makeProfile());
+    const presentResult = skipChatMember(tired, "overnight", clock, makeProfile());
+    const awayResult = skipChatMember({ ...tired, presence: "away" }, "overnight", clock, makeProfile());
+    expect(presentResult.ok).toBe(true);
+    expect(awayResult.ok).toBe(true);
+    if (!presentResult.ok || !awayResult.ok) throw new Error("valid routine schedule was refused");
+    const present = presentResult.state;
+    const away = awayResult.state;
     // Physiology is presence-independent: both integrate the same interval ...
     expect(present.meters).toEqual(drifted.meters);
     expect(away.meters).toEqual(drifted.meters);
@@ -604,6 +643,24 @@ describe("time skips (split across scenario + member halves)", () => {
     expect(away.familiaritySceneGain).toBe(3);
     expect(away.feeling).toEqual(felt);
     expect(present.regard).toBe(tired.regard);
+  });
+
+  it("refuses an over-budget direct member skip without returning or changing state", () => {
+    const profile = makeProfile({
+      schedule: Array.from({ length: 65 }, (_, index) => ({
+        startMinute: index,
+        endMinute: index + 1,
+        locationName: "home",
+        activity: `routine ${index}`,
+      })),
+    });
+    const state = base({ metersAtMinutes: 0 });
+    const before = structuredClone(state);
+    expect(skipChatMember(state, "hours", CHAT_SKIP_MINUTES.hours, profile)).toEqual({
+      ok: false,
+      code: "schedule_too_complex",
+    });
+    expect(state).toEqual(before);
   });
 
   it("lets already-running timed conditions expire through the existing clock-keyed filter", () => {
