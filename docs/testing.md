@@ -117,6 +117,8 @@ GitHub Actions runs `.github/workflows/ci.yml` on GitHub-hosted `ubuntu-latest` 
 | Production build         | Next production build with the Fly builder's heap ceiling and persisted `.next/cache`        |
 | Docker packaging build   | Production Docker image build when packaging inputs move and for release-candidate runs      |
 
+Both application-unit shards install bubblewrap and lift Ubuntu's AppArmor restriction on unprivileged user namespaces before testing, because `scripts/eval/sandbox/sandbox.test.ts` runs the eval-sandbox launcher for real. In CI that suite fails rather than skips when the sandbox cannot start.
+
 Documentation-only changes run the documentation job. Every ready code change, meaning any change with a path that is not documentation, runs lint, static checks, both application-unit shards, package tests, and the complete integration gate. No feature area, test-only, script-only, or CI-policy-only change can suppress integration. Changed-path rules decide only the Gate 1 benchmark, the production build, and Docker packaging. `scripts/ci-classify.mjs` owns those rules and has table-driven tests.
 
 A path is documentation when it ends in `.md`, is an issue or pull-request template, or sits under `docs/` with a documentation extension (`.md`, `.mdx`, `.txt`, `.yaml`, `.yml`, or an image) and no `.test.` or `.spec.` in its name. A test or executable file does not become documentation by moving under `docs/`. The safe-follow-up detector imports the same predicate. Deleted and renamed paths are classified on both sides, because the changed-path list is collected without rename detection.

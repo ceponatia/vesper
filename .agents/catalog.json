@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "namespace": "vesper",
-  "notes": "Canonical Vesper agent roles. rolesync renders .claude/agents, .codex/agents and .claude/skills from these sources; edit them here, then run `rolesync sync`. AGENTS.md owns the routing policy and model tables. Tiers mirror across platforms: Sonnet <-> Terra, Opus <-> Sol. Claude `tools: [\"*\"]` inherits every tool; read-only roles list an explicit set. Codex writer roles that work in `.codex/worktrees/` use `danger-full-access`, the mode they inherited before rolesync, because `workspace-write` leaves `.codex/` and `.git` read-only. The Claude orchestrator is the main-session agent through `.claude/settings.json` `agent`. The chat tester pins `danger-full-access` because its billed provider calls and Fly access need network, which `workspace-write` withholds, and because `workspace-write` would also leave the `fly-api.sh` cookie jar under `~/.cache`, the `fly` CLI's own config under `~/.fly`, and its `eval-images/` writes read-only when run from a worktree under `.codex/`.",
+  "notes": "Canonical Vesper agent roles. rolesync renders .claude/agents, .codex/agents and .claude/skills from these sources; edit them here, then run `rolesync sync`. AGENTS.md owns the routing policy and model tables. Tiers mirror across platforms: Sonnet <-> Terra, Opus <-> Sol. Claude `tools: [\"*\"]` inherits every tool; read-only roles list an explicit set. Codex writer roles that work in `.codex/worktrees/` use `danger-full-access`, the mode they inherited before rolesync, because `workspace-write` leaves `.codex/` and `.git` read-only. The Claude orchestrator is the main-session agent through `.claude/settings.json` `agent`. The chat tester pins `danger-full-access` because the eval sandbox's credential broker and its Fly access need network, which `workspace-write` withholds, and because `workspace-write` would also leave the `fly-api.sh` cookie jar under `~/.cache`, the `fly` CLI's own config under `~/.fly`, and its `eval-images/` writes read-only when run from a worktree under `.codex/`. That access is the agent's, never the tested code's: the role runs a worktree's probe only through `scripts/eval/sandbox/run.mjs`, whose bubblewrap sandbox gives the probe no network, no host credentials and one brokered provider route.",
   "roles": [
     {
       "id": "orchestrator",
@@ -87,7 +87,7 @@
     {
       "id": "chat-tester",
       "name": "vesper-chat-tester",
-      "description": "Live character-chat tester: runs opt-in, billed chat evidence — the narrator probes under scripts/eval/ that drive the production seam, and real chat turns on the deployed app as the QA account — under a predeclared plan and spend cap. Records counts-only evidence under eval-images/, edits no code, and returns a structured report to the orchestrator for review and scoring.",
+      "description": "Live character-chat tester: runs opt-in, billed chat evidence — the narrator probes under scripts/eval/ that drive the production seam, inside the eval sandbox, and real chat turns on the deployed app as the QA account — under a predeclared plan and spend cap. Records counts-only evidence under eval-images/, edits no code, and returns a structured report to the orchestrator for review and scoring.",
       "source": ".agents/roles/chat-tester.md",
       "skill": "verify",
       "codex": {"model": "gpt-5.6-terra", "model_reasoning_effort": "medium", "sandbox_mode": "danger-full-access"},

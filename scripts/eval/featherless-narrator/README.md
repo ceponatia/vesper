@@ -28,7 +28,7 @@ an issue: a diagnostic that carried content would be a transcript.
 
 | Variable | Applies to | Effect |
 | --- | --- | --- |
-| `FEATHERLESS_API_TOKEN` | both | Required. Absent ⇒ skip with exit 0. |
+| `FEATHERLESS_API_TOKEN` | both | Required. Absent ⇒ skip with exit 0. In a sandboxed run (below) it holds a placeholder and the eval sandbox's broker attaches the real token. |
 | `PROBE_MODEL` | both | The model to measure. The runtime probe requires a curated `NARRATIVE_MODELS` row and defaults to Fable Fusion 711; the field probe accepts any id the host serves. |
 | `PROBE_ATTEMPTS` | runtime | Rounds of the full arm × case grid (default 3) — the pre-#594 name for "calls per case", kept because the default arm set (`profile` alone) makes a round mean the same thing it always did. One round cannot establish an intermittent empty reply. Must be a positive integer or the probe refuses to start. |
 | `PROBE_ARMS` | runtime | Comma-separated list of the six comparison arms (below). Defaults to `profile` alone, so an unset run has the pre-#594 shape. An entry that is not one of the six known arms makes the probe refuse to start — it never silently drops an unknown name. |
@@ -235,26 +235,45 @@ timing" above), per arm, per `kind`, and grand, each with its own
 
 ## Running from a worktree
 
-`probe.ts` keeps its `import "dotenv/config"` at the top, and `dotenv/config`
-honours `DOTENV_CONFIG_PATH` when it is set. An isolated worktree has no `.env` of
-its own, so a run from one needs the main checkout's, e.g.:
+A live run of either probe against a worktree goes through the eval sandbox
+([`scripts/eval/sandbox/README.md`](../sandbox/README.md)), launched by absolute path from
+the main checkout. The probe and everything it imports run with no network, no host
+credentials and only the worktree visible, and reach Featherless only through the sandbox's
+broker, which holds the token and enforces the run's request cap. Never run a probe from a
+worktree with `DOTENV_CONFIG_PATH` pointing at the main checkout's `.env`: that hands the
+code under test the whole host environment and an open network.
 
 ```
-DOTENV_CONFIG_PATH=<main checkout>/.env \
-  PROBE_MODEL=DarkArtsForge/Asmodeus-24B-v3 \
-  PROBE_ARMS=profile,profile-uncapped,lane,lane-capped,direct-stream,direct-json \
-  PROBE_CASES=vesper-sized \
-  PROBE_ATTEMPTS=3 \
-  PROBE_OUT=<main checkout>/eval-images/featherless-narrator/<YYYY-MM-DD>/asmodeus.jsonl \
-  pnpm probe:featherless-narrator
+PROBE_MODEL=DarkArtsForge/Asmodeus-24B-v3 \
+PROBE_ARMS=profile,profile-uncapped,lane,lane-capped,direct-stream,direct-json \
+PROBE_CASES=vesper-sized \
+PROBE_ATTEMPTS=3 \
+PROBE_OUT=<main checkout>/eval-images/featherless-narrator/<YYYY-MM-DD>/asmodeus.jsonl \
+  node <main checkout>/scripts/eval/sandbox/run.mjs \
+    --target <worktree> \
+    --provider featherless \
+    --max-requests 18 \
+    --out <main checkout>/eval-images/featherless-narrator/<YYYY-MM-DD> \
+    -- tsx scripts/eval/featherless-narrator/probe.ts
 ```
 
 That plans 18 calls (3 rounds × 6 arms × 1 case), under the default
 `PROBE_MAX_CALLS=60`, and leaves the full evidence — the `type:"run"` header, one
-line per call, and the final `type:"summary"` — in that gitignored evidence file.
+line per call, and the final `type:"summary"` — in that gitignored evidence file,
+beside the sandbox's `sandbox-run.json`. `--max-requests 18` is the broker's own cap,
+set to the worst-case request count the probe prints at startup: Asmodeus has no
+hidden retry, so each call is one request, while a hidden-retry model such as Fable
+Fusion 711 doubles every production call. A transport retry spends from the same
+cap, so a run that meets rate limits stops at the cap instead of overspending.
+Inside the sandbox the worktree's `.git` is masked, so the header's
+`git rev-parse HEAD` reads `null`;
+`sandbox-run.json` records the commit and dirty state from the main checkout's
+worktree metadata instead.
 
-Without it (or without a token in either place), the probe prints why it skipped
-and exits 0 — the evidence-discipline rule above still holds either way.
+Without a token in the launcher's environment or the main checkout's `.env`, the
+launcher refuses to start and exits 2. Run outside any sandbox with no token, the
+probe prints why it skipped and exits 0. The evidence-discipline rule above holds
+either way.
 
 ## Adding a model
 
