@@ -153,6 +153,16 @@ async function recoveryJob(imageId: string) {
   });
 }
 
+/** Poll the persisted result of the detached heartbeat; ordinary timers remain real in heartbeat tests. */
+async function waitForRecoveryJobDone(imageId: string, jobId: string) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const job = await recoveryJob(imageId);
+    if (job?.id === jobId && job.status === "done") return job;
+    await new Promise<void>((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error("the recovery heartbeat did not settle its job within the bounded wait");
+}
+
 /** A download held open until the test lets it land — a recovery caught mid-flight. */
 function heldDownload() {
   let land: (answer: Awaited<ReturnType<typeof recoverCivitaiOutput>>) => void = () => undefined;
@@ -630,7 +640,7 @@ describe.skipIf(!ready)("recovering a paid output in place (#686)", () => {
       expect(await deleteOwnedImage(failed.id, ownerId, { kind: "portrait_variant" })).toBe(true);
 
       await vi.advanceTimersByTimeAsync(JOB_HEARTBEAT_INTERVAL_MS);
-      const settled = await recoveryJob(failed.id);
+      const settled = await waitForRecoveryJobDone(failed.id, recovery.id);
       expect(settled?.id).toBe(recovery.id);
       expect(settled?.status).toBe("done");
       expect(await activeJobCount(ownerId)).toBe(1);
