@@ -57,7 +57,7 @@ describe("character body schemas", () => {
     expect(characterCreateSchema.safeParse({ name: "Maya", profile: { schedule } }).success).toBe(false);
     expect(characterPatchSchema.safeParse({ profile: { schedule } }).success).toBe(false);
     expect(characterCreateSchema.parse({ name: "Maya", profile: { schedule: Array(65).fill(row) } }).profile.schedule).toEqual([row]);
-    expect(characterPatchSchema.parse({ profile: { schedule: Array(65).fill(row) } }).profile.schedule).toEqual([row]);
+    expect(characterPatchSchema.parse({ profile: { schedule: Array(65).fill(row) } }).profile?.schedule).toEqual([row]);
   });
 
   it("reports the schedule budget error at the nested profile.schedule path for create and PATCH", () => {

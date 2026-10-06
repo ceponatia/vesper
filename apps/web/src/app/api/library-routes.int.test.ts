@@ -443,7 +443,7 @@ describe.skipIf(!ready)("entity visibility", () => {
     if (!source) throw new Error("failed to seed oversized clone source");
     const [portrait] = await db()
       .insert(images)
-      .values(canonicalImageRow({ ownerId, kind: "avatar", entityKind: "character", entityId: source.id }))
+      .values(canonicalImageRow({ ownerId, kind: "avatar" as const, entityKind: "character" as const, entityId: source.id }))
       .returning({ id: images.id });
     if (!portrait) throw new Error("failed to seed clone source portrait");
     const saved = await saveOwnedImageBuffer(portrait.id, ownerId, await testPngBuffer());
