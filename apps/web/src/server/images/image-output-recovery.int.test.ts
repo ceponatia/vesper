@@ -341,26 +341,33 @@ describe.skipIf(!ready)("recovering a paid output in place (#686)", () => {
 
   it("does not install a staged recovery after its job heartbeat goes stale, then permits a fresh retry", async () => {
     const failed = await failedPaidRender("scene", await character());
-    const held = heldDownload();
-    const inFlight = recoverImageOutput({ imageId: failed.id, ownerId });
-    await held.started;
-    const job = await recoveryJob(failed.id);
-    if (job === undefined) throw new Error("the recovery job was not committed with its image claim");
-    await db().update(jobs)
-      .set({ heartbeatAt: new Date(Date.now() - JOB_STALE_MS - 1) })
-      .where(eq(jobs.id, job.id));
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      const held = heldDownload();
+      const inFlight = recoverImageOutput({ imageId: failed.id, ownerId });
+      await held.started;
+      const job = await recoveryJob(failed.id);
+      if (job === undefined) throw new Error("the recovery job was not committed with its image claim");
+      await db().update(jobs)
+        .set({ heartbeatAt: new Date(Date.now() - JOB_STALE_MS - 1) })
+        .where(eq(jobs.id, job.id));
 
-    held.land({ ok: true, image: await testPngBuffer(600, 800) });
-    expect((await inFlight).status).toBe("unavailable");
+      // Do not advance the renewal interval: this case specifically presents
+      // a stale job to install, regardless of how slowly the integration runner runs.
+      held.land({ ok: true, image: await testPngBuffer(600, 800) });
+      expect((await inFlight).status).toBe("unavailable");
 
-    const row = await imageRow(failed.id);
-    if (row === undefined) throw new Error("the stale recovery row is gone");
-    expect(row.status).toBe("failed");
-    expect(imageOutputRecoverable(row)).toBe(true);
-    await expect(fs.access(absoluteImagePath(row))).rejects.toThrow();
-    expect(await activeJobCount(ownerId)).toBe(0);
-    const siblings = await fs.readdir(path.dirname(absoluteImagePath(row)));
-    expect(siblings.some((name) => name.endsWith(".pending.webp"))).toBe(false);
+      const row = await imageRow(failed.id);
+      if (row === undefined) throw new Error("the stale recovery row is gone");
+      expect(row.status).toBe("failed");
+      expect(imageOutputRecoverable(row)).toBe(true);
+      await expect(fs.access(absoluteImagePath(row))).rejects.toThrow();
+      expect(await activeJobCount(ownerId)).toBe(0);
+      const siblings = await fs.readdir(path.dirname(absoluteImagePath(row)));
+      expect(siblings.some((name) => name.endsWith(".pending.webp"))).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
 
     mockRecover.mockReset();
     mockRecover.mockResolvedValue({ ok: true, image: await testPngBuffer(600, 800) });
@@ -608,17 +615,39 @@ describe.skipIf(!ready)("recovering a paid output in place (#686)", () => {
     expect(imageOutputRecoverable(after)).toBe(true);
   });
 
-  it("answers not_found when the owner deletes the row mid-recovery", async () => {
+  it("settles only the lost image's job when its row is deleted during a held recovery", async () => {
     const failed = await failedPaidRender("portrait_variant", await character());
-    const held = heldDownload();
+    const unrelated = await claimJobSlot({ ownerId, type: "entity_image", payload: { unrelatedRecovery: true } });
+    if (!unrelated.ok) throw new Error("could not create the unrelated active job");
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      const held = heldDownload();
+      const recovering = recoverImageOutput({ imageId: failed.id, ownerId });
+      await held.started;
+      const recovery = await recoveryJob(failed.id);
+      if (recovery === undefined) throw new Error("the recovery job was not committed");
+      expect(await activeJobCount(ownerId)).toBe(2);
+      expect(await deleteOwnedImage(failed.id, ownerId, { kind: "portrait_variant" })).toBe(true);
 
-    const recovering = recoverImageOutput({ imageId: failed.id, ownerId });
-    await held.started;
-    expect(await deleteOwnedImage(failed.id, ownerId, { kind: "portrait_variant" })).toBe(true);
-    held.land({ ok: true, image: await testPngBuffer(600, 800) });
+      await vi.advanceTimersByTimeAsync(JOB_HEARTBEAT_INTERVAL_MS);
+      const settled = await recoveryJob(failed.id);
+      expect(settled?.id).toBe(recovery.id);
+      expect(settled?.status).toBe("done");
+      expect(await activeJobCount(ownerId)).toBe(1);
+      const [stillRunning] = await db().select().from(jobs).where(eq(jobs.id, unrelated.jobId));
+      expect(stillRunning?.status).toBe("running");
 
-    expect(await recovering).toEqual({ status: "not_found" });
-    expect(await imageRow(failed.id)).toBeUndefined();
+      held.land({ ok: true, image: await testPngBuffer(600, 800) });
+      expect(await recovering).toEqual({ status: "not_found" });
+      expect(await imageRow(failed.id)).toBeUndefined();
+      const siblings = await fs.readdir(path.dirname(absoluteImagePath(failed)));
+      expect(siblings.some((name) => name.endsWith(".pending.webp"))).toBe(false);
+      expect((await recoveryJob(failed.id))?.status).toBe("done");
+      expect((await db().select().from(jobs).where(eq(jobs.id, unrelated.jobId)))[0]?.status).toBe("running");
+    } finally {
+      vi.useRealTimers();
+      await db().update(jobs).set({ status: "done", finishedAt: new Date() }).where(eq(jobs.id, unrelated.jobId));
+    }
   });
 
   it("answers ineligible for a reference view, which keeps its own recovery, and fetches nothing", async () => {
