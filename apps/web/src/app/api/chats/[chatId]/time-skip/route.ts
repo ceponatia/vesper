@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   CHAT_SKIP_MINUTES,
   characterProfileSchema,
+  CHARACTER_SCHEDULE_MAX_ROWS,
   chatSkipAmountSchema,
   diag,
   DiagnosticCollector,
@@ -81,6 +82,13 @@ export const POST = withUser<Params>(async (user, req: NextRequest, ctx) => {
     sink,
     "characters.profile",
   );
+  if (primaryProfile.schedule.length > CHARACTER_SCHEDULE_MAX_ROWS) {
+    return jsonError(
+      "schedule_too_complex",
+      `time skip refused: this character's authored schedule exceeds the ${CHARACTER_SCHEDULE_MAX_ROWS}-row routine budget; edit the schedule before skipping`,
+      409,
+    );
+  }
   const primaryStored = await loadChatState(chatId, owned.participant.characterId, sink);
   // This path persists a possibly-fresh seed — resolve the outfit marker first.
   const primaryBase = await resolveSeededOutfit(
@@ -116,6 +124,13 @@ export const POST = withUser<Params>(async (user, req: NextRequest, ctx) => {
     const profile = isPrimary
       ? primaryProfile
       : parseOr(characterProfileSchema, member.character.profile ?? {}, emptyCharacterProfile(), sink, "characters.profile");
+    if (profile.schedule.length > CHARACTER_SCHEDULE_MAX_ROWS) {
+      return jsonError(
+        "schedule_too_complex",
+        `time skip refused: a roster member's authored schedule exceeds the ${CHARACTER_SCHEDULE_MAX_ROWS}-row routine budget; edit the schedule before skipping`,
+        409,
+      );
+    }
     const base = isPrimary
       ? primaryBase
       : await resolveSeededOutfit(
@@ -124,12 +139,15 @@ export const POST = withUser<Params>(async (user, req: NextRequest, ctx) => {
           profile,
           sink,
         );
-    const next = await resolveSeededOutfit(
-      skipChatMember(base, body.value.amount, nextScenario.clockMinutes, profile, nextScenario.calendarStart),
-      user.id,
-      profile,
-      sink,
-    );
+    const skipped = skipChatMember(base, body.value.amount, nextScenario.clockMinutes, profile, nextScenario.calendarStart);
+    if (!skipped.ok) {
+      return jsonError(
+        "schedule_too_complex",
+        `time skip refused: a roster member's authored schedule exceeds the ${CHARACTER_SCHEDULE_MAX_ROWS}-row routine budget; edit the schedule before skipping`,
+        409,
+      );
+    }
+    const next = await resolveSeededOutfit(skipped.state, user.id, profile, sink);
     memberWrites.push({ characterId: member.characterId, state: next });
     if (next.wornItemIds.join(",") !== base.wornItemIds.join(",")) {
       wardrobeChanges.push({

@@ -4,6 +4,9 @@ import {
   bodyLocationRegistry,
   characterProfileObjectSchema,
   characterProfileSchema,
+  CHARACTER_SCHEDULE_MAX_ROWS,
+  normalizeScheduleEntries,
+  scheduleEntrySchema,
   clothingLayerSchema,
   itemDefinitionSchema,
   itemKindSchema,
@@ -58,7 +61,17 @@ export { ambientSchema };
 export const characterCreateSchema = z
   .object({
     name: nameSchema,
-    profile: characterProfileSchema.default(() => characterProfileSchema.parse({})),
+    profile: characterProfileSchema
+      .superRefine((profile, ctx) => {
+        if (profile.schedule.length > CHARACTER_SCHEDULE_MAX_ROWS) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["schedule"],
+            message: `schedule may contain at most ${CHARACTER_SCHEDULE_MAX_ROWS} distinct rows`,
+          });
+        }
+      })
+      .default(() => characterProfileSchema.parse({})),
     tags: tagsSchema.default([]),
     /**
      * Forge outfit suggestions (docs/authoring/character-forge.md §Saving a
@@ -71,6 +84,11 @@ export const characterCreateSchema = z
   .strict();
 export type CharacterCreateBody = z.infer<typeof characterCreateSchema>;
 
+const authoredScheduleSchema = z.array(scheduleEntrySchema).transform(normalizeScheduleEntries).refine(
+  (schedule) => schedule.length <= CHARACTER_SCHEDULE_MAX_ROWS,
+  `schedule may contain at most ${CHARACTER_SCHEDULE_MAX_ROWS} distinct rows`,
+);
+
 export const characterPatchSchema = z.object({
   /** Optional optimistic precondition; omitted callers retain ordinary PATCH semantics. */
   expectedUpdatedAt: z.iso.datetime().optional(),
@@ -82,7 +100,9 @@ export const characterPatchSchema = z.object({
   name: nameSchema.optional(),
   // The raw object shape — partial() needs a ZodObject; the legacy-outfit lift
   // only matters when READING stored rows, and a PATCH merges over a lifted read.
-  profile: partialWithoutDefaults(characterProfileObjectSchema).optional(),
+  profile: partialWithoutDefaults(
+    characterProfileObjectSchema.omit({ schedule: true }).extend({ schedule: authoredScheduleSchema }),
+  ).optional(),
   tags: tagsSchema.optional(),
   /** Publish/un-publish toggle. */
   visibility: visibilitySchema.optional(),

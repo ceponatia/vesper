@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   characterProfileSchema,
+  CHARACTER_SCHEDULE_MAX_ROWS,
   describeScheduleWindow,
   emptyCharacterProfile,
   emptyVoiceAnchors,
@@ -104,6 +105,16 @@ describe("profile.schedule boundary (element-wise catch)", () => {
     expect(parsed.schedule).toEqual([
       { startMinute: 360, endMinute: 720, locationName: "the quay", activity: "inspection" },
     ]);
+  });
+
+  it("normalizes exact duplicates but preserves distinct overlaps and readable oversized authored schedules", () => {
+    const first = entry({ kind: "wash" });
+    const distinct = entry({ kind: "wash", activity: "different activity" });
+    const oversized = Array.from({ length: CHARACTER_SCHEDULE_MAX_ROWS + 1 }, (_, index) =>
+      entry({ startMinute: index, endMinute: index + 1, activity: `row ${index}` }),
+    );
+    expect(characterProfileSchema.parse({ schedule: [first, first, distinct] }).schedule).toEqual([first, distinct]);
+    expect(characterProfileSchema.parse({ schedule: oversized }).schedule).toEqual(oversized);
   });
 });
 

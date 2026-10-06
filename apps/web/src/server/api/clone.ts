@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { CHARACTER_SCHEDULE_MAX_ROWS, characterProfileObjectSchema } from "@/contracts";
 import { cloneEntityImages } from "@/server/images";
 import { characters, db, items, locations, socialCards } from "@/server/db";
 import { queueEmbedRefresh } from "./library";
@@ -31,19 +32,30 @@ import { findViewable, type ShareableKind } from "./visibility";
  * simply degrade (resolve to nothing) for the new owner rather than breaking.
  * Deep-cloning those reference graphs is a future enhancement.
  */
-export type CloneResult = { ok: true; id: string } | { ok: false; code: "not_found" };
+export type CloneResult = { ok: true; id: string } | { ok: false; code: "not_found" | "schedule_too_complex" };
 
 export async function cloneToLibrary(kind: ShareableKind, srcId: string, userId: string): Promise<CloneResult> {
   switch (kind) {
     case "character": {
       const src = await findViewable("character", srcId, userId);
       if (!src) return { ok: false, code: "not_found" };
+      const sourceProfile = src.profile;
+      const profileObject = typeof sourceProfile === "object" && sourceProfile !== null && !Array.isArray(sourceProfile)
+        ? sourceProfile as Record<string, unknown>
+        : null;
+      const schedule = characterProfileObjectSchema.shape.schedule.parse(profileObject?.schedule);
+      if (schedule.length > CHARACTER_SCHEDULE_MAX_ROWS) return { ok: false, code: "schedule_too_complex" };
+      // Validate/normalize only the import's schedule field. A damaged unrelated
+      // legacy field must never turn the full authored profile into an empty fallback.
+      const clonedProfile = profileObject !== null && "schedule" in profileObject
+        ? { ...profileObject, schedule }
+        : sourceProfile;
       const [copy] = await db()
         .insert(characters)
         .values({
           ownerId: userId,
           name: src.name,
-          profile: src.profile,
+          profile: clonedProfile,
           tags: src.tags,
           visibility: "private",
           clonedFromId: src.id,

@@ -1,6 +1,6 @@
 import { DEFAULT_SLEEP_WINDOW } from "@vesper/simulation-core/contracts/bodies";
 import { resolveGameTime, type CalendarStart } from "@/lib/clock";
-import type { ScheduleEntry, ScheduleKind } from "../world/profile";
+import { scheduleExceedsComplexityBudget, type ScheduleEntry, type ScheduleKind } from "../world/profile";
 
 /**
  * A character's authored daily routine laid onto the chat's story calendar.
@@ -46,6 +46,7 @@ export function scheduleOccurrences(
   toMinutes: number,
   calendarStart: CalendarStart,
 ): ScheduleOccurrence[] {
+  if (scheduleExceedsComplexityBudget(schedule)) return [];
   const rows = schedule.filter((entry) => entry.kind === kind && entry.startMinute !== entry.endMinute);
   if (rows.length === 0 || toMinutes < fromMinutes) return [];
   const anchor = anchorMinuteOfDay(calendarStart);
@@ -92,6 +93,7 @@ export function latestScheduleOccurrence(
  * occurrence and does not stand in for a default.
  */
 function typedWindows(schedule: readonly ScheduleEntry[], kind: ScheduleKind): ScheduleEntry[] {
+  if (scheduleExceedsComplexityBudget(schedule)) return [];
   return schedule.filter((entry) => entry.kind === kind && entry.startMinute !== entry.endMinute);
 }
 
@@ -157,11 +159,13 @@ export function routineLandings(
   toMinutes: number,
   calendarStart: CalendarStart,
 ): number[] {
+  if (scheduleExceedsComplexityBudget(schedule)) return [];
   const occurrences =
     typedWindows(schedule, kind).length > 0 || kind !== "wash"
       ? scheduleOccurrences(schedule, kind, fromMinutes, toMinutes, calendarStart)
       : mainSleepWindows(schedule, fromMinutes, toMinutes, calendarStart);
-  return occurrences
+  return [...new Set(occurrences
     .map((occurrence) => occurrence.endMinutes)
-    .filter((atMinutes) => atMinutes > fromMinutes && atMinutes <= toMinutes);
+    .filter((atMinutes) => atMinutes > fromMinutes && atMinutes <= toMinutes))]
+    .sort((left, right) => left - right);
 }

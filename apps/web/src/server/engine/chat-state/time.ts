@@ -18,6 +18,7 @@ import {
   meterDefinitions,
   personalizeMeters,
   resolveOutfitPreset,
+  scheduleExceedsComplexityBudget,
   routineLandings,
   scheduleKinds,
   scheduleOccurrences,
@@ -176,16 +177,19 @@ function routineCrossings(
   toMinutes: number,
   calendarStart: CalendarStart,
 ): RoutineCrossings {
-  const selfCare: { atMinutes: number; kind: ScheduleKind }[] = [];
+  const selfCareByLanding = new Map<number, Set<ScheduleKind>>();
   for (const kind of scheduleKinds) {
     if (selfCareOf(kind) === null) continue;
     for (const atMinutes of routineLandings(profile.schedule, kind, fromMinutes, toMinutes, calendarStart)) {
-      selfCare.push({ atMinutes, kind });
+      const kinds = selfCareByLanding.get(atMinutes) ?? new Set<ScheduleKind>();
+      kinds.add(kind);
+      selfCareByLanding.set(atMinutes, kinds);
     }
   }
   return {
     sleep: scheduleOccurrences(sleepRoutineOf(profile.schedule), "sleep", fromMinutes, toMinutes, calendarStart),
-    selfCare: selfCare.sort((left, right) => left.atMinutes - right.atMinutes),
+    selfCare: [...selfCareByLanding].flatMap(([atMinutes, kinds]) => [...kinds].map((kind) => ({ atMinutes, kind })))
+      .sort((left, right) => left.atMinutes - right.atMinutes || left.kind.localeCompare(right.kind)),
   };
 }
 
@@ -252,6 +256,12 @@ function integrateInterval(
   }
   let meters = state.meters;
   let cursor = fromMinutes;
+  const selfCareAt = new Map<number, Set<ScheduleKind>>();
+  for (const landing of crossings.selfCare) {
+    const kinds = selfCareAt.get(landing.atMinutes) ?? new Set<ScheduleKind>();
+    kinds.add(landing.kind);
+    selfCareAt.set(landing.atMinutes, kinds);
+  }
   for (const boundary of [...[...cuts].sort((left, right) => left - right), toMinutes]) {
     const conditions = state.conditions.filter((condition) => standsThrough(condition, cursor, boundary));
     const routineSleep = crossings.sleep.find(
@@ -264,9 +274,7 @@ function integrateInterval(
       toMinutes: boundary,
       conditions: routineSleep === undefined ? conditions : [...conditions, routineSleepCondition(routineSleep)],
     });
-    for (const landing of crossings.selfCare) {
-      if (landing.atMinutes === boundary) meters = applySelfCare(meters, landing.kind, profile);
-    }
+    for (const kind of selfCareAt.get(boundary) ?? []) meters = applySelfCare(meters, kind, profile);
     cursor = boundary;
   }
   let lastSleepEndedAtMinutes = state.lastSleepEndedAtMinutes;
@@ -444,10 +452,14 @@ function scheduleEntryAt(
   weekdayIndex?: number,
 ): ScheduleEntry | null {
   for (const entry of schedule) {
-    if (entry.days && weekdayIndex !== undefined && !entry.days.includes(weekdayIndex)) continue;
     if (entry.startMinute <= entry.endMinute) {
+      if (entry.days && weekdayIndex !== undefined && !entry.days.includes(weekdayIndex)) continue;
       if (minute >= entry.startMinute && minute < entry.endMinute) return entry;
     } else if (minute >= entry.startMinute || minute < entry.endMinute) {
+      const startWeekday = minute < entry.endMinute && weekdayIndex !== undefined
+        ? (weekdayIndex + 6) % 7
+        : weekdayIndex;
+      if (entry.days && startWeekday !== undefined && !entry.days.includes(startWeekday)) continue;
       return entry;
     }
   }
@@ -459,6 +471,7 @@ export function rhythmOutfitPatch(
   clockMinutes: number,
   calendarStart: CalendarStart = CHAT_DEFAULT_CALENDAR_START,
 ): Partial<ChatState> {
+  if (scheduleExceedsComplexityBudget(profile.schedule)) return {};
   const time = chatGameTime(clockMinutes, calendarStart);
   const entry = scheduleEntryAt(profile.schedule, minuteOfDay(time), time.weekdayIndex);
   if (!entry?.outfitPresetId) return {};
@@ -508,9 +521,11 @@ export function skipChatMember(
   clockMinutes: number,
   profile: CharacterProfile,
   calendarStart: CalendarStart = CHAT_DEFAULT_CALENDAR_START,
-): ChatState {
+): { ok: true; state: ChatState } | { ok: false; code: "schedule_too_complex" } {
+  if (scheduleExceedsComplexityBudget(profile.schedule)) return { ok: false, code: "schedule_too_complex" };
   const caughtUp = driftChatState(state, profile, { clockMinutes, calendarStart, skipped: true });
-  return caughtUp.presence === "present"
+  const next = caughtUp.presence === "present"
     ? applyTimeSkip(caughtUp, amount, clockMinutes, profile, calendarStart)
     : caughtUp;
+  return { ok: true, state: next };
 }

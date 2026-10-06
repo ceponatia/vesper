@@ -423,6 +423,44 @@ describe.skipIf(!ready)("entity visibility", () => {
     }
   });
 
+  it("refuses an oversized stored schedule before copying the character or its images", async () => {
+    const ownerId = authState.user.id;
+    const [source] = await db()
+      .insert(characters)
+      .values({
+        ownerId,
+        name: "Oversized Clone Source",
+        profile: {
+          schedule: Array.from({ length: 65 }, (_, index) => ({
+            startMinute: index,
+            endMinute: index + 1,
+            locationName: "home",
+            activity: `routine ${index}`,
+          })),
+        },
+      })
+      .returning({ id: characters.id });
+    if (!source) throw new Error("failed to seed oversized clone source");
+    const [portrait] = await db()
+      .insert(images)
+      .values(canonicalImageRow({ ownerId, kind: "avatar" as const, entityKind: "character" as const, entityId: source.id }))
+      .returning({ id: images.id });
+    if (!portrait) throw new Error("failed to seed clone source portrait");
+    const saved = await saveOwnedImageBuffer(portrait.id, ownerId, await testPngBuffer());
+    if (saved?.status !== "ready") throw new Error("failed to store clone source portrait bytes");
+
+    const charactersBefore = await db().select({ id: characters.id }).from(characters).where(eq(characters.ownerId, ownerId));
+    const imagesBefore = await db().select({ id: images.id }).from(images).where(eq(images.ownerId, ownerId));
+    const response = await cloneCharacterRoute(
+      apiRequest(`/api/characters/${source.id}/clone`, { body: {} }),
+      routeCtx({ id: source.id }),
+    );
+
+    expect(response.status).toBe(409);
+    expect(await db().select({ id: characters.id }).from(characters).where(eq(characters.ownerId, ownerId))).toEqual(charactersBefore);
+    expect(await db().select({ id: images.id }).from(images).where(eq(images.ownerId, ownerId))).toEqual(imagesBefore);
+  });
+
   it("chat images filed under a public character stay their owner's, with or without their chat (#436)", async () => {
     const owner = authState.user;
     const charId = (

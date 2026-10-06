@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ScheduleEntry } from "../world/profile";
+import { characterProfileSchema, CHARACTER_SCHEDULE_MAX_ROWS, type ScheduleEntry } from "../world/profile";
 import { CHAT_DEFAULT_CALENDAR_START } from "./chat-clock";
 import { routineLandings, scheduleOccurrences, sleepRoutineOf } from "./chat-routine";
 
@@ -47,5 +47,60 @@ describe("zero-length rows", () => {
   it("a wash row whose start equals its end does not replace the default wash", () => {
     expect(washesBetween([row("wash", 420, 420)], at(0, 8), at(1, 8))).toEqual(washesBetween([], at(0, 8), at(1, 8)));
     expect(washesBetween([row("wash", 420, 420)], at(0, 8), at(1, 8))).toEqual([at(1, 7)]);
+  });
+});
+
+describe("weekday and midnight routine windows", () => {
+  it("lands masked wash windows on their real weekdays when they wrap past midnight", () => {
+    const masked = [
+      { ...row("wash", 1_380, 60), days: [1] }, // Monday 11pm-Tuesday 1am
+      { ...row("wash", 1_380, 60), days: [2] }, // Tuesday 11pm-Wednesday 1am
+    ];
+    expect(washesBetween(masked, at(0, 8), at(2, 8))).toEqual([at(1, 1), at(2, 1)]);
+  });
+
+  it("keeps distinct authored overlaps but credits one landing for their shared kind and timestamp", () => {
+    const first = row("wash", 360, 420);
+    const second = { ...first, activity: "a different wash routine" };
+    const parsed = characterProfileSchema.parse({ schedule: [first, second] }).schedule;
+    expect(parsed).toEqual([first, second]);
+    expect(washesBetween(parsed, at(0, 8), at(2, 8))).toEqual([at(1, 7), at(2, 7)]);
+  });
+});
+
+describe("routine complexity guard", () => {
+  it("bounds routine expansion for an oversized stored schedule", () => {
+    const oversized = Array.from({ length: CHARACTER_SCHEDULE_MAX_ROWS + 1 }, (_, index) =>
+      row("sleep", index, index + 1),
+    );
+    expect(scheduleOccurrences(oversized, "sleep", at(0, 8), at(3, 8), CHAT_DEFAULT_CALENDAR_START)).toEqual([]);
+    expect(routineLandings(oversized, "wash", at(0, 8), at(3, 8), CHAT_DEFAULT_CALENDAR_START)).toEqual([]);
+    expect(sleepRoutineOf(oversized)).toEqual(sleepRoutineOf([]));
+  });
+
+  it("returns every maximum-budget dense landing across three days in exact chronological order", () => {
+    const dense = Array.from({ length: CHARACTER_SCHEDULE_MAX_ROWS }, (_, index) =>
+      row("wash", index, index + 1),
+    );
+    const landings = routineLandings(dense, "wash", at(0, 8), at(3, 8), CHAT_DEFAULT_CALENDAR_START);
+    const expected = [1, 2, 3].flatMap((day) =>
+      Array.from({ length: CHARACTER_SCHEDULE_MAX_ROWS }, (_, index) => at(day, 0) + index + 1),
+    );
+    expect(landings).toEqual(expected);
+  });
+
+  it("keeps a duplicate-heavy normalized maximum schedule bounded and credits exact wash landings over three days", () => {
+    const washRows = Array.from({ length: CHARACTER_SCHEDULE_MAX_ROWS / 2 }, (_, index) =>
+      row("wash", 360 + index, 361 + index),
+    );
+    const mealRows = Array.from({ length: CHARACTER_SCHEDULE_MAX_ROWS / 2 }, (_, index) =>
+      row("meal", 720 + index, 721 + index),
+    );
+    const normalized = characterProfileSchema.parse({ schedule: [...washRows, ...washRows, ...mealRows] }).schedule;
+    expect(normalized).toHaveLength(CHARACTER_SCHEDULE_MAX_ROWS);
+    expect(normalized.filter((entry) => entry.kind === "wash")).toEqual(washRows);
+    expect(washesBetween(normalized, at(0, 8), at(3, 8))).toEqual(
+      [1, 2, 3].flatMap((day) => Array.from({ length: washRows.length }, (_, index) => at(day, 6) + index + 1)),
+    );
   });
 });

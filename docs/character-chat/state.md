@@ -170,6 +170,21 @@ meters from `metersAtMinutes` to the clock it is handed and re-stamps them there
   and neither yields a crossing nor replaces a default; a row with no kind never has an
   effect; `meal` has no default and restores nothing (meals belong to the body-needs
   work).
+- **Routine complexity.** The selected authored-complexity budget and hard expansion
+  bound is 64 distinct rows. Eight windows for each weekday plus eight shared windows
+  provides headroom for detailed routines; it is a capacity tradeoff, not a claim that
+  every legitimate profile fits. Profile parsing removes only exact duplicates (including
+  kind, weekday mask, and outfit preset); distinct overlapping rows retain their authored
+  meaning. Create, schedule edits, and clone-to-library imports enforce the limit.
+  Oversized stored schedules remain fully readable and their rows remain editable until
+  reduced to the budget.
+  A time skip with any oversized roster schedule returns an explicit conflict before
+  writing the shared clock or any member state. Each authored-routine lookup considers
+  at most 64 distinct rows over the capped interval.
+- **Indexed routine effects.** Catch-up groups self-care landings by story minute and
+  kind, so duplicate effects at the same timestamp do not credit twice. Sleep crossings
+  and condition boundaries split meter integration; weekday masks and start-day
+  ownership continue to apply across midnight.
 - **Energy read.** The reserve is read against the character's circadian sleep pressure
   through the one derived-read path (`readChatMeters`, [../contracts/meters.md](../contracts/meters.md)
   §Reads). The server consumers holding a `ChatState` call it through
