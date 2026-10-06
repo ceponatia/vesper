@@ -180,15 +180,31 @@ const RESERVED = {
  */
 function fakePipelineDb(): { client: Db; updates: Record<string, unknown>[] } {
   const updates: Record<string, unknown>[] = [];
+  const selection = (rows: unknown[]) => Object.assign(Promise.resolve(rows), {
+    limit: () => Object.assign(Promise.resolve([RESERVED]), {
+      for: () => Promise.resolve([RESERVED]),
+    }),
+  });
+  const update = () => ({
+    set: (values: Record<string, unknown>) => {
+      updates.push(values);
+      return { where: () => ({ returning: () => Promise.resolve([{ ...RESERVED, ...values }]) }) };
+    },
+  });
+  const transaction = {
+    execute: async () => undefined,
+    select: (projection?: unknown) => ({
+      from: () => ({
+        where: () => selection(projection === undefined ? [RESERVED] : [{ used: 0 }]),
+      }),
+    }),
+    update,
+  };
   const client = {
     insert: () => ({ values: () => ({ returning: () => Promise.resolve([RESERVED]) }) }),
-    select: () => ({ from: () => ({ where: () => ({ limit: () => Promise.resolve([RESERVED]) }) }) }),
-    update: () => ({
-      set: (values: Record<string, unknown>) => {
-        updates.push(values);
-        return { where: () => ({ returning: () => Promise.resolve([{ ...RESERVED, ...values }]) }) };
-      },
-    }),
+    select: () => ({ from: () => ({ where: () => selection([RESERVED]) }) }),
+    update,
+    transaction: (callback: (tx: unknown) => Promise<unknown>) => callback(transaction),
   };
   return { client: client as unknown as Db, updates };
 }

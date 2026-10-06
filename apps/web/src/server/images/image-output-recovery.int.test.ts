@@ -43,6 +43,7 @@ vi.mock("@/server/auth", async () => (await import("@/server/test-support")).rou
 import { recoverCivitaiOutput } from "../ai";
 import { POST as recoverRoute } from "../../app/api/images/[id]/recover/route";
 import { activeJobCount, characters, db, images, jobs, JOB_HEARTBEAT_INTERVAL_MS, JOB_STALE_MS, MAX_CONCURRENT_JOBS_PER_USER, usageCounters } from "../db";
+import { absoluteImagePath } from "./paths";
 import {
   apiRequest,
   bindAuthUser,
@@ -161,6 +162,17 @@ async function waitForRecoveryJobDone(imageId: string, jobId: string) {
     await new Promise<void>((resolve) => setTimeout(resolve, 100));
   }
   throw new Error("the recovery heartbeat did not settle its job within the bounded wait");
+}
+
+async function waitForRenderLeaseAfter(imageId: string, previousLease: unknown): Promise<void> {
+  if (typeof previousLease !== "number") throw new Error("the initial image lease is missing");
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const row = await imageRow(imageId);
+    const lease = imageMeta(row?.meta)[RENDER_LEASE_META_KEY];
+    if (typeof lease === "number" && lease > previousLease) return;
+    await new Promise<void>((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error("the completed job heartbeat did not refresh the image lease within the bounded wait");
 }
 
 /** A download held open until the test lets it land — a recovery caught mid-flight. */
@@ -426,6 +438,7 @@ describe.skipIf(!ready)("recovering a paid output in place (#686)", () => {
       const initialLease = imageMeta(initial.meta)[RENDER_LEASE_META_KEY];
 
       await vi.advanceTimersByTimeAsync(JOB_HEARTBEAT_INTERVAL_MS);
+      await waitForRenderLeaseAfter(failed.id, initialLease);
       const renewed = await imageRow(failed.id);
       if (renewed === undefined) throw new Error("the renewed recovery image row is gone");
       expect(imageMeta(renewed.meta)[RENDER_LEASE_META_KEY]).toBeGreaterThan(initialLease as number);
