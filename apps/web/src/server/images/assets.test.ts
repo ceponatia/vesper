@@ -167,7 +167,9 @@ const RESERVED = {
   id: "pipelinerow1abcdefghijkl",
   ownerId: "owner1",
   path: "images/owner1/pipelinerow1abcdefghijkl.webp",
+  kind: "avatar",
   status: "pending",
+  bytes: 0,
   meta: {},
 };
 
