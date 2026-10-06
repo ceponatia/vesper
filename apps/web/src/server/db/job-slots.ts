@@ -19,12 +19,14 @@ import { jobs } from "./schema";
  * self-healing without a reaper process, and the one-live-per-chat dedupe
  * (`job-liveness.ts`) reads "in flight" by the same bound.
  *
- * Three claims admit owned work here, each inside its own caller's transaction,
+ * Four claims admit owned work here, each inside its own caller's transaction,
  * under ONE advisory lock per owner:
  *
  * - `claimJobSlot` (`server/api/concurrency.ts`), for every job a route starts;
  * - the reference-view recovery claim (`server/images/reference-view-store.ts`),
  *   which must insert its row in the same transaction as its character lock;
+ * - ordinary paid-output recovery (`server/images/image-output-recovery.ts`),
+ *   which commits its image-token claim with the inserted job row;
  * - identity-pack preparation (`server/images/identity-pack-preparation.ts`),
  *   whose one-live-per-character dedupe is its `existing` read, so the dedupe
  *   and the count are one decision under the same lock.
@@ -39,12 +41,14 @@ import { jobs } from "./schema";
  * transaction, and distinct owners never contend. The conditional insert stays
  * as the in-transaction check, so a refusal writes nothing.
  *
- * **Lock order: `characters` row, then this lock, then nothing.** A claim's
+ * **Lock order: an optional resource row, then this lock; or this lock, then
+ * one guarded resource-row write; then nothing.** A claim's
  * transaction may already hold a `characters` row lock (`withReferenceViewLock`)
- * when it takes the job-slot lock. After it, the transaction only counts and
- * inserts `jobs` rows and commits: it locks no `characters` row and waits on no
- * other advisory lock, so a character lock held across a claim cannot close a
- * cycle with another claimant of the same owner.
+ * when it takes the job-slot lock. Ordinary paid-output recovery takes the
+ * other shape: owner lock and job insert first, then one guarded `images`
+ * update in the same transaction. No path takes that image row and then waits
+ * on the job-slot lock, and no claimant waits on another advisory lock, so
+ * either shape stays acyclic.
  */
 
 /** In-flight jobs one owner may have at once. */

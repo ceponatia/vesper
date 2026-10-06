@@ -1,11 +1,17 @@
-import fs from "node:fs/promises";
-import path from "node:path";
 import { and, eq, notInArray } from "drizzle-orm";
 import { db, images } from "../db";
 import { newId } from "@/lib/ids";
 import { log } from "@/server/log";
-import { absoluteImagePath, containedAbsoluteImagePath, imageRelativePath } from "./paths";
-import { type ImageEntityKind, HIDDEN_IMAGE_KINDS, UNSHAREABLE_IMAGE_KINDS } from "./asset-storage";
+import { absoluteImagePath, imageRelativePath } from "./paths";
+import {
+  discardStagedWebp,
+  type ImageEntityKind,
+  HIDDEN_IMAGE_KINDS,
+  lockNewImageStorageInstall,
+  promoteStagedWebp,
+  stageStoredImageCopy,
+  UNSHAREABLE_IMAGE_KINDS,
+} from "./asset-storage";
 
 /**
  * Duplicate a shareable entity's ready images into a new owner's storage for a
@@ -14,7 +20,8 @@ import { type ImageEntityKind, HIDDEN_IMAGE_KINDS, UNSHAREABLE_IMAGE_KINDS } fro
  * **copied** (not shared) so the clone is fully self-contained — deleting the
  * source can never strip the copy's art. `sourceImageId` records provenance.
  * Returns old→new image-id map so callers can remap avatar/cover references.
- * An image that fails to copy is skipped (degraded, never throws).
+ * An image that fails to copy or exact-byte storage admission is skipped
+ * (degraded, never throws).
  *
  * `HIDDEN_IMAGE_KINDS` never travels: an identity face crop is derived state, and
  * the destination character derives its OWN pack from its own copied portrait
@@ -56,33 +63,64 @@ export async function cloneEntityImages(
   for (const src of rows) {
     const newImageId = newId();
     const relative = imageRelativePath(dstOwnerId, newImageId);
+    const absoluteDst = absoluteImagePath({ id: newImageId, ownerId: dstOwnerId, path: relative });
+    let staged: Awaited<ReturnType<typeof stageStoredImageCopy>> | null = null;
     try {
-      const absoluteDst = absoluteImagePath({ id: newImageId, ownerId: dstOwnerId, path: relative });
-      await fs.mkdir(path.dirname(absoluteDst), { recursive: true });
-      await fs.copyFile(absoluteImagePath(src), containedAbsoluteImagePath(absoluteDst));
+      const candidate = await stageStoredImageCopy(absoluteImagePath(src), absoluteDst);
+      staged = candidate;
+      const installed = await db().transaction(async (tx) => {
+        const quota = await lockNewImageStorageInstall(tx, dstOwnerId, src.kind, candidate.bytes);
+        if (!quota.allowed) return { status: "quota" as const, quota };
+
+        await promoteStagedWebp(candidate);
+        const [inserted] = await tx
+          .insert(images)
+          .values({
+            id: newImageId,
+            ownerId: dstOwnerId,
+            kind: src.kind,
+            entityKind,
+            entityId: dstEntityId,
+            path: relative,
+            prompt: src.prompt,
+            sourceImageId: src.id,
+            status: "ready",
+            bytes: candidate.bytes,
+            meta: src.meta,
+          })
+          .returning({ id: images.id });
+        if (inserted === undefined) throw new Error("clone image insert returned no row");
+        return { status: "installed" as const, id: inserted.id };
+      });
+
+      if (installed.status === "installed") {
+        idMap.set(src.id, installed.id);
+      } else {
+        log.warn("images", "clone image exceeds destination storage quota; skipping", {
+          imageId: src.id,
+          ownerId: dstOwnerId,
+          limit: installed.quota.limit,
+          used: installed.quota.used,
+          bytes: candidate.bytes,
+        });
+      }
     } catch (err) {
       log.warn("images", "clone image copy failed; skipping", {
         imageId: src.id,
         error: err instanceof Error ? err.message : String(err),
       });
-      continue;
+    } finally {
+      if (staged !== null) {
+        try {
+          await discardStagedWebp(staged);
+        } catch (error) {
+          log.warn("images", "clone image staging cleanup failed; the sweep will collect it", {
+            imageId: src.id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
     }
-    const [inserted] = await db()
-      .insert(images)
-      .values({
-        id: newImageId,
-        ownerId: dstOwnerId,
-        kind: src.kind,
-        entityKind,
-        entityId: dstEntityId,
-        path: relative,
-        prompt: src.prompt,
-        sourceImageId: src.id,
-        status: "ready",
-        meta: src.meta,
-      })
-      .returning({ id: images.id });
-    if (inserted) idMap.set(src.id, inserted.id);
   }
   return idMap;
 }

@@ -5,8 +5,11 @@ One registry, one serving route, one lifecycle for every generated or uploaded i
 ## Ownership
 
 `images/assets.ts` coordinates generation through `runImagePipeline`.
-`asset-storage.ts` owns byte IO, exact-row writes, metadata and image-kind
-vocabulary, reusing `paths.ts` for containment. `asset-deletion.ts` owns guarded
+`asset-storage.ts` owns byte IO, attempt-unique staging, the per-owner exact-byte
+install lock, exact-row writes, storage-quota policy, metadata and image-kind
+vocabulary, reusing `paths.ts` for containment. The API layer may reserve
+estimated space and format quota responses, but it does not own storage
+admission. `asset-deletion.ts` owns guarded
 purges and pointer cleanup, `asset-chat-files.ts` owns attachment claims and chat
 file cascades, and `asset-clone.ts` copies eligible entity assets.
 
@@ -25,9 +28,22 @@ row carries `kind`, entity linkage, `prompt`, `source_image_id` (edit lineage), 
 under `meta.render`, and — on the character-fact lanes — visual provenance under
 `meta.visualState`, both in [pipelines/README.md](pipelines/README.md)).
 
-**Row before file**: insert the row as `pending` → write `<imageId>.pending.webp` → fsync → rename
-→ update the row to `ready`. Every file on disk is always explained by a row; a crash leaves a
-`pending` or `failed` row, never a mystery file.
+**Row before file**: insert the row as `pending` → encode to
+`<imageId>.<attemptId>.pending.webp` → fsync → admit the exact encoded bytes → rename → update the
+row to `ready`. Encoding is outside database and advisory locks. Each attempt cleans up only its own
+staging path; it never removes a canonical file that later work may own. A crash-left staging file
+is swept after the ordinary pending-file grace period.
+
+For a user-visible kind, exact admission takes `pg_advisory_xact_lock` on the owner, sums visible
+`images.bytes`, and applies the replacement delta (`used - old bytes + new bytes`). An existing-row
+install locks its target row first; a new clone has no row or replacement credit until admission.
+Every visible `saveImageBuffer` install, in-place paid-output recovery and entity-clone file copy
+takes this same lock, so competing writes cannot each spend the same remaining headroom. A clone
+copies its already-stored WebP byte-for-byte to a unique stage outside the lock, then admits the
+exact copy size and inserts its ready row with that byte count. Hidden kinds skip the sum because
+they do not count toward quota. The canonical rename and row update or insert then run inside that
+short transaction; a refused clone leaves no row or canonical file. Slow file reads, copies, decode
+and WebP encoding stay outside it.
 
 ## Serving
 
@@ -279,34 +295,53 @@ service answers `ineligible` for them.
   `failed`, `meta.render` names the workflow and the output on a Civitai model, and no
   `recoveryUnavailableAt`. The portraits and chat scenes lists project it as each row's
   `recoverable` flag.
-- **The claim is the row.** One guarded `failed → pending` transition takes it: its own WHERE
-  re-checks the owner, a kind recovered in place, `failed`, the same workflow and output ids, and
-  no withdrawal stamp. It stamps a render lease, beaten every 30 seconds while the recovery runs,
-  and the run's claim token (`meta.recoveryClaim`). The row keeps its `error` and `failedAt`.
-  From there it reads as a live render: the sweep leaves it alone while the lease beats, retention
-  never sees a `failed` row, the studio and the chat poll it, and a second recovery answers `busy`.
+- **The claim is the job row and image row together.** `claimOwnerJobSlot` takes the owner's hard
+  job-cap lock, inserts a running job, and a guarded `failed → pending` transition re-checks the
+  owner, recoverable kind, workflow/output ids and withdrawal stamp in the same transaction. A cap
+  refusal commits neither write. The image stamps the run's token (`meta.recoveryClaim`) and render
+  lease; the job payload carries the same image/token pair. One heartbeat renews the matching job
+  first, then and only then the image lease. A zero/failed job renewal stops the heartbeat, so a
+  hung fetch cannot keep the image `busy` after its durable work owner lapses. If the image renewal
+  matches nothing, a source read distinguishes the sweep's same-token `failed` row (keep beating;
+  late install remains valid) from every other current state (stop and promptly settle only this
+  run's job). An uncertain read stops renewal and leaves the job to lapse rather than guessing. The
+  row keeps `error` and `failedAt`, reads as a live render, and a second recovery answers `busy`.
+  The running job contributes to the soft global queue-depth reading and to the same hard owner cap
+  as normal image jobs.
 - **The bytes** come read-only from the stored ids (`recoverPaidOutput`: the decode rule, then
-  the output shape the lane's live render would have made — the row's recorded `meta.render.shape`,
-  else the lane's own 3:4 request on its task). They are written through the one webp writer at
-  the row's own path.
-- **Every write that ends the claim is guarded on the token**, on a row that is `pending`, or
-  `failed` when the sweep reclaimed it under this run:
+  the output shape the lane's live render would have made - the row's recorded `meta.render.shape`,
+  else the lane's own 3:4 request on its task). Fetch, decode and WebP encoding run outside every
+  lock and produce an attempt-unique staging file. Install takes the shared owner storage lock and
+  uses the exact encoded replacement delta; quota refusal removes only that staging file and leaves
+  the paid offer standing.
+- **Every write that ends the claim is guarded on the token and settles the job**, on a row that is
+  `pending`, or `failed` when the sweep reclaimed it under this run. Install additionally locks and
+  requires the matching running job with a heartbeat newer than `JOB_STALE_MS`:
   - **recovered:** `→ ready` with its byte count and file facts, the output's shape recorded where
     a render records its own, `recoveredFrom` (`workflowId`, `blobId`), and the failure, lease,
-    withdrawal and claim keys retired;
+    withdrawal and claim keys retired; the job becomes `done` in the same database transaction;
   - **transient failure:** `→ failed` with the lease and the claim retired; the original `error`
-    and `failedAt` stand, so retention's clock does not move, and the offer stands;
+    and `failedAt` stand, so retention's clock does not move, the offer stands, and the job settles;
   - **permanent failure** (the provider shows the output is gone, or its bytes can never be
-    decoded): `→ failed` with `recoveryUnavailableAt`; the offer is withdrawn.
-- **A recovery whose process dies** leaves a leased `pending` row; the sweep reclaims it after
-  `JOB_STALE_MS`, keeping `meta.render`, so the offer stands. **A row its owner deletes
-  mid-recovery** answers `not_found`; a file already written is an orphan the sweep removes.
-  Retention never deletes a claimed row (§Retention).
+    decoded): `→ failed` with `recoveryUnavailableAt`; the offer is withdrawn and the job settles.
+- **A recovery whose process dies, whose job can no longer renew, or whose image authority is
+  definitively lost** stops its coupled heartbeat. Definite image-authority loss promptly settles
+  the matching running job; a database failure leaves the stopped job to age out. Any remaining job
+  ceases to consume owner/global capacity after `JOB_STALE_MS`; where a pending image claim remains,
+  its lease likewise ages until the sweep reclaims it while keeping `meta.render`, so the offer
+  stands. A stale job cannot install even if its work resumes. **A row its owner deletes
+  mid-recovery** answers `not_found`; the attempt removes only its own staging file. Retention never
+  deletes a claimed row (§Retention).
 - **Nothing else settles** (owner ruling 2026-10-02). No lane's `onReady` runs and no pointer
   moves: a recovered avatar is a ready candidate the owner promotes with the existing action, and
   a recovered scene or selfie is drawn under its anchor message like any ready scene. A recovered
   row carries no render advisories; those are measured only on a live render's output.
-- **It is free:** no admission, budget or job cap, and never a new workflow. Diagnostics:
+- **It reuses paid provider work:** image-lane backpressure runs before service work, the shared
+  `image_generate` rate tier applies, owner-job and exact storage admission apply, but there is no
+  second workflow or `provider_image_day` charge. Job-cap and quota refusals use the standard 429
+  contracts and leave the offer standing. The read-only paid-output fetch reports success or a
+  transient provider failure to the image breaker; permanent absence is neutral, and decode or
+  storage failure is not provider evidence. Diagnostics:
   `images.output_recovery.recovered` (info), `.expired` and `.unavailable` (warn), each with
   `imageId`, `kind` and `workflowId`, always logged.
 
