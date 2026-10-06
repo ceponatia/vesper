@@ -79,10 +79,12 @@ import { absoluteImagePath } from "./paths";
  *   is withdrawn.
  * - **Storage refusal:** the attempt's unique staged file is removed, the row
  *   returns to `failed`, the job settles and the offer stands.
- * - **The process dies, or its durable job can no longer be renewed:** the one
- *   job-authoritative heartbeat stops renewing both claims; after
- *   `JOB_STALE_MS` the job no longer consumes capacity and the sweep reclaims
- *   the row, keeping `meta.render`, so the offer stands.
+ * - **The process dies, its durable job can no longer be renewed, or the image
+ *   authority is definitively lost:** the one job-authoritative heartbeat
+ *   stops renewing both claims. Lost image authority promptly releases the
+ *   matching running job; an uncertain database failure leaves it to lapse.
+ *   After `JOB_STALE_MS` any remaining job no longer consumes capacity and the
+ *   sweep reclaims a pending row, keeping `meta.render`, so the offer stands.
  * - **The owner deletes the row mid-recovery:** the answer is `not_found`, and
  *   a file already written is an orphan the sweep removes. Retention never
  *   deletes a claimed row: its purge is guarded on `failed`
@@ -567,16 +569,52 @@ async function endClaim(
 }
 
 /**
+ * Stop charging capacity when the source row proves this run no longer owns
+ * the image. Guard every identity field: a later recovery's job is unrelated,
+ * and a concurrent normal settlement wins by moving this job out of `running`.
+ * Failure is harmless after the heartbeat has stopped; the row then lapses.
+ */
+async function settleLostRecoveryJob(jobId: string, ownerId: string, imageId: string, token: string): Promise<void> {
+  try {
+    await db()
+      .update(jobs)
+      .set({
+        status: "done",
+        finishedAt: new Date(),
+        payload: sql`${jobs.payload} || ${JSON.stringify({
+          recovered: false,
+          code: IMAGE_OUTPUT_UNAVAILABLE,
+          imageId,
+        })}::jsonb`,
+      })
+      .where(and(
+        eq(jobs.id, jobId),
+        eq(jobs.ownerId, ownerId),
+        eq(jobs.status, "running"),
+        sql`(${jobs.payload} ->> 'imageId') = ${imageId}`,
+        sql`(${jobs.payload} ->> 'recoveryClaim') = ${token}`,
+      ));
+  } catch (error) {
+    log.warn("images", "a recovery job whose image authority was lost could not be settled; it lapses", {
+      imageId,
+      jobId,
+      error: errorText(error),
+    });
+  }
+}
+
+/**
  * Keep the durable job and image claim live as one job-authoritative heartbeat.
  * A matching job row must accept its renewal before the image lease may move.
  * If that write matches nothing or throws, this timer stops: a provider fetch
  * may still be hung, but its image can no longer remain permanently `busy`
  * after the durable work owner has gone stale or disappeared.
  *
- * The image update remains best-effort. Zero rows is compatible with the sweep
- * having reclaimed this token's image while the job stayed live; install is
- * deliberately allowed to land through that state. A thrown image write stops
- * both future renewals so the pair lapses instead of splitting indefinitely.
+ * A zero-row image renewal is ambiguous, so it is resolved from the source: a
+ * `failed` row still bearing this token is the sweep's reclaim and deliberately
+ * remains installable; every other current state stops the heartbeat and
+ * releases only this run's job. A failed source read stops future renewals and
+ * lets the job lapse instead of guessing about image authority.
  */
 function beatRecoveryClaim(jobId: string, ownerId: string, imageId: string, token: string): () => void {
   let stopped = false;
@@ -607,7 +645,7 @@ function beatRecoveryClaim(jobId: string, ownerId: string, imageId: string, toke
         return;
       }
       if (stopped) return;
-      await db()
+      const imageRenewed = await db()
         .update(images)
         .set({ meta: mergeMetaSql({ [RENDER_LEASE_META_KEY]: now.getTime() }) })
         .where(and(
@@ -615,7 +653,20 @@ function beatRecoveryClaim(jobId: string, ownerId: string, imageId: string, toke
           eq(images.ownerId, ownerId),
           eq(images.status, "pending"),
           sql`(${images.meta} ->> ${RECOVERY_CLAIM_META_KEY}::text) = ${token}`,
-        ));
+        ))
+        .returning({ id: images.id });
+      if (imageRenewed.length > 0 || stopped) return;
+
+      const [current] = await db()
+        .select({ status: images.status, meta: images.meta })
+        .from(images)
+        .where(and(eq(images.id, imageId), eq(images.ownerId, ownerId)))
+        .limit(1);
+      if (stopped) return;
+      if (current?.status === "failed" && imageMeta(current.meta)[RECOVERY_CLAIM_META_KEY] === token) return;
+
+      stop();
+      await settleLostRecoveryJob(jobId, ownerId, imageId, token);
     } catch {
       stop();
     } finally {
