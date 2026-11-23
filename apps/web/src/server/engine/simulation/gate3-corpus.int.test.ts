@@ -33,7 +33,6 @@ import {
   simCommand,
   simulationPlayerFixture,
   simulationSuiteHarness,
-  type SimTestPrincipal,
 } from "@/server/test-support";
 
 /**
@@ -204,14 +203,13 @@ async function seedCorpusCase(options: CorpusSeedOptions = {}): Promise<CorpusCa
   return ids;
 }
 
-type CorpusPrincipal = SimTestPrincipal;
+interface CorpusPrincipal {
+  kind: "npc_policy" | "storyteller" | "system";
+  principalId: string;
+  controlledActorIds: string[];
+}
 
 function principalFor(kind: CorpusPrincipal["kind"], controlledActorIds: string[]): CorpusPrincipal {
-  if (kind === "player") {
-    const actorId = controlledActorIds[0];
-    if (actorId === undefined) throw new Error("player principals require a controlled actor");
-    return simulationPlayer.principal(actorId);
-  }
   return { kind, principalId: `${kind}-1`, controlledActorIds };
 }
 
@@ -241,7 +239,7 @@ function shiftCommand(ids: CorpusCase) {
 }
 
 function chatCommand(ids: CorpusCase) {
-  return command(ids, "chat", "open_engagement", principalFor("player", [ids.player]), {
+  return command(ids, "chat", "open_engagement", simulationPlayer.principal(ids.player), {
     participantIds: [ids.player, ids.mara].sort(),
     channel: "co_present",
   });
@@ -450,7 +448,7 @@ describe.runIf(harness.ready)("Gate 3 scenario corpus", () => {
   it("refuses summons by uncontrolled movement and player relocation; storyteller relocation is audited", async () => {
     const ids = await seedCorpusCase();
     const summon = await submitDurableMoveActor(
-      command(ids, "summon", "move_actor", principalFor("player", [ids.player]), {
+      command(ids, "summon", "move_actor", simulationPlayer.principal(ids.player), {
         actorId: ids.mara,
         destinationZoneId: ids.zoneDoorstep,
         travelMode: "walk",
@@ -460,7 +458,7 @@ describe.runIf(harness.ready)("Gate 3 scenario corpus", () => {
     expectRejected(summon, "unauthorized_actor", "the player walking an actor they do not control");
 
     const playerRelocate = await submitDurableStorytellerRelocation(
-      command(ids, "player-relocate", "storyteller_relocate_actor", principalFor("player", [ids.player]), {
+      command(ids, "player-relocate", "storyteller_relocate_actor", simulationPlayer.principal(ids.player), {
         actorId: ids.mara,
         destinationZoneId: ids.zoneParlor,
         reason: "Player asks the world to summon Mara.",
@@ -533,7 +531,7 @@ describe.runIf(harness.ready)("Gate 3 scenario corpus", () => {
     const ids = await seedCorpusCase({ playerZone: "doorstep", maraZone: "doorstep" });
     // Iris is showering behind the private door while everyone knocks.
     const shower = await submitDurableStartActivity(
-      command(ids, "shower", "start_activity", principalFor("player", [ids.iris]), {
+      command(ids, "shower", "start_activity", simulationPlayer.principal(ids.iris), {
         actionDefinitionId: ids.showerActionId,
         actorId: ids.iris,
       }),
@@ -543,7 +541,7 @@ describe.runIf(harness.ready)("Gate 3 scenario corpus", () => {
 
     // Routes refuse to plan through the private front door at all.
     const walkIn = await submitDurableMoveActor(
-      command(ids, "walk-in", "move_actor", principalFor("player", [ids.player]), {
+      command(ids, "walk-in", "move_actor", simulationPlayer.principal(ids.player), {
         actorId: ids.player,
         destinationZoneId: ids.zoneParlor,
         travelMode: "walk",
@@ -554,7 +552,7 @@ describe.runIf(harness.ready)("Gate 3 scenario corpus", () => {
 
     // The unforced threshold attempt is denied with playable alternatives.
     const knock = await submitDurableAttemptEntry(
-      command(ids, "knock", "attempt_entry", principalFor("player", [ids.player]), {
+      command(ids, "knock", "attempt_entry", simulationPlayer.principal(ids.player), {
         actorId: ids.player,
         linkId: ids.frontDoor,
         forced: false,
@@ -575,7 +573,7 @@ describe.runIf(harness.ready)("Gate 3 scenario corpus", () => {
     // Forced entry in a non-permitting world is a stated rule, not a
     // disguised physical impossibility.
     const shoulder = await submitDurableAttemptEntry(
-      command(ids, "shoulder", "attempt_entry", principalFor("player", [ids.player]), {
+      command(ids, "shoulder", "attempt_entry", simulationPlayer.principal(ids.player), {
         actorId: ids.player,
         linkId: ids.frontDoor,
         forced: true,
@@ -613,7 +611,7 @@ describe.runIf(harness.ready)("Gate 3 scenario corpus", () => {
     // and witnessed — basis `forced`, never silently upgraded to permission.
     const permissive = await seedCorpusCase({ permitsTrespass: true, playerZone: "doorstep" });
     const bargeIn = await submitDurableAttemptEntry(
-      command(permissive, "barge-in", "attempt_entry", principalFor("player", [permissive.player]), {
+      command(permissive, "barge-in", simulationPlayer.principal(permissive.player), {
         actorId: permissive.player,
         linkId: permissive.frontDoor,
         forced: true,
