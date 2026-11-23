@@ -530,6 +530,8 @@ describe.runIf(harness.ready)(
         parentBranchId: ids.branchId,
         reason: "gate6 partition — smaller jumps",
       });
+      await simulationPlayer.anchorBranch(childA);
+      await simulationPlayer.anchorBranch(childB);
 
       // Day 5, 08:00 — past three bedtimes and three wakes for Ana; Riven
       // dormant throughout.
