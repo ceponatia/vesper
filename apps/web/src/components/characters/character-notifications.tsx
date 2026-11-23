@@ -13,7 +13,7 @@ import { CharacterMediaStatus, useCharacterMediaStatus } from "./character-media
 import { characterMediaStatusView } from "./character-media-status-view";
 
 const seenIdsSchema = z.array(z.string());
-const failureId = (source: "forge" | "media", id: string) => `${source}:${id}`;
+const failureId = (source: "forge" | "forge-retry" | "media", id: string) => `${source}:${id}`;
 
 export function CharacterNotifications({
   ownerId, characterId, records, generationBlocked, generationUnavailable, onForgeRefresh, onForgeRetry, onForgeDismiss, onMediaRetry,
@@ -40,7 +40,11 @@ export function CharacterNotifications({
 
   const forgeFailures = records.flatMap((record) => {
     const issue = characterGenerationIssue(record);
-    return issue ? [{ id: failureId("forge", record.id), record, issue }] : [];
+    if (!issue) return [];
+    const id = record.retryFailureId
+      ? failureId("forge-retry", record.retryFailureId)
+      : failureId("forge", record.id);
+    return [{ id, record, issue }];
   });
   const mediaFailureIds = new Set(media.jobs
     .filter((job) => characterMediaStatusView(job).tone === "danger")
@@ -167,7 +171,7 @@ export function CharacterNotifications({
                 ) : null}
                 {forgeFailures.map(({ id, record, issue }) => (
                   <CharacterGenerationFailure
-                    key={id}
+                    key={record.id}
                     record={record}
                     issue={issue}
                     unread={unread.has(id)}
