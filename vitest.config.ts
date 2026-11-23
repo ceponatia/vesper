@@ -79,8 +79,8 @@ export default defineConfig({
         test: {
           name: "app-int",
           environment: "node",
-          include: APPLICATION_INTEGRATION_INCLUDE,
-          exclude: configDefaults.exclude,
+          include: [...APPLICATION_INTEGRATION_INCLUDE],
+          exclude: [...configDefaults.exclude],
           setupFiles: integrationSetup,
           // Vitest's default `sequence.setupFiles` is "parallel", which would race
           // `integration-worker-setup.ts`'s attestation check against `setup.ts`
