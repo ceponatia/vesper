@@ -31,7 +31,9 @@ import {
   readBranchEvents,
   seedSimBranch,
   simCommand,
+  simulationPlayerFixture,
   simulationSuiteHarness,
+  type SimTestPrincipal,
 } from "@/server/test-support";
 
 /**
@@ -39,15 +41,14 @@ import {
  * zero model calls, and each asserts the exit invariants — one body, one
  * physical locus, causal movement, access separation, actor control,
  * perspective safety, and deadline consequences. Runs on the shared
- * `simulationSuiteHarness` scaffold (probe + legacy-player guard + world
- * teardown + pool close).
+ * `simulationSuiteHarness` scaffold (probe + world teardown + pool close).
  */
 
 const harness = await simulationSuiteHarness({
   suite: "gate3-corpus.int.test",
   table: "sim_access_grants",
-  legacyPlayerMode: true,
 });
+const simulationPlayer = simulationPlayerFixture(harness, "gate3-corpus");
 
 const SEED_SECOND = 100_000;
 /** Cafe → shop is the shift commute; cafe → doorstep is the walk home. */
@@ -199,16 +200,18 @@ async function seedCorpusCase(options: CorpusSeedOptions = {}): Promise<CorpusCa
     ],
   });
   harness.trackWorld(worldId);
+  await simulationPlayer.anchorBranch(branchId);
   return ids;
 }
 
-interface CorpusPrincipal {
-  kind: "player" | "npc_policy" | "storyteller" | "system";
-  principalId: string;
-  controlledActorIds: string[];
-}
+type CorpusPrincipal = SimTestPrincipal;
 
 function principalFor(kind: CorpusPrincipal["kind"], controlledActorIds: string[]): CorpusPrincipal {
+  if (kind === "player") {
+    const actorId = controlledActorIds[0];
+    if (actorId === undefined) throw new Error("player principals require a controlled actor");
+    return simulationPlayer.principal(actorId);
+  }
   return { kind, principalId: `${kind}-1`, controlledActorIds };
 }
 

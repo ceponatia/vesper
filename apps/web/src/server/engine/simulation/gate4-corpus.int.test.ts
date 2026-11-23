@@ -11,10 +11,10 @@ import {
   branchFootprint,
   expectAccepted,
   footprintDelta,
-  playerPrincipal,
   readBranchEvents,
   seedSimBranch,
   simCommand,
+  simulationPlayerFixture,
   simulationSuiteHarness,
   systemPrincipal,
 } from "@/server/test-support";
@@ -48,8 +48,9 @@ const TURN_SPAN = 400;
 const harness = await simulationSuiteHarness({
   suite: "gate4-corpus.int.test",
   table: "sim_memory_documents",
-  legacyPlayerMode: true,
 });
+const simulationPlayer = simulationPlayerFixture(harness, "gate4-corpus");
+const playerPrincipal = simulationPlayer.principal;
 
 /** Cafe (hall: player+mara; shop: iris) and a park (noor) — two locations. */
 interface CorpusCase {
@@ -131,6 +132,7 @@ async function seedCorpusCase(): Promise<CorpusCase> {
     ],
   });
   harness.trackWorld(worldId);
+  await simulationPlayer.anchorBranch(branchId);
   return ids;
 }
 
