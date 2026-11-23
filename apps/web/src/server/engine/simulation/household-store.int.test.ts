@@ -49,7 +49,7 @@ import {
   forkAtHead,
   gmPrincipal,
   latestEventPayload,
-  playerPrincipal,
+  simulationPlayerFixture,
   readBranchEvents,
   seedSimBranch,
   simCommand,
@@ -92,8 +92,8 @@ const harness = await simulationSuiteHarness({
   suite: "household-store.int.test",
   table: "sim_households",
   trackBranchMembers: true,
-  legacyPlayerMode: true,
 });
+const player = simulationPlayerFixture(harness, "household-store");
 
 const SEED_SECOND = 60_000;
 
@@ -153,6 +153,7 @@ async function seedCase(ids: HouseholdCase): Promise<void> {
       { actorId: ids.outsider, locationId: ids.locationId, zoneId: ids.zoneAway },
     ],
   });
+  await player.anchorBranch(ids.branchId);
 }
 
 // ---------------------------------------------------------------------------
@@ -247,7 +248,7 @@ function transferLotCmd(input: {
     name: input.name,
     type: "transfer_lot_quantity",
     expectedVersion: input.expectedVersion,
-    principal: playerPrincipal(input.actorId),
+    principal: player.principal(input.actorId),
     payload: {
       actorId: input.actorId,
       fromLocus: input.fromLocus,
@@ -343,7 +344,7 @@ function promoteItemCmd(input: {
     name: input.name,
     type: "promote_item_from_stock",
     expectedVersion: input.expectedVersion,
-    principal: playerPrincipal(input.actorId),
+    principal: player.principal(input.actorId),
     payload: {
       actorId: input.actorId,
       funding: input.funding,
@@ -1008,7 +1009,7 @@ describe.runIf(harness.ready)("E5.4 slice 2 promotion, restock routine, crash re
         name: "transfer-item",
         type: "transfer_item",
         expectedVersion: 4,
-        principal: playerPrincipal(ids.mara),
+        principal: player.principal(ids.mara),
         payload: {
           actorId: ids.mara,
           itemId,

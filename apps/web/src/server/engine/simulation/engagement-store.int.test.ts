@@ -17,8 +17,7 @@ import { readDurableSpaceBranch, submitDurableMoveActor } from "./space-store";
 import {
   expectAccepted,
   expectRejected,
-  LEGACY_ENGINE_TEST_PLAYER_ID,
-  playerPrincipal,
+  simulationPlayerFixture,
   readBranchEvents,
   seedSimBranch,
   simCommand,
@@ -28,15 +27,15 @@ import {
 /**
  * E3.4 durable engagements: one co-present scene per body, claim conflicts
  * against activities, departure interrupts, and fork/rebuild parity. Runs on
- * the shared `simulationSuiteHarness` scaffold (probe + legacy-player guard +
+ * the shared `simulationSuiteHarness` scaffold (probe +
  * world teardown + pool close).
  */
 
 const harness = await simulationSuiteHarness({
   suite: "engagement-store.int.test",
   table: "sim_engagements",
-  legacyPlayerMode: true,
 });
+const player = simulationPlayerFixture(harness, "engagement-store");
 
 const SEED_SECOND = 60_000;
 const WALK = 600;
@@ -110,6 +109,7 @@ async function seedSceneCase(): Promise<SceneCase> {
       },
     ],
   });
+  await player.anchorBranch(ids.branchId);
   harness.trackWorld(worldId);
   return ids;
 }
@@ -123,7 +123,7 @@ function openCommand(
     name: options.name ?? "open",
     type: "open_engagement",
     expectedVersion: options.expectedVersion ?? 0,
-    principal: playerPrincipal(ids.mara),
+    principal: player.principal(ids.mara),
     payload: { participantIds: [ids.mara, ids.iris].sort(), channel: "co_present", ...options.payload },
   });
 }
@@ -134,7 +134,7 @@ function napCommand(ids: SceneCase, actorId: string, expectedVersion: number, su
     name: `nap-${suffix}`,
     type: "start_activity",
     expectedVersion,
-    principal: playerPrincipal(actorId),
+    principal: player.principal(actorId),
     payload: { actionDefinitionId: ids.napActionId, actorId },
   });
 }
@@ -181,7 +181,7 @@ describe.runIf(harness.ready)("E3.4 durable engagements", () => {
         name: "move",
         type: "move_actor",
         expectedVersion: 1,
-        principal: playerPrincipal(ids.mara),
+        principal: player.principal(ids.mara),
         payload: { actorId: ids.mara, destinationZoneId: ids.zoneB, travelMode: "walk" },
       }),
     );
@@ -205,7 +205,7 @@ describe.runIf(harness.ready)("E3.4 durable engagements", () => {
       parentBranchId: ids.branchId,
       childBranchId,
       atSequence: 1,
-      principal: { kind: "player", principalId: LEGACY_ENGINE_TEST_PLAYER_ID },
+      principal: player.principal(ids.mara),
       reason: "mid-conversation retake",
     });
     expect(fork.inheritedEventCount).toBe(1);
@@ -218,7 +218,7 @@ describe.runIf(harness.ready)("E3.4 durable engagements", () => {
         name: "end",
         type: "end_engagement",
         expectedVersion: 1,
-        principal: playerPrincipal(ids.mara),
+        principal: player.principal(ids.mara),
         payload: {
           engagementId: deriveEngagementId(ids.branchId, `cmd-open-${ids.branchId}`),
           reason: "participant_choice",

@@ -47,8 +47,7 @@ import {
 } from "./snapshot-store";
 import {
   expectAccepted,
-  LEGACY_ENGINE_TEST_PLAYER_ID,
-  playerPrincipal,
+  simulationPlayerFixture,
   readBranchEvents,
   seedSimBranch,
   simulationSuiteHarness,
@@ -57,7 +56,7 @@ import {
 /**
  * E2.5 forks, snapshots and audit, plus E5.3 slice 3's item-condition
  * fork/replay parity. Runs on the shared `simulationSuiteHarness` scaffold
- * (probe + legacy-player guard + pool close) with per-test world teardown —
+ * (probe + pool close) with per-test world teardown —
  * every case seeds its own world and none of them read another's rows.
  */
 
@@ -66,8 +65,8 @@ const harness = await simulationSuiteHarness({
   // Selecting from sim_snapshots is itself the from-zero migration check.
   table: "sim_snapshots",
   cleanup: "afterEach",
-  legacyPlayerMode: true,
 });
+const player = simulationPlayerFixture(harness, "branch-store");
 
 const SEED_STORY_SECOND = 57_600;
 
@@ -160,6 +159,7 @@ async function seedCase(ids: CaseIds): Promise<void> {
     links: [],
     placements: [{ actorId: ids.actorId, locationId: ids.locationId, zoneId: ids.zoneId }],
   });
+  await player.anchorBranch(ids.branchId);
 }
 
 function scheduleAt(ids: CaseIds, dueStorySecond: number, uniquenessKey: string, itemIndex = 0) {
@@ -184,7 +184,7 @@ function fork(ids: CaseIds, atSequence: number, childBranchId = newId()) {
     parentBranchId: ids.branchId,
     childBranchId,
     atSequence,
-    principal: { kind: "player", principalId: "player_test" },
+    principal: player.principal(ids.actorId),
     reason: "retake",
   });
 }
@@ -367,7 +367,7 @@ describe.runIf(harness.ready)("E2.5 forks, snapshots, and audit", () => {
       parentBranchId: childId,
       childBranchId: grandchildId,
       atSequence: 3,
-      principal: { kind: "player", principalId: "player_test" },
+      principal: player.principal(ids.actorId),
       reason: "reach-back",
     });
     await submitDurableTransferItem(
@@ -553,7 +553,7 @@ describe.runIf(harness.ready)("E2.5 forks, snapshots, and audit", () => {
         parentBranchId: newId(),
         childBranchId: newId(),
         atSequence: 0,
-        principal: { kind: "player", principalId: "player_test" },
+        principal: player.principal(ids.actorId),
         reason: "retake",
       }),
     ).rejects.toThrow(/unavailable branch/u);
@@ -605,6 +605,7 @@ describe.runIf(harness.ready)("E5.3 slice 3 — item condition fork/replay parit
       links: [],
       placements: [{ actorId, locationId, zoneId }],
     });
+    await player.anchorBranch(branchId);
 
     // Don the garment: the worn-window transition (`buildWornWindowTransition`
     // in lib/simulation/material-condition.ts, wired at transfer time by
@@ -617,7 +618,7 @@ describe.runIf(harness.ready)("E5.3 slice 3 — item condition fork/replay parit
         branchId,
         expectedVersion: 0,
         idempotencyKey: newId(),
-        principal: playerPrincipal(actorId),
+        principal: player.principal(actorId),
         submittedAtWallClock: "2026-07-19T21:00:00.000Z",
         type: "transfer_item",
         schemaVersion: 2,
@@ -658,7 +659,7 @@ describe.runIf(harness.ready)("E5.3 slice 3 — item condition fork/replay parit
       parentBranchId: branchId,
       childBranchId: childId,
       atSequence: don.lastSequence,
-      principal: { kind: "player", principalId: LEGACY_ENGINE_TEST_PLAYER_ID },
+      principal: player.principal(actorId),
       reason: "mid-worn-window retake",
     });
     expect(forkResult.pendingTriggerIds).toHaveLength(1);
@@ -752,13 +753,14 @@ describe.runIf(harness.ready)("#295 — the garment blueprint is a fork-copied s
       links: [],
       placements: [{ actorId, locationId, zoneId }],
     });
+    await player.anchorBranch(branchId);
 
     const childId = newId();
     await forkBranch({
       parentBranchId: branchId,
       childBranchId: childId,
       atSequence: 0,
-      principal: { kind: "player", principalId: LEGACY_ENGINE_TEST_PLAYER_ID },
+      principal: player.principal(actorId),
       reason: "retake",
     });
 
