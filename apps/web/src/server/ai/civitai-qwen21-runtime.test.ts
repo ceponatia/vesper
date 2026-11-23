@@ -366,7 +366,7 @@ describe("Civitai Qwen Image 2.1 transport", () => {
 
     expect(result).toMatchObject({ ok: true, predictionId: "submit-create", sentReferenceCount: 0 });
     expect(result.image?.toString()).toBe("image-bytes");
-    // The echo names the lane, not a checkpoint, so nothing is claimed as run.
+    // A preflight echo does not establish which checkpoint weights executed.
     expect(result).not.toHaveProperty("executedVersionId");
     expect(bodies).toHaveLength(2);
     expect(bodies[0]).toMatchObject({ steps: [{ input: { operation: "createImage", width: 1024, height: 1024, steps: 40 } }] });
