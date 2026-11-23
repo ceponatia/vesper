@@ -4,10 +4,10 @@ import { INTEGRATION_ATTESTATION_META_KEY, integrationWorkerAttestation, require
 /**
  * `app-int` setup, after `apps/web/src/test/setup.ts` (which forces the fake
  * providers). Runs ahead of every integration suite's own imports, so a worker
- * whose environment contradicts its mode fails that suite's collection before
- * any fixture or production module loads. In `strict`/`legacy` mode each test
- * then carries the worker's attestation in its metadata; the unpartitioned
- * `all` view asserts and stamps nothing.
+ * whose strict CI environment lacks database or fake-provider protections
+ * fails that suite's collection before any fixture or production module loads.
+ * Strict workers stamp each test with their attestation. Loose developer runs
+ * retain their normal self-skip behavior without evidence metadata.
  */
 const attestation = integrationWorkerAttestation({
   env: process.env,
