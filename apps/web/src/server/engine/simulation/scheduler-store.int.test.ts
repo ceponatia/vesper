@@ -35,8 +35,7 @@ import {
  * and the pool close come from `simulationSuiteHarness`; the probe reads
  * `sim_triggers`, which is itself the from-zero migration check (an orphaned
  * migration leaves that table absent and every case below fails).
- * `legacyPlayerMode: false`: every command here is scheduler/system-authored, so
- * this suite must keep running without the aggregate-run opt-in flag.
+ * The scheduler and system principals author the commands in this suite.
  */
 
 const mockedTransfer = vi.mocked(submitDurableTransferItem);
@@ -46,7 +45,6 @@ const SEED_STORY_SECOND = 57_600;
 const harness = await simulationSuiteHarness({
   suite: "scheduler-store.int.test",
   table: "sim_triggers",
-  legacyPlayerMode: false,
   cleanup: "afterEach",
 });
 const ready = harness.ready;

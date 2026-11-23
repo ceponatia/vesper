@@ -20,15 +20,12 @@ import {
  * `simulationSuiteHarness` supplies the probe and the pool close; the world's
  * ids are FIXED so this file keeps its own explicit both-ends teardown rather
  * than tracking the id (tracking it too would delete the same world twice).
- * `legacyPlayerMode: false` because every seed command here is authored by the
- * `rollout-seeder` SYSTEM principal — no legacy player fixture is submitted, so
- * this suite must keep running without the aggregate-run opt-in flag.
+ * The `rollout-seeder` system principal authors every seed command.
  */
 
 const harness = await simulationSuiteHarness({
   suite: "rollout-world.int.test",
   table: "sim_worlds",
-  legacyPlayerMode: false,
 });
 const ready = harness.ready;
 

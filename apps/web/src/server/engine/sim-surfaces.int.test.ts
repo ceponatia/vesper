@@ -22,16 +22,12 @@ import { simulationSuiteHarness } from "@/server/test-support";
 // behavioral FIX here: this file's hand-rolled probe had diverged to a plain
 // self-skip with no strict/CI rethrow at all, so an unreachable database
 // reported a silently green suite even under `REQUIRE_INTEGRATION_DB=true`.
-// `legacyPlayerMode: false` is the historical harness option name — the rollout
-// seed runs on a system principal and nothing here submits that player fixture,
-// so the opt-in flag stays irrelevant to this suite. The fixed rollout world is
-// deliberately NOT tracked for teardown: this suite restores the shared clock
+// This suite leaves the fixed rollout world in place and restores the shared clock
 // instead of deleting the world, which lets the other rollout-world suites reuse it.
 
 const harness = await simulationSuiteHarness({
   suite: "sim-surfaces.int.test",
   table: "character_chats",
-  legacyPlayerMode: false,
 });
 const ready = harness.ready;
 
@@ -138,6 +134,4 @@ describe.runIf(ready)("readSimChatMeters integrates to the branch clock (slice 2
 });
 
 // `readSimChatGarments`'s own database-backed cases (#297) live in
-// `simulation/sim-chat-garments.int.test.ts` instead of here. Both files run in
-// CI's strict integration mode; the cases stay in one place rather than being
-// duplicated.
+// `simulation/sim-chat-garments.int.test.ts`. CI runs both suites.
