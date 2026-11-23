@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, notInArray } from "drizzle-orm";
 import sharp from "sharp";
 import type { output as ZodOutput, ZodType } from "zod";
 import {
@@ -19,6 +19,7 @@ import {
   providerDefaultDimensions,
   type ProviderExecutionPolicy,
 } from "@vesper/image-core";
+import { FAL_QWEN3_EDIT_SLUG, FAL_QWEN3_TEXT_SLUG } from "@vesper/image-models";
 import type {
   ProviderInputViolation,
   RenderControlReference,
@@ -86,9 +87,14 @@ export function parseRegistryRows<TSchema extends ZodType>(
   });
 }
 
-/** Every registered model, sort-ordered. Rows are parsed at the trust boundary. */
+/** Retired provider rows stay in storage for provenance and out of the active registry. */
+export function activeImageModelCondition() {
+  return notInArray(imageModels.slug, [FAL_QWEN3_TEXT_SLUG, FAL_QWEN3_EDIT_SLUG]);
+}
+
+/** Every active registered model, sort-ordered. Rows are parsed at the trust boundary. */
 export async function loadImageModels(sink?: DiagnosticSink): Promise<ImageModel[]> {
-  const rows = await db().select().from(imageModels).orderBy(asc(imageModels.sort));
+  const rows = await db().select().from(imageModels).where(activeImageModelCondition()).orderBy(asc(imageModels.sort));
   return parseRegistryRows(
     rows,
     imageModelSchema,
@@ -101,9 +107,13 @@ export async function loadImageModels(sink?: DiagnosticSink): Promise<ImageModel
   );
 }
 
-/** One model by id, unparsed rows dropped. Used by the admin update/delete routes. */
+/** One active model by id, with unparseable rows treated as missing. */
 export async function loadImageModel(id: string): Promise<ImageModel | null> {
-  const [row] = await db().select().from(imageModels).where(eq(imageModels.id, id)).limit(1);
+  const [row] = await db()
+    .select()
+    .from(imageModels)
+    .where(and(eq(imageModels.id, id), activeImageModelCondition()))
+    .limit(1);
   if (!row) return null;
   const parsed = imageModelSchema.safeParse(row);
   return parsed.success ? parsed.data : null;

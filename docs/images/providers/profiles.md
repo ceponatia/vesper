@@ -101,23 +101,21 @@ copying the resolver into another server route; the existing list client continu
 
 ## The seeded standard set
 
-The migrations seed 34 built-in profiles: 27 standard rows, one for each task a model serves, and
-seven curated alternatives that are never a default.
+The active seeded set has 31 built-in profiles: 24 standard rows, one for each task a model
+serves, and seven curated alternatives that are never a default.
 
-| Model                                                                                         | Standard profiles                                                                | Seeded default for               |
-| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------- |
-| `civitai/qwen-image-2.1`                                                                      | `variant-standard`, `scene-standard`                                             | `variant`, `scene`               |
-| `alibaba/qwen-image-3/text-to-image`                                                          | `portrait-standard`                                                              | `portrait`                       |
-| `alibaba/qwen-image-3/edit`                                                                   | `variant-standard`, `scene-standard`                                             | none                             |
-| `qwen/qwen-image-2512`                                                                        | `portrait-standard`, `item-standard`, `location-standard`, `chat-place-standard` | `item`, `location`, `chat_place` |
-| `qwen/qwen-image-edit-2511`                                                                   | `variant-standard`, `scene-standard`, `chat-look-standard`                       | `chat_look`                      |
-| `bytedance/seedream-4.5`, `bytedance/seedream-5-lite`, `wan-video/wan-2.7-image-pro`          | `portrait-standard`, `variant-standard`, `scene-standard`                        | none                             |
-| `stability-ai/stable-diffusion-3.5-large`                                                     | `portrait-standard`                                                              | none                             |
-| `aisha-ai-official/nsfw-flux-dev`, `aisha-ai-official/likereality-pony-v1`, `prunaai/p-image` | `portrait-standard`                                                              | none                             |
-| `nsfw-api/sdxl-pulid`                                                                         | `variant-standard`, `scene-standard`                                             | none                             |
+| Model                                                                                         | Standard profiles                                                                | Seeded default for                           |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------- |
+| `civitai/qwen-image-2.1`                                                                      | `variant-standard`, `scene-standard`                                             | `variant`, `scene`                           |
+| `qwen/qwen-image-2512`                                                                        | `portrait-standard`, `item-standard`, `location-standard`, `chat-place-standard` | `portrait`, `item`, `location`, `chat_place` |
+| `qwen/qwen-image-edit-2511`                                                                   | `variant-standard`, `scene-standard`, `chat-look-standard`                       | `chat_look`                                  |
+| `bytedance/seedream-4.5`, `bytedance/seedream-5-lite`, `wan-video/wan-2.7-image-pro`          | `portrait-standard`, `variant-standard`, `scene-standard`                        | none                                         |
+| `stability-ai/stable-diffusion-3.5-large`                                                     | `portrait-standard`                                                              | none                                         |
+| `aisha-ai-official/nsfw-flux-dev`, `aisha-ai-official/likereality-pony-v1`, `prunaai/p-image` | `portrait-standard`                                                              | none                                         |
+| `nsfw-api/sdxl-pulid`                                                                         | `variant-standard`, `scene-standard`                                             | none                                         |
 
 Owner ruling 2026-10-01: Civitai Qwen Image 2.1 is the `variant` default — reference views and
-portrait variants share that task — and the `scene` default. Every other variant and scene
+portrait variants share that task — and the `scene` default. Every other active variant and scene
 profile stays an enabled, non-default choice. Both 2.1 profiles store only the `1K` tier in
 `controlDefaults`, so every sampling control is blank and the lane sends the model's official
 recipe. They also store a `timeoutMs` of 900 seconds, the profile ceiling: a Civitai budget is
@@ -165,6 +163,9 @@ or pinned; Wan's 2K tier is effective the moment the profile is picked, because 
 negotiation needs no binding.
 
 ## Profile resolution is a five-step degrade
+
+Profiles on retired provider rows are outside the candidate set. A saved profile id, model
+id, or slug for one resolves through the same fallback as any unavailable choice.
 
 The stored value may be a profile id, a model id, a model slug, or a dead value from before any
 of this existed, so `resolveImageProfile` degrades:

@@ -2930,10 +2930,17 @@ describe.skipIf(!ready)("migration 0152 — Civitai Qwen Image 2.1 becomes the v
   ];
 
   it.each(NO_LANE_CASES)("changes nothing, the current defaults included, when the row is %s", async (_label, damage) => {
-    // 0135's fal Qwen Image 3 pair: the fresh-database defaults before 0152.
+    // 0135's Fal Qwen Image 3 pair: the fresh-database defaults before 0152.
+    // 0157 retires these rows in the migrated registry, so this historical
+    // replay fixture restores only the two profiles 0135 had enabled.
     const previousDefaults = { variant: "imgprfqwen3provariantaaaa", scene: "imgprfqwen3prosceneaaaaaa" };
+    const historicalFalProfiles = [previousDefaults.variant, previousDefaults.scene];
     const modelRow = () => db().select().from(imageModels).where(eq(imageModels.slug, CIVITAI_QWEN_IMAGE_21_SLUG));
     try {
+      await db()
+        .update(imageModelProfiles)
+        .set({ enabled: true, isDefault: false })
+        .where(inArray(imageModelProfiles.id, historicalFalProfiles));
       await rewindToBeforeDefaults(previousDefaults);
       await damage();
       const modelBefore = await modelRow();
@@ -2946,6 +2953,10 @@ describe.skipIf(!ready)("migration 0152 — Civitai Qwen Image 2.1 becomes the v
       expect(await enabledDefaults("variant")).toEqual([previousDefaults.variant]);
       expect(await enabledDefaults("scene")).toEqual([previousDefaults.scene]);
     } finally {
+      await db()
+        .update(imageModelProfiles)
+        .set({ enabled: false, isDefault: false })
+        .where(inArray(imageModelProfiles.id, historicalFalProfiles));
       await restoreQwen21Row();
     }
   });

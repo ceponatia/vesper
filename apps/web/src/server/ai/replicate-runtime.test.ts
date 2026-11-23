@@ -15,6 +15,7 @@ import {
 import { CIVITAI_KLEIN_4B_VERSION_ID } from "./civitai-runtime";
 import {
   disableSafetyChecker,
+  hasAnyImageProvider,
   hasReplicate,
   hasImageProviderForModel,
   providerInputRequest,
@@ -23,6 +24,8 @@ import {
   replicateClient,
   resetReplicateRuntimeForTesting,
   resolveReplicateConfig,
+  type PreviewedImageModelRequest,
+  type PreviewImageModelRequest,
 } from "./replicate-runtime";
 
 /**
@@ -50,6 +53,12 @@ function withEnv(values: Partial<Record<(typeof ENV_KEYS)[number], string>>): vo
     else process.env[key] = value;
   }
   resetReplicateRuntimeForTesting();
+}
+
+function requirePreview(input: PreviewImageModelRequest): PreviewedImageModelRequest {
+  const preview = previewImageModelRequest(input);
+  if (preview === null) throw new Error("expected an active model preview");
+  return preview;
 }
 
 afterEach(() => {
@@ -159,11 +168,13 @@ describe("provider-aware image routing", () => {
     probedVersionId: CIVITAI_KLEIN_LEGACY_VERSION_ID,
   });
 
-  it("checks the credential for the selected model and qualifies its persisted identity", () => {
+  it("keeps retired Fal identities unavailable while qualifying their persisted identity", () => {
     withEnv({ FAL_API_KEY: "fal_live" });
-    expect(hasImageProviderForModel(falModel)).toBe(true);
+    expect(hasImageProviderForModel(falModel)).toBe(false);
     expect(hasImageProviderForModel(civitaiModel)).toBe(false);
     expect(hasImageProviderForModel("owner/replicate-model")).toBe(false);
+    expect(hasAnyImageProvider()).toBe(false);
+    expect(replicateClient().configured).toBe(false);
     expect(qualifiedImageModelIdentity(falModel)).toBe(`fal/${FAL_QWEN3_EDIT_SLUG}`);
 
     withEnv({ CIVITAI_API_TOKEN: "civitai_live" });
@@ -173,29 +184,25 @@ describe("provider-aware image routing", () => {
     expect(qualifiedImageModelIdentity(null)).toBe("replicate/none");
   });
 
-  it("previews the same fal wire shape as send, with ordered placeholder references", () => {
-    const preview = previewImageModelRequest({
+  it("refuses retired Fal preview and dispatch without sending a provider request", async () => {
+    withEnv({ FAL_API_KEY: "fal_live", REPLICATE_API_TOKEN: "replicate_live" });
+    const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected provider request"));
+
+    expect(previewImageModelRequest({
       model: falModel,
       prompt: "change the jacket",
       referenceCount: 2,
       aspect: "3:4",
       controlInput: { image_size: "2K", seed: 7 },
-    });
-    expect(preview.request).toMatchObject({
-      prompt: "change the jacket",
-      image_size: { width: 1536, height: 2048 },
-      seed: 7,
-      image_urls: [
-        "https://placeholder.invalid/reference-1",
-        "https://placeholder.invalid/reference-2",
-      ],
-    });
-    expect(preview.request).not.toHaveProperty("aspect_ratio");
-    expect(preview.sentShape).toEqual({ field: "image_size", value: { width: 1536, height: 2048 } });
+    })).toBeNull();
+
+    await expect(replicateClient().runRegistryImageModel(falModel, { prompt: "change the jacket" }))
+      .resolves.toEqual({ ok: false, error: "Fal image models are disabled" });
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("previews Civitai's v2 Klein workflow rather than a Replicate payload", () => {
-    const preview = previewImageModelRequest({
+    const preview = requirePreview({
       model: civitaiModel,
       prompt: "studio portrait",
       referenceCount: 2,
@@ -234,7 +241,7 @@ describe("provider-aware image routing", () => {
   });
 
   it("passes Civitai v2's nested required prompt to the generic descriptor gate", () => {
-    const preview = previewImageModelRequest({
+    const preview = requirePreview({
       model: civitaiModel,
       prompt: "studio portrait",
       referenceCount: 0,
@@ -268,7 +275,7 @@ describe("provider-aware image routing", () => {
   });
 
   it("keeps the captured legacy preview on Civitai's text-only website graph", () => {
-    const preview = previewImageModelRequest({
+    const preview = requirePreview({
       model: legacyCivitaiModel,
       prompt: "adult studio portrait",
       referenceCount: 0,
@@ -441,7 +448,7 @@ describe("provider-aware image routing", () => {
   });
 
   it("previews a Qwen Image 2.1 create by size and an edit by pixel budget", () => {
-    const create = previewImageModelRequest({
+    const create = requirePreview({
       model: qwen21Model,
       prompt: "studio portrait",
       referenceCount: 0,
@@ -457,7 +464,7 @@ describe("provider-aware image routing", () => {
     expect(create.sentShape).toEqual({ field: "width,height", value: "1920x1280" });
 
     // An edit takes no output shape: the provider sizes it from the reference.
-    const edit = previewImageModelRequest({
+    const edit = requirePreview({
       model: qwen21Model,
       prompt: "change the jacket",
       referenceCount: 2,
@@ -490,7 +497,7 @@ describe("provider-aware image routing", () => {
         ],
       },
     });
-    const edit = previewImageModelRequest({
+    const edit = requirePreview({
       model: descriptorModel,
       prompt: "change the jacket",
       referenceCount: 1,

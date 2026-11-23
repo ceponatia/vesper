@@ -11,6 +11,7 @@ import {
   resolveImageProfileForTask,
   updateImageModelProfile,
 } from "./model-profiles";
+import { loadImageModels } from "./models";
 
 /**
  * The profile registry against a migrated database. Two jobs:
@@ -41,17 +42,24 @@ const FIXTURE_PROFILE_IDS = [FIXTURE_OK_PROFILE_ID, FIXTURE_BAD_PROFILE_ID];
 
 /**
  * The seeded rows, as the migrations wrote them. 0134 added six Qwen Image 3
- * profiles, then 0135 converted that regular/Pro fiction into fal's real
+ * profiles, then 0135 converted that regular/Pro fiction into Fal's real
  * operation split: one portrait text-to-image profile plus variant and scene
  * edit profiles. Three obsolete cross-operation profiles are deleted, leaving 32;
  * 0152 adds the Civitai Qwen Image 2.1 variant and scene profiles, making 34.
+ * 0157 retires the three Fal profiles from the active registry while retaining
+ * their stored rows as historical provenance.
  */
-const SEEDED_PROFILE_COUNT = 34;
+const ACTIVE_SEEDED_PROFILE_COUNT = 31;
 const QWEN_GENERATE = "qwen/qwen-image-2512";
 const QWEN_EDIT = "qwen/qwen-image-edit-2511";
 const QWEN_3_TEXT = "alibaba/qwen-image-3/text-to-image";
 const QWEN_3_EDIT = "alibaba/qwen-image-3/edit";
 const QWEN_21 = CIVITAI_QWEN_IMAGE_21_SLUG;
+const FAL_PROFILE_IDS = [
+  "imgprfqwen3portraitaaaaaa",
+  "imgprfqwen3provariantaaaa",
+  "imgprfqwen3prosceneaaaaaa",
+] as const;
 
 /**
  * The 0107 curated rows, pinned individually: which model each hangs off, the
@@ -128,18 +136,46 @@ async function insertFixtureProfile(id: string, label: string): Promise<void> {
 }
 
 describe.skipIf(!ready)("seeded image model profiles", () => {
-  it("the migrations seeded 34 built-in profiles, in sort order, all parseable", async () => {
+  it("keeps 31 active built-in profiles in sort order, all parseable", async () => {
     const sink = new DiagnosticCollector();
     const profiles = await loadImageModelProfiles(sink);
     const builtin = profiles.filter((profile) => profile.builtin);
 
-    expect(builtin).toHaveLength(SEEDED_PROFILE_COUNT);
+    expect(builtin).toHaveLength(ACTIVE_SEEDED_PROFILE_COUNT);
     expect(builtin.every((profile) => profile.enabled)).toBe(true);
     // The loader orders by `sort`, and the resolver's "first offered profile" step
     // depends on that being true at the boundary rather than in the caller.
     const sorts = profiles.map((profile) => profile.sort);
     expect([...sorts].sort((a, b) => a - b)).toEqual(sorts);
     expect(sink.items.filter((d) => d.code === "image_profile.row_invalid")).toEqual([]);
+  });
+
+  it("retains Fal provenance while excluding its models and profiles from active selection", async () => {
+    const activeModels = await loadImageModels();
+    const activeProfiles = await loadImageModelProfiles();
+    const storedFalModels = await db()
+      .select({
+        id: imageModels.id,
+        slug: imageModels.slug,
+        forPortrait: imageModels.forPortrait,
+        forVariant: imageModels.forVariant,
+        forScene: imageModels.forScene,
+      })
+      .from(imageModels)
+      .where(inArray(imageModels.slug, [QWEN_3_TEXT, QWEN_3_EDIT]));
+    const storedFalProfiles = await db()
+      .select({ id: imageModelProfiles.id, enabled: imageModelProfiles.enabled, isDefault: imageModelProfiles.isDefault })
+      .from(imageModelProfiles)
+      .where(inArray(imageModelProfiles.id, [...FAL_PROFILE_IDS]));
+
+    const activeSlugs = activeModels.map((model) => model.slug);
+    const activeProfileIds = activeProfiles.map((profile) => profile.id);
+    for (const slug of [QWEN_3_TEXT, QWEN_3_EDIT]) expect(activeSlugs).not.toContain(slug);
+    for (const profileId of FAL_PROFILE_IDS) expect(activeProfileIds).not.toContain(profileId);
+    expect(storedFalModels).toHaveLength(2);
+    expect(storedFalModels.every((model) => !model.forPortrait && !model.forVariant && !model.forScene)).toBe(true);
+    expect(storedFalProfiles.map((profile) => profile.id).sort()).toEqual([...FAL_PROFILE_IDS].sort());
+    expect(storedFalProfiles.every((profile) => !profile.enabled && !profile.isDefault)).toBe(true);
   });
 
   it("carries exactly one enabled default per seeded task and never two for any task", async () => {
@@ -159,12 +195,12 @@ describe.skipIf(!ready)("seeded image model profiles", () => {
     }
   });
 
-  // The global defaults after 0152. Portrait creation is fal text-to-image;
+  // The global defaults after 0157. Portrait creation is Replicate Qwen 2512;
   // variant/reference-view and scene work are Civitai Qwen Image 2.1.
   // Item/location/chat-place stay on Qwen 2512 and chat-look keeps its
   // dedicated Qwen 2511 path.
   const anchorExpectations: ReadonlyArray<readonly [ImageProfileTask, string]> = [
-    ["portrait", QWEN_3_TEXT],
+    ["portrait", QWEN_GENERATE],
     ["item", QWEN_GENERATE],
     ["location", QWEN_GENERATE],
     ["chat_place", QWEN_GENERATE],
@@ -192,10 +228,7 @@ describe.skipIf(!ready)("seeded image model profiles", () => {
         .filter((candidate) => candidate.profile.builtin)
         .map((candidate) => candidate.model.slug);
 
-    // Prompt-only fal Qwen 3 leads portrait creation; the edit endpoint is not a
-    // fake generate option and therefore does not appear in this lane.
     expect(await offeredSlugs("portrait")).toEqual([
-      QWEN_3_TEXT,
       QWEN_GENERATE,
       "bytedance/seedream-4.5",
       "bytedance/seedream-5-lite",
@@ -208,12 +241,10 @@ describe.skipIf(!ready)("seeded image model profiles", () => {
       QWEN_GENERATE,
       "stability-ai/stable-diffusion-3.5-large",
     ]);
-    // Civitai Qwen Image 2.1 leads scene work; the fal edit endpoint that was the
-    // default before it, the prior instruction editors and the curated choices
-    // all remain offered.
+    // Civitai Qwen Image 2.1 leads scene work; the instruction editors and
+    // curated choices remain offered.
     expect(await offeredSlugs("scene")).toEqual([
       QWEN_21,
-      QWEN_3_EDIT,
       QWEN_EDIT,
       "bytedance/seedream-4.5",
       "bytedance/seedream-5-lite",
@@ -225,7 +256,6 @@ describe.skipIf(!ready)("seeded image model profiles", () => {
     ]);
     expect(await offeredSlugs("variant")).toEqual([
       QWEN_21,
-      QWEN_3_EDIT,
       QWEN_EDIT,
       "bytedance/seedream-4.5",
       "bytedance/seedream-5-lite",
@@ -267,16 +297,10 @@ describe.skipIf(!ready)("seeded image model profiles", () => {
     expect(sink.items.filter((d) => d.code === "image_profile.row_invalid")).toEqual([]);
   });
 
-  // The curated control defaults, plus the Qwen 3 trial-cost ruling. The fal
-  // portrait/variant/scene profiles all start at 1K; 2K remains selectable in the
-  // Admin Image Generator through the model's resolutionTier capability.
-  it("carries the curated control defaults and the fal Qwen 3 1K production defaults", async () => {
+  it("carries the curated control defaults for active profiles", async () => {
     const profiles = await loadImageModelProfiles();
     const byId = new Map(profiles.map((profile) => [profile.id, profile]));
 
-    expect(byId.get("imgprfqwen3portraitaaaaaa")?.controlDefaults).toMatchObject({ resolution: "1K" });
-    expect(byId.get("imgprfqwen3provariantaaaa")?.controlDefaults).toMatchObject({ resolution: "1K" });
-    expect(byId.get("imgprfqwen3prosceneaaaaaa")?.controlDefaults).toMatchObject({ resolution: "1K" });
     expect(byId.get("imgprf2512portfastaaaaaa")?.controlDefaults).toMatchObject({ steps: 28 });
     expect(byId.get("imgprf2512portqualityaaa")?.controlDefaults).toMatchObject({ steps: 50 });
     expect(byId.get("imgprf2512portqualityaaa")?.providerOverrides).toEqual({ go_fast: false });
@@ -328,6 +352,31 @@ describe.skipIf(!ready)("seeded image model profiles", () => {
     expect(warned[0]?.severity).toBe("warn");
     expect(warned[0]?.context).toMatchObject({ task: "scene", stored: "venice-hidream" });
   });
+
+  it.each([
+    ["portrait profile", "portrait", "imgprfqwen3portraitaaaaaa", QWEN_GENERATE],
+    ["portrait model id", "portrait", "imgmdlqwenimage3aaaaaaa", QWEN_GENERATE],
+    ["portrait model slug", "portrait", QWEN_3_TEXT, QWEN_GENERATE],
+    ["variant profile", "variant", "imgprfqwen3provariantaaaa", QWEN_21],
+    ["scene profile", "scene", "imgprfqwen3prosceneaaaaaa", QWEN_21],
+    ["edit model slug", "scene", QWEN_3_EDIT, QWEN_21],
+  ] as const)(
+    "degrades a retired Fal %s stored pick to its active task default",
+    async (_label, task, stored, expectedSlug) => {
+      const sink = new DiagnosticCollector();
+      const resolved = await resolveImageProfileForTask(task, stored, sink);
+
+      expect(resolved?.model.slug).toBe(expectedSlug);
+      expect(resolved?.profile.isDefault).toBe(true);
+      expect(sink.items).toContainEqual(
+        expect.objectContaining({
+          code: "image_profile.pick_unavailable",
+          severity: "warn",
+          context: expect.objectContaining({ task, stored }),
+        }),
+      );
+    },
+  );
 
   it("degrades a real profile id belonging to another task, rather than honoring it", async () => {
     // The portrait profile is a live row, so this is not a "row is gone" case: it is
@@ -458,7 +507,7 @@ describe.skipIf(!ready)("profile registry resilience and cascade", () => {
     const profiles = await loadImageModelProfiles(sink);
 
     expect(profiles.map((profile) => profile.id)).not.toContain(FIXTURE_BAD_PROFILE_ID);
-    expect(profiles.filter((profile) => profile.builtin)).toHaveLength(SEEDED_PROFILE_COUNT);
+    expect(profiles.filter((profile) => profile.builtin)).toHaveLength(ACTIVE_SEEDED_PROFILE_COUNT);
     const warned = sink.items.filter((d) => d.code === "image_profile.row_invalid");
     expect(warned).toHaveLength(1);
     expect(warned[0]?.severity).toBe("warn");
@@ -491,6 +540,6 @@ describe.skipIf(!ready)("profile registry resilience and cascade", () => {
       .where(inArray(imageModelProfiles.id, FIXTURE_PROFILE_IDS));
     expect(survivors).toEqual([]);
     // And the seeded set is untouched by any of it.
-    expect((await loadImageModelProfiles()).filter((profile) => profile.builtin)).toHaveLength(SEEDED_PROFILE_COUNT);
+    expect((await loadImageModelProfiles()).filter((profile) => profile.builtin)).toHaveLength(ACTIVE_SEEDED_PROFILE_COUNT);
   });
 });

@@ -485,6 +485,15 @@ export async function prepareGeneratorRequest(
     controlInput: plan.controlInput,
     policy: IMAGE_GENERATOR_RENDER_POLICY,
   });
+  if (!preview) {
+    return await refuse(
+      row,
+      imageGeneratorDiagnosticCode("model_missing"),
+      `no active image model matches ${sentModel.slug}`,
+      sink,
+      { columns },
+    );
+  }
   const sentRequest = preview.request;
   const recordedShape: PlannedShape = {
     ...plannedShape,
