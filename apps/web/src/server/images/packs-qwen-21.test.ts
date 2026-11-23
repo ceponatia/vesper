@@ -1,3 +1,4 @@
+import { activeImagePromptBinding } from "@vesper/image-core";
 import { describe, expect, it } from "vitest";
 import {
   qwenImage21Bindings,
@@ -83,6 +84,19 @@ describe("replicate/qwen-image-2.1-lora prompt-pack bindings", () => {
       expect(binding.status).toBe("active");
       expect(binding.positivePackVersionId).toBe(qwenImage21PositivePack.id);
       expect(binding.negativePackVersionId).toBe(qwenImage21NegativePack.id);
+    }
+  });
+
+  it("registers every manual-profile tuple for prompt resolution", () => {
+    for (const binding of qwenImage21ReplicateLoraBindings) {
+      expect(
+        activeImagePromptBinding({
+          modelSlug: binding.modelSlug,
+          task: binding.task,
+          profileKey: binding.profileKey,
+          promptStrategy: binding.promptStrategy,
+        })?.id,
+      ).toBe(binding.id);
     }
   });
 
