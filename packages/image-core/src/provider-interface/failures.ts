@@ -45,7 +45,7 @@ const TRANSIENT =
  * and earn a pointless retry — which is what happened on 2026-08-05 when the
  * Replicate balance ran out mid-test.
  */
-const BILLING = /insufficient credit|payment required|\b402\b|billing/;
+const BILLING = /insufficient credit|payment required|\b402\b|billing|\(civitai_http_402; retry=never\)/;
 // A numeric segment of a Civitai AIR diagnostic can equal 402. Exclude that
 // identifier when looking for HTTP billing status or a billing message.
 const CIVITAI_RESOURCE_DIAGNOSTIC = / resourceurn=urn:air:[a-z0-9]+:[a-z0-9]+:civitai:\d+@\d+(?:\+\d+)?\.(?= |$)/g;
