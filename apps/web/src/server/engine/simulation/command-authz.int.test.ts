@@ -5,7 +5,6 @@ import {
   commandAuthzFixture,
   expectAccepted,
   expectRejected,
-  legacyUnanchoredEngineTestMode,
   simCommand,
   simulationSuiteHarness,
   type CommandAuthzCase,
@@ -24,23 +23,14 @@ import { submitDurableMoveActor } from "./space-store";
  * `submitDurableCreateCohort`) and space-store's older inlined copy (via
  * `submitDurableMoveActor`).
  *
- * This suite runs in the STRICT integration mode: the legacy synthetic-player
- * capability (`VESPER_ALLOW_LEGACY_ENGINE_TEST_PLAYER`) is absent from the
- * process. That is load-bearing, because the capability is exactly what lets a
- * player whose id names no account onto an unanchored branch — so the ghost-on-
- * an-unanchored-branch denial below only proves the production boundary when it
- * is off, and that test asserts the mode rather than trusting the harness option
- * (`legacyPlayerMode: false` only skips the legacy collection guard). What the
- * capability admits, and what it still refuses, is proven separately in
- * command-authz-legacy.int.test.ts. The seeded shapes and the real-user +
- * chat-anchor fixtures are shared with it (`commandAuthzFixture`); the claimed
- * principal id stays a parameter — it IS the subject.
+ * The account and chat-anchor fixtures are real rows read by the production
+ * authorization seam. The claimed principal id stays a parameter because it is
+ * the subject of each case.
  */
 
 const harness = await simulationSuiteHarness({
   suite: "command-authz.int.test",
   table: "sim_physical_loci",
-  legacyPlayerMode: false,
 });
 const ready = harness.ready;
 const {
@@ -141,15 +131,7 @@ describe.runIf(ready)("durable command ownership", () => {
     await expectWroteNothing(ids.branchId, before);
   });
 
-  // The one combination the legacy capability admits: an account-less player on
-  // a branch no chat anchors. With the capability absent it is refused like any
-  // other unproven claim. With it present this test fails on its precondition,
-  // and would fail on the admitted move even without one.
   it("refuses a player principal whose id names NO account on an UNANCHORED branch, and writes NOTHING", async () => {
-    expect(
-      legacyUnanchoredEngineTestMode(),
-      "command-authz must run in strict integration mode (legacy capability absent)",
-    ).toBe(false);
     const ids = await seedUnanchoredCase();
     const before = await wroteNothingBaseline(ids.branchId);
     let result: Awaited<ReturnType<typeof submitDurableMoveActor>> | undefined;

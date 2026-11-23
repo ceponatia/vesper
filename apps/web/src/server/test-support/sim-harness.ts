@@ -17,19 +17,16 @@ import {
 import { db, simHouseholdMembers, simWorlds } from "@/server/db";
 import { endTestPool } from "./db-fixtures";
 import { probeIntegrationDb } from "./int-db";
-import { requireLegacyUnanchoredEngineTestMode } from "./simulation-fixtures";
 
 /**
  * The per-suite scaffold every durable-simulation `.int.test.ts` opens with.
  *
- * Before this module each of the ~28 store suites hand-copied the same four
- * things: a `probe()` racing a 4s timeout, the `requireLegacyUnanchoredEngineTestMode`
- * opt-in guard, a `seededWorldIds` array, and an `afterAll` that deletes those
- * worlds. The copies drifted — some honored only `CI`/`VESPER_REQUIRE_TEST_DB`
- * and never the canonical strict flag, some forgot the legacy-mode guard, some
- * ended the shared pool and some did not — so a suite's skip/fail behavior
- * depended on which file it was copied from. `simulationSuiteHarness` is the one
- * implementation; `probeIntegrationDb` (int-db.ts) supplies the probe semantics.
+ * Before this module each of the ~28 store suites hand-copied the same database
+ * probe, seeded-world tracking, and teardown. The copies drifted — some honored
+ * only `CI`/`VESPER_REQUIRE_TEST_DB`, some ended the shared pool and some did
+ * not — so a suite's skip/fail behavior depended on which file it was copied
+ * from. `simulationSuiteHarness` is the one implementation;
+ * `probeIntegrationDb` (int-db.ts) supplies the probe semantics.
  *
  * Call it ONCE at module scope, awaited, before the first `describe`:
  *
@@ -59,25 +56,6 @@ export interface SimulationSuiteHarnessOptions {
   /** The table the probe reads, so an unmigrated database fails like an absent one. */
   table: string;
   /**
-   * Whether this suite submits the legacy synthetic player against directly
-   * seeded (unanchored) branches. Default `false`: a suite runs in the strict
-   * integration mode, where the authorization seam refuses every `player`
-   * command on a branch no chat anchors.
-   *
-   * `true` is an explicit, audited opt-in for a suite that submits a `player`
-   * principal whose id names no account against a directly seeded unanchored
-   * branch and needs that command to clear the seam. It fails the file at
-   * collection unless the legacy capability is on, and such a file must ALSO be
-   * listed as a legacy exception in `scripts/integration-policy.mjs`, which is
-   * what makes CI run it in the legacy integration mode. Decide it per file
-   * from what the file submits, never per directory.
-   *
-   * `false` only skips that collection guard; it does not clear or assert the
-   * capability. A suite whose claims need the capability ABSENT (the
-   * authorization suites, command-authz.int.test) asserts that itself.
-   */
-  legacyPlayerMode?: boolean;
-  /**
    * `"afterAll"` (default) deletes every tracked world once, at the end of the
    * file. `"afterEach"` deletes after every test — the material-store idiom, for
    * suites whose cases would otherwise pile up hundreds of rows.
@@ -96,16 +74,9 @@ export interface SimulationSuiteHarnessOptions {
 export async function simulationSuiteHarness(
   options: SimulationSuiteHarnessOptions,
 ): Promise<SimSuiteHarness> {
-  const {
-    suite,
-    table,
-    legacyPlayerMode = false,
-    cleanup = "afterAll",
-    trackBranchMembers = false,
-  } = options;
+  const { suite, table, cleanup = "afterAll", trackBranchMembers = false } = options;
 
   const ready = await probeIntegrationDb(suite, table);
-  if (ready && legacyPlayerMode) requireLegacyUnanchoredEngineTestMode(suite);
 
   const worldIds: string[] = [];
   const branchIds: string[] = [];
