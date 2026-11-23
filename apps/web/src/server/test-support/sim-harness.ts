@@ -17,11 +17,7 @@ import {
 import { db, simHouseholdMembers, simWorlds } from "@/server/db";
 import { endTestPool } from "./db-fixtures";
 import { probeIntegrationDb } from "./int-db";
-import {
-  legacyEngineTestPlayerPrincipal,
-  requireLegacyUnanchoredEngineTestMode,
-  type LegacyEngineTestPlayerPrincipal,
-} from "./simulation-fixtures";
+import { requireLegacyUnanchoredEngineTestMode } from "./simulation-fixtures";
 
 /**
  * The per-suite scaffold every durable-simulation `.int.test.ts` opens with.
@@ -176,18 +172,6 @@ export const systemPrincipal: SimTestPrincipal = {
   principalId: "sim-scheduler",
   controlledActorIds: [],
 };
-
-/**
- * The legacy synthetic player, controlling exactly one actor. Its id comes from
- * `LEGACY_ENGINE_TEST_PLAYER_ID` (simulation-fixtures), so the fixture id has one
- * definition. The authorization seam admits it on an unanchored branch only in
- * the legacy integration mode (it admits ANY id that names no account there, not
- * just this one), so a suite submitting it must pass `legacyPlayerMode: true`
- * and be a listed legacy exception.
- */
-export function playerPrincipal(actorId: string): LegacyEngineTestPlayerPrincipal {
-  return legacyEngineTestPlayerPrincipal([actorId]);
-}
 
 /** An NPC policy principal driving one actor. */
 export function npcPrincipal(actorId: string): SimTestPrincipal {
