@@ -33,6 +33,7 @@ import {
   simCommand,
   simulationPlayerFixture,
   simulationSuiteHarness,
+  type SimTestPrincipal,
 } from "@/server/test-support";
 
 /**
@@ -203,13 +204,10 @@ async function seedCorpusCase(options: CorpusSeedOptions = {}): Promise<CorpusCa
   return ids;
 }
 
-interface CorpusPrincipal {
-  kind: "npc_policy" | "storyteller" | "system";
-  principalId: string;
-  controlledActorIds: string[];
-}
-
-function principalFor(kind: CorpusPrincipal["kind"], controlledActorIds: string[]): CorpusPrincipal {
+function principalFor(
+  kind: "npc_policy" | "storyteller" | "system",
+  controlledActorIds: string[],
+): SimTestPrincipal {
   return { kind, principalId: `${kind}-1`, controlledActorIds };
 }
 
@@ -217,7 +215,7 @@ function command(
   ids: CorpusCase,
   name: string,
   type: string,
-  principal: CorpusPrincipal,
+  principal: SimTestPrincipal,
   payload: Record<string, unknown>,
 ) {
   return simCommand({ branchId: ids.branchId, name, type, principal, payload });
@@ -611,7 +609,7 @@ describe.runIf(harness.ready)("Gate 3 scenario corpus", () => {
     // and witnessed — basis `forced`, never silently upgraded to permission.
     const permissive = await seedCorpusCase({ permitsTrespass: true, playerZone: "doorstep" });
     const bargeIn = await submitDurableAttemptEntry(
-      command(permissive, "barge-in", simulationPlayer.principal(permissive.player), {
+      command(permissive, "barge-in", "attempt_entry", simulationPlayer.principal(permissive.player), {
         actorId: permissive.player,
         linkId: permissive.frontDoor,
         forced: true,
