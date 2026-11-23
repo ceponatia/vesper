@@ -23,21 +23,13 @@ The root `vitest.config.ts` declares two application projects:
 | `app`     | `apps/web/src/**` and `scripts/**`, excluding integration   | `apps/web/src/test/setup.ts` |
 | `app-int` | `apps/web/src/**` and `scripts/**` `*.int.test.ts` files    | `apps/web/src/test/setup.ts` |
 
-The root `pnpm test` script remains the developer-facing composition of the `app` project followed by every workspace package's own `test` script. `pnpm test:watch` watches the root `app` project only. CI does not execute either command as one serial job: it runs the `app` project in two Vitest shards and runs package-owned suites in a separate job. Every package owns its `vitest.config.ts`; adding a package does not add a root Vitest project or a root script entry.
+The root `pnpm test` script remains the developer-facing composition of the `app` project followed by every workspace package's own `test` script. `pnpm test:watch` watches the root `app` project only. CI runs the `app` project in two Vitest shards and the package-owned suites in a separate job. Every package owns its `vitest.config.ts`; adding a package does not add a root Vitest project or a root script entry.
 
 `apps/web` has no `test` script. Its tests already belong to the root `app` and `app-int` projects, and a recursive app script would collect them twice or run them from the wrong directory. The root directory matters because repository tripwires locate source through `process.cwd()`, and `scripts/**` tests share the application alias and setup.
 
 Application setup forces `AI_FAKE=1` and removes live provider credentials. Package configurations have no application setup and no `@/` alias; package tests resolve workspace dependencies through installed workspace links.
 
-The integration inventory has two modes and two shards. GitHub Actions is the complete execution route:
-
-| Route                                      | Selection                                                                |
-| ------------------------------------------ | ------------------------------------------------------------------------ |
-| GitHub Actions integration job             | Every discovered suite in strict and legacy modes, each split in shards |
-| `node scripts/ci-integration.mjs --mode=…` | One CI-owned mode and shard on its own database                          |
-| `pnpm census:integration`                  | Policy census with discovered suites, strict/legacy partition, problems |
-
-The strict and legacy modes run in separate processes because legacy-fixture suites require the legacy capability, while strict suites assert that the capability is denied. The GitHub Actions integration job runs both modes for every shard. [Integration modes](#integration-modes) owns the partition.
+GitHub Actions runs the complete integration inventory in strict and legacy modes, each split into shards. `pnpm census:integration` reports the discovered suites, their mode partition, and policy problems without running the integration tests. [Integration modes](#integration-modes) owns the partition.
 
 ## Test layers
 
