@@ -32,6 +32,17 @@ describe("classifyImageFailureMessage", () => {
     expect(isBillingFailureMessage("replicate 503: service unavailable")).toBe(false);
   });
 
+  it("does not mistake a Civitai resource file ID for HTTP billing status", () => {
+    const denied =
+      "Civitai preflight failed (civitai_http_400; retry=never). resourceUrn=urn:air:qwen21:diffusionmodel:civitai:1234@5678+402. Do not repeat this request with the same input.";
+
+    expect(isBillingFailureMessage(denied)).toBe(false);
+    expect(classifyImageFailureMessage(denied)).toBe("other");
+    expect(isBillingFailureMessage(
+      "Civitai submit failed (civitai_http_402; retry=never). Do not repeat this request with the same input.",
+    )).toBe(true);
+  });
+
   /**
    * PROTECTS (#673): a message that states its OWN retry disposition as
    * deliberate, never, or reconcile must never be read as transient, even

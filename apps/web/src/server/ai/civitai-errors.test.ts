@@ -205,9 +205,6 @@ describe("Civitai error contract", () => {
     const failure = civitaiHttpFailure(400, "preflight", false, [], false, details);
 
     expect(failure.message).toContain("resourceUrn=urn:air:qwen21:diffusionmodel:civitai:1234@5678+402.");
-    expect(classifyImageFailureMessage(failure.message)).toBe("other");
-    expect(isBillingFailureMessage(failure.message)).toBe(false);
-    expect(isBillingFailureMessage(civitaiHttpFailure(402, "submit", false).message)).toBe(true);
   });
 
   it("drops unrecognized resource text and invalid trace IDs", () => {
