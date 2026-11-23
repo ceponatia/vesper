@@ -270,8 +270,8 @@ truth.
 The admin-only **Image Generator is intentionally different**: it is a freeform
 bench over the active model registry rather than a player task-profile picker. It derives its
 controls from the selected row's currently probed capability record and pins the
-chosen provider version for the run. A model being absent from ordinary player
-pickers therefore does **not** mean the Image Generator cannot run it.
+chosen provider version for the run. Active models without any player-facing
+profiles can still run in the Image Generator.
 
 ## Keeping these current
 

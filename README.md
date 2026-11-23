@@ -21,7 +21,7 @@ Vesper is an LLM-powered, romance-first character roleplay app. You forge charac
 - **Database:** Postgres 17 + pgvector, via Drizzle ORM (SQL migrations, no `drizzle-kit push`)
 - **Auth:** Better Auth (self-service sign-up is off by default)
 - **Text models:** OpenRouter, plus Featherless for a narrator-only model lane
-- **Image models:** Replicate, plus fal.ai (Qwen Image 3); models are registry rows managed from an admin page, not environment variables
+- **Image models:** Replicate and Civitai. Admins manage model rows in the [image registry](docs/images/providers/README.md).
 - **Testing:** Vitest 4
 - **CI/CD:** GitHub Actions on GitHub-hosted runners; production deploys to Fly, with Neon hosting the production database
 

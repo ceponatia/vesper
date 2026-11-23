@@ -192,14 +192,13 @@ export function imageModelSentShape(input: {
   };
 }
 
-export function previewImageModelRequest(input: PreviewImageModelRequest): PreviewedImageModelRequest {
+/** A retired provider has no request to preview. */
+export function previewImageModelRequest(input: PreviewImageModelRequest): PreviewedImageModelRequest | null {
   const provider = imageModelProvider(input.model.slug);
   if (provider === "civitai") {
     return { request: previewCivitaiImageModelRequest(input), sentShape: imageModelSentShape(input) };
   }
-  if (provider === "fal") {
-    throw new Error("Fal image models are disabled");
-  }
+  if (provider === "fal") return null;
   return {
     request: previewRegistryModelInput({ ...input, safetyCheckerDisabled: disableSafetyChecker() }),
     sentShape: imageModelSentShape(input),
