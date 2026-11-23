@@ -341,11 +341,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # A successful integration matrix proves each process exited 0, not that
-      # the complete inventory ran once in the right mode. The evidence check
-      # reconciles the uploaded plans and reports; it runs whenever integration
-      # applies (even after a failed shard, for its summary) and fails verify
-      # on missing, duplicate, stale, wrong-mode, skipped or failed evidence.
+      # Verify reconciles uploaded plans and reports for the complete inventory.
+      # It requires each suite to pass once with strict database probes and
+      # fake providers. It runs even after a shard fails to report missing,
+      # duplicate, stale, skipped, or failed evidence.
       - name: Check out the integration policy
         if: ${{ !cancelled() && needs.changes.outputs.integration == 'true' }}
         uses: actions/checkout@v4
