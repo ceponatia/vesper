@@ -102,7 +102,7 @@ export function ImageModelVersionPanel({
           {pinned ? <Tag title={pinned}>{shortVersion(pinned)}</Tag> : <Tag>managed endpoint</Tag>}
         </div>
         <p className="mt-1 text-[11px] text-paper-500">
-          fal manages this endpoint without Replicate-style versions, probes, smoke tests, or activation.
+          This provider manages its own revisions. Replicate version operations are unavailable for this model.
         </p>
       </div>
     );

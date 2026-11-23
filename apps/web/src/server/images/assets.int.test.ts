@@ -754,9 +754,8 @@ async function seedAcceptedPortrait(characterId: string): Promise<void> {
 }
 
 /**
- * A provider transport's refusal when its credential is absent — Replicate's
- * `REPLICATE_API_TOKEN not configured`, fal's `FAL_API_KEY not configured` —
- * naming the environment variable an operator has to set.
+ * A provider transport's refusal when its credential is absent, naming the
+ * environment variable an operator has to set.
  */
 const MISSING_PROVIDER_CREDENTIAL = /\b[A-Z][A-Z0-9]*_(?:API_TOKEN|API_KEY) not configured\b/;
 
@@ -785,11 +784,9 @@ describe.skipIf(!ready)("generation-failure degradation", () => {
 
     const row = await imageRow(imageId);
     expect(row?.status).toBe("failed");
-    // The stored error names the missing provider credential, so an operator
-    // reading the row knows what to configure. Which provider that is follows
-    // the seeded default profile for the task (Replicate or fal today), so the
-    // assertion names the credential's shape rather than one provider.
-    expect((row?.meta as Record<string, unknown>).error).toMatch(MISSING_PROVIDER_CREDENTIAL);
+    // Fal is retired, so the portrait default is Qwen 2512 through Replicate.
+    // A missing Replicate token must fail this row instead of attempting Fal.
+    expect((row?.meta as Record<string, unknown>).error).toBe("REPLICATE_API_TOKEN not configured");
     const recorded = sink.items.filter((d) => d.code === "images.avatar.generate_failed");
     expect(recorded).toHaveLength(1);
     expect(recorded[0]?.severity).toBe("warn");

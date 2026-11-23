@@ -108,13 +108,22 @@ primary_region = 'iad'
      DEV_PASSWORD="..." \
      -a vesper
    ```
-   `REPLICATE_API_TOKEN` is **required for image generation** and set separately —
-   every image render routes through Replicate
-   ([images/providers/README.md](images/providers/README.md)), and without it every render
-   outside demo mode fails the image row:
+   In the image secret commands, replace `YOUR_FLY_APP` with the target app name.
+   Set `REPLICATE_API_TOKEN` for Replicate-backed renders, preprocessors, and LoRA
+   training. Without it, Replicate-backed renders, including the seeded avatar
+   default, cannot run outside demo mode.
    ```
-   fly secrets set REPLICATE_API_TOKEN="..." -a vesper
+   fly secrets set REPLICATE_API_TOKEN="..." -a YOUR_FLY_APP
    ```
+   Set `CIVITAI_API_TOKEN` for Civitai-backed renders and protected Civitai LoRA
+   downloads. Without it, Civitai-backed renders cannot run outside demo mode,
+   including the seeded scene and variant defaults. Reference views share the variant task.
+   ```
+   fly secrets set CIVITAI_API_TOKEN="..." -a YOUR_FLY_APP
+   ```
+   See the [provider credentials](images/providers/README.md#runtime-credentials)
+   and [seeded task defaults](images/providers/profiles.md#the-seeded-standard-set).
+
    `FEATHERLESS_API_TOKEN` is **optional** and narrator-only. It is needed on the
    deployment only to run the narrator rows served by Featherless
    ([getting-started.md](getting-started.md) §Environment); without it those rows

@@ -10,8 +10,7 @@
 ```bash
 cd vesper
 pnpm install
-cp .env.example .env        # add OPENROUTER_API_KEY and REPLICATE_API_TOKEN
-                            #   (both required for a non-demo install — see Environment)
+cp .env.example .env        # add OPENROUTER_API_KEY and keys for the image providers you use
 docker compose up -d postgres
 pnpm db:create              # verifies vesper_dev + pgvector extension
 pnpm db:migrate
@@ -41,8 +40,7 @@ No API keys? Everything still runs in **demo mode** (deterministic narrative, pl
 > models (`lib/agent-models.ts`), the scene-composer/tool model, and the embedding
 > model default purely in code (`server/ai/provider.ts` `MODEL_DEFAULTS`). Image
 > models are rows in the `image_models` registry, managed from the admin-only
-> `/settings/image-models` page ([images/providers/README.md](images/providers/README.md)) — the
-> `REPLICATE_*` variables below configure the one image backend, never model choice.
+> `/settings/image-models` page. Each model row determines which provider handles its renders.
 
 > **Tool-model candidate — `aion-labs/aion-3.0`.** Added to the narrator list
 > (`lib/narrative-models.ts`) as **Aion 3.0**, it is notable beyond its narrator
@@ -74,10 +72,14 @@ No API keys? Everything still runs in **demo mode** (deterministic narrative, pl
   that choice rather than changing it: a value naming any other host, or a value that is
   not a known host, is logged and ignored. **Selecting a host does not create a transport
   for it** — see [text-models](text-models/README.md) for what a host binding decides.
-- **`REPLICATE_API_TOKEN`** — **the image backend**; no default. Every image (avatars,
-  portrait variants, chat scenes, item/location shots) renders through Replicate
-  ([images/providers/README.md](images/providers/README.md)). Absent outside demo mode ⇒ every render fails the
-  row with `REPLICATE_API_TOKEN not configured`.
+- **`REPLICATE_API_TOKEN`** — required for Replicate-backed renders, preprocessors,
+  and LoRA training. Without it, Replicate-backed renders, including the seeded
+  avatar default, cannot run outside demo mode.
+- **`CIVITAI_API_TOKEN`** — required for Civitai-backed renders and protected Civitai LoRA
+  downloads. Without it, Civitai-backed renders cannot run outside demo mode,
+  including the seeded scene and variant defaults. Reference views share the variant task.
+  See the [provider credentials](images/providers/README.md#runtime-credentials)
+  and [seeded task defaults](images/providers/profiles.md#the-seeded-standard-set).
 - **`REPLICATE_PREDICTION_TIMEOUT_MS`** — prediction deadline; default `300000` (5m),
   clamped to 30s–30m. Sent as Replicate's `Cancel-After` **and** used as this client's poll
   cutoff, so both expire together.

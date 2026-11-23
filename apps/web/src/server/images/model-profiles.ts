@@ -1,4 +1,4 @@
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, ne } from "drizzle-orm";
 import {
   type ImageModel,
   type ImageModelProfile,
@@ -14,8 +14,8 @@ import {
 } from "@vesper/image-core";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { newId } from "@/lib/ids";
-import { db, imageModelProfiles } from "../db";
-import { loadImageModel, loadImageModels, parseRegistryRows } from "./models";
+import { db, imageModelProfiles, imageModels } from "../db";
+import { activeImageModelCondition, loadImageModel, loadImageModels, parseRegistryRows } from "./models";
 
 /**
  * The profile registry's server seam.
@@ -44,9 +44,14 @@ import { loadImageModel, loadImageModels, parseRegistryRows } from "./models";
  * resolution into a diagnostic.
  */
 
-/** Every profile row, sort-ordered. One unparseable row is dropped, not the list. */
+/** Profiles for active registry models, sort-ordered, with unparseable rows skipped. */
 export async function loadImageModelProfiles(sink?: DiagnosticSink): Promise<ImageModelProfile[]> {
-  const rows = await db().select().from(imageModelProfiles).orderBy(asc(imageModelProfiles.sort));
+  const rows = await db()
+    .select(getTableColumns(imageModelProfiles))
+    .from(imageModelProfiles)
+    .innerJoin(imageModels, eq(imageModelProfiles.imageModelId, imageModels.id))
+    .where(activeImageModelCondition())
+    .orderBy(asc(imageModelProfiles.sort));
   return parseRegistryRows(
     rows,
     imageModelProfileSchema,
@@ -168,12 +173,17 @@ export type ImageModelProfileMutation =
   | { ok: true; profile: ImageModelProfile }
   | { ok: false; code: "not_found" | "invalid" | "conflict"; message: string };
 
-/** One row by id, or null when it is missing or unreadable (the LoRA rule: a row
+/** One active model's profile by id, or null when it is missing or unreadable (the LoRA rule: a row
  * that cannot parse cannot be edited into shape through a partial merge).
  * Exported for the version service's smoke test, which needs exactly one
  * profile row and should not load and parse the whole registry to find it. */
 export async function loadImageModelProfileById(profileId: string): Promise<ImageModelProfile | null> {
-  const [row] = await db().select().from(imageModelProfiles).where(eq(imageModelProfiles.id, profileId)).limit(1);
+  const [row] = await db()
+    .select(getTableColumns(imageModelProfiles))
+    .from(imageModelProfiles)
+    .innerJoin(imageModels, eq(imageModelProfiles.imageModelId, imageModels.id))
+    .where(and(eq(imageModelProfiles.id, profileId), activeImageModelCondition()))
+    .limit(1);
   if (!row) return null;
   const parsed = imageModelProfileSchema.safeParse(row);
   return parsed.success ? parsed.data : null;

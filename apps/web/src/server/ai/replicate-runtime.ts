@@ -15,29 +15,22 @@ import {
   previewCivitaiImageModelRequest,
   runCivitaiImageModel,
 } from "./civitai-lanes";
-import {
-  falQwen3PayloadFromUrls,
-  hasFal,
-  isFalQwen3Slug,
-  qwen3ImageSize,
-  runFalQwen3ImageModel,
-} from "./fal-runtime";
 
 /**
  * The application's provider-dispatched image registry runtime.
  *
  * Replicate remains the default transport and owns preprocessors/schema probes.
- * Exact fal and Civitai registry identities are intercepted at the registry
- * render seam, so callers continue to use one `runRegistryImageModel` method and
- * provider-specific credentials/HTTP contracts stay here at the application
- * boundary rather than leaking into `@vesper/image-core`.
+ * Civitai registry identities are intercepted at the registry render seam, so
+ * callers continue to use one `runRegistryImageModel` method and provider-specific
+ * credentials/HTTP contracts stay here at the application boundary rather than
+ * leaking into `@vesper/image-core`. Retired Fal identities fail closed here to
+ * preserve their recorded provider provenance without permitting new renders.
  *
  * That single snapshot is what makes the Replicate safety posture single-source.
  * The render kernel fingerprints a plan with `disableSafetyChecker()` and the
  * Replicate payload builder writes `client.safetyCheckerDisabled`; because both
  * are the same resolved value, a process cannot hash one posture and send another.
- * fal Qwen 3 owns its explicit `enable_safety_checker: false` in its endpoint row
- * and transport instead. Civitai owns no equivalent toggle here: its zero-cost
+ * Civitai owns no equivalent toggle here: its zero-cost
  * preflight reports whether the authenticated account may run the selected
  * mature resources, and the Civitai transport refuses before Buzz spend when it
  * may not.
@@ -90,25 +83,14 @@ export function replicateClient(): ReplicateClient {
 
   const target = client;
   routedClient = {
-    configured: target.configured || hasFal() || hasCivitai(),
+    configured: target.configured || hasCivitai(),
     safetyCheckerDisabled: target.safetyCheckerDisabled,
     runRegistryImageModel: async (model, request, sink) => {
       const provider = imageModelProvider(model.slug);
       // Every Civitai-provider row goes through the one Civitai entry, which
       // picks the lane from the slug and the captured version.
       if (provider === "civitai") return runCivitaiImageModel(model, request);
-      if (isFalQwen3Slug(model.slug)) {
-        if ((request.controlReferences?.length ?? 0) > 0) {
-          return { ok: false, error: `${model.slug} does not expose dedicated structural image inputs` };
-        }
-        return runFalQwen3ImageModel(model, {
-          prompt: request.prompt,
-          references: request.references,
-          aspect: request.aspect,
-          controlInput: request.controlInput,
-          timeoutMs: request.timeoutMs,
-        });
-      }
+      if (provider === "fal") return { ok: false, error: "Fal image models are disabled" };
       return target.runRegistryImageModel(model, request, sink);
     },
     runReplicatePreprocessor: (request) => target.runReplicatePreprocessor(request),
@@ -130,7 +112,7 @@ export function hasImageProviderForModel(model: Pick<ImageModel, "slug"> | strin
     case "civitai":
       return hasCivitai();
     case "fal":
-      return hasFal();
+      return false;
     case "replicate":
       return hasReplicate();
   }
@@ -138,7 +120,7 @@ export function hasImageProviderForModel(model: Pick<ImageModel, "slug"> | strin
 
 /** Whether this deployment has at least one image transport configured. */
 export function hasAnyImageProvider(): boolean {
-  return hasCivitai() || hasFal() || hasReplicate();
+  return hasCivitai() || hasReplicate();
 }
 
 /** Stable persisted identity for the provider-qualified registry model. */
@@ -203,10 +185,7 @@ export function imageModelSentShape(input: {
 }): ImageModelSentShape {
   const provider = imageModelProvider(input.model.slug);
   if (provider === "civitai") return civitaiImageModelSentShape(input);
-  if (provider === "fal") {
-    const tier = input.controlInput?.["image_size"] === "2K" ? "2K" : "1K";
-    return { field: "image_size", value: qwen3ImageSize(input.aspect, tier) };
-  }
+  if (provider === "fal") return { field: null, value: null };
   return {
     field: input.aspect === null ? null : imageAspectInputField(input.model),
     value: input.aspect,
@@ -219,23 +198,7 @@ export function previewImageModelRequest(input: PreviewImageModelRequest): Previ
     return { request: previewCivitaiImageModelRequest(input), sentShape: imageModelSentShape(input) };
   }
   if (provider === "fal") {
-    if ((input.controlReferences?.length ?? 0) > 0) {
-      throw new Error(`${input.model.slug} does not expose dedicated structural image inputs`);
-    }
-    const references = Array.from(
-      { length: input.referenceCount },
-      (_unused, index) => `https://placeholder.invalid/reference-${String(index + 1)}`,
-    );
-    const request = falQwen3PayloadFromUrls(
-      input.model,
-      {
-        prompt: input.prompt,
-        aspect: input.aspect,
-        controlInput: input.controlInput,
-      },
-      references,
-    );
-    return { request, sentShape: imageModelSentShape(input) };
+    throw new Error("Fal image models are disabled");
   }
   return {
     request: previewRegistryModelInput({ ...input, safetyCheckerDisabled: disableSafetyChecker() }),

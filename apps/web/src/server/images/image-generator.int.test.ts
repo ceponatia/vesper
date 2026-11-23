@@ -1042,24 +1042,24 @@ describe.skipIf(!ready)("image generator output shape", () => {
     });
   });
 
-  it("records fal's custom dimensions as the effective provider request and sent shape", async () => {
+  it("refuses a retired Fal model before creating a generator run", async () => {
     stubSuccessfulRenderer();
-    const { id, sink } = await createRun({
-      modelId: FAL_MODEL_ID,
-      controls: { aspect: "3:4", resolution: "2K" },
-    });
-
-    await runImageGeneratorRun(id, ownerId, sink);
-
-    expect(imageMeta((await storedRow(id))?.meta)["effectiveRequest"]).toMatchObject({
-      providerRequest: { image_size: { width: 1536, height: 2048 } },
-      shape: {
-        mode: "explicit",
-        requestedAspect: "3:4",
-        field: "image_size",
-        value: { width: 1536, height: 2048 },
+    const sink = new DiagnosticCollector();
+    const created = await createImageGeneratorRun({
+      ownerId,
+      sink,
+      request: {
+        modelId: FAL_MODEL_ID,
+        prompt: "A red lighthouse on a granite point, storm light.",
       },
     });
+
+    expect(created).toEqual({
+      ok: false,
+      refusal: { code: "model_missing", message: "no registered image model matches that id" },
+    });
+    expect(codes(sink)).toContain("image_generator.model_missing");
+    expect(captured).toHaveLength(0);
   });
 
   it("refuses a resolution tier on a model whose shape list IS its size list", async () => {

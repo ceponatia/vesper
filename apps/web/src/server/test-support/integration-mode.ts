@@ -23,7 +23,7 @@ export interface IntegrationWorkerInput {
   strictDatabase: boolean;
 }
 
-const PROVIDER_CREDENTIALS = ["OPENROUTER_API_KEY", "REPLICATE_API_TOKEN", "FEATHERLESS_API_TOKEN", "FAL_API_KEY", "CIVITAI_API_TOKEN"] as const;
+const PROVIDER_CREDENTIALS = ["OPENROUTER_API_KEY", "REPLICATE_API_TOKEN", "FEATHERLESS_API_TOKEN", "CIVITAI_API_TOKEN"] as const;
 
 /**
  * Attest strict CI runs before their suite imports. Loose developer runs retain

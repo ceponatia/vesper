@@ -1,6 +1,6 @@
 # The model registry
 
-A row in `image_models` is what the render path needs to call one Replicate model. Per-model
+A row in `image_models` is what the render path needs to call one provider model. Per-model
 API reference lives in [../../image-models/README.md](../../image-models/README.md); the row is
 the runtime truth.
 
@@ -40,9 +40,8 @@ in the model record and run provenance.
 
 An anomalous row with none of those capabilities reads `Unknown`.
 
-A model that can both generate and edit reads `Edit`, never both types. The provider name comes
-from the endpoint classifier for the row's slug: `Fal.ai`, `Civitai`, or `Replicate`. This is a
-display choice, not a change to provider routing, model eligibility, or request assembly. The
+A model that can both generate and edit reads `Edit`, never both types. The provider name for an
+active option comes from the endpoint classifier for the row's slug: `Civitai` or `Replicate`. The
 shared pure `lib/image-model-option-label.ts` formatter applies the rule to image-model options;
 a new image-model picker uses `imageModelOptionLabel` rather than building a label from its own
 slug or task wording.

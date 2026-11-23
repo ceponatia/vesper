@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { imageModelSurfaces } from "@vesper/image-core";
+import { imageModelProvider } from "@vesper/image-models";
 import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
 import { db, imageModels } from "@/server/db";
 import { replicateClient } from "@/server/ai";
@@ -13,7 +14,7 @@ import { newId } from "@/lib/ids";
  * `/api/admin/self` — `withOwnerAdmin` fails closed with a hidden 404 anywhere
  * else, so the client-side gate on the settings page is UX rather than security.
  *
- * GET lists every model row AND every profile row beneath them — one response,
+ * GET lists active registry models and every profile row beneath them in one response,
  * because the admin page reads them together (each model card nests its
  * profiles, and the smoke-test picker needs a model's profiles beside its
  * version actions) and two fetches could disagree about which models exist.
@@ -39,6 +40,9 @@ export const POST = withOwnerAdmin(async (_user, req: NextRequest) => {
   const body = await readBody(req, createSchema);
   if (!body.ok) return body.response;
   const { slug, surfaces } = body.value;
+  if (imageModelProvider(slug) === "fal") {
+    return jsonError("image_model.provider_retired", "Fal image models are retired", 400);
+  }
 
   const [existing] = await db().select({ id: imageModels.id }).from(imageModels).where(eq(imageModels.slug, slug)).limit(1);
   if (existing) return jsonError("image_model.duplicate", `${slug} is already in the registry`, 409);

@@ -96,7 +96,7 @@ list, is the runtime source of truth for which rows exist.
   edit yes, 1 reference. `img2img` · `weak`. Vesper's new-portrait default.
 - [Qwen Image Edit 2511](qwen-image-edit-2511.md) — `qwen/qwen-image-edit-2511`.
   Generate **no**, edit yes, 3 references. `instruction_edit` · `strong`. Vesper's
-  variant and scene default. Its page owns version-specific optional controls.
+  chat-look default. Its page owns version-specific optional controls.
 - [Seedream 4.5](seedream-4-5.md) — `bytedance/seedream-4.5`. Generate yes, edit
   yes, 14 references. `multi_reference_compose` · `moderate`.
 - [Seedream 5 Lite](seedream-5-lite.md) — `bytedance/seedream-5-lite`. Generate
@@ -268,7 +268,7 @@ ordinary deletable rows; the database, not these files, is the runtime source of
 truth.
 
 The admin-only **Image Generator is intentionally different**: it is a freeform
-registered-model bench rather than a player task-profile picker. It derives its
+bench over the active model registry rather than a player task-profile picker. It derives its
 controls from the selected row's currently probed capability record and pins the
 chosen provider version for the run. A model being absent from ordinary player
 pickers therefore does **not** mean the Image Generator cannot run it.

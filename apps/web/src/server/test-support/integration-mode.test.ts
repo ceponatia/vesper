@@ -20,9 +20,17 @@ describe("integrationWorkerAttestation", () => {
   it.each<[string, Record<string, string | undefined>]>([
     ["without AI_FAKE", { AI_FAKE: undefined }],
     ["with a provider credential", { OPENROUTER_API_KEY: "sk-live" }],
-    ["with an image-provider credential", { FAL_API_KEY: "fal-live" }],
+    ["with an active image-provider credential", { REPLICATE_API_TOKEN: "replicate-live" }],
   ])("fails a strict worker %s", (_label, change) => {
     expect(() => integrationWorkerAttestation(input(change))).toThrow(/fake-provider setup/);
+  });
+
+  it("ignores a retired Fal credential", () => {
+    expect(integrationWorkerAttestation(input({ FAL_API_KEY: "fal-retired" }))).toEqual({
+      file: FILE,
+      strictDatabase: true,
+      fakeProviders: true,
+    });
   });
 
   it("fails a strict worker that cannot name its suite", () => {

@@ -51,11 +51,10 @@ is its task's global default ([profiles.md](../../images/providers/profiles.md))
 All four carry empty control defaults, so resolving one reproduces the payload
 below.
 
-`item-standard` and `location-standard` additionally carry an active **prompt
-binding** (`qwen_2512_description` plus the seeded positive and negative pack
-pair), so those two lanes compile their prompt from a world digest rather than
-from a hand-written builder. `portrait-standard` and `chat-place-standard` do not
-yet, and keep their existing prompt path.
+`portrait-standard`, `item-standard`, and `location-standard` carry active
+**prompt bindings** in the `qwen_2512_description` dialect. Those lanes compile
+their prompts from a world digest using the seeded positive and negative pack
+pairs. `chat-place-standard` uses its lane's prompt builder.
 
 Two curated portrait profiles trade speed against detail. Neither is a default;
 each runs only when picked:
