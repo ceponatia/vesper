@@ -321,7 +321,7 @@ describe.runIf(ready)("E3.1 durable space authority", () => {
       parentBranchId: ids.branchId,
       childBranchId,
       atSequence: 3,
-      principal: playerPrincipal(ids.actorId),
+      principal: simulationPlayer.forkPrincipal(),
       reason: "mid-journey retake",
     });
     expect(fork.pendingTriggerIds).toHaveLength(1);
@@ -357,7 +357,7 @@ describe.runIf(ready)("E3.1 durable space authority", () => {
       parentBranchId: ids.branchId,
       childBranchId,
       atSequence: 4,
-      principal: playerPrincipal(ids.actorId),
+      principal: simulationPlayer.forkPrincipal(),
       reason: "post-arrival retake",
     });
     expect(fork.pendingTriggerIds).toHaveLength(0);

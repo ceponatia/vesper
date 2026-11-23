@@ -184,7 +184,7 @@ function fork(ids: CaseIds, atSequence: number, childBranchId = newId()) {
     parentBranchId: ids.branchId,
     childBranchId,
     atSequence,
-    principal: player.principal(ids.actorId),
+    principal: player.forkPrincipal(),
     reason: "retake",
   });
 }
@@ -367,7 +367,7 @@ describe.runIf(harness.ready)("E2.5 forks, snapshots, and audit", () => {
       parentBranchId: childId,
       childBranchId: grandchildId,
       atSequence: 3,
-      principal: player.principal(ids.actorId),
+      principal: player.forkPrincipal(),
       reason: "reach-back",
     });
     await submitDurableTransferItem(
@@ -553,7 +553,7 @@ describe.runIf(harness.ready)("E2.5 forks, snapshots, and audit", () => {
         parentBranchId: newId(),
         childBranchId: newId(),
         atSequence: 0,
-        principal: player.principal(ids.actorId),
+        principal: player.forkPrincipal(),
         reason: "retake",
       }),
     ).rejects.toThrow(/unavailable branch/u);
@@ -659,7 +659,7 @@ describe.runIf(harness.ready)("E5.3 slice 3 — item condition fork/replay parit
       parentBranchId: branchId,
       childBranchId: childId,
       atSequence: don.lastSequence,
-      principal: player.principal(actorId),
+      principal: player.forkPrincipal(),
       reason: "mid-worn-window retake",
     });
     expect(forkResult.pendingTriggerIds).toHaveLength(1);
@@ -760,7 +760,7 @@ describe.runIf(harness.ready)("#295 — the garment blueprint is a fork-copied s
       parentBranchId: branchId,
       childBranchId: childId,
       atSequence: 0,
-      principal: player.principal(actorId),
+      principal: player.forkPrincipal(),
       reason: "retake",
     });
 

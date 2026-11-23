@@ -283,7 +283,7 @@ describe.runIf(harness.ready)("E3.2 durable activity authority", () => {
       parentBranchId: ids.branchId,
       childBranchId: midChild,
       atSequence: 2,
-      principal: player.principal(ids.actorId),
+      principal: player.forkPrincipal(),
       reason: "mid-activity retake",
     });
     expect(midFork.pendingTriggerIds).toHaveLength(1);
@@ -303,7 +303,7 @@ describe.runIf(harness.ready)("E3.2 durable activity authority", () => {
       parentBranchId: ids.branchId,
       childBranchId: cancelChild,
       atSequence: 3,
-      principal: player.principal(ids.actorId),
+      principal: player.forkPrincipal(),
       reason: "post-cancel retake",
     });
     expect(cancelFork.pendingTriggerIds).toHaveLength(0);

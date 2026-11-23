@@ -213,7 +213,7 @@ describe.runIf(harness.ready)("E3.3 durable commitments and temporal pressure", 
       parentBranchId: ids.branchId,
       childBranchId,
       atSequence: 3,
-      principal: player.principal(ids.actorId),
+      principal: player.forkPrincipal(),
       reason: "pre-deadline retake",
     });
     expect(fork.pendingTriggerIds).toHaveLength(2);

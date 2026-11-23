@@ -412,7 +412,7 @@ describe.runIf(harness.ready)("E4.2 durable knowledge", () => {
       parentBranchId: ids.branchId,
       childBranchId: midBranchId,
       atSequence: 1,
-      principal: player.principal(ids.mara),
+      principal: player.forkPrincipal(),
       reason: "before the gossip spread",
     });
     const midBeliefs = await beliefRows(midBranchId);
@@ -425,7 +425,7 @@ describe.runIf(harness.ready)("E4.2 durable knowledge", () => {
       parentBranchId: ids.branchId,
       childBranchId: headBranchId,
       atSequence: 2,
-      principal: player.principal(ids.mara),
+      principal: player.forkPrincipal(),
       reason: "full retake",
     });
     const strip = (rows: { beliefId: string; holderActorId: string; status: string; confidenceFixedPoint: number }[]) =>

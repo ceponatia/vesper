@@ -205,7 +205,7 @@ describe.runIf(harness.ready)("E3.4 durable engagements", () => {
       parentBranchId: ids.branchId,
       childBranchId,
       atSequence: 1,
-      principal: player.principal(ids.mara),
+      principal: player.forkPrincipal(),
       reason: "mid-conversation retake",
     });
     expect(fork.inheritedEventCount).toBe(1);

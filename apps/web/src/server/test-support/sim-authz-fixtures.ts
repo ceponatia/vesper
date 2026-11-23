@@ -24,6 +24,7 @@ async function seedSimulationChatAnchor(
 interface SimulationPlayerFixture {
   anchorBranch(branchId: string): Promise<void>;
   principal(actorId: string): SimTestPrincipal;
+  forkPrincipal(): Pick<SimTestPrincipal, "kind" | "principalId">;
 }
 
 /**
@@ -53,6 +54,8 @@ export function simulationPlayerFixture(
 
   return {
     anchorBranch: (branchId) => seedSimulationChatAnchor(branchId, requireOwner(), label),
+    // Forks record the account, while command envelopes also name controlled actors.
+    forkPrincipal: () => ({ kind: "player", principalId: requireOwner() }),
     principal: (actorId) => ({
       kind: "player",
       principalId: requireOwner(),
