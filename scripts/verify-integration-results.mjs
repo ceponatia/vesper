@@ -2,27 +2,26 @@
 // The integration evidence check inside the aggregate `verify` job.
 //
 // A green integration matrix proves only that each shard's process exited 0.
-// It cannot see two shards running the same files, a suite nobody selected, a
-// strict batch that carried the legacy capability, or a skipped file. This
+// It cannot see two shards running the same files, a suite nobody selected,
+// a worker using real providers, or a skipped file. This
 // script reconciles what SHOULD have run with what DID run, from the evidence
 // each batch uploaded (`scripts/ci-integration.mjs`: an envelope plus Vitest's
 // JSON report), and fails `verify` unless:
 //
 //   - the application universe it recomputes from `git ls-files` and the
-//     policy is consistent (no stale exception, no misplaced suite, not
-//     empty), and every batch discovered exactly that universe;
-//   - for every mode (strict, legacy) and every shard there is exactly one
+//     policy is nonempty and has no misplaced suites, and every batch
+//     discovered exactly that universe;
+//   - for every shard there is exactly one
 //     batch from the job attempt GitHub reports as that shard's latest
 //     execution — an older attempt's success never covers a newer attempt;
-//   - every batch tested this run's checkout under this policy, in its own
-//     mode, with its own database, through the expected Vitest argv;
-//   - the planned shards partition each mode's inventory, and strict and
-//     legacy partition the universe;
+//   - every batch tested this run's checkout under this policy, with its own
+//     database, through the expected Vitest argv;
+//   - the planned shards partition the full integration inventory;
 //   - the MULTISET of executed files equals the planned inventory with
 //     multiplicity one (duplicates are counted before anything is merged);
 //   - every executed file passed with at least one passed case, no failed,
 //     skipped or todo case, and every case carries the worker's attestation
-//     of the mode it ran in; and
+//     of strict database probes and fake providers; and
 //   - a shard planned empty recorded no-work instead of an empty run.
 //
 // Zero dependencies (Node built-ins and global fetch): `verify` runs it after
@@ -37,15 +36,8 @@ import { appendFileSync, existsSync, readFileSync, readdirSync, statSync } from 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { EVIDENCE_SCHEMA, EVIDENCE_VERSION, buildVitestArgs } from "./ci-integration.mjs";
-import {
-  CI_INTEGRATION_MODES,
-  integrationCensus,
-  inventoryForMode,
-  inventoryHash,
-  repositoryRoot,
-  trackedFiles,
-} from "./integration-policy.mjs";
+import { EVIDENCE_SCHEMA, EVIDENCE_VERSION, INTEGRATION_DATABASE_NAME, buildVitestArgs } from "./ci-integration.mjs";
+import { integrationCensus, inventoryHash, repositoryRoot, trackedFiles } from "./integration-policy.mjs";
 
 /** The integration matrix job's display name: `integration (<i>/<n>)`. */
 export const INTEGRATION_JOB_NAME = /^integration \((\d+)\/(\d+)\)$/;
@@ -76,7 +68,7 @@ function subdirectories(dir) {
 }
 
 /**
- * Read every downloaded batch: `<evidence>/<artifact>/<mode>/envelope.json`
+ * Read every downloaded batch: `<evidence>/<artifact>/envelope.json`
  * and the report the envelope names. Nothing is judged here; a missing or
  * malformed file becomes an error on its batch.
  */
@@ -84,32 +76,29 @@ export function loadEvidence(evidenceDir) {
   const batches = [];
   if (!existsSync(evidenceDir)) return batches;
   for (const artifact of subdirectories(evidenceDir)) {
-    const artifactDir = path.join(evidenceDir, artifact);
-    for (const modeDir of subdirectories(artifactDir)) {
-      const dir = path.join(artifactDir, modeDir);
-      const batch = { artifact, dir: modeDir, envelope: null, envelopeError: null, report: null, reportError: null };
-      const envelopePath = path.join(dir, "envelope.json");
-      if (!existsSync(envelopePath)) {
-        batch.envelopeError = "missing envelope.json";
-      } else {
-        const read = readJsonFile(envelopePath);
-        batch.envelope = read.value;
-        batch.envelopeError = read.error;
-      }
-      const reportName = batch.envelope?.execution?.report;
-      if (typeof reportName === "string") {
-        if (reportName !== path.basename(reportName) || reportName.startsWith(".")) {
-          batch.reportError = `report path ${JSON.stringify(reportName)} is not a plain file name`;
-        } else if (!existsSync(path.join(dir, reportName))) {
-          batch.reportError = `missing ${reportName}`;
-        } else {
-          const read = readJsonFile(path.join(dir, reportName));
-          batch.report = read.value;
-          batch.reportError = read.error;
-        }
-      }
-      batches.push(batch);
+    const dir = path.join(evidenceDir, artifact);
+    const batch = { artifact, envelope: null, envelopeError: null, report: null, reportError: null };
+    const envelopePath = path.join(dir, "envelope.json");
+    if (!existsSync(envelopePath)) {
+      batch.envelopeError = "missing envelope.json";
+    } else {
+      const read = readJsonFile(envelopePath);
+      batch.envelope = read.value;
+      batch.envelopeError = read.error;
     }
+    const reportName = batch.envelope?.execution?.report;
+    if (typeof reportName === "string") {
+      if (reportName !== path.basename(reportName) || reportName.startsWith(".")) {
+        batch.reportError = `report path ${JSON.stringify(reportName)} is not a plain file name`;
+      } else if (!existsSync(path.join(dir, reportName))) {
+        batch.reportError = `missing ${reportName}`;
+      } else {
+        const read = readJsonFile(path.join(dir, reportName));
+        batch.report = read.value;
+        batch.reportError = read.error;
+      }
+    }
+    batches.push(batch);
   }
   return batches;
 }
@@ -128,7 +117,6 @@ export function envelopeShapeProblems(envelope) {
   const problems = [];
   if (envelope.schema !== EVIDENCE_SCHEMA) problems.push(`unknown envelope schema ${JSON.stringify(envelope.schema)}`);
   if (envelope.version !== EVIDENCE_VERSION) problems.push(`unsupported envelope version ${JSON.stringify(envelope.version)}`);
-  if (!CI_INTEGRATION_MODES.includes(envelope.mode)) problems.push(`envelope mode ${JSON.stringify(envelope.mode)} is not a CI mode`);
   if (!isObject(envelope.shard) || !isPositiveInteger(envelope.shard.index) || !isPositiveInteger(envelope.shard.count)) {
     problems.push("envelope shard is malformed");
   }
@@ -164,7 +152,7 @@ function sameList(a, b) {
 }
 
 function batchLabel(envelope) {
-  return `${envelope.mode} ${envelope.shard.index}/${envelope.shard.count} (attempt ${envelope.run.attempt})`;
+  return `${envelope.shard.index}/${envelope.shard.count} (attempt ${envelope.run.attempt})`;
 }
 
 /** The argv problems of one batch, against the launcher's own construction. */
@@ -187,14 +175,8 @@ export function argvProblems(envelope) {
     : [`argv ${JSON.stringify(argv)} differs from the launcher's construction ${JSON.stringify(expected)}`];
 }
 
-function expectedAttestation(mode, file) {
-  return {
-    mode,
-    file,
-    legacyCapability: mode === "legacy" ? "enabled" : "absent",
-    strictDatabase: true,
-    fakeProviders: true,
-  };
+function expectedAttestation(file) {
+  return { file, strictDatabase: true, fakeProviders: true };
 }
 
 function attestationProblem(meta, expected) {
@@ -236,7 +218,7 @@ function judgeReport(envelope, report, problems) {
       if (status === "passed") {
         passedCases += 1;
         tally.passed += 1;
-        const problem = attestationProblem(entry.meta, expectedAttestation(envelope.mode, file));
+        const problem = attestationProblem(entry.meta, expectedAttestation(file));
         if (problem !== null) problems.push(`${label}: ${file} › ${title} ${problem}`);
       } else if (status === "failed") {
         tally.failed += 1;
@@ -260,8 +242,8 @@ function judgeReport(envelope, report, problems) {
  * Verify the downloaded evidence.
  *
  * @param {{
- *   batches: Array<{ artifact: string, dir: string, envelope: any, envelopeError: string | null, report: any, reportError: string | null }>,
- *   census: { universe: string[], strict: string[], legacy: string[], problems: string[], policyHash: string },
+ *   batches: Array<{ artifact: string, envelope: any, envelopeError: string | null, report: any, reportError: string | null }>,
+ *   census: { universe: string[], problems: string[], policyHash: string },
  *   identity: { sha: string, runId: string, runAttempt: number, prHead?: string | null, prBase?: string | null },
  *   shardCount: number,
  *   authoritativeAttempts: Map<number, number> | null,
@@ -280,7 +262,7 @@ export function verifyIntegrationEvidence({ batches, census, identity, shardCoun
   // 1. Well-formed envelopes only; every malformed one is a problem.
   const valid = [];
   for (const batch of batches) {
-    const where = `${batch.artifact}/${batch.dir}`;
+    const where = batch.artifact;
     if (batch.envelopeError !== null) {
       problems.push(`${where}: ${batch.envelopeError}`);
       continue;
@@ -296,10 +278,9 @@ export function verifyIntegrationEvidence({ batches, census, identity, shardCoun
       artifact === null ||
       Number(artifact[1]) !== envelope.shard.index ||
       Number(artifact[2]) !== envelope.shard.count ||
-      Number(artifact[3]) !== envelope.run.attempt ||
-      batch.dir !== envelope.mode
+      Number(artifact[3]) !== envelope.run.attempt
     ) {
-      problems.push(`${where}: the artifact name and directory do not match the envelope's mode, shard and attempt`);
+      problems.push(`${where}: the artifact name does not match the envelope's shard and attempt`);
       continue;
     }
     if (envelope.run.id !== identity.runId) {
@@ -313,35 +294,32 @@ export function verifyIntegrationEvidence({ batches, census, identity, shardCoun
     valid.push(batch);
   }
 
-  // 2. Exactly one authoritative batch per (mode, shard).
-  const selected = new Map();
-  for (const mode of CI_INTEGRATION_MODES) {
-    for (let index = 1; isPositiveInteger(shardCount) && index <= shardCount; index += 1) {
-      const attempt = authoritativeAttempts?.get(index);
-      if (authoritativeAttempts !== null && attempt === undefined) {
-        problems.push(`GitHub reports no execution of integration shard ${index}/${shardCount}`);
-        continue;
-      }
-      const candidates = valid.filter(
-        (batch) => batch.envelope.mode === mode && batch.envelope.shard.index === index && batch.envelope.run.attempt === attempt,
-      );
-      if (candidates.length === 0) {
-        problems.push(`missing ${mode} batch for shard ${index}/${shardCount} from attempt ${attempt ?? "?"}`);
-      } else if (candidates.length > 1) {
-        problems.push(`${candidates.length} ${mode} batches for shard ${index}/${shardCount} at attempt ${attempt}; expected exactly one`);
-      } else {
-        selected.set(`${mode}#${index}`, candidates[0]);
-      }
+  // 2. Exactly one authoritative batch per shard.
+  const selected = [];
+  for (let index = 1; isPositiveInteger(shardCount) && index <= shardCount; index += 1) {
+    const attempt = authoritativeAttempts?.get(index);
+    if (authoritativeAttempts !== null && attempt === undefined) {
+      problems.push(`GitHub reports no execution of integration shard ${index}/${shardCount}`);
+      continue;
+    }
+    const candidates = valid.filter(
+      (batch) => batch.envelope.shard.index === index && batch.envelope.run.attempt === attempt,
+    );
+    if (candidates.length === 0) {
+      problems.push(`missing integration batch for shard ${index}/${shardCount} from attempt ${attempt ?? "?"}`);
+    } else if (candidates.length > 1) {
+      problems.push(`${candidates.length} integration batches for shard ${index}/${shardCount} at attempt ${attempt}; expected exactly one`);
+    } else {
+      selected.push(candidates[0]);
     }
   }
 
   // 3. Per-batch identity, plan and outcome.
-  const executedByMode = new Map(CI_INTEGRATION_MODES.map((mode) => [mode, new Map()]));
-  const plannedByMode = new Map(CI_INTEGRATION_MODES.map((mode) => [mode, new Map()]));
-  for (const batch of selected.values()) {
+  const allExecutions = new Map();
+  const planned = new Map();
+  for (const batch of selected) {
     const { envelope } = batch;
     const label = batchLabel(envelope);
-    const expectedInventory = inventoryForMode(envelope.mode, census);
     if (envelope.shard.count !== shardCount) problems.push(`${label}: shard count ${envelope.shard.count}, expected ${shardCount}`);
     if (envelope.checkout.sha !== identity.sha) {
       problems.push(`${label}: tested checkout ${envelope.checkout.sha}, not this run's ${identity.sha} (stale evidence)`);
@@ -354,33 +332,29 @@ export function verifyIntegrationEvidence({ batches, census, identity, shardCoun
       const diff = difference(census.universe, envelope.universe.files);
       problems.push(`${label}: discovered universe differs from the tracked one (missing ${diff.missing.length}, unexpected ${diff.unexpected.length})`);
     }
-    if (!sameList(envelope.inventory.files, expectedInventory)) {
-      const diff = difference(expectedInventory, envelope.inventory.files);
+    if (!sameList(envelope.inventory.files, census.universe)) {
+      const diff = difference(census.universe, envelope.inventory.files);
       problems.push(
-        `${label}: ${envelope.mode} inventory differs from the policy partition (missing ${diff.missing.join(", ") || "none"}; unexpected ${diff.unexpected.join(", ") || "none"})`,
+        `${label}: Vitest inventory differs from the tracked one (missing ${diff.missing.join(", ") || "none"}; unexpected ${diff.unexpected.join(", ") || "none"})`,
       );
     }
-    if (typeof envelope.inventory.hash === "string" && envelope.inventory.hash !== inventoryHash(envelope.inventory.files)) {
+    if (envelope.universe.hash !== inventoryHash(envelope.universe.files)) {
+      problems.push(`${label}: universe hash does not match its file list`);
+    }
+    if (envelope.inventory.hash !== inventoryHash(envelope.inventory.files)) {
       problems.push(`${label}: inventory hash does not match its file list`);
     }
     if (envelope.setup.status !== "ok") {
       const detail = Array.isArray(envelope.setup.problems) ? envelope.setup.problems.slice(0, 5).join("; ") : "";
       problems.push(`${label}: setup ${envelope.setup.status}${detail === "" ? "" : ` — ${detail}`}`);
     }
-    const environment = envelope.environment;
-    if (
-      !isObject(environment) ||
-      environment.integrationMode !== envelope.mode ||
-      environment.legacyCapability !== (envelope.mode === "legacy" ? "enabled" : "absent") ||
-      environment.requireIntegrationDb !== true
-    ) {
-      problems.push(`${label}: recorded environment ${JSON.stringify(environment)} does not match its mode`);
+    if (!isObject(envelope.environment) || envelope.environment.requireIntegrationDb !== true) {
+      problems.push(`${label}: recorded environment did not require strict database probes`);
     }
-    if (!isObject(envelope.database) || envelope.database.name !== `vesper_ci_${envelope.mode}`) {
-      problems.push(`${label}: did not run against its own vesper_ci_${envelope.mode} database`);
+    if (!isObject(envelope.database) || envelope.database.name !== INTEGRATION_DATABASE_NAME) {
+      problems.push(`${label}: did not run against its own ${INTEGRATION_DATABASE_NAME} database`);
     }
 
-    const planned = plannedByMode.get(envelope.mode);
     for (const file of envelope.planned) planned.set(file, (planned.get(file) ?? 0) + 1);
 
     const execution = envelope.execution;
@@ -412,10 +386,8 @@ export function verifyIntegrationEvidence({ batches, census, identity, shardCoun
         problems.push(`${label}: executed unplanned file ${file}${hint}`);
       }
     }
-    const modeExecuted = executedByMode.get(envelope.mode);
-    for (const [file, count] of executed) modeExecuted.set(file, (modeExecuted.get(file) ?? 0) + count);
+    for (const [file, count] of executed) allExecutions.set(file, (allExecutions.get(file) ?? 0) + count);
     batchSummaries.push({
-      mode: envelope.mode,
       shard: `${envelope.shard.index}/${envelope.shard.count}`,
       attempt: envelope.run.attempt,
       artifact: batch.artifact,
@@ -429,27 +401,19 @@ export function verifyIntegrationEvidence({ batches, census, identity, shardCoun
     });
   }
 
-  // 4. Partitions: shards within a mode, modes within the universe.
-  const allExecutions = new Map();
-  for (const mode of CI_INTEGRATION_MODES) {
-    const expectedInventory = inventoryForMode(mode, census);
-    const planned = plannedByMode.get(mode);
-    for (const [file, count] of planned) {
-      if (count > 1) problems.push(`${mode}: ${file} is planned in ${count} shards`);
-    }
-    if (selected.size === CI_INTEGRATION_MODES.length * shardCount) {
-      const diff = difference(expectedInventory, [...planned.keys()]);
-      for (const file of diff.missing) problems.push(`${mode}: ${file} is in no shard's plan`);
-      for (const file of diff.unexpected) problems.push(`${mode}: ${file} is planned outside the ${mode} inventory`);
-    }
-    for (const [file, count] of executedByMode.get(mode)) {
-      allExecutions.set(file, (allExecutions.get(file) ?? 0) + count);
-    }
+  // 4. The shards partition the integration inventory.
+  for (const [file, count] of planned) {
+    if (count > 1) problems.push(`${file} is planned in ${count} shards`);
+  }
+  if (selected.length === shardCount) {
+    const diff = difference(census.universe, [...planned.keys()]);
+    for (const file of diff.missing) problems.push(`${file} is in no shard's plan`);
+    for (const file of diff.unexpected) problems.push(`${file} is planned outside the integration inventory`);
   }
   for (const [file, count] of allExecutions) {
     if (count > 1) problems.push(`${file} executed ${count} times across the integration gate; expected exactly once`);
   }
-  if (selected.size === CI_INTEGRATION_MODES.length * shardCount) {
+  if (selected.length === shardCount) {
     for (const file of census.universe) {
       if (!allExecutions.has(file)) problems.push(`${file} did not execute in any batch`);
     }
@@ -460,10 +424,8 @@ export function verifyIntegrationEvidence({ batches, census, identity, shardCoun
     problems,
     summary: {
       universe: census.universe.length,
-      strict: census.strict.length,
-      legacy: census.legacy.length,
       executedFiles: allExecutions.size,
-      batches: batchSummaries.sort((a, b) => (a.mode === b.mode ? a.shard.localeCompare(b.shard) : a.mode.localeCompare(b.mode))),
+      batches: batchSummaries,
     },
   };
 }
@@ -545,13 +507,13 @@ export function renderSummary(result) {
   const lines = [
     "### Integration evidence",
     "",
-    `**${result.ok ? "Complete" : "Incomplete or failing"}** — ${summary.universe} discovered suites: ${summary.strict} strict, ${summary.legacy} legacy; ${summary.executedFiles} executed.`,
+    `**${result.ok ? "Complete" : "Incomplete or failing"}** — ${summary.universe} discovered suites, ${summary.executedFiles} executed.`,
     "",
-    "| Mode | Shard | Attempt | Planned | Executed | Passed | Failed | Skipped | Status | Duration | Evidence |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| Shard | Attempt | Planned | Executed | Passed | Failed | Skipped | Status | Duration | Evidence |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ...summary.batches.map(
       (batch) =>
-        `| ${batch.mode} | ${batch.shard} | ${batch.attempt} | ${batch.planned} | ${batch.executed} | ${batch.passed} | ${batch.failed} | ${batch.skipped} | ${batch.status} | ${seconds(batch.durationMs)} | \`${batch.artifact}\` |`,
+        `| ${batch.shard} | ${batch.attempt} | ${batch.planned} | ${batch.executed} | ${batch.passed} | ${batch.failed} | ${batch.skipped} | ${batch.status} | ${seconds(batch.durationMs)} | \`${batch.artifact}\` |`,
     ),
   ];
   if (!result.ok) {
