@@ -12,7 +12,7 @@ Do not run application tests or gates on the development machine. The prohibitio
 
 Code changes are validated by the applicable jobs in `.github/workflows/ci.yml`. A documentation-only change may run `pnpm lint:docs` locally because `scripts/check-docs.mjs` uses Node built-ins and starts no application service. A skill-owned shell or Python helper may use dependency-free offline fixture tests when those fixtures start neither Vesper nor a database nor an external service.
 
-Command definitions in `package.json` describe suite ownership. CI runs the integration inventory through `scripts/ci-integration.mjs` rather than a `package.json` script, because each CI batch fixes its own mode, database, and shard. No command's presence authorizes local execution.
+Command definitions in `package.json` describe suite ownership. CI runs the integration inventory through `scripts/ci-integration.mjs`, which prepares a disposable database and runs one shard. No command's presence authorizes local execution.
 
 ## Test projects
 

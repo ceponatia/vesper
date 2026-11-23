@@ -64,7 +64,7 @@ GATE_BINARIES = {"tsc", "tsgo", "eslint", "vitest", "jest", "tsd", "attw"}
 # and `vite` also front `next dev` / `vite preview`, which the run workflow owns.
 GATE_BUILDERS = {"next": {"build"}, "vite": {"build"}, "turbo": {"build", "run"}}
 # The CI integration launchers are local gates:
-# `ci-integration.mjs` drops, creates and migrates a local `vesper_ci_<mode>`
+# `ci-integration.mjs` drops, creates and migrates a local `vesper_ci_integration`
 # database and then runs the `app-int` project through Vitest, and
 # `integration-plan.mjs` loads Vitest itself through `createVitest`. Matched by
 # file name wherever a JS runtime, a runner, pnpm or a shell is about to execute
