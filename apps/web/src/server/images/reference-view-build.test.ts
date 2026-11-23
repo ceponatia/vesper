@@ -278,6 +278,13 @@ const QWEN21_VARIANT: ResolvedImageProfile = {
   }),
 };
 
+/** Seedream is the deployed `variant` default and renders bare views natively. */
+const SEEDREAM45_VARIANT = resolvedImageProfileFixture({
+  slug: "bytedance/seedream-4.5",
+  task: "variant",
+  key: "variant-standard",
+});
+
 /** A `variant` default on 2511 itself — a model the intimate-route policy does not list. */
 const QWEN2511_VARIANT = resolvedImageProfileFixture({
   slug: INTIMATE_SCENE_LORA_MODEL_SLUG,
@@ -459,20 +466,25 @@ afterEach(() => {
 });
 
 describe("a bare view's intimate route (#663)", () => {
-  it("renders on the resolved Qwen Image 2.1 variant profile, with no LoRA and no 2511", async () => {
+  it.each([
+    ["Civitai Qwen Image 2.1", QWEN21_VARIANT],
+    ["Seedream 4.5", SEEDREAM45_VARIANT],
+  ])("renders on the resolved %s variant profile, with no LoRA and no 2511", async (_label, profile) => {
+    mockResolveProfile.mockResolvedValue(profile);
+
     const report = await build([FRONT_BARE]);
 
     expect(report).toMatchObject({ status: "built", built: 1, failed: 0 });
     const intent = mockIntent.mock.calls[0]?.[0];
-    expect(intent?.profile).toBe(QWEN21_VARIANT);
+    expect(intent?.profile).toBe(profile);
     expect(intent && "resolvedLora" in intent).toBe(false);
     // Compiled for the model it renders on, with the anatomy the bare view states.
-    expect(mockProgram.mock.calls[0]?.[0]).toMatchObject({ profile: QWEN21_VARIANT, intimateReveal: true });
+    expect(mockProgram.mock.calls[0]?.[0]).toMatchObject({ profile, intimateReveal: true });
     expect(mockModels).not.toHaveBeenCalled();
     expect(mockResolveLora).not.toHaveBeenCalled();
 
     const meta = reservedMeta();
-    expect(meta.model).toBe(qualifiedImageModelIdentity(QWEN21_VARIANT.model));
+    expect(meta.model).toBe(qualifiedImageModelIdentity(profile.model));
     expect("lora" in meta).toBe(false);
     expect(meta.intimateRoute).toEqual({ lora: null, reason: "no_anatomy_lora_curated" });
   });
