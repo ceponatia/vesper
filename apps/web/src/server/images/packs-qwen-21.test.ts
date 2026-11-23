@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { qwenImage21Bindings, qwenImage21NegativePack, qwenImage21PositivePack } from "./packs-qwen-21";
+import {
+  qwenImage21Bindings,
+  qwenImage21NegativePack,
+  qwenImage21PositivePack,
+  qwenImage21ReplicateLoraBindings,
+} from "./packs-qwen-21";
 
 /**
  * `civitai/qwen-image-2.1`'s seeded bindings (#663/#664 slice S2) — the
@@ -49,6 +54,40 @@ describe("civitai/qwen-image-2.1 prompt-pack bindings", () => {
 
   it("binding ids are unique", () => {
     const ids = qwenImage21Bindings.map((binding) => binding.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("replicate/qwen-image-2.1-lora prompt-pack bindings", () => {
+  it("binds the four manual profile strategies through the unpinned base slug", () => {
+    expect(qwenImage21ReplicateLoraBindings).toHaveLength(4);
+    expect(
+      qwenImage21ReplicateLoraBindings.map((binding) => [
+        binding.task,
+        binding.profileKey,
+        binding.promptStrategy,
+      ]),
+    ).toEqual([
+      ["portrait", "portrait-standard", "text_to_image_description"],
+      ["variant", "variant-standard", "instruction_edit"],
+      ["scene", "scene-standard", "instruction_edit"],
+      ["scene", "scene-standard", "text_to_image_description"],
+    ]);
+  });
+
+  it("uses the resolver's base slug and shared Qwen 2.1 packs", () => {
+    for (const binding of qwenImage21ReplicateLoraBindings) {
+      expect(binding.modelSlug).toBe("replicate/qwen-image-2.1-lora");
+      expect(binding.versionId).toBeNull();
+      expect(binding.promptDialectId).toBe("qwen_21_instruction_edit");
+      expect(binding.status).toBe("active");
+      expect(binding.positivePackVersionId).toBe(qwenImage21PositivePack.id);
+      expect(binding.negativePackVersionId).toBe(qwenImage21NegativePack.id);
+    }
+  });
+
+  it("has unique ids across both Qwen 2.1 endpoints", () => {
+    const ids = [...qwenImage21Bindings, ...qwenImage21ReplicateLoraBindings].map((binding) => binding.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
