@@ -126,11 +126,11 @@ The full inventory is intentionally release-gated because it checks repository-w
 The integration matrix has two runners. Each starts a disposable Postgres service and runs one shard through `scripts/ci-integration.mjs`. The launcher:
 
 - reconciles `git ls-files` against the policy and fails on any census problem;
-- drops, creates, and migrates its own test database on the local service, and refuses a non-local host;
+- drops, creates, and migrates its own `vesper_ci_integration` database on the local service, and refuses a non-local host;
 - asks Vitest to discover the full inventory and compute the shard with its configured sequencer, then compares the discovered inventory with the census;
 - sets `REQUIRE_INTEGRATION_DB=true` and runs `pnpm exec vitest run --project=app-int --no-file-parallelism --shard=<i>/<n>` from an argument array with the console and JSON reporters;
 - records a planned-empty shard as no-work without invoking Vitest; and
-- writes an evidence envelope beside the JSON report, uploaded as `integration-evidence-shard-<i>-of-<n>-attempt-<k>`.
+- writes `integration-evidence/envelope.json` beside the JSON report, uploaded as `integration-evidence-shard-<i>-of-<n>-attempt-<k>`.
 
 The Gate 1 benchmark runs once, on shard 1, against its own migrated `vesper_ci_benchmark` database.
 
