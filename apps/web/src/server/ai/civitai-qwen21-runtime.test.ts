@@ -34,6 +34,8 @@ const PROMPT = "an adult studio portrait";
 const request = { prompt: PROMPT, aspect: null, versionId: CIVITAI_QWEN_IMAGE_21_VERSION_ID };
 const TWO_REFERENCES = ["data:image/jpeg;base64,Zmlyc3Q=", "data:image/jpeg;base64,c2Vjb25k"];
 const QWEN21_LORA_AIR = "urn:air:qwen21:lora:civitai:3000001@3400001";
+const QWEN21_BF16_AIR = "urn:air:qwen21:diffusionmodel:civitai:2954443@3352534+3239845";
+const QWEN21_INACCESSIBLE_INT8_AIR = "urn:air:qwen21:diffusionmodel:civitai:2954443@3352534+3239846";
 
 const WORKFLOW_POLICY = {
   allowMatureContent: true,
@@ -85,8 +87,8 @@ afterEach(() => {
 
 describe("Civitai Qwen Image 2.1 workflow", () => {
   it("builds a prompt-only create on the comfy lane at the official defaults", () => {
-    // Literal: this IS the wire contract, measured by the preflight. No
-    // `diffusionModel` (the hosted default), and none of Klein's flux2 fields.
+    // Literal: this IS the wire contract. The explicit BF16 AIR prevents the
+    // provider from resolving the inaccessible hosted INT8 default.
     expect(civitaiQwen21Workflow(MODEL, request)).toEqual({
       externalId: expect.any(String) as unknown,
       ...WORKFLOW_POLICY,
@@ -96,6 +98,7 @@ describe("Civitai Qwen Image 2.1 workflow", () => {
           engine: "comfy",
           ecosystem: "qwen",
           model: "2.1",
+          diffusionModel: QWEN21_BF16_AIR,
           operation: "createImage",
           prompt: PROMPT,
           width: 1024,
@@ -160,6 +163,7 @@ describe("Civitai Qwen Image 2.1 workflow", () => {
       engine: "comfy",
       ecosystem: "qwen",
       model: "2.1",
+      diffusionModel: QWEN21_BF16_AIR,
       operation: "editImage",
       prompt: PROMPT,
       resolution: 2048,
@@ -283,6 +287,7 @@ describe("Civitai Qwen Image 2.1 workflow", () => {
           "https://placeholder.invalid/reference-2",
           "https://placeholder.invalid/reference-3",
         ],
+        diffusionModel: QWEN21_BF16_AIR,
         loras: {},
       } }],
     });
@@ -323,6 +328,8 @@ describe("Civitai Qwen Image 2.1 preflight echo", () => {
     ["a changed seed", "create", (input: Record<string, unknown>) => { input.seed = 43; }, /seed/],
     ["the 20B engine", "create", (input: Record<string, unknown>) => { input.engine = "sdcpp"; }, /field engine/],
     ["another model on the lane", "create", (input: Record<string, unknown>) => { input.model = "20b"; }, /field model/],
+    ["an omitted BF16 file pin", "create", (input: Record<string, unknown>) => { delete input.diffusionModel; }, /field diffusionModel/],
+    ["a substituted Qwen file pin", "edit", (input: Record<string, unknown>) => { input.diffusionModel = QWEN21_INACCESSIBLE_INT8_AIR; }, /field diffusionModel/],
     ["a missing LoRA key", "edit", (input: Record<string, unknown>) => { input.loras = {}; }, /LoRA AIR map/],
     ["a changed LoRA strength", "edit", (input: Record<string, unknown>) => { input.loras = { [QWEN21_LORA_AIR]: 1 }; }, /LoRA AIR map/],
     ["a changed image count", "edit", (input: Record<string, unknown>) => { input.images = TWO_REFERENCES.slice(0, 1); }, /reference-image count/],
@@ -416,6 +423,7 @@ describe("Civitai Qwen Image 2.1 transport", () => {
           engine: "comfy",
           ecosystem: "qwen",
           model: "2.1",
+          diffusionModel: QWEN21_BF16_AIR,
           operation: "editImage",
           prompt: PROMPT,
           resolution: 1024,

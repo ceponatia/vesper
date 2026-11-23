@@ -43,8 +43,8 @@ import {
 /** The hosted checkpoint's Civitai model-version id — the catalog row's `probed_version_id`. */
 export const CIVITAI_QWEN_IMAGE_21_VERSION_ID = "3352534";
 
-/** The official Qwen Image 2.1 BF16 file accepted by the Civitai preflight. */
-export const CIVITAI_QWEN_IMAGE_21_BF16_AIR =
+/** The official Qwen Image 2.1 BF16 file sent to Civitai. */
+const CIVITAI_QWEN_IMAGE_21_BF16_AIR =
   "urn:air:qwen21:diffusionmodel:civitai:2954443@3352534+3239845";
 
 export const CIVITAI_QWEN21_SAMPLER_FIELD = "sampler";
