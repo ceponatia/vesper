@@ -125,22 +125,22 @@ The full inventory is intentionally release-gated because it checks repository-w
 
 The integration matrix has two runners. Each starts a disposable Postgres service and runs one shard through `scripts/ci-integration.mjs`. The launcher:
 
-- reconciles `git ls-files` against the policy and fails on any census problem;
-- drops, creates, and migrates its own `vesper_ci_integration` database on the local service, and refuses a non-local host;
-- asks Vitest to discover the full inventory and compute the shard with its configured sequencer, then compares the discovered inventory with the census;
-- sets `REQUIRE_INTEGRATION_DB=true` and runs `pnpm exec vitest run --project=app-int --no-file-parallelism --shard=<i>/<n>` from an argument array with the console and JSON reporters;
-- records a planned-empty shard as no-work without invoking Vitest; and
+- reconciles `git ls-files` against the policy and fails on any census problem.
+- drops, creates, and migrates its own `vesper_ci_integration` database on the local service, and refuses a non-local host.
+- asks Vitest to discover the full inventory and compute the shard with its configured sequencer, then compares the discovered inventory with the census.
+- sets `REQUIRE_INTEGRATION_DB=true` and runs `pnpm exec vitest run --project=app-int --no-file-parallelism --shard=<i>/<n>` from an argument array with the console and JSON reporters.
+- records a planned-empty shard as no-work without invoking Vitest.
 - writes `integration-evidence/envelope.json` beside the JSON report, uploaded as `integration-evidence-shard-<i>-of-<n>-attempt-<k>`.
 
 The Gate 1 benchmark runs once, on shard 1, against its own migrated `vesper_ci_benchmark` database.
 
 Whenever integration applies, the aggregate `verify` job requires the evidence verifier to confirm:
 
-- the census from its own checkout has no problems, and every shard discovered exactly that inventory;
-- each shard has exactly one evidence record from the job attempt that last executed it. A job carried into a rerun keeps its original timing and counts under the attempt that ran it;
-- every shard tested this run's checkout and pull-request head and base under the same policy hash, with the expected database, environment, and argument array;
-- the shard plans partition the inventory, and the executed files match those plans with multiplicity one;
-- every executed file passed with at least one passed case and no failed, skipped, or todo case, and every case carries the worker attestation; and
+- the census from its own checkout has no problems, and every shard discovered exactly that inventory.
+- each shard has exactly one evidence record from the job attempt that last executed it. A job carried into a rerun keeps its original timing and counts under the attempt that ran it.
+- every shard tested this run's checkout and pull-request head and base under the same policy hash, with the expected database, environment, and argument array.
+- the shard plans partition the inventory, and the executed files match those plans with multiplicity one.
+- every executed file passed with at least one passed case and no failed, skipped, or todo case, and every case carries the worker attestation.
 - every planned-empty shard recorded no-work.
 
 The `verify` job summary lists each shard's planned and executed files, case counts, duration, and evidence artifact. Cite the run at the tested head when reporting integration coverage.
