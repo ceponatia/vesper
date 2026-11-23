@@ -29,7 +29,7 @@ const PROBE_TIMEOUT_MS = 4_000;
  * an unmigrated database fails the same way an unreachable one does (the point
  * of the per-suite table: a suite proves ITS tables exist, not just that a
  * connection opened). Returns `true` when the suite may run, `false` when it
- * should skip — and throws instead of returning `false` in strict mode.
+ * should skip — and throws instead of returning `false` with required database probes.
  */
 export async function probeIntegrationDb(suite: string, table = "characters"): Promise<boolean> {
   let timer: NodeJS.Timeout | undefined;

@@ -18,7 +18,7 @@ import { EVENT_RETENTION_DAYS, eventsExpired } from "./events";
  * inverted or the cutoff mis-scaled, which either deletes live rows or deletes
  * nothing at all. Neither raises an error — both are silent.
  *
- * Self-skips when the database is unreachable; strict integration mode
+ * Self-skips when the database is unreachable; required database probes
  * (`REQUIRE_INTEGRATION_DB=true`) fails instead.
  */
 

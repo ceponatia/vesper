@@ -18,7 +18,7 @@ import {
 // near-orthogonal across distinct
 // strings, so the embedding path is forced by seeding an existing item's stored
 // vector to the suggestion's exact text under a non-matching name. Self-skips
-// when the database is unreachable, except under strict integration mode
+// when the database is unreachable, except with required database probes
 // (`REQUIRE_INTEGRATION_DB=true`), where it fails instead.
 
 const ready = await probeIntegrationDb("library.int.test", "items");

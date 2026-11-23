@@ -8,7 +8,7 @@ import { endTestPool, probeIntegrationDb, purgeOwnerRows, seedTestUser } from "@
 // `scope` query (owned/public/all), owner-or-public `findViewable`, and
 // clone-on-use. Two
 // owners so cross-account visibility is exercised. Self-skips when the database
-// is unreachable, except under strict integration mode (`REQUIRE_INTEGRATION_DB=true`),
+// is unreachable, except with required database probes (`REQUIRE_INTEGRATION_DB=true`),
 // where it fails instead.
 
 const ready = await probeIntegrationDb("social-cards.int.test", "social_cards");

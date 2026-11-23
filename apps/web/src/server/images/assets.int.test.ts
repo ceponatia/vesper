@@ -50,7 +50,7 @@ import { generateVariant, promoteVariant } from "./variants";
 
 // Exercises the full row-before-file protocol and the demo-mode pipelines
 // against DATABASE_URL. Self-skips when the database is unreachable, except
-// under strict integration mode (`REQUIRE_INTEGRATION_DB=true`), where it fails.
+// with required database probes (`REQUIRE_INTEGRATION_DB=true`), where it fails.
 
 const ready = await probeIntegrationDb("images assets.int.test", "images");
 
