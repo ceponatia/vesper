@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { classifyImageFailureMessage, declaresNonAutomaticRetry, isBillingFailureMessage, providerWorkSpent } from "@vesper/image-core";
-import { civitaiAsyncFailure, civitaiGetRetryDelay, civitaiHttpFailure, civitaiPollDeadlineFailure, civitaiInsufficientBuzzFailure, civitaiOutputFailure, civitaiOutputUndeliveredFailure, civitaiSubmitUnconfirmedFailure, civitaiTransportFailure, civitaiReasonCodes, civitaiValidationPaths, civitaiValidationReason } from "./civitai-errors";
+import { civitaiAsyncFailure, civitaiGetRetryDelay, civitaiHttpFailure, civitaiPollDeadlineFailure, civitaiInsufficientBuzzFailure, civitaiOutputFailure, civitaiOutputUndeliveredFailure, civitaiSubmitUnconfirmedFailure, civitaiTransportFailure, civitaiReasonCodes, civitaiValidationDetails, civitaiValidationPaths } from "./civitai-errors";
 
 describe("Civitai error contract", () => {
   it("classifies HTTP failures without provider response text", () => {
@@ -177,8 +177,9 @@ describe("Civitai error contract", () => {
       },
     };
 
-    expect(civitaiValidationReason(body)).toBe("resource_not_enabled");
-    const failure = civitaiHttpFailure(400, "preflight", false, civitaiValidationPaths(body), false, civitaiValidationReason(body));
+    const details = civitaiValidationDetails(body);
+    expect(details).toEqual({ reason: "resource_not_enabled" });
+    const failure = civitaiHttpFailure(400, "preflight", false, civitaiValidationPaths(body), false, details);
     expect(failure).toMatchObject({
       code: "civitai_http_400", retry: "never", stage: "preflight", reason: "resource_not_enabled",
     });
@@ -190,11 +191,38 @@ describe("Civitai error contract", () => {
     expect(classifyImageFailureMessage(failure.message)).toBe("other");
 
     // Only the documented sentence earns the token, and only from a list.
-    expect(civitaiValidationReason({ errors: { messages: ["prompt must not exceed 10000 characters"] } })).toBeUndefined();
-    expect(civitaiValidationReason({ errors: { messages: "X is not enabled for generation" } })).toBeUndefined();
-    expect(civitaiValidationReason({ detail: "X is not enabled for generation" })).toBeUndefined();
-    expect(civitaiValidationReason(null)).toBeUndefined();
+    expect(civitaiValidationDetails({ errors: { messages: ["prompt must not exceed 10000 characters"] } })).toEqual({});
+    expect(civitaiValidationDetails({ errors: { messages: "X is not enabled for generation" } })).toEqual({});
+    expect(civitaiValidationDetails({ detail: "X is not enabled for generation" })).toEqual({});
+    expect(civitaiValidationDetails(null)).toEqual({});
     expect(civitaiHttpFailure(400, "preflight", false).reason).toBeUndefined();
+  });
+
+  it("does not interpret an access-denied model file ID as HTTP 402", () => {
+    const details = civitaiValidationDetails({
+      errors: { messages: ["User does not have access to resource urn:air:qwen21:diffusionmodel:civitai:1234@5678+402."] },
+    });
+    const failure = civitaiHttpFailure(400, "preflight", false, [], false, details);
+
+    expect(failure.message).toContain("resourceUrn=urn:air:qwen21:diffusionmodel:civitai:1234@5678+402.");
+    expect(classifyImageFailureMessage(failure.message)).toBe("other");
+    expect(isBillingFailureMessage(failure.message)).toBe(false);
+    expect(isBillingFailureMessage(civitaiHttpFailure(402, "submit", false).message)).toBe(true);
+  });
+
+  it("drops unrecognized resource text and invalid trace IDs", () => {
+    const details = civitaiValidationDetails({
+      errors: {
+        messages: [
+          "User does not have access to resource https://example.test/image?token=secret.",
+          "User does not have access to resource urn:air:qwen21:diffusionmodel:civitai:1234@5678. prompt=private",
+          "User does not have access to resource urn:air:flagged:diffusionmodel:civitai:1234@5678.",
+        ],
+      },
+      traceId: "00-00000000000000000000000000000000-119b837b36fd4724-02",
+    });
+    expect(details).toEqual({});
+    expect(civitaiValidationDetails({ traceId: "prompt=private signed=https://example.test/image?token=secret" })).toEqual({});
   });
 
   /**

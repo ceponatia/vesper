@@ -324,9 +324,13 @@ characters unchanged.
   classification when present. A terminal workflow with no documented reason
   reports `civitai_async_unknown_terminal` and requires one deliberate
   replacement decision.
-- Diagnostics retain actionable provider facts without credentials, signed URLs,
-  prompts, reference bytes, arbitrary provider prose, or RFC7807 values.
-  RFC7807 diagnostics retain only sanitized validation field paths.
+- An HTTP 400 that identifies an inaccessible Civitai AIR resource in
+  `errors.messages[]` carries `reason=resource_access_denied` and the validated
+  resource URN. It keeps the HTTP 400 disposition `retry=never`.
+- RFC7807 diagnostics retain sanitized validation field paths, recognized
+  reasons, and validated identifiers. An HTTP 400 can carry a validated
+  provider trace ID for support. Credentials, signed URLs, prompts, reference
+  bytes, and arbitrary provider prose stay redacted.
 - The download requests the authenticated blob endpoint,
   `GET https://orchestration.civitai.com/v2/consumer/blobs/{id}`, with the
   bearer token — never the workflow's own signed `url`. That signed `url`

@@ -5,7 +5,7 @@ import type { RegistryModelRequest, ReplicateImageResult } from "@vesper/image-r
 import { log } from "@/server/log";
 import { civitaiApiToken } from "../images/lora-credentials";
 import { recordPaidRenderOutput } from "./paid-render-output";
-import { CivitaiError, civitaiAsyncFailure, civitaiGetRetryDelay, civitaiPollDeadlineFailure, civitaiHttpFailure, civitaiInsufficientBuzzFailure, civitaiOutputFailure, civitaiOutputUndeliveredFailure, civitaiReasonCodes, civitaiRetryableStatus, civitaiSubmitUnconfirmedFailure, civitaiTransportFailure, civitaiValidationPaths, civitaiValidationReason } from "./civitai-errors";
+import { CivitaiError, civitaiAsyncFailure, civitaiGetRetryDelay, civitaiPollDeadlineFailure, civitaiHttpFailure, civitaiInsufficientBuzzFailure, civitaiOutputFailure, civitaiOutputUndeliveredFailure, civitaiReasonCodes, civitaiRetryableStatus, civitaiSubmitUnconfirmedFailure, civitaiTransportFailure, civitaiValidationDetails, civitaiValidationPaths } from "./civitai-errors";
 
 /** A documented variant selector, not an immutable numeric checkpoint revision. */
 export const CIVITAI_KLEIN_4B_VERSION_ID = "4b";
@@ -568,7 +568,7 @@ async function requestJson(
       const retriesLeft = civitaiRetryableStatus(response.status) && attempt < maxRetries;
       const failure = civitaiHttpFailure(
         response.status, stage, method === "GET", civitaiValidationPaths(value), !retriesLeft,
-        response.status === 400 ? civitaiValidationReason(value) : undefined,
+        response.status === 400 ? civitaiValidationDetails(value) : undefined,
         stage === "preflight" && attempt > 0,
       );
       if (retriesLeft) {

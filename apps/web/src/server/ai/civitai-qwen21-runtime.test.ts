@@ -544,6 +544,32 @@ describe("Civitai Qwen Image 2.1 transport", () => {
     expect(workflowUrls).toEqual([expect.stringContaining("whatif=true")]);
   });
 
+  it("reports an inaccessible Civitai model file and trace without repeating the preflight", async () => {
+    const resource = "urn:air:qwen21:diffusionmodel:civitai:2954443@3352534+3239845";
+    const traceId = "00-0123456789abcdef0123456789abcdef-0123456789abcdef-02";
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({
+      title: "Provider diagnostics",
+      errors: {
+        messages: [
+          "prompt=private signed=https://example.test/image?token=secret",
+          `User does not have access to resource ${resource}.`,
+        ],
+      },
+      traceId,
+    }, { status: 400 }));
+
+    const result = await runCivitaiQwen21ImageModel(MODEL, { ...request, references });
+
+    if (result.ok) throw new Error("expected the access-denied preflight to fail");
+    expect(result.error).toContain("civitai_http_400; retry=never");
+    expect(result.error).toContain("reason=resource_access_denied");
+    expect(result.error).toContain(`resourceUrn=${resource}`);
+    expect(result.error).toContain(`traceId=${traceId}`);
+    expect(result.error).toContain("paths=messages");
+    expect(result.error).not.toMatch(/Provider diagnostics|User does not have access|prompt=private|token=secret/);
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([expect.stringContaining("whatif=true")]);
+  });
+
   /**
    * PROTECTS (#680): civitai-runtime.test.ts's own budget tests can only
    * exercise ZERO references end to end, because Klein's own cap is 2 —
