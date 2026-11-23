@@ -233,12 +233,8 @@ jobs:
         run: pnpm -r --workspace-concurrency=2 run test
 
   # The complete application integration inventory, discovered by
-  # scripts/integration-policy.mjs and split into two authorization modes.
-  # Each runner executes its shard of both modes as separate Vitest processes
-  # against separate migrated-from-zero databases (scripts/ci-integration.mjs):
-  # STRICT carries no legacy synthetic-player capability; LEGACY carries it for
-  # the audited exception files only. Both batches run even when the first
-  # fails, so one run reports every failure; either failure fails the job.
+  # scripts/integration-policy.mjs. Each runner executes one independently
+  # attested shard against a migrated-from-zero disposable database.
   # The shard count (2) appears here, in the job name, and in verify's
   # --shards; the evidence verifier rejects any disagreement.
   integration:
@@ -265,15 +261,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Start Postgres 17 and pgvector
         run: docker compose up -d --wait
-      - name: Strict integration batch
-        id: strict
-        run: node scripts/ci-integration.mjs --mode=strict --shard=${{ matrix.shard }}/${{ env.INTEGRATION_SHARDS }}
-      - name: Legacy-fixture integration batch
-        id: legacy
-        if: ${{ !cancelled() && steps.strict.outcome != 'skipped' }}
-        run: node scripts/ci-integration.mjs --mode=legacy --shard=${{ matrix.shard }}/${{ env.INTEGRATION_SHARDS }}
+      - name: Integration batch
+        id: integration
+        run: node scripts/ci-integration.mjs --shard=${{ matrix.shard }}/${{ env.INTEGRATION_SHARDS }}
       - name: Gate 1 deterministic-path benchmark
-        if: ${{ !cancelled() && needs.changes.outputs.engine == 'true' && matrix.shard == 1 && steps.strict.outcome != 'skipped' }}
+        if: ${{ !cancelled() && needs.changes.outputs.engine == 'true' && matrix.shard == 1 && steps.integration.outcome != 'skipped' }}
         env:
           DATABASE_URL: postgresql://vesper:vesper_dev_password@localhost:5435/vesper_ci_benchmark
         run: |
@@ -349,11 +341,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # A successful integration matrix proves each process exited 0, not that
-      # the complete inventory ran once in the right mode. The evidence check
-      # reconciles the uploaded plans and reports; it runs whenever integration
-      # applies (even after a failed shard, for its summary) and fails verify
-      # on missing, duplicate, stale, wrong-mode, skipped or failed evidence.
+      # Verify reconciles uploaded plans and reports for the complete inventory.
+      # It requires each suite to pass once with strict database probes and
+      # fake providers. It runs even after a shard fails to report missing,
+      # duplicate, stale, skipped, or failed evidence.
       - name: Check out the integration policy
         if: ${{ !cancelled() && needs.changes.outputs.integration == 'true' }}
         uses: actions/checkout@v4

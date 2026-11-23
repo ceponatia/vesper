@@ -12,7 +12,7 @@ Do not run application tests or gates on the development machine. The prohibitio
 
 Code changes are validated by the applicable jobs in `.github/workflows/ci.yml`. A documentation-only change may run `pnpm lint:docs` locally because `scripts/check-docs.mjs` uses Node built-ins and starts no application service. A skill-owned shell or Python helper may use dependency-free offline fixture tests when those fixtures start neither Vesper nor a database nor an external service.
 
-Command definitions in `package.json` describe suite ownership. CI runs the integration inventory through `scripts/ci-integration.mjs` rather than a `package.json` script, because each CI batch fixes its own mode, database, and shard. No command's presence authorizes local execution.
+Command definitions in `package.json` describe suite ownership. CI runs the integration inventory through `scripts/ci-integration.mjs`, which prepares a disposable database and runs one shard. No command's presence authorizes local execution.
 
 ## Test projects
 
@@ -29,7 +29,7 @@ The root `pnpm test` script remains the developer-facing composition of the `app
 
 Application setup forces `AI_FAKE=1` and removes live provider credentials. Package configurations have no application setup and no `@/` alias; package tests resolve workspace dependencies through installed workspace links.
 
-GitHub Actions runs the complete integration inventory in strict and legacy modes, each split into shards. `pnpm census:integration` reports the discovered suites, their mode partition, and policy problems without running the integration tests. [Integration modes](#integration-modes) owns the partition.
+GitHub Actions runs the complete integration inventory across two shards. `pnpm census:integration` reports the discovered suites and inventory problems without running the tests. See [Application integration inventory](#application-integration-inventory) for the discovery rules.
 
 ## Test layers
 
@@ -74,18 +74,15 @@ Search these homes and the nearest existing suite before creating setup. Extend 
 - Preserve literal assertions only where the literal is the contract, including persisted hashes, wire formats, migration compatibility, and security allowlists.
 - Symlink-containment tests may self-skip only when the local platform cannot create their fixture. `CI=true` makes fixture failure fatal so a security gate cannot disappear from CI.
 
-## Integration modes
+## Application integration inventory
 
 `scripts/integration-policy.mjs` owns the application integration inventory; the root Vitest configuration, the CI launcher, and the evidence verifier all read it.
 
 - The universe is every tracked `*.int.test.ts` under `apps/web/src/` or `scripts/`. It is discovered, never listed: a new ordinary suite joins the gate by existing. Package-owned tests keep their own configurations and are outside it.
 - An integration-looking file the universe cannot collect, such as a `.int.test.tsx`, a `.int.spec.ts`, or an `.int.test.ts` outside both roots and outside `packages/`, is a census problem.
-- The policy's legacy exceptions name exact files, each with a reason. The STRICT mode runs every other suite; the LEGACY mode runs exactly the exceptions. There is no directory or pattern admission, and a stale, duplicate, pattern, or non-integration entry is a census problem.
-- `VESPER_INTEGRATION_MODE` is `strict`, `legacy`, or unset (`all`). The `app-int` project applies it inside its own `include`/`exclude`, because Vitest does not pass a command-line include or exclude down to a project. An unknown value fails configuration loading.
-- A suite is a legacy exception only when an expected outcome needs a `player` principal whose id names no account to pass `authorizeSimulationCommand` on a branch no chat anchors, whether the outcome is an acceptance or a domain-level rejection. Such a suite passes `legacyPlayerMode: true` to `simulationSuiteHarness`, whose default is `false`; that option fails the file at collection unless the capability is on. `scripts/integration-policy.test.ts` requires the exception list and those declarations to agree.
-- A suite that asserts an authorization denial is strict. `command-authz.int.test.ts` proves an account-less player is refused on an unanchored branch with the capability absent; `command-authz-legacy.int.test.ts` proves the capability admits only that combination and never a real account or an anchored branch.
+- Simulation suites that exercise player commands use a Vesper account and a chat-linked branch owned by that account. `command-authz.int.test.ts` covers the denial of an account-less player on an unanchored branch.
 
-Every `app-int` worker runs `apps/web/src/server/test-support/integration-worker-setup.ts` after the application setup and before the suite is imported. In the `strict` and `legacy` modes it requires strict database probes and the fake providers. A strict worker must not carry `VESPER_ALLOW_LEGACY_ENGINE_TEST_PLAYER` in any form. A legacy worker must carry it under `NODE_ENV=test` and may import only a listed exception. A contradiction fails that file's collection. Every test in those modes records the worker's attestation in its task metadata under `vesperIntegration`, where the evidence verifier reads it back out of the JSON report.
+Every `app-int` worker runs `apps/web/src/server/test-support/integration-worker-setup.ts` after the application setup and before importing the suite. When database probes are strict, the worker checks that fake providers are active and records the suite path, strict database probes, and fake-provider state in each test's `vesperIntegration` task metadata. CI reads that attestation from the JSON report.
 
 Every application integration suite uses `probeIntegrationDb` from `@/server/test-support`, directly or through `simulationSuiteHarness`. In ordinary non-CI execution the probe can self-skip when the database is absent. Strict signals (`REQUIRE_INTEGRATION_DB=true`, `VESPER_REQUIRE_TEST_DB=1`, or `CI=true`) make absence or migration failure fatal.
 
@@ -102,7 +99,7 @@ GitHub Actions runs `.github/workflows/ci.yml` on GitHub-hosted `ubuntu-latest` 
 | Static checks            | Cycles, route auth, package boundaries/resolution, typecheck, jscpd                          |
 | App unit tests           | Two `vitest --project=app --shard=…` jobs                                                    |
 | Workspace package tests  | Package-owned pure suites with bounded workspace concurrency                                 |
-| Integration              | Two runners, each running its strict and legacy shard through `scripts/ci-integration.mjs`   |
+| Integration              | Two runners, each running one shard through `scripts/ci-integration.mjs`                     |
 | Production build         | Next production build with the Fly builder's heap ceiling and persisted `.next/cache`        |
 | Docker packaging build   | Production Docker image build when packaging inputs move and for release-candidate runs      |
 
@@ -126,25 +123,24 @@ The full inventory is intentionally release-gated because it checks repository-w
 
 ### What a green integration gate proves
 
-The integration matrix has two runners. Each starts one disposable Postgres service and runs its shard of the strict mode, then its shard of the legacy mode, as separate Vitest processes through `scripts/ci-integration.mjs`. Each batch:
+The integration matrix has two runners. Each starts a disposable Postgres service and runs one shard through `scripts/ci-integration.mjs`. The launcher:
 
-- reconciles `git ls-files` against the policy and fails on any census problem;
-- drops, creates, and migrates from zero its own `vesper_ci_strict` or `vesper_ci_legacy` database on the local service, and refuses a non-local host;
-- asks Vitest for the discovered universe and for its mode's inventory and shard, through Vitest's own file listing and configured sequencer, and fails when either disagrees with the census;
-- runs `pnpm exec vitest run --project=app-int --no-file-parallelism --shard=<i>/<n>` from an argument array with the console and JSON reporters. A strict child never carries the legacy capability; a legacy child always does;
-- records a planned-empty shard as no-work without invoking Vitest; and
-- writes `integration-evidence/<mode>/envelope.json` beside the JSON report, uploaded as `integration-evidence-shard-<i>-of-<n>-attempt-<k>`.
+- reconciles `git ls-files` against the policy and fails on any census problem.
+- drops, creates, and migrates its own `vesper_ci_integration` database on the local service, and refuses a non-local host.
+- asks Vitest to discover the full inventory and compute the shard with its configured sequencer, then compares the discovered inventory with the census.
+- sets `REQUIRE_INTEGRATION_DB=true` and runs `pnpm exec vitest run --project=app-int --no-file-parallelism --shard=<i>/<n>` from an argument array with the console and JSON reporters.
+- records a planned-empty shard as no-work without invoking Vitest.
+- writes `integration-evidence/envelope.json` beside the JSON report, uploaded as `integration-evidence-shard-<i>-of-<n>-attempt-<k>`.
 
-The legacy batch runs even when the strict batch fails, so one run reports both, and either failure fails the job. The Gate 1 benchmark runs once, on shard 1, against its own migrated `vesper_ci_benchmark` database without the legacy capability.
+The Gate 1 benchmark runs once, on shard 1, against its own migrated `vesper_ci_benchmark` database.
 
-Whenever integration applies, `verify` runs `scripts/verify-integration-results.mjs` before its job-status check, and it fails `verify` unless:
+Whenever integration applies, the aggregate `verify` job requires the evidence verifier to confirm:
 
-- the census it recomputes from its own checkout has no problem, and every batch discovered exactly that universe;
-- each mode and shard has exactly one batch from the job attempt that last executed that shard, read from the GitHub jobs API, so an earlier attempt's success never covers a rerun. A job GitHub carries into a rerun without executing it again reappears under the new attempt with its original timing, and it counts under the attempt that ran it;
-- every batch tested this run's checkout and pull-request head and base, under this policy hash, with its own database, recorded environment, and the launcher's exact argument array;
-- the planned shards partition each mode's inventory, and the two modes partition the universe;
-- the executed files, counted before any merge, equal the planned files with multiplicity one, and no pure `app` file appears;
-- every executed file passed with at least one passed case and no failed, skipped, or todo case, and every case carries the attestation for its mode; and
+- the census from its own checkout has no problems, and every shard discovered exactly that inventory.
+- each shard has exactly one evidence record from the job attempt that last executed it. A job carried into a rerun keeps its original timing and counts under the attempt that ran it.
+- every shard tested this run's checkout and pull-request head and base under the same policy hash, with the expected database, environment, and argument array.
+- the shard plans partition the inventory, and the executed files match those plans with multiplicity one.
+- every executed file passed with at least one passed case and no failed, skipped, or todo case, and every case carries the worker attestation.
 - every planned-empty shard recorded no-work.
 
-A green `verify` on a code change therefore means every tracked application integration suite executed exactly once, in its mode, and passed. The gate has no exception mechanism for skipped or todo cases. The `verify` job summary lists each batch's planned and executed files, case counts, durations, and evidence artifact. A completion report cites that run at the tested head, not a file's membership in the inventory.
+The `verify` job summary lists each shard's planned and executed files, case counts, duration, and evidence artifact. Cite the run at the tested head when reporting integration coverage.

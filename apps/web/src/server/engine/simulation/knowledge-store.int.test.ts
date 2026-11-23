@@ -23,7 +23,7 @@ import {
 /**
  * E4.2 durable knowledge: claims, gossip provenance, retraction reach, replay
  * parity and the knowledge gate on commitment notice. Runs on the shared
- * `simulationSuiteHarness` scaffold (probe + legacy-player guard + world
+ * `simulationSuiteHarness` scaffold (probe + world
  * teardown + pool close).
  */
 

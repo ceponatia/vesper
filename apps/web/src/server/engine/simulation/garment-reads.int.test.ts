@@ -38,7 +38,6 @@ import { advanceBranchStoryTime } from "./scheduler-store";
 const harness = await simulationSuiteHarness({
   suite: "garment-reads.int.test",
   table: "sim_item_garment_state",
-  legacyPlayerMode: false,
   cleanup: "afterEach",
 });
 

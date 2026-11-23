@@ -56,7 +56,6 @@ import { submitDurableTransferItem } from "./material-store";
 const harness = await simulationSuiteHarness({
   suite: "garment-store.int.test",
   table: "sim_item_garment_state",
-  legacyPlayerMode: false,
   cleanup: "afterEach",
 });
 

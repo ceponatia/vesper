@@ -3,9 +3,8 @@ import { db, simWorlds } from "@/server/db";
 import { gate2SoakCiProfile, gate2SoakFullProfile, runGate2Soak } from "@/server/engine";
 
 /**
- * E2.6 — the full-scale Gate 2 synthetic-month soak (developer tool; never part
- * of `verify` or CI — the partitioned integration inventory runs the small
- * profile).
+ * E2.6 — the full-scale Gate 2 synthetic-month soak for development. The
+ * CI integration suite runs the small profile.
  *
  * Usage: pnpm eval:engine-gate2-soak [--ci-profile] [--keep]
  *   --ci-profile  run the small CI-sized profile instead of the full one

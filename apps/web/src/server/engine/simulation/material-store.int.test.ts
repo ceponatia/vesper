@@ -41,9 +41,7 @@ import { advanceBranchStoryTime } from "./scheduler-store";
 
 /**
  * E5.3 durable material lane: transfers, destruction, ownership, consumption
- * and item condition. Every principal here is `npc_policy` or
- * `storyteller`, neither of which needs the branch-owner match, so the suite
- * runs without the legacy-player opt-in (`legacyPlayerMode: false`).
+ * and item condition. The suite uses `npc_policy` and `storyteller` principals.
  *
  * Cases are numerous and each seeds its own world, so teardown runs after EVERY
  * test (`cleanup: "afterEach"`) instead of piling hundreds of rows up to the end.
@@ -51,7 +49,6 @@ import { advanceBranchStoryTime } from "./scheduler-store";
 const harness = await simulationSuiteHarness({
   suite: "material-store.int.test",
   table: "sim_item_holdings",
-  legacyPlayerMode: false,
   cleanup: "afterEach",
 });
 

@@ -1,6 +1,5 @@
 export interface EvidenceBatch {
   artifact: string;
-  dir: string;
   envelope: unknown;
   envelopeError: string | null;
   report: unknown;
@@ -16,7 +15,6 @@ export interface VerificationIdentity {
 }
 
 export interface BatchSummary {
-  mode: string;
   shard: string;
   attempt: number;
   artifact: string;
@@ -34,8 +32,6 @@ export interface VerificationResult {
   problems: string[];
   summary: {
     universe: number;
-    strict: number;
-    legacy: number;
     executedFiles: number;
     batches: BatchSummary[];
   };
@@ -49,7 +45,7 @@ export function envelopeShapeProblems(envelope: unknown): string[];
 export function argvProblems(envelope: { argv: string[]; shard: { index: number; count: number }; inventory: { files: string[] } }): string[];
 export function verifyIntegrationEvidence(input: {
   batches: EvidenceBatch[];
-  census: { universe: string[]; strict: string[]; legacy: string[]; problems: string[]; policyHash: string };
+  census: { universe: string[]; problems: string[]; policyHash: string };
   identity: VerificationIdentity;
   shardCount: number;
   authoritativeAttempts: Map<number, number> | null;

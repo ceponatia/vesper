@@ -113,14 +113,14 @@ No API keys? Everything still runs in **demo mode** (deterministic narrative, pl
 ```bash
 pnpm dev / build / start
 pnpm test / test:watch / typecheck / lint   # individual runs — see testing.md
-pnpm census:integration                      # report the discovered strict/legacy integration inventory
+pnpm census:integration                      # report the discovered application integration inventory
 pnpm db:generate                            # after editing apps/web/src/server/db/schema.ts → review drizzle/ SQL
 pnpm db:migrate
 pnpm db:studio                              # drizzle studio
 ```
 
 > **CI is the verification gate** — [testing.md](testing.md) §The verification gate
-> owns the strict and legacy integration batches. There are no local git hooks and no
+> describes how CI shards and verifies the integration inventory. There are no local git hooks and no
 > local gate: push the branch and let CI validate.
 
 Vesper owns its local `vesper-postgres` container and `vesper_dev` database.

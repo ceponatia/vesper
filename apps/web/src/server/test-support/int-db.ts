@@ -15,8 +15,7 @@ import { REQUIRE_INTEGRATION_DB_ENV, requireIntegrationDb } from "./integration-
  *                    unmigrated database must never silently skip the whole
  *                    authorization matrix and still report a green gate.
  *
- * Strict mode is on when `REQUIRE_INTEGRATION_DB=true` — what the partitioned
- * CI launcher sets. The two pre-existing signals (`CI=true` and
+ * The CI launcher enables strict probes with `REQUIRE_INTEGRATION_DB=true`. The two pre-existing signals (`CI=true` and
  * `VESPER_REQUIRE_TEST_DB=1`, which command-authz already honored on its own)
  * keep working so converting a suite never loosens it.
  */

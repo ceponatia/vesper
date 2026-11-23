@@ -65,14 +65,11 @@ export function simulationPlayerFixture(
 }
 
 /**
- * The fixture behind the durable command-ownership suites: the strict
- * `command-authz.int.test` and its legacy-mode companion
- * `command-authz-legacy.int.test`. Both prove what `authorizeSimulationCommand`
- * admits against the SAME seeded shapes, so the shapes live here once.
+ * The fixture behind `command-authz.int.test`. It proves what
+ * `authorizeSimulationCommand` admits against real account and chat-anchor rows.
  *
- * Each case supplies the claimed principal id so it can exercise a real owner,
- * another account, or the legacy fixture. Account and chat rows are the same
- * ownership records the authorization seam reads.
+ * Each case supplies the claimed principal id so it can exercise an owner,
+ * another account, or an account-less player.
  *
  * Call `commandAuthzFixture` once at module scope, right AFTER the awaited
  * `simulationSuiteHarness`. Its `afterAll` (anchoring chats, then the accounts)

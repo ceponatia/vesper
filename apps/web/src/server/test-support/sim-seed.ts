@@ -21,10 +21,8 @@ import { seedDurableMaterialBranch, seedDurableSpaceTopology, type SpaceTopology
  * them, ZONES are branch-scoped (`<branchId>-zone-…`).
  *
  * Both seeders come through the `@/server/engine` barrel (the deep alias
- * `@/server/engine/simulation` is banned by eslint's module-boundary rule). That
- * is only safe because production no longer imports test-support: the legacy
- * player-mode flags the authorization seam reads moved into the engine's own
- * `legacy-test-mode.ts`, so test-support → engine is a one-way edge.
+ * `@/server/engine/simulation` is banned by eslint's module-boundary rule).
+ * Production never imports test-support, so the dependency remains one-way.
  */
 
 /** What every seed helper hands back — the two ids the suite tracks for teardown. */

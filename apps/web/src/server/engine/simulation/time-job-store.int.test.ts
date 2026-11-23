@@ -25,8 +25,7 @@ import {
  *
  * Probe, per-test world sweep (`cleanup: "afterEach"` — these cases would
  * otherwise pile up rows) and the pool close come from `simulationSuiteHarness`.
- * `legacyPlayerMode: false`: every command here is scheduler/system-authored, so
- * this suite must keep running without the aggregate-run opt-in flag.
+ * The scheduler and system principals author the commands in this suite.
  */
 
 const SEED_STORY_SECOND = 57_600;
@@ -34,7 +33,6 @@ const SEED_STORY_SECOND = 57_600;
 const harness = await simulationSuiteHarness({
   suite: "time-job-store.int.test",
   table: "sim_time_jobs",
-  legacyPlayerMode: false,
   cleanup: "afterEach",
 });
 const ready = harness.ready;

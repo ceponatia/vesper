@@ -31,7 +31,7 @@ import { submitDurableApplyGarmentOperation } from "./garment-store";
  *
  * **Where it lives.** These cases were first written inside
  * `../sim-surfaces.int.test.ts`; they stay here, beside the other durable
- * simulation suites, and CI runs both files in the strict integration mode.
+ * simulation suites, and CI runs both files.
  * `readSimChatGarments` is imported from `../sim-surfaces` directly; nothing
  * imports a test file, so that edge cannot close a cycle.
  *
@@ -43,7 +43,6 @@ import { submitDurableApplyGarmentOperation } from "./garment-store";
 const harness = await simulationSuiteHarness({
   suite: "sim-chat-garments.int.test",
   table: "character_chats",
-  legacyPlayerMode: false,
 });
 const ready = harness.ready;
 

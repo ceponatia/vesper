@@ -7,16 +7,14 @@ import { gate2SoakCiProfile, runGate2Soak, type Gate2SoakReport } from "./soak-h
  * beforeAll; each case then asserts one proof domain of the report so a
  * failure names the proof that broke, with the harness detail attached.
  *
- * The soak drives every command through system/scheduler principals, so it opts
- * OUT of the harness's legacy-player guard; the worlds it seeds are handed to
- * the harness for teardown as the report names them.
+ * The soak uses system and scheduler principals. The harness tracks the
+ * worlds listed in the soak report for teardown.
  */
 
 const harness = await simulationSuiteHarness({
   suite: "gate2-soak.int.test",
   // Selecting from sim_snapshots is itself the from-zero migration check.
   table: "sim_snapshots",
-  legacyPlayerMode: false,
 });
 
 const SOAK_TIMEOUT_MS = 240_000;

@@ -1,8 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { PrincipalKind } from "@vesper/simulation-core/contracts/envelopes";
-import { characterChats, type Db, users } from "@/server/db";
+import { characterChats, type Db } from "@/server/db";
 import { log } from "@/server/log";
-import { legacyUnanchoredEngineTestMode } from "./legacy-test-mode";
 
 /**
  * The durable command layer's own ownership gate.
@@ -94,12 +93,6 @@ async function anchorOwnerIds(branchId: string, database: Db): Promise<string[]>
   return rows.map((row) => row.ownerId);
 }
 
-/** Does the claimed principal id name a real account? */
-async function principalAccountExists(principalId: string, database: Db): Promise<boolean> {
-  const [row] = await database.select({ id: users.id }).from(users).where(eq(users.id, principalId)).limit(1);
-  return row !== undefined;
-}
-
 /**
  * Decide whether this principal may mutate this branch. Read-only: it must be
  * safe to call before the command shell has written anything at all.
@@ -109,12 +102,6 @@ async function principalAccountExists(principalId: string, database: Db): Promis
  * there according to their own entry-point policy; a `player` principal must
  * resolve exactly one owning chat and match it. This keeps the service boundary
  * fail-closed even if a future caller accepts a raw branch id.
- *
- * The legacy integration mode (an audited list of durable-engine suites) may
- * opt into synthetic fixture principals because those domain tests directly
- * seed branches and predate account/chat ownership. Even in that mode, an id
- * that exists in `users` is denied: the
- * compatibility seam can never turn a real account into an unanchored owner.
  */
 export async function authorizeSimulationCommand(
   input: SimCommandAuthorizationInput,
@@ -123,15 +110,7 @@ export async function authorizeSimulationCommand(
   if (!requiresOwnerMatch(input.principal.kind)) return { allowed: true };
 
   const owners = await anchorOwnerIds(input.branchId, database);
-  if (owners.length === 0) {
-    if (
-      legacyUnanchoredEngineTestMode() &&
-      !(await principalAccountExists(input.principal.principalId, database))
-    ) {
-      return { allowed: true };
-    }
-    return deny(input, "unanchored_player");
-  }
+  if (owners.length === 0) return deny(input, "unanchored_player");
   if (owners.length > 1) return deny(input, "ambiguous_anchor");
   return owners[0] === input.principal.principalId ? { allowed: true } : deny(input, "principal_not_owner");
 }
