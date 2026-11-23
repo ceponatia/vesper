@@ -130,9 +130,9 @@
         "problemMatcher": []
       },
       {
-        "label": "test (integration — needs Postgres)",
+        "label": "integration inventory (census)",
         "type": "shell",
-        "command": "pnpm test:int",
+        "command": "pnpm census:integration",
         "group": "test",
         "problemMatcher": []
       },
