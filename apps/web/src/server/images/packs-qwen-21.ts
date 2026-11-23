@@ -39,6 +39,7 @@ import {
  */
 
 const MODEL_SLUG = "civitai/qwen-image-2.1";
+const REPLICATE_LORA_MODEL_SLUG = "replicate/qwen-image-2.1-lora";
 const DIALECT_ID = "qwen_21_instruction_edit" as const;
 
 /**
@@ -194,6 +195,74 @@ export const qwenImage21Bindings: readonly ImagePromptProfileBinding[] = [
   },
 ];
 
+/**
+ * The pinned Replicate endpoint is stored as
+ * `replicate/qwen-image-2.1-lora:<version>` but character prompt compilation
+ * resolves its binding through the base slug. Keep this binding versionless:
+ * the transport owns the pin, while the resolver deliberately supplies no
+ * version id. Its manual profiles cover portrait generation, reference-view
+ * variants, and both scene-chain rungs.
+ */
+export const qwenImage21ReplicateLoraBindings: readonly ImagePromptProfileBinding[] = [
+  {
+    id: "binding-qwen-21-replicate-lora-portrait-t2i-v1",
+    profileKey: "portrait-standard",
+    profileId: null,
+    modelId: null,
+    modelSlug: REPLICATE_LORA_MODEL_SLUG,
+    versionId: null,
+    task: "portrait",
+    promptStrategy: "text_to_image_description",
+    promptDialectId: DIALECT_ID,
+    positivePackVersionId: qwenImage21PositivePack.id,
+    negativePackVersionId: qwenImage21NegativePack.id,
+    status: "active",
+  },
+  {
+    id: "binding-qwen-21-replicate-lora-variant-v1",
+    profileKey: "variant-standard",
+    profileId: null,
+    modelId: null,
+    modelSlug: REPLICATE_LORA_MODEL_SLUG,
+    versionId: null,
+    task: "variant",
+    promptStrategy: "instruction_edit",
+    promptDialectId: DIALECT_ID,
+    positivePackVersionId: qwenImage21PositivePack.id,
+    negativePackVersionId: qwenImage21NegativePack.id,
+    status: "active",
+  },
+  {
+    id: "binding-qwen-21-replicate-lora-scene-v1",
+    profileKey: "scene-standard",
+    profileId: null,
+    modelId: null,
+    modelSlug: REPLICATE_LORA_MODEL_SLUG,
+    versionId: null,
+    task: "scene",
+    promptStrategy: "instruction_edit",
+    promptDialectId: DIALECT_ID,
+    positivePackVersionId: qwenImage21PositivePack.id,
+    negativePackVersionId: qwenImage21NegativePack.id,
+    status: "active",
+  },
+  {
+    id: "binding-qwen-21-replicate-lora-scene-t2i-v1",
+    profileKey: "scene-standard",
+    profileId: null,
+    modelId: null,
+    modelSlug: REPLICATE_LORA_MODEL_SLUG,
+    versionId: null,
+    task: "scene",
+    promptStrategy: "text_to_image_description",
+    promptDialectId: DIALECT_ID,
+    positivePackVersionId: qwenImage21PositivePack.id,
+    negativePackVersionId: qwenImage21NegativePack.id,
+    status: "active",
+  },
+];
+
 registerImagePositivePack(qwenImage21PositivePack);
 registerImageNegativePack(qwenImage21NegativePack);
 for (const binding of qwenImage21Bindings) registerImagePromptBinding(binding);
+for (const binding of qwenImage21ReplicateLoraBindings) registerImagePromptBinding(binding);

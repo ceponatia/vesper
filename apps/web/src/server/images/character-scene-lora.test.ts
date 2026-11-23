@@ -355,15 +355,30 @@ describe("the intimate staged render follows the chat's resolved scene model", (
     expect(codes).not.toContain("images.scene_render.lora_unavailable");
   });
 
-  it("keeps the intimate-model pairing for a stored pick on a model the policy does not list", async () => {
+  it("keeps a stored Seedream pick on its selected profile with no anatomy weights", async () => {
     const seedream = sceneProfileOn("bytedance/seedream-4.5", "imgmdlseedream45aaaaaaaa");
     vi.mocked(resolveImageProfileForTask).mockResolvedValue(seedream);
 
     await render({ sceneModel: "imgmdlseedream45aaaaaaaa" });
 
     const request = requestAt(0);
+    expect(request.profile).toBe(seedream);
+    expect("resolvedLora" in request).toBe(false);
+    expect(request.intimateRoute).toEqual({ lora: null, reason: "no_anatomy_lora_curated" });
+    expect(mockModels).not.toHaveBeenCalled();
+    expect(loggedCodes()).toContain("images.intimate_route.no_anatomy_lora");
+    expect(loggedCodes()).not.toContain("images.scene_render.lora_route");
+  });
+
+  it("keeps the intimate-model pairing for a stored pick on an unlisted model", async () => {
+    const unlisted = sceneProfileOn("example/unreviewed-image-model", "imgmdlunreviewedaaaaaaaa");
+    vi.mocked(resolveImageProfileForTask).mockResolvedValue(unlisted);
+
+    await render({ sceneModel: "imgmdlunreviewedaaaaaaaa" });
+
+    const request = requestAt(0);
     expect(request.profile?.model.slug).toBe(INTIMATE_SCENE_LORA_MODEL_SLUG);
-    expect(request.profile?.profile).toBe(seedream.profile);
+    expect(request.profile?.profile).toBe(unlisted.profile);
     expect(request.resolvedLora).toEqual(binding);
     expect(loggedCodes()).toContain("images.scene_render.lora_route");
   });

@@ -60,18 +60,25 @@ export interface IntimateRoutePolicy {
  * The reviewed intimate-route policy, keyed by model slug. A model absent from
  * this table takes the intimate-model pairing, unchanged.
  *
- * Owner ruling 2026-10-01: Civitai Qwen Image 2.1 renders bare reference views,
- * `nsfw_test` variants and intimate chat scenes on itself with no LoRA, and
- * pairs a curated 2.1 anatomy LoRA once one is generation-enabled.
+ * Civitai Qwen Image 2.1, Seedream 4.5, and the reviewed pinned Replicate
+ * Qwen Image 2.1 LoRA version render bare reference views, `nsfw_test`
+ * variants, and intimate chat scenes on themselves with no anatomy LoRA.
+ * The pinned Replicate key is deliberately version-specific: another version
+ * must continue through the intimate-model pairing until it is reviewed.
  */
 export const INTIMATE_ROUTE_POLICIES: Readonly<Record<string, IntimateRoutePolicy>> = {
+  "bytedance/seedream-4.5": { anatomyLora: "optional", anatomyLoraId: null },
   "civitai/qwen-image-2.1": { anatomyLora: "optional", anatomyLoraId: null },
+  "replicate/qwen-image-2.1-lora:5d6eb7b857f0b5138169b48770f4727d7f7466c9de1c4cfcf1c2fa3b5b97065d": {
+    anatomyLora: "optional",
+    anatomyLoraId: null,
+  },
 };
 
 /**
  * The policy for a model slug, or null when the model takes the intimate-model
- * pairing. Exact spelling first, then the base slug — a pinned
- * `owner/name:version` row is the same model the table reviewed.
+ * pairing. Exact spelling first, then the base slug. Version-specific entries
+ * intentionally omit a base key, so another pinned version remains unlisted.
  */
 export function intimateRoutePolicyFor(modelSlug: string): IntimateRoutePolicy | null {
   return INTIMATE_ROUTE_POLICIES[modelSlug] ?? INTIMATE_ROUTE_POLICIES[baseImageModelSlug(modelSlug)] ?? null;

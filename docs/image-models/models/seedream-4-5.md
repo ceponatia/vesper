@@ -6,9 +6,9 @@
 > Seedream 4.5: Upgraded Bytedance image model with stronger spatial
 > understanding and world knowledge.
 
-A strong multi-reference alternative for scenes. Not a Vesper default. By run
-count it is by far the most-used model in the set on Replicate, which is a
-reasonable proxy for reliability.
+A strong multi-reference model for scenes. By run count it is by far the
+most-used model in the set on Replicate, which is a reasonable proxy for
+reliability.
 
 ## Capabilities
 
@@ -35,8 +35,7 @@ Reviewed by hand, never probed, and never overwritten by a re-probe:
 
 ## Seeded profiles
 
-Five, none of them a default — this model is an alternative, not a Vesper
-default. The three standard rows carry empty control defaults and no timeout
+Five. The three standard rows carry empty control defaults and no timeout
 override:
 
 - `portrait-standard` (Portrait Standard) — task `portrait`, `generate`,
@@ -59,9 +58,7 @@ Two curated profiles extend the standard set; each runs only when picked:
   no caps; the 14-slot reference capacity still truncates) — plus
   `resolution: "2K"`.
 - `location-4k` (Location 4K) — task `location`, `generate`, the slow opt-in
-  establishing-shot generator at `resolution: "4K"`. Non-default, so the
-  location anchor lane keeps resolving its Qwen 2512 default until an admin
-  deliberately re-defaults the task.
+  establishing-shot generator at `resolution: "4K"`.
 
 The `resolution` defaults map through the probed `size`-tier binding: while the
 model row's `advancedCapabilities` is empty they drop as recorded `no_binding`,
