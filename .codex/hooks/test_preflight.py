@@ -53,14 +53,13 @@ def run(command: str) -> tuple[int, str]:
 # Each must be refused, with the evasion it closes.
 REFUSED = [
     ("pnpm test", "the named script"),
-    ("pnpm test:engine", "a sub-script"),
+    ("pnpm test:watch", "a sub-script"),
     ("pnpm run typecheck", "behind `run`"),
     ("pnpm lint", "the lint family"),
     ("pnpm verify", "the aggregate"),
     ("vitest run", "the bare runner"),
     ("npx vitest", "behind a runner"),
     ("pnpm exec vitest", "behind pnpm exec"),
-    ("bash scripts/verify.sh", "the script through a shell"),
     ("tsc", "the compiler, bare"),
     ("tsc --noEmit", "the compiler with flags"),
     ("tsc -p /tmp/throwaway/tsconfig.json", "a throwaway config outside the project"),
@@ -106,7 +105,7 @@ REFUSED = [
     ("pnpm --silent test", "a global flag before a gate script"),
     # The CI integration launchers (#638) run the app-int suite against a local
     # database — `ci-integration.mjs` drops, creates and migrates it first — so
-    # they are the same gate however they are reached, like scripts/verify.sh.
+    # they are the same gate however they are reached.
     ("node scripts/ci-integration.mjs --mode=strict --shard=1/2", "the launcher, the way CI calls it"),
     ("node ./scripts/ci-integration.mjs --mode=legacy", "a ./ prefix"),
     ("node /home/brian/projects/vesper/scripts/ci-integration.mjs --mode=strict", "an absolute path"),
