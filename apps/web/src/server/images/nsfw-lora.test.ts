@@ -64,6 +64,9 @@ const PROBED_2511 = "a0670a7f47d5975347c105b6ce71456c4377d511993975988127dee03ca
 /** The hosted checkpoint's Civitai model-version id — 0151's `probed_version_id`. */
 const QWEN21_VERSION = "3352534";
 
+const REPLICATE_QWEN21_LORA_SLUG =
+  "replicate/qwen-image-2.1-lora:5d6eb7b857f0b5138169b48770f4727d7f7466c9de1c4cfcf1c2fa3b5b97065d";
+
 /** A curated 2.1 anatomy row no deployment has yet: what a future policy entry would name. */
 const QWEN21_LORA_ID = "imglorqwen21anatomyfixt";
 
@@ -133,11 +136,11 @@ function resolvedOn(model: ImageModel, task: "variant" | "scene" = "variant"): R
 }
 
 /** A model the policy table does not list, beside the intimate model. */
-function seedreamModel(): ImageModel {
+function unlistedModel(): ImageModel {
   return imageModelSchema.parse({
     id: "imgmdlseedream45aaaaaaaa",
-    slug: "bytedance/seedream-4.5",
-    label: "Seedream 4.5",
+    slug: "example/unreviewed-image-model",
+    label: "Unreviewed image model",
     canGenerate: true,
     canEdit: true,
     editKind: "multi_reference_compose",
@@ -187,21 +190,32 @@ afterEach(() => {
 });
 
 describe("the reviewed intimate-route policy", () => {
-  it("lists Civitai Qwen Image 2.1 alone, rendering on itself with no curated LoRA (owner ruling 2026-10-01)", () => {
+  it("lists reviewed native models, rendering each on itself with no curated LoRA", () => {
     // An allowlist of models whose nude work skips the intimate model, so its
     // exact content is the contract. Keyed by the provider package's own slug
     // constant: a misspelt key would quietly send every 2.1 render back onto
     // 2511 and nothing else would notice.
     expect(INTIMATE_ROUTE_POLICIES).toEqual({
+      "bytedance/seedream-4.5": { anatomyLora: "optional", anatomyLoraId: null },
       [CIVITAI_QWEN_IMAGE_21_SLUG]: { anatomyLora: "optional", anatomyLoraId: null },
+      [REPLICATE_QWEN21_LORA_SLUG]: { anatomyLora: "optional", anatomyLoraId: null },
     });
   });
 
-  it("finds a pinned spelling of a listed model, and nothing for an unlisted one", () => {
+  it("uses the reviewed pinned Replicate version only", () => {
     expect(intimateRoutePolicyFor(`${CIVITAI_QWEN_IMAGE_21_SLUG}:${QWEN21_VERSION}`)).toEqual({
       anatomyLora: "optional",
       anatomyLoraId: null,
     });
+    expect(intimateRoutePolicyFor("bytedance/seedream-4.5")).toEqual({
+      anatomyLora: "optional",
+      anatomyLoraId: null,
+    });
+    expect(intimateRoutePolicyFor(REPLICATE_QWEN21_LORA_SLUG)).toEqual({
+      anatomyLora: "optional",
+      anatomyLoraId: null,
+    });
+    expect(intimateRoutePolicyFor("replicate/qwen-image-2.1-lora:another-version")).toBeNull();
     expect(intimateRoutePolicyFor(INTIMATE_SCENE_LORA_MODEL_SLUG)).toBeNull();
   });
 });
@@ -209,7 +223,7 @@ describe("the reviewed intimate-route policy", () => {
 describe("a model the policy does not list takes the intimate-model pairing, unchanged", () => {
   it("pairs the lane's profile with the registered 2511 row and its anatomy LoRA", async () => {
     const sink = new DiagnosticCollector();
-    const profile = resolvedOn(seedreamModel());
+    const profile = resolvedOn(unlistedModel());
     const route = await resolveIntimateRoute(profile, sink);
 
     expect(route.ok).toBe(true);
@@ -234,7 +248,7 @@ describe("a model the policy does not list takes the intimate-model pairing, unc
   it("hands back the pairing's own refusal, leg and all, so each lane degrades or fails as before", async () => {
     mockModels.mockResolvedValue([]);
     const sink = new DiagnosticCollector();
-    const route = await resolveIntimateRoute(resolvedOn(seedreamModel()), sink);
+    const route = await resolveIntimateRoute(resolvedOn(unlistedModel()), sink);
 
     expect(route).toEqual({
       ok: false,
@@ -247,6 +261,23 @@ describe("a model the policy does not list takes the intimate-model pairing, unc
 });
 
 describe("a listed `optional` model renders on its own resolved profile", () => {
+  it.each([
+    ["Seedream 4.5", "bytedance/seedream-4.5"],
+    ["the reviewed pinned Replicate Qwen Image 2.1 LoRA", REPLICATE_QWEN21_LORA_SLUG],
+  ])("keeps %s on its selected profile without an anatomy LoRA", async (_label, slug) => {
+    const sink = new DiagnosticCollector();
+    const profile = resolvedOn(qwen21Model(slug));
+    const route = await resolveIntimateRoute(profile, sink);
+
+    expect(route.ok).toBe(true);
+    if (!route.ok) return;
+    expect(route.profile).toBe(profile);
+    expect(route.binding).toBeNull();
+    expect(route.provenance).toEqual({ lora: null, reason: "no_anatomy_lora_curated" });
+    expect(mockModels).not.toHaveBeenCalled();
+    expect(mockResolveLora).not.toHaveBeenCalled();
+  });
+
   it("renders without a LoRA when none is curated, says so once, and reads nothing", async () => {
     const sink = new DiagnosticCollector();
     const profile = resolvedOn(qwen21Model(), "scene");

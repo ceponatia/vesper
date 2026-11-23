@@ -80,9 +80,13 @@ take is one decision, `resolveIntimateRoute` (`server/images/nsfw-lora.ts`), mad
   at its curated scale. Its legs run in order — model row, profile eligibility, library row,
   credential — and each lane decides what a missing leg costs it: the scene lane degrades to its
   stock render, while a `bare` view and the `nsfw test` bench fail that one row.
-- The policy lists one model. Civitai Qwen Image 2.1 (`civitai/qwen-image-2.1`) renders bare
-  reference views, `nsfw test` variants and intimate chat scenes on itself, with no LoRA until a
-  curated 2.1 anatomy LoRA is generation-enabled (owner ruling 2026-10-01).
+- The policy lists reviewed native routes: Civitai Qwen Image 2.1
+  (`civitai/qwen-image-2.1`), Seedream 4.5 (`bytedance/seedream-4.5`), and the reviewed pinned
+  Replicate Qwen Image 2.1 LoRA version
+  (`replicate/qwen-image-2.1-lora:5d6eb7b857f0b5138169b48770f4727d7f7466c9de1c4cfcf1c2fa3b5b97065d`).
+  Each renders bare reference views, `nsfw test` variants, and intimate chat scenes on itself with
+  no anatomy LoRA. Other pinned versions of the Replicate model remain unlisted and take the
+  intimate-model pairing.
 - **The anatomy row is named in the policy, never discovered.** No library field says "anatomy",
   so a lookup by compatible model would pair whatever LoRA was next curated for that model with
   every nude render. A listed model's row is named once its weights are generation-enabled on the
