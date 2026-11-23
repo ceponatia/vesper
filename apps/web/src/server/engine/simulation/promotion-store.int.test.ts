@@ -16,11 +16,10 @@ import {
   expectAccepted,
   expectRejected,
   forkAtHead,
-  legacyEngineTestPlayerPrincipal,
-  playerPrincipal,
   readBranchEvents,
   seedSimBranch,
   simCommand,
+  simulationPlayerFixture,
   simulationSuiteHarness,
 } from "@/server/test-support";
 import { submitDurableInitializeActorBody } from "./body-store";
@@ -36,15 +35,15 @@ import { submitDurablePromoteActorFromCohort } from "./promotion-store";
  * (character + locus + landing LOD in one transaction), presence legality,
  * conservation across the read, idempotency, fork parity on both sides of the
  * promotion — and an engagement waking a dormant participant with catch-up
- * alarms re-solved from law. Probe, legacy-player opt-in, seeded-world teardown
- * and pool close come from the shared `simulationSuiteHarness`.
+ * alarms re-solved from law. Probe, seeded-world teardown and pool close come
+ * from the shared `simulationSuiteHarness`.
  */
 
 const harness = await simulationSuiteHarness({
   suite: "promotion-store.int.test",
   table: "sim_cohorts",
-  legacyPlayerMode: true,
 });
+const playerFixture = simulationPlayerFixture(harness, "promotion-store-player");
 const ready = harness.ready;
 
 /** Day 2, 10:00 — mid market window (08:00–18:00), so presence legality bites. */
@@ -93,6 +92,7 @@ async function seedCase(): Promise<PromotionCase> {
     ],
   });
   harness.trackWorld(worldId);
+  await playerFixture.anchorBranch(branchId);
   return ids;
 }
 
@@ -177,7 +177,7 @@ describe.runIf(ready)("E6.4 durable actor promotion", () => {
         "player-promote",
         "promote_actor_from_cohort",
         { cohortId: marketId, zoneId: ids.squareZoneId, name: "Maren", landing },
-        playerPrincipal(ids.ana),
+        playerFixture.principal(ids.ana),
       ),
       admit,
     );
@@ -422,7 +422,7 @@ describe.runIf(ready)("E6.4 durable actor promotion", () => {
         "ghost-open",
         "open_engagement",
         { participantIds: [ids.riven, newId()].sort(), channel: "co_present" },
-        legacyEngineTestPlayerPrincipal([ids.ana, ids.riven].sort()),
+        { ...playerFixture.principal(ids.ana), controlledActorIds: [ids.ana, ids.riven].sort() },
       ),
       admit,
     );
@@ -443,7 +443,7 @@ describe.runIf(ready)("E6.4 durable actor promotion", () => {
         "open-scene",
         "open_engagement",
         { participantIds: [ids.ana, ids.riven].sort(), channel: "co_present" },
-        playerPrincipal(ids.ana),
+        playerFixture.principal(ids.ana),
       ),
       admit,
     );

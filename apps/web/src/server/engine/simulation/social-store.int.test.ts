@@ -22,10 +22,10 @@ import {
   expectAccepted,
   expectRejected,
   forkAtHead,
-  playerPrincipal,
   readBranchEvents,
   seedSimpleBranch,
   simCommand,
+  simulationPlayerFixture,
   simulationSuiteHarness,
   systemPrincipal,
   type SimTestPrincipal,
@@ -61,8 +61,9 @@ import {
 const harness = await simulationSuiteHarness({
   suite: "social-store.int.test",
   table: "sim_relationship_ledger",
-  legacyPlayerMode: true,
 });
+const simulationPlayer = simulationPlayerFixture(harness, "social-store");
+const playerPrincipal = simulationPlayer.principal;
 const ready = harness.ready;
 
 const SEED_SECOND = 200_000;
@@ -93,6 +94,7 @@ async function seedCase(): Promise<SocialCase> {
     zoneKind: "cafe",
   });
   harness.trackWorld(seeded.worldId);
+  await simulationPlayer.anchorBranch(seeded.branchId);
   return { ...seeded, ...actors };
 }
 

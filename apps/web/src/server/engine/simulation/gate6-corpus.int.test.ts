@@ -10,11 +10,11 @@ import {
   footprintDelta,
   forkAtHead,
   gmPrincipal,
-  playerPrincipal,
   readBranchEvents,
   seedReferenceRhythms,
   seedSimBranch,
   simCommand,
+  simulationPlayerFixture,
   simulationSuiteHarness,
   type SimTestPrincipal,
 } from "@/server/test-support";
@@ -43,8 +43,9 @@ import { advanceBranchStoryTime } from "./scheduler-store";
 const harness = await simulationSuiteHarness({
   suite: "gate6-corpus.int.test",
   table: "sim_cohorts",
-  legacyPlayerMode: true,
 });
+const simulationPlayer = simulationPlayerFixture(harness, "gate6-corpus");
+const playerPrincipal = simulationPlayer.principal;
 
 const DAY = 86_400;
 /** Day 2, 10:00 — mid market window (08:00–18:00), hours before bedtime. */
@@ -113,6 +114,7 @@ async function seedCase(extraActorCount = 0, extrasApart = false): Promise<Corpu
       zoneId: extrasApart && actor.id !== ids.ana ? ids.outskirtsZoneId : ids.squareZoneId,
     })),
   });
+  await simulationPlayer.anchorBranch(branchId);
   return ids;
 }
 
@@ -528,6 +530,8 @@ describe.runIf(harness.ready)(
         parentBranchId: ids.branchId,
         reason: "gate6 partition — smaller jumps",
       });
+      await simulationPlayer.anchorBranch(childA);
+      await simulationPlayer.anchorBranch(childB);
 
       // Day 5, 08:00 — past three bedtimes and three wakes for Ana; Riven
       // dormant throughout.

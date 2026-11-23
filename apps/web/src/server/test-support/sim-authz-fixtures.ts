@@ -8,16 +8,71 @@ import { branchFootprint, footprintDelta } from "./sim-assertions";
 import { simCommand, type SimCommandEnvelope, type SimSuiteHarness, type SimTestPrincipal } from "./sim-harness";
 import { seedSimBranch } from "./sim-seed";
 
+async function seedSimulationChatAnchor(
+  branchId: string,
+  ownerId: string,
+  title: string,
+): Promise<void> {
+  await db().insert(characterChats).values({
+    ownerId,
+    title,
+    engineAuthority: "successor_narrative_view",
+    simBranchId: branchId,
+  });
+}
+
+interface SimulationPlayerFixture {
+  anchorBranch(branchId: string): Promise<void>;
+  principal(actorId: string): SimTestPrincipal;
+  forkPrincipal(): Pick<SimTestPrincipal, "kind" | "principalId">;
+}
+
+/**
+ * Seed one registered account per suite. Anchor each branch that accepts player
+ * commands, including forks used by players. Register after the suite harness
+ * so the owner's rows are removed before the harness closes the pool.
+ */
+export function simulationPlayerFixture(
+  harness: SimSuiteHarness,
+  label: string,
+): SimulationPlayerFixture {
+  let ownerId = "";
+
+  beforeAll(async () => {
+    if (!harness.ready) return;
+    ownerId = (await seedTestUser(label)).id;
+  });
+
+  afterAll(async () => {
+    await purgeOwnerRows([ownerId]);
+  });
+
+  function requireOwner(): string {
+    if (!ownerId) throw new Error(`[${label}] simulation player account has not been seeded`);
+    return ownerId;
+  }
+
+  return {
+    anchorBranch: (branchId) => seedSimulationChatAnchor(branchId, requireOwner(), label),
+    // Forks record the account, while command envelopes also name controlled actors.
+    forkPrincipal: () => ({ kind: "player", principalId: requireOwner() }),
+    principal: (actorId) => ({
+      kind: "player",
+      principalId: requireOwner(),
+      controlledActorIds: [actorId],
+    }),
+  };
+}
+
 /**
  * The fixture behind the durable command-ownership suites: the strict
  * `command-authz.int.test` and its legacy-mode companion
  * `command-authz-legacy.int.test`. Both prove what `authorizeSimulationCommand`
  * admits against the SAME seeded shapes, so the shapes live here once.
  *
- * The claimed principal id is always a PARAMETER. The subject of these suites is
- * which account id a command claims, so nothing here routes through the shared
- * `playerPrincipal` helper (which pins the legacy fixture id). The real accounts
- * and the chat anchors are real rows: they ARE what the seam reads.
+ * Each case supplies the claimed principal id so it can exercise a real owner,
+ * another account, or the legacy fixture. Account and chat rows are the same
+ * ownership records the authorization seam reads.
  *
  * Call `commandAuthzFixture` once at module scope, right AFTER the awaited
  * `simulationSuiteHarness`. Its `afterAll` (anchoring chats, then the accounts)
@@ -142,14 +197,8 @@ export function commandAuthzFixture(harness: SimSuiteHarness, label: string): Co
     return { worldId, branchId, actorId, zoneA, zoneB };
   };
 
-  const anchorChat = async (branchId: string, ownerId: string): Promise<void> => {
-    await db().insert(characterChats).values({
-      ownerId,
-      title: "command-authz anchor",
-      engineAuthority: "successor_narrative_view",
-      simBranchId: branchId,
-    });
-  };
+  const anchorChat = (branchId: string, ownerId: string): Promise<void> =>
+    seedSimulationChatAnchor(branchId, ownerId, "command-authz anchor");
 
   const seedAnchoredCase = async (ownerId: string): Promise<CommandAuthzCase> => {
     const ids = await seedUnanchoredCase();

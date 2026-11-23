@@ -11,25 +11,6 @@ import {
  */
 export { LEGACY_ENGINE_TEST_PLAYER_ENV, LEGACY_ENGINE_TEST_PLAYER_ID, legacyUnanchoredEngineTestMode };
 
-export interface LegacyEngineTestPlayerPrincipal {
-  kind: "player";
-  principalId: typeof LEGACY_ENGINE_TEST_PLAYER_ID;
-  controlledActorIds: string[];
-}
-
-/**
- * Shared legacy principal builder for new/updated low-level engine fixtures.
- * Keeping this in one module prevents another spread of hand-written principal
- * ids and makes a future fixture migration mechanical.
- */
-export function legacyEngineTestPlayerPrincipal(controlledActorIds: string[]): LegacyEngineTestPlayerPrincipal {
-  return {
-    kind: "player",
-    principalId: LEGACY_ENGINE_TEST_PLAYER_ID,
-    controlledActorIds,
-  };
-}
-
 /**
  * Collection-time guard for the suites that submit the legacy fixture against
  * directly-seeded (unanchored) branches — the files that pass

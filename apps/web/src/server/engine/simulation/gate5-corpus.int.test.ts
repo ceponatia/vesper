@@ -42,11 +42,11 @@ import {
   forkAtHead,
   gmPrincipal,
   npcPrincipal,
-  playerPrincipal,
   readBranchEvents,
   seedReferenceRhythms,
   seedSimBranch,
   simCommand,
+  simulationPlayerFixture,
   simulationSuiteHarness,
   systemPrincipal,
   type SimCommandEnvelope,
@@ -121,8 +121,9 @@ const harness = await simulationSuiteHarness({
   suite: "gate5-corpus.int.test",
   table: "sim_relationship_ledger",
   trackBranchMembers: true,
-  legacyPlayerMode: true,
 });
+const simulationPlayer = simulationPlayerFixture(harness, "gate5-corpus");
+const playerPrincipal = simulationPlayer.principal;
 
 /**
  * player/mara/iris co-located in a private home zone; noor + ben (her scene
@@ -245,6 +246,7 @@ async function seedCorpusCase(
       },
     ],
   });
+  await simulationPlayer.anchorBranch(branchId);
   return ids;
 }
 
@@ -1957,6 +1959,7 @@ describe.runIf(harness.ready)(
         principal: { kind: gmPrincipal.kind, principalId: gmPrincipal.principalId },
         reason: "E5.6 adversarial multi-domain fork",
       });
+      await simulationPlayer.anchorBranch(childBranchId);
       expect(forkResult.pendingTriggerIds.length).toBeGreaterThanOrEqual(2); // restock + item-condition alarms
 
       // Diverge the PARENT only: promote a SECOND item (pre/post-promotion —

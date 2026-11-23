@@ -24,6 +24,7 @@ import {
   seedReferenceRhythms,
   seedSimpleBranch,
   simCommand,
+  simulationPlayerFixture,
   simulationSuiteHarness,
   type SimTestPrincipal,
 } from "@/server/test-support";
@@ -32,15 +33,15 @@ import {
  * E6.1 durable actor-LOD ledger: `assign_actor_lod` end
  * to end — defaults, assignment, idempotency, authorization, the
  * demotion guards against a live engagement, and fork-mid-ledger parity.
- * Runs on the shared `simulationSuiteHarness` scaffold (probe + legacy-player
- * guard + world teardown + pool close).
+ * Runs on the shared `simulationSuiteHarness` scaffold (probe + world teardown
+ * + pool close).
  */
 
 const harness = await simulationSuiteHarness({
   suite: "lod-store.int.test",
   table: "sim_actor_lods",
-  legacyPlayerMode: true,
 });
+const playerFixture = simulationPlayerFixture(harness, "lod-store-player");
 
 const SEED_SECOND = 200_000;
 
@@ -72,6 +73,7 @@ async function seedCase(): Promise<LodCase> {
     zoneKind: "cafe",
   });
   harness.trackWorld(seeded.worldId);
+  await playerFixture.anchorBranch(seeded.branchId);
   return {
     worldId: seeded.worldId,
     branchId: seeded.branchId,
@@ -113,7 +115,7 @@ describe.runIf(harness.ready)("E6.1 durable actor-LOD ledger", () => {
         ids,
         "player",
         { actorId: ids.ana, simulationLod: "event", inferenceLod: "no_model" },
-        { kind: "player", principalId: "player-1", controlledActorIds: [ids.ana] },
+        playerFixture.principal(ids.ana),
       ),
       ADMIT_AT_LOCKED_VERSION,
     );
@@ -206,7 +208,7 @@ describe.runIf(harness.ready)("E6.1 durable actor-LOD ledger", () => {
         branchId: ids.branchId,
         name: "chat",
         type: "open_engagement",
-        principal: { kind: "player", principalId: "player-1", controlledActorIds: [ids.ana] },
+        principal: playerFixture.principal(ids.ana),
         payload: { participantIds: [ids.ana, ids.ben].sort(), channel: "co_present" },
       }),
       ADMIT_AT_LOCKED_VERSION,

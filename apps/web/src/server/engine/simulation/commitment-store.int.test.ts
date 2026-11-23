@@ -14,8 +14,7 @@ import { readDurableSpaceBranch, submitDurableMoveActor } from "./space-store";
 import {
   expectAccepted,
   expectRejected,
-  LEGACY_ENGINE_TEST_PLAYER_ID,
-  playerPrincipal,
+  simulationPlayerFixture,
   seedSimBranch,
   seedSimpleBranch,
   simCommand,
@@ -25,15 +24,15 @@ import {
 /**
  * E3.3 durable commitments and temporal pressure, plus E5.5 slice 2's
  * destinationless promises, `fulfill_commitment` and repair chains. Runs on the
- * shared `simulationSuiteHarness` scaffold (probe + legacy-player guard + world
+ * shared `simulationSuiteHarness` scaffold (probe + world
  * teardown + pool close).
  */
 
 const harness = await simulationSuiteHarness({
   suite: "commitment-store.int.test",
   table: "sim_commitments",
-  legacyPlayerMode: true,
 });
+const player = simulationPlayerFixture(harness, "commitment-store");
 
 const SEED_SECOND = 50_000;
 const WALK = 600;
@@ -87,6 +86,7 @@ async function seedShiftCase(): Promise<ShiftCase> {
     ],
     placements: [{ actorId: ids.actorId, locationId: locTown, zoneId: ids.zoneHome }],
   });
+  await player.anchorBranch(ids.branchId);
   harness.trackWorld(worldId);
   return ids;
 }
@@ -96,7 +96,7 @@ function createCommand(ids: ShiftCase) {
     branchId: ids.branchId,
     name: "shift",
     type: "create_commitment",
-    principal: playerPrincipal(ids.actorId),
+    principal: player.principal(ids.actorId),
     payload: {
       actorId: ids.actorId,
       kind: "shift",
@@ -118,7 +118,7 @@ function moveCommand(ids: ShiftCase, expectedVersion: number) {
     name: "depart",
     type: "move_actor",
     expectedVersion,
-    principal: playerPrincipal(ids.actorId),
+    principal: player.principal(ids.actorId),
     payload: { actorId: ids.actorId, destinationZoneId: ids.zoneWork, travelMode: "walk" },
   });
 }
@@ -213,7 +213,7 @@ describe.runIf(harness.ready)("E3.3 durable commitments and temporal pressure", 
       parentBranchId: ids.branchId,
       childBranchId,
       atSequence: 3,
-      principal: { kind: "player", principalId: LEGACY_ENGINE_TEST_PLAYER_ID },
+      principal: player.forkPrincipal(),
       reason: "pre-deadline retake",
     });
     expect(fork.pendingTriggerIds).toHaveLength(2);
@@ -281,6 +281,7 @@ async function seedPromiseCase(): Promise<PromiseCase> {
     zoneKind: "room",
     privacyPolicy: "private",
   });
+  await player.anchorBranch(seeded.branchId);
   harness.trackWorld(seeded.worldId);
   return {
     worldId: seeded.worldId,
@@ -301,7 +302,7 @@ function promiseCommand(
     name: options.name ?? "promise",
     type: "create_commitment",
     expectedVersion: options.expectedVersion ?? 0,
-    principal: playerPrincipal(ids.actorId),
+    principal: player.principal(ids.actorId),
     payload: {
       actorId: ids.actorId,
       kind: "promise",
@@ -324,7 +325,7 @@ function fulfillCommand(ids: PromiseCase, commitmentId: string, expectedVersion:
     name: suffix,
     type: "fulfill_commitment",
     expectedVersion,
-    principal: playerPrincipal(ids.actorId),
+    principal: player.principal(ids.actorId),
     payload: { commitmentId },
   });
 }
@@ -363,7 +364,7 @@ describe.runIf(harness.ready)("E5.5 slice 2 — destinationless commitments, ful
         name: "fulfill-shift",
         type: "fulfill_commitment",
         expectedVersion: 1,
-        principal: playerPrincipal(ids.actorId),
+        principal: player.principal(ids.actorId),
         payload: { commitmentId },
       }),
     );

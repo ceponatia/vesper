@@ -7,8 +7,8 @@ import { db, simEvents, simWorlds } from "@/server/db";
 import {
   ADMIT_AT_LOCKED_VERSION,
   expectAccepted,
-  playerPrincipal,
   simCommand,
+  simulationPlayerFixture,
   simulationSuiteHarness,
 } from "@/server/test-support";
 import { renderCommittedCut, type RenderSeam } from "./sim-narrator";
@@ -29,11 +29,9 @@ import { submitDurableOpenEngagement } from "./simulation/engagement-store";
  * and an enacted armed effect lands a real speech_act_delivered through
  * confirm_narrator_result.
  *
- * `simulationSuiteHarness` supplies the probe, the legacy-player opt-in guard
- * (this suite submits a player command against the directly-seeded, unanchored
- * rollout branch — without the flag the authz seam refuses the open as
- * `unanchored_player` and the failure reads as a domain bug) and the pool
- * close. The rollout world's ids are FIXED, so the explicit both-ends teardown
+ * `simulationSuiteHarness` supplies the probe and pool close. A registered
+ * test account anchors the directly seeded rollout branch before its player
+ * command. The rollout world's ids are FIXED, so the explicit both-ends teardown
  * below stays hand-written rather than tracked (tracking it would delete the
  * same world twice).
  */
@@ -41,8 +39,9 @@ import { submitDurableOpenEngagement } from "./simulation/engagement-store";
 const harness = await simulationSuiteHarness({
   suite: "sim-narrator.int.test",
   table: "sim_narrative_cuts",
-  legacyPlayerMode: true,
 });
+const simulationPlayer = simulationPlayerFixture(harness, "sim-narrator");
+const playerPrincipal = simulationPlayer.principal;
 const ready = harness.ready;
 
 async function teardown(): Promise<void> {
@@ -74,6 +73,7 @@ function seamOf(replies: unknown[]): { seam: RenderSeam; calls: () => number } {
 describe.runIf(ready)("R2 sim narrator over the committed cut", () => {
   it("renders, retries hidden from the same cut, withholds cleanly, and confirms enacted effects", async () => {
     await seedRolloutTestWorld();
+    await simulationPlayer.anchorBranch(ROLLOUT_BRANCH_ID);
     const openCommand = simCommand({
       branchId: ROLLOUT_BRANCH_ID,
       name: "r2-test-open-ana-mara",

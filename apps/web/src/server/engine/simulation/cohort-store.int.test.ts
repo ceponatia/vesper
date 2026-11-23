@@ -18,6 +18,7 @@ import {
   readBranchEvents,
   seedSimpleBranch,
   simCommand,
+  simulationPlayerFixture,
   simulationSuiteHarness,
   type SimTestPrincipal,
 } from "@/server/test-support";
@@ -27,14 +28,14 @@ import {
  * end — zone validation, conservation, idempotency, authorization, the
  * cohort means band, fork parity, and the aggregate no-work guarantee (a
  * cohort never arms a trigger). Runs on the shared `simulationSuiteHarness`
- * scaffold (probe + legacy-player guard + world teardown + pool close).
+ * scaffold (probe + world teardown + pool close).
  */
 
 const harness = await simulationSuiteHarness({
   suite: "cohort-store.int.test",
   table: "sim_cohorts",
-  legacyPlayerMode: true,
 });
+const player = simulationPlayerFixture(harness, "cohort-store");
 
 /** Day 2, 07:33. The market window (08:00–18:00) opens 27 minutes later. */
 const SEED_SECOND = 200_000;
@@ -59,6 +60,7 @@ async function seedCase(): Promise<CohortCase> {
     zoneSlug: "square",
     zoneKind: "plaza",
   });
+  await player.anchorBranch(seeded.branchId);
   harness.trackWorld(seeded.worldId);
   return {
     worldId: seeded.worldId,
@@ -120,11 +122,13 @@ describe.runIf(harness.ready)("E6.3 durable cohort authority", () => {
 
     // A player principal cannot people the background.
     const unauthorized = await submitDurableCreateCohort(
-      command(ids, "player-create", "create_cohort", marketPayload(ids, cohortId), {
-        kind: "player",
-        principalId: "player-1",
-        controlledActorIds: [ids.ana],
-      }),
+      command(
+        ids,
+        "player-create",
+        "create_cohort",
+        marketPayload(ids, cohortId),
+        player.principal(ids.ana),
+      ),
       ADMIT_AT_LOCKED_VERSION,
     );
     expectRejected(unauthorized, "unauthorized_principal", "a player peopling the background");

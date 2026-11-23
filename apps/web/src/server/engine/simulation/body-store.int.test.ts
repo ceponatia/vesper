@@ -32,7 +32,7 @@ import {
   expectAccepted,
   expectRejected,
   gmPrincipal,
-  playerPrincipal,
+  simulationPlayerFixture,
   seedReferenceRhythms,
   seedSimpleBranch,
   simCommand,
@@ -43,15 +43,15 @@ import {
 /**
  * E5.1 durable body substrate: registry meters, crossing-aware alarms, the
  * sleep/collapse arc, the engagement surface read, and fork parity. Runs on the
- * shared `simulationSuiteHarness` scaffold (probe + legacy-player guard + world
+ * shared `simulationSuiteHarness` scaffold (probe + world
  * teardown + pool close).
  */
 
 const harness = await simulationSuiteHarness({
   suite: "body-store.int.test",
   table: "sim_body_meters",
-  legacyPlayerMode: true,
 });
+const player = simulationPlayerFixture(harness, "body-store");
 
 /** The cut's body surface, read the way the arbiter reads it: inside one snapshot. */
 function bodilyReadsAt(input: Parameters<typeof computeEngagementBodilyReads>[1]) {
@@ -86,6 +86,7 @@ async function seedBodyCase(): Promise<BodyCase> {
     zoneSlug: "room",
     privacyPolicy: "private",
   });
+  await player.anchorBranch(seeded.branchId);
   harness.trackWorld(seeded.worldId);
   return {
     worldId: seeded.worldId,
@@ -156,7 +157,7 @@ describe.runIf(harness.ready)("E5.1 durable body substrate", () => {
         name: "wash",
         type: "apply_body_source",
         expectedVersion: 1,
-        principal: playerPrincipal(ids.actorId),
+        principal: player.principal(ids.actorId),
         payload: {
           actorId: ids.actorId,
           meterKey: "hygiene",
@@ -236,7 +237,7 @@ describe.runIf(harness.ready)("E5.1 durable body substrate", () => {
         name: "nap",
         type: "apply_body_condition",
         expectedVersion: 1,
-        principal: playerPrincipal(ids.actorId),
+        principal: player.principal(ids.actorId),
         payload: {
           actorId: ids.actorId,
           conditionKey: "asleep",
@@ -289,7 +290,7 @@ describe.runIf(harness.ready)("E5.1 durable body substrate", () => {
         name: "nap",
         type: "apply_body_condition",
         expectedVersion: 1,
-        principal: playerPrincipal(ids.actorId),
+        principal: player.principal(ids.actorId),
         payload: {
           actorId: ids.actorId,
           conditionKey: "asleep",
@@ -350,7 +351,7 @@ describe.runIf(harness.ready)("E5.1 durable body substrate", () => {
         name: "arouse",
         type: "apply_body_source",
         expectedVersion: 1,
-        principal: playerPrincipal(ids.actorId),
+        principal: player.principal(ids.actorId),
         payload: {
           actorId: ids.actorId,
           meterKey: "arousal",
@@ -379,7 +380,7 @@ describe.runIf(harness.ready)("E5.1 durable body substrate", () => {
         name: "climax",
         type: "apply_body_source",
         expectedVersion: 2,
-        principal: playerPrincipal(ids.actorId),
+        principal: player.principal(ids.actorId),
         payload: {
           actorId: ids.actorId,
           meterKey: "arousal",
@@ -449,7 +450,7 @@ describe.runIf(harness.ready)("E5.1 durable body substrate", () => {
         name: "nap",
         type: "apply_body_condition",
         expectedVersion: 1,
-        principal: playerPrincipal(ids.actorId),
+        principal: player.principal(ids.actorId),
         payload: {
           actorId: ids.actorId,
           conditionKey: "asleep",
@@ -476,7 +477,7 @@ describe.runIf(harness.ready)("E5.1 durable body substrate", () => {
         name: "vigil",
         type: "start_activity",
         expectedVersion: 3,
-        principal: playerPrincipal(ids.actorId),
+        principal: player.principal(ids.actorId),
         payload: { actionDefinitionId: `${ids.branchId}-action-vigil`, actorId: ids.actorId },
       }),
     );
@@ -528,7 +529,7 @@ describe.runIf(harness.ready)("E5.1 durable body substrate", () => {
         name: "resume",
         type: "resume_activity",
         expectedVersion: 6,
-        principal: playerPrincipal(ids.actorId),
+        principal: player.principal(ids.actorId),
         payload: { activityInstanceId: activityRow?.activityInstanceId ?? "" },
       }),
     );
@@ -590,7 +591,7 @@ describe.runIf(harness.ready)("E5.1 durable body substrate", () => {
         name: "race-nap",
         type: "apply_body_condition",
         expectedVersion: 1,
-        principal: playerPrincipal(ids.actorId),
+        principal: player.principal(ids.actorId),
         payload: {
           actorId: ids.actorId,
           conditionKey: "asleep",
@@ -614,7 +615,7 @@ describe.runIf(harness.ready)("E5.1 durable body substrate", () => {
         name: "vigil-race",
         type: "start_activity",
         expectedVersion: 3,
-        principal: playerPrincipal(ids.actorId),
+        principal: player.principal(ids.actorId),
         payload: { actionDefinitionId: `${ids.branchId}-action-vigil-race`, actorId: ids.actorId },
       }),
     );
@@ -662,7 +663,7 @@ describe.runIf(harness.ready)("E5.1 durable body substrate", () => {
         name: "resume-race",
         type: "resume_activity",
         expectedVersion: 6,
-        principal: playerPrincipal(ids.actorId),
+        principal: player.principal(ids.actorId),
         payload: { activityInstanceId: vigilRow.activityInstanceId },
       }),
     );

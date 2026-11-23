@@ -39,8 +39,7 @@ import {
   expectAccepted,
   expectRejected,
   gmPrincipal,
-  LEGACY_ENGINE_TEST_PLAYER_ID,
-  playerPrincipal,
+  simulationPlayerFixture,
   readBranchEvents,
   readBranchEventTypes,
   seedReferenceRhythms,
@@ -53,15 +52,15 @@ import {
 /**
  * E3.2 durable activity authority, plus E5.3 slices 2–3 (resource reservation,
  * consumption, and item-condition use-deltas at completion). Runs on the shared
- * `simulationSuiteHarness` scaffold (probe + legacy-player guard + world
+ * `simulationSuiteHarness` scaffold (probe + world
  * teardown + pool close).
  */
 
 const harness = await simulationSuiteHarness({
   suite: "activity-store.int.test",
   table: "sim_activities",
-  legacyPlayerMode: true,
 });
+const player = simulationPlayerFixture(harness, "activity-store");
 
 const SEED_SECOND = 20_000;
 const NAP_SECONDS = 1_800;
@@ -136,6 +135,7 @@ async function seedActivityCase(): Promise<ActivityCase> {
       },
     ],
   });
+  await player.anchorBranch(ids.branchId);
   harness.trackWorld(worldId);
   return ids;
 }
@@ -146,7 +146,7 @@ function startCommand(ids: ActivityCase, options: { name?: string; expectedVersi
     name: options.name ?? "start",
     type: "start_activity",
     expectedVersion: options.expectedVersion ?? 0,
-    principal: playerPrincipal(ids.actorId),
+    principal: player.principal(ids.actorId),
     payload: { actionDefinitionId: ids.napActionId, actorId: ids.actorId },
   });
 }
@@ -157,7 +157,7 @@ function moveCommand(ids: ActivityCase, expectedVersion: number, name = "move") 
     name,
     type: "move_actor",
     expectedVersion,
-    principal: playerPrincipal(ids.actorId),
+    principal: player.principal(ids.actorId),
     payload: { actorId: ids.actorId, destinationZoneId: ids.zoneB, travelMode: "walk" },
   });
 }
@@ -168,7 +168,7 @@ function cancelCommand(ids: ActivityCase, activityId: string, expectedVersion: n
     name: "cancel",
     type: "cancel_activity",
     expectedVersion,
-    principal: playerPrincipal(ids.actorId),
+    principal: player.principal(ids.actorId),
     payload: { activityInstanceId: activityId, reason: "actor_choice" },
   });
 }
@@ -283,7 +283,7 @@ describe.runIf(harness.ready)("E3.2 durable activity authority", () => {
       parentBranchId: ids.branchId,
       childBranchId: midChild,
       atSequence: 2,
-      principal: { kind: "player", principalId: LEGACY_ENGINE_TEST_PLAYER_ID },
+      principal: player.forkPrincipal(),
       reason: "mid-activity retake",
     });
     expect(midFork.pendingTriggerIds).toHaveLength(1);
@@ -303,7 +303,7 @@ describe.runIf(harness.ready)("E3.2 durable activity authority", () => {
       parentBranchId: ids.branchId,
       childBranchId: cancelChild,
       atSequence: 3,
-      principal: { kind: "player", principalId: LEGACY_ENGINE_TEST_PLAYER_ID },
+      principal: player.forkPrincipal(),
       reason: "post-cancel retake",
     });
     expect(cancelFork.pendingTriggerIds).toHaveLength(0);
@@ -429,6 +429,7 @@ async function seedConsumptionCase(options: { includeMeal?: boolean } = {}): Pro
       },
     ],
   });
+  await player.anchorBranch(ids.branchId);
   harness.trackWorld(seeded.worldId);
   return ids;
 }
@@ -442,7 +443,7 @@ function startEatCommand(
     name: options.name ?? "eat",
     type: "start_activity",
     expectedVersion: options.expectedVersion ?? 0,
-    principal: playerPrincipal(ids.actorId),
+    principal: player.principal(ids.actorId),
     payload: {
       actionDefinitionId: options.actionDefinitionId ?? ids.eatActionId,
       actorId: ids.actorId,
@@ -456,7 +457,7 @@ function transferMealCommand(ids: ConsumptionCase, expectedVersion: number, name
     name,
     type: "transfer_item",
     expectedVersion,
-    principal: playerPrincipal(ids.actorId),
+    principal: player.principal(ids.actorId),
     payload: {
       actorId: ids.actorId,
       itemId: ids.mealItemId,
@@ -525,7 +526,7 @@ describe.runIf(harness.ready)("E5.3 slice 2 — activity resource reservations a
         name: "cancel",
         type: "cancel_activity",
         expectedVersion: 1,
-        principal: playerPrincipal(ids.actorId),
+        principal: player.principal(ids.actorId),
         payload: { activityInstanceId: activityId, reason: "actor_choice" },
       }),
     );
@@ -637,7 +638,7 @@ describe.runIf(harness.ready)("E5.3 slice 2 — activity resource reservations a
         name: "nap",
         type: "apply_body_condition",
         expectedVersion: await currentBranchVersion(ids.branchId),
-        principal: playerPrincipal(ids.actorId),
+        principal: player.principal(ids.actorId),
         payload: {
           actorId: ids.actorId,
           conditionKey: "asleep",
@@ -696,7 +697,7 @@ describe.runIf(harness.ready)("E5.3 slice 2 — activity resource reservations a
         name: "resume",
         type: "resume_activity",
         expectedVersion: await currentBranchVersion(ids.branchId),
-        principal: playerPrincipal(ids.actorId),
+        principal: player.principal(ids.actorId),
         payload: { activityInstanceId: activityId },
       }),
     );
@@ -798,6 +799,7 @@ async function seedItemConditionCase(options: {
       },
     ],
   });
+  await player.anchorBranch(ids.branchId);
   harness.trackWorld(seeded.worldId);
   return ids;
 }
@@ -807,7 +809,7 @@ function startCraftCommand(ids: ItemConditionCase) {
     branchId: ids.branchId,
     name: "craft",
     type: "start_activity",
-    principal: playerPrincipal(ids.actorId),
+    principal: player.principal(ids.actorId),
     payload: { actionDefinitionId: ids.craftActionId, actorId: ids.actorId },
   });
 }

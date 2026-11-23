@@ -15,10 +15,10 @@ import {
   ADMIT_AT_LOCKED_VERSION,
   expectAccepted,
   forkAtHead,
-  playerPrincipal,
   seedReferenceRhythms,
   seedSimpleBranch,
   simCommand,
+  simulationPlayerFixture,
   simulationSuiteHarness,
 } from "@/server/test-support";
 import { submitDurableInitializeActorBody } from "./body-store";
@@ -32,9 +32,9 @@ import { advanceBranchStoryTime } from "./scheduler-store";
  * sleep at bedtime through the ordinary body law, the expiry wakes them with
  * a sleep credit, the cycle re-arms itself indefinitely, engagements hold,
  * a meal boundary eats through the consumption train (slice 2), and a
- * fork mid-cycle carries the alarms. Zero model calls anywhere. Probe,
- * legacy-player opt-in, seeded-world teardown and pool close come from the
- * shared `simulationSuiteHarness`; the 23:00–07:00 sleep and 12:00–13:00 meal
+ * fork mid-cycle carries the alarms. Zero model calls anywhere. Probe, seeded-
+ * world teardown and pool close come from the shared `simulationSuiteHarness`;
+ * the 23:00–07:00 sleep and 12:00–13:00 meal
  * windows come from `seedReferenceRhythms`, which is where the minute
  * boundaries the constants below are derived from now live.
  */
@@ -42,8 +42,8 @@ import { advanceBranchStoryTime } from "./scheduler-store";
 const harness = await simulationSuiteHarness({
   suite: "routine-store.int.test",
   table: "sim_actor_lods",
-  legacyPlayerMode: true,
 });
+const playerFixture = simulationPlayerFixture(harness, "routine-store-player");
 const ready = harness.ready;
 
 /** Day 2, 07:33 — mid-morning, hours before the 23:00 bedtime. */
@@ -78,6 +78,7 @@ async function seedCase(
     zoneKind: "home",
   });
   harness.trackWorld(seeded.worldId);
+  await playerFixture.anchorBranch(seeded.branchId);
   return { ...seeded, ...actors };
 }
 
@@ -248,7 +249,7 @@ describe.runIf(ready)("E6.2 durable routine controller", () => {
         "chat",
         "open_engagement",
         { participantIds: [ids.ana, ids.ben].sort(), channel: "co_present" },
-        playerPrincipal(ids.ana),
+        playerFixture.principal(ids.ana),
       ),
       admit,
     );

@@ -6,13 +6,12 @@ import { replaySpaceHistory, spaceSeedForReplay } from "@vesper/simulation-core/
 import { db, simEvents, simJourneys, simPhysicalLoci, simTimeJobs, simTriggers } from "@/server/db";
 import { moveArrivalTarget, settleStrandedInTransit } from "@/server/engine";
 import {
-  LEGACY_ENGINE_TEST_PLAYER_ID,
   expectAccepted,
   expectRejected,
-  playerPrincipal,
   readBranchEvents,
   seedSimBranch,
   simCommand,
+  simulationPlayerFixture,
   simulationSuiteHarness,
 } from "@/server/test-support";
 import { forkBranch } from "./branch-store";
@@ -23,8 +22,8 @@ import {
 } from "./space-store";
 
 /**
- * E3.1 durable space authority. Probe, legacy-player opt-in, seeded-world
- * teardown and pool close all come from `simulationSuiteHarness`; the probe
+ * E3.1 durable space authority. Probe, seeded-world teardown and pool close
+ * all come from `simulationSuiteHarness`; the probe
  * reads `sim_physical_loci`, which is itself the from-zero migration check (an
  * orphaned migration leaves that table absent).
  */
@@ -36,8 +35,9 @@ const WALK_BC = 300;
 const harness = await simulationSuiteHarness({
   suite: "space-store.int.test",
   table: "sim_physical_loci",
-  legacyPlayerMode: true,
 });
+const simulationPlayer = simulationPlayerFixture(harness, "space-store");
+const playerPrincipal = simulationPlayer.principal;
 const ready = harness.ready;
 
 interface SpaceCase {
@@ -97,6 +97,7 @@ async function seedSpaceCase(): Promise<SpaceCase> {
     placements: [{ actorId, locationId: locHome, zoneId: zoneA }],
   });
   harness.trackWorld(worldId);
+  await simulationPlayer.anchorBranch(branchId);
   return { worldId, branchId, actorId, zoneA, zoneB, zoneC };
 }
 
@@ -320,7 +321,7 @@ describe.runIf(ready)("E3.1 durable space authority", () => {
       parentBranchId: ids.branchId,
       childBranchId,
       atSequence: 3,
-      principal: { kind: "player", principalId: LEGACY_ENGINE_TEST_PLAYER_ID },
+      principal: simulationPlayer.forkPrincipal(),
       reason: "mid-journey retake",
     });
     expect(fork.pendingTriggerIds).toHaveLength(1);
@@ -356,7 +357,7 @@ describe.runIf(ready)("E3.1 durable space authority", () => {
       parentBranchId: ids.branchId,
       childBranchId,
       atSequence: 4,
-      principal: { kind: "player", principalId: LEGACY_ENGINE_TEST_PLAYER_ID },
+      principal: simulationPlayer.forkPrincipal(),
       reason: "post-arrival retake",
     });
     expect(fork.pendingTriggerIds).toHaveLength(0);

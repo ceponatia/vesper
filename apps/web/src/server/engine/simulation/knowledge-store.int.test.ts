@@ -13,8 +13,7 @@ import { advanceBranchStoryTime } from "./scheduler-store";
 import {
   expectAccepted,
   expectRejected,
-  LEGACY_ENGINE_TEST_PLAYER_ID,
-  playerPrincipal,
+  simulationPlayerFixture,
   readBranchEvents,
   seedSimBranch,
   simCommand,
@@ -31,8 +30,8 @@ import {
 const harness = await simulationSuiteHarness({
   suite: "knowledge-store.int.test",
   table: "sim_beliefs",
-  legacyPlayerMode: true,
 });
+const player = simulationPlayerFixture(harness, "knowledge-store");
 
 const SEED_SECOND = 90_000;
 const WALK = 600;
@@ -126,6 +125,7 @@ async function seedKnowledgeCase(): Promise<KnowledgeCase> {
       zoneId: locus.zoneId,
     })),
   });
+  await player.anchorBranch(ids.branchId);
   harness.trackWorld(worldId);
   return ids;
 }
@@ -168,7 +168,7 @@ function discloseCommand(
     name: input.tag,
     type: "make_disclosure",
     expectedVersion: input.expectedVersion,
-    principal: playerPrincipal(input.speakerActorId),
+    principal: player.principal(input.speakerActorId),
     payload: {
       speakerActorId: input.speakerActorId,
       targetActorIds: [...input.targetActorIds].sort(),
@@ -412,7 +412,7 @@ describe.runIf(harness.ready)("E4.2 durable knowledge", () => {
       parentBranchId: ids.branchId,
       childBranchId: midBranchId,
       atSequence: 1,
-      principal: { kind: "player", principalId: LEGACY_ENGINE_TEST_PLAYER_ID },
+      principal: player.forkPrincipal(),
       reason: "before the gossip spread",
     });
     const midBeliefs = await beliefRows(midBranchId);
@@ -425,7 +425,7 @@ describe.runIf(harness.ready)("E4.2 durable knowledge", () => {
       parentBranchId: ids.branchId,
       childBranchId: headBranchId,
       atSequence: 2,
-      principal: { kind: "player", principalId: LEGACY_ENGINE_TEST_PLAYER_ID },
+      principal: player.forkPrincipal(),
       reason: "full retake",
     });
     const strip = (rows: { beliefId: string; holderActorId: string; status: string; confidenceFixedPoint: number }[]) =>
@@ -462,7 +462,7 @@ describe.runIf(harness.ready)("E4.2 durable knowledge", () => {
         name: "commit-iris",
         type: "create_commitment",
         expectedVersion: 1,
-        principal: playerPrincipal(ids.iris),
+        principal: player.principal(ids.iris),
         payload: { ...commitmentPayload, actorId: ids.iris },
       }),
     );
@@ -473,7 +473,7 @@ describe.runIf(harness.ready)("E4.2 durable knowledge", () => {
         name: "commit-rook",
         type: "create_commitment",
         expectedVersion: 2,
-        principal: playerPrincipal(ids.rook),
+        principal: player.principal(ids.rook),
         payload: { ...commitmentPayload, actorId: ids.rook },
       }),
     );
