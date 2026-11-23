@@ -75,7 +75,7 @@ import { POST as galleryDeleteBulk } from "@/app/api/gallery/delete/route";
  * admin-override path could not run at all before the trial calibrates numbers).
  *
  * Self-skips when the database is unreachable, except under strict integration
- * mode (`pnpm test:int:strict`), where it fails.
+ * mode (`REQUIRE_INTEGRATION_DB=true`), where it fails.
  */
 
 const ready = await probeIntegrationDb("identity pack lifecycle.int.test", "image_identity_packs");

@@ -56,8 +56,8 @@ import {
  * universe comes from `scripts/integration-policy.mjs`, and
  * `VESPER_INTEGRATION_MODE` narrows it inside the project: `strict` is every
  * suite except the audited legacy-fixture exceptions, `legacy` is exactly those
- * exceptions, and unset (`all`) is the whole universe — what `pnpm test:int`
- * has always run. An unknown mode fails configuration loading. CI runs `strict`
+ * exceptions, and unset (`all`) is the unpartitioned universe. An unknown mode
+ * fails configuration loading. CI runs `strict`
  * and `legacy` as separate processes through `scripts/ci-integration.mjs`; the
  * extra `app-int` setup file makes each worker assert its own mode before a
  * suite is imported.

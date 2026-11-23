@@ -26,7 +26,7 @@ import {
 // makes adding a column to one of these tables a deliberate decision about the
 // public surface rather than a silent widening of it. Two owners so every
 // cross-account case is exercised. Self-skips when the database is unreachable,
-// except under strict integration mode (`pnpm test:int:strict`), where it fails.
+// except with required database probes (`REQUIRE_INTEGRATION_DB=true`), where it fails.
 
 const ready = await probeIntegrationDb("public-dto.int.test", "characters");
 

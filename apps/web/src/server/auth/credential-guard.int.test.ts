@@ -22,8 +22,8 @@ import { endTestPool, probeIntegrationDb } from "@/server/test-support";
  * of any process, that concurrent guesses cannot all slip under one threshold,
  * and that a right password clears what the wrong ones accumulated.
  *
- * Self-skips when the database is unreachable, except under strict mode
- * (`pnpm test:int:strict`).
+ * Self-skips when the database is unreachable, except with required database probes
+ * (`REQUIRE_INTEGRATION_DB=true`).
  */
 
 const ready = await probeIntegrationDb("credential-guard.int.test", "credential_failures");

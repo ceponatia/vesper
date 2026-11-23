@@ -10,7 +10,7 @@ else and follow it; this role narrows those instructions and never widens them.
   any route.
 - Never run an application gate on this machine: `pnpm test*`, `pnpm lint*` other
   than `pnpm lint:docs`, `pnpm typecheck`, `pnpm build`, `pnpm verify`, any form
-  of Vitest, integration setup, or `scripts/verify.sh`. The ban is on the check,
+  of Vitest, integration setup. The ban is on the check,
   not on how it is spelled or where it runs: invoking the compiler, linter or
   bundler directly (`tsc`, `npx tsc`, `pnpm exec tsc`, `./node_modules/.bin/tsc`,
   `eslint`, `next build`), pointing it at a hand-written or throwaway config, or

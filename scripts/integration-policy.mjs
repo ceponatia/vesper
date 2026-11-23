@@ -21,7 +21,7 @@
 //
 //   3. HOW A PROCESS SELECTS ITS SLICE. `VESPER_INTEGRATION_MODE` is `strict`,
 //      `legacy`, or `all` (unset). `all` is the unpartitioned census and
-//      compatibility view that `pnpm test:int` keeps; the required CI executor
+//      compatibility view; the required CI executor
 //      accepts only `strict` or `legacy`. An unknown mode is an error.
 //
 // Zero dependencies on purpose (like `scripts/check-docs.mjs`): the aggregate

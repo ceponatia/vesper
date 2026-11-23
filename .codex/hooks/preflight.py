@@ -35,7 +35,7 @@ ACK_INDEX = "VESPER_INDEX_OK=1"
 # Local gate runs are an owner ruling (2026-08-22, tightened 2026-08-24):
 # CI validates; a local lint:package-resolution took the desktop down.
 # The settings deny list catches the bare families; this catches every
-# `pnpm test:*` / `pnpm lint:*` sub-script, `pnpm run …`, scripts/verify.sh and
+# `pnpm test:*` / `pnpm lint:*` sub-script, `pnpm run …`, and
 # the CI integration launchers, which the deny syntax (space-star prefixes only)
 # cannot express.
 GATE_SCRIPT = re.compile(r"^(test|lint|typecheck|verify|vitest|build)(?::[\w.-]+)?$")
@@ -63,7 +63,7 @@ GATE_BINARIES = {"tsc", "tsgo", "eslint", "vitest", "jest", "tsd", "attw"}
 # Same idea for the bundlers, which only count when actually building: `next`
 # and `vite` also front `next dev` / `vite preview`, which the run workflow owns.
 GATE_BUILDERS = {"next": {"build"}, "vite": {"build"}, "turbo": {"build", "run"}}
-# The CI integration launchers, refused the way scripts/verify.sh is:
+# The CI integration launchers are local gates:
 # `ci-integration.mjs` drops, creates and migrates a local `vesper_ci_<mode>`
 # database and then runs the `app-int` project through Vitest, and
 # `integration-plan.mjs` loads Vitest itself through `createVitest`. Matched by
@@ -78,7 +78,7 @@ SHELLS = ("bash", "sh", "zsh", "source", ".")
 # Substrings that make `main` bother tokenizing at all. Derived from the rules
 # above rather than retyped, so a checker added to either set stays reachable.
 PREFILTER = (
-    "fly", "git", "pnpm", "verify.sh",
+    "fly", "git", "pnpm",
     *sorted(GATE_BINARIES), *sorted(GATE_BUILDERS), *sorted(GATE_LAUNCHERS),
 )
 SEPARATORS = {"&&", "||", ";", "|", "&"}
@@ -275,14 +275,11 @@ def launcher_among(seg: list[str], start: int) -> str | None:
 
 def gate_violation(seg: list[str]) -> str | None:
     """A local application gate: the checkers themselves however invoked, a
-    pnpm test/lint/typecheck/verify script, scripts/verify.sh, or a CI
+    pnpm test/lint/typecheck/verify script or a CI
     integration launcher."""
     if not seg:
         return None
-    # running the script (directly or via a shell), not merely naming it
     invoked = seg[0] if seg[0] not in SHELLS else (seg[1] if len(seg) > 1 else "")
-    if invoked.endswith("scripts/verify.sh"):
-        return "scripts/verify.sh"
     launcher = gate_launcher(invoked)
     if launcher:
         return launcher

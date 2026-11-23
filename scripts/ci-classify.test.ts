@@ -21,7 +21,7 @@ describe("CI path classification: per-file gate selection", () => {
     ["a preflight hook change requires integration", [".claude/hooks/preflight.py"], { integration: true }],
     ["engine/simulation source requires both integration and the narrow engine gate", ["apps/web/src/server/engine/simulation/space-store.ts"], { integration: true, engine: true }],
     ["simulation-core package source runs the narrow engine gate", ["packages/simulation-core/src/lib/x.ts"], { engine: true }],
-    ["authoring source requires integration (test:engine no longer exempts it)", ["apps/web/src/server/authoring/library-relationships.ts"], { integration: true }],
+    ["authoring source requires integration", ["apps/web/src/server/authoring/library-relationships.ts"], { integration: true }],
     ["a deleted path still counts as code", ["apps/web/src/server/auth/removed.ts"], { integration: true }],
     ["a rename out of code into docs (--no-renames reports both sides)", ["apps/web/src/server/auth/x.ts", "docs/x.md"], { docs: true, code: true, integration: true, docs_only: false }],
     ["a test file under docs/ is code, not documentation", ["docs/foo.test.ts"], { code: true, integration: true, docs_only: false }],

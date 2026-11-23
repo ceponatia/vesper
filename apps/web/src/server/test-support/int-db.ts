@@ -15,8 +15,8 @@ import { REQUIRE_INTEGRATION_DB_ENV, requireIntegrationDb } from "./integration-
  *                    unmigrated database must never silently skip the whole
  *                    authorization matrix and still report a green gate.
  *
- * Strict mode is on when `REQUIRE_INTEGRATION_DB=true` — what `pnpm
- * test:int:strict` sets. The two pre-existing signals (`CI=true` and
+ * Strict mode is on when `REQUIRE_INTEGRATION_DB=true` — what the partitioned
+ * CI launcher sets. The two pre-existing signals (`CI=true` and
  * `VESPER_REQUIRE_TEST_DB=1`, which command-authz already honored on its own)
  * keep working so converting a suite never loosens it.
  */
@@ -29,7 +29,7 @@ const PROBE_TIMEOUT_MS = 4_000;
  * an unmigrated database fails the same way an unreachable one does (the point
  * of the per-suite table: a suite proves ITS tables exist, not just that a
  * connection opened). Returns `true` when the suite may run, `false` when it
- * should skip — and throws instead of returning `false` in strict mode.
+ * should skip — and throws instead of returning `false` with required database probes.
  */
 export async function probeIntegrationDb(suite: string, table = "characters"): Promise<boolean> {
   let timer: NodeJS.Timeout | undefined;
@@ -47,8 +47,7 @@ export async function probeIntegrationDb(suite: string, table = "characters"): P
       throw new Error(
         `[${suite}] integration database unreachable or unmigrated (probe: select 1 from ${table} limit 1): ${reason}. ` +
           `Strict database probes are ON (${REQUIRE_INTEGRATION_DB_ENV}=true, VESPER_REQUIRE_TEST_DB=1 or CI=true — every CI integration batch runs this way), so this suite fails ` +
-          `instead of skipping. Start the database (\`pnpm db:up\`), apply migrations (\`pnpm db:migrate\`), or run plain ` +
-          `\`pnpm test:int\` if skipping is acceptable.`,
+          `instead of skipping. Check the CI setup and migration logs, then confirm the configured database is reachable and migrated.`,
       );
     }
     process.stderr.write(`[${suite}] skipping — database unreachable or unmigrated: ${reason}\n`);

@@ -23,24 +23,13 @@ The root `vitest.config.ts` declares two application projects:
 | `app`     | `apps/web/src/**` and `scripts/**`, excluding integration   | `apps/web/src/test/setup.ts` |
 | `app-int` | `apps/web/src/**` and `scripts/**` `*.int.test.ts` files    | `apps/web/src/test/setup.ts` |
 
-The root `pnpm test` script remains the developer-facing composition of the `app` project followed by every workspace package's own `test` script. CI does not execute that compound command as one serial job: it runs the `app` project in two Vitest shards and runs package-owned suites in a separate job. Every package owns its `vitest.config.ts`; adding a package does not add a root Vitest project or a root script entry.
+The root `pnpm test` script remains the developer-facing composition of the `app` project followed by every workspace package's own `test` script. `pnpm test:watch` watches the root `app` project only. CI runs the `app` project in two Vitest shards and the package-owned suites in a separate job. Every package owns its `vitest.config.ts`; adding a package does not add a root Vitest project or a root script entry.
 
 `apps/web` has no `test` script. Its tests already belong to the root `app` and `app-int` projects, and a recursive app script would collect them twice or run them from the wrong directory. The root directory matters because repository tripwires locate source through `process.cwd()`, and `scripts/**` tests share the application alias and setup.
 
 Application setup forces `AI_FAKE=1` and removes live provider credentials. Package configurations have no application setup and no `@/` alias; package tests resolve workspace dependencies through installed workspace links.
 
-The integration commands have different selections:
-
-| Command                                      | Selection                                                                      |
-| -------------------------------------------- | ------------------------------------------------------------------------------ |
-| `pnpm test:int`                              | Whole `app-int` project in one `all` process; cannot pass as a whole           |
-| `pnpm test:int:strict`                       | The same, with an unreachable or unmigrated database failing                   |
-| `node scripts/ci-integration.mjs --mode=...` | One authorization mode and shard on its own database; the CI executor          |
-| `pnpm census:integration`                    | The policy census: discovered suites, strict/legacy partition, problems        |
-| `pnpm test:engine`                           | Curated paths in one `all` process; cannot pass as a whole; not in CI          |
-| `pnpm test:engine-e*`                        | Focused engine proof paths used for targeted gate work                         |
-
-`pnpm test:int`, `pnpm test:int:strict`, and `pnpm test:engine` run in the unpartitioned `all` view. One process then holds the legacy-fixture suites, which fail collection unless the legacy capability is on, and the strict suites, whose authorization-denial claims fail when it is on, so none of these commands passes as a whole. The two launcher modes are the complete run; [Integration modes](#integration-modes) owns the split.
+GitHub Actions runs the complete integration inventory in strict and legacy modes, each split into shards. `pnpm census:integration` reports the discovered suites, their mode partition, and policy problems without running the integration tests. [Integration modes](#integration-modes) owns the partition.
 
 ## Test layers
 

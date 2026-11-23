@@ -170,7 +170,7 @@ history is recorded `completed`, not re-armed — then checkpoints the fork poin
 and starts the child's outbox lane at N via `sim_consumer_checkpoints`.
 
 Rebuild-from-zero (`rebuildDurableBranchProjection`) and rebuild-from-snapshot must both hash-match
-the live projection; the `test:engine-e2-5` suite enforces it, so a wrong snapshot cannot hide a
+the live projection; the discovered integration inventory enforces it, so a wrong snapshot cannot hide a
 replay defect.
 
 ## Structural rules

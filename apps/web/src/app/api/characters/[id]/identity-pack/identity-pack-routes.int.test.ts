@@ -41,7 +41,7 @@ import { POST as packResetAutomatic } from "./reset-automatic/route";
  * than as a failure the client has to interpret.
  *
  * Self-skips when the database is unreachable, except under strict integration
- * mode (`pnpm test:int:strict`), where it fails.
+ * mode (`REQUIRE_INTEGRATION_DB=true`), where it fails.
  */
 
 const ready = await probeIntegrationDb("identity-pack-routes.int.test", "image_identity_packs");
