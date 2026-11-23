@@ -27,8 +27,8 @@ import { CharacterProposalReview } from "./character-proposal-review";
 import { characterReviewStateSchema, emptyCharacterReview, proposalChanges, reconcileMaterializedUndo } from "./character-proposals";
 import { CharacterAuthorRecoveryNotice } from "./character-author-recovery";
 import { useCharacterAuthorDraft } from "./use-character-author-draft";
-import { CharacterGenerationStatus } from "./character-generation-status";
-import { CharacterMediaStatus } from "./character-media-status";
+import { CharacterGenerationStatus, characterGenerationIssue } from "./character-generation-status";
+import { CharacterNotifications } from "./character-notifications";
 import { isFirstForgeAutoAccept, receiveGenerationReview } from "./character-generation-record";
 import { useCharacterGeneration } from "./use-character-generation";
 import { useCharacterDraftStorage } from "./use-character-draft-storage";
@@ -49,6 +49,7 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
   const busyRef = useRef(false);
   const [preparingScope, setPreparingScope] = useState<CharacterSheetScope | null>(null);
   const [tab, setTab] = useState<CharacterEditorTab>("profile");
+  const editor = useRef<HTMLDivElement>(null);
   const [forgeOpen, setForgeOpen] = useState(false);
   const [briefPrompt, setBriefPrompt] = useState("");
   const briefPrefilled = useRef(false);
@@ -132,7 +133,7 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
     }
     setForgeDiagnostics(result.diagnostics);
     reviewStore.update((review) => receiveGenerationReview(review, projected));
-    if (firstReceipt && changes.length === 0) {
+    if (firstReceipt && changes.length === 0 && !characterGenerationIssue(record)) {
       toast.push({
         title: result.portrait?.outcome === "supported_match" ? "Portrait and sheet agree" : "No changes suggested",
         tone: "success",
@@ -293,18 +294,34 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
             Complete all missing details
           </Button>
           {detail.data ? <PublishToggle kind="character" id={characterId} visibility={detail.data.visibility} onChanged={() => { void author.refreshServer(); detail.reload({ silent: true }); }} /> : null}
-          <ActionMenu
-            label="Character actions"
-            items={[
-              {
-                label: "Duplicate",
-                onSelect: () => void clone(),
-                busy: cloning,
-                disabled: busy !== null || author.blocked,
-              },
-              { label: "Delete character", onSelect: () => setConfirmDelete(true), danger: true },
-            ]}
-          />
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            <ActionMenu
+              label="Character actions"
+              items={[
+                {
+                  label: "Duplicate",
+                  onSelect: () => void clone(),
+                  busy: cloning,
+                  disabled: busy !== null || author.blocked,
+                },
+                { label: "Delete character", onSelect: () => setConfirmDelete(true), danger: true },
+              ]}
+            />
+            <CharacterNotifications
+              ownerId={ownerId}
+              characterId={characterId}
+              records={generation.records}
+              generationBlocked={busy !== null || author.blocked || !reviewStore.ready || reviewStore.conflict}
+              generationUnavailable={generation.unavailable}
+              onForgeRefresh={generation.refresh}
+              onForgeRetry={generation.retry}
+              onForgeDismiss={generation.dismiss}
+              onMediaRetry={() => {
+                setTab("portrait");
+                editor.current?.focus();
+              }}
+            />
+          </div>
         </div>
       </div>
       {reviewStore.notice ? <p role="status" className="mb-3 text-sm text-warning">{reviewStore.notice}</p> : null}
@@ -316,8 +333,7 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
         <Button disabled={saving} onClick={() => void author.resetToServer()}>Use saved character</Button>
       </div> : null}
       {author.recovery ? <CharacterAuthorRecoveryNotice key={author.recovery.id} recovery={author.recovery} disabled={saving || author.storage.conflict} onRestore={author.resolveRecovery} onDiscard={() => void author.discardRecovery()} /> : null}
-      <CharacterMediaStatus characterId={characterId} onRetry={() => setTab("portrait")} />
-      <CharacterGenerationStatus records={generation.records} activeId={generation.active?.id} unavailable={generation.unavailable} blocked={author.blocked || reviewStore.conflict || preparing !== null} onRetry={generation.retry} onDismiss={generation.dismiss} />
+      <CharacterGenerationStatus active={generation.active} />
       <Disclosure
         title={draft.profile.creationBrief ? "Original brief" : "Creation brief"}
         description={draft.profile.creationBrief ? "Kept as context for later suggestions" : "Describe the character to draft with the Forge"}
@@ -373,7 +389,7 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
           return { applyLocally: false, appliedDraft: null, undo: decided.run.proposal.undo };
         }}
         disabled={!reviewStore.ready || reviewStore.conflict || author.blocked} isBlocked={() => reviewStore.isBlocked() || author.isBlocked()} />
-      <div onBlur={autosave.onBlur}>
+      <div ref={editor} role="region" aria-label="Character editor" tabIndex={-1} onBlur={autosave.onBlur}>
       <fieldset disabled={author.blocked} className="min-w-0">
       <CharacterEditor
         draft={draft}

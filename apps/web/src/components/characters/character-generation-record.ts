@@ -3,14 +3,16 @@ import {
   characterAuthoringRunSchema,
   type CharacterAuthoringGenerationInput,
   type CharacterAuthoringResult,
-  type CharacterAuthoringRun,
   type CharacterAuthoringTarget,
 } from "@/lib/client/api/character-authoring-runs";
 import { parseOrNull } from "@/lib/parse";
 import { proposalChanges, type CharacterProposal, type CharacterReviewState, type ProposalChange } from "./character-proposals";
 
-export const characterGenerationSchema = characterAuthoringRunSchema;
-export type CharacterGeneration = CharacterAuthoringRun;
+export const characterGenerationSchema = characterAuthoringRunSchema.extend({
+  /** A refused retry has a request ID but no durable run of its own. */
+  retryFailureId: z.string().min(1).optional(),
+});
+export type CharacterGeneration = z.infer<typeof characterGenerationSchema>;
 export type GenerationInput = CharacterAuthoringGenerationInput;
 export type GenerationResult = CharacterAuthoringResult;
 export type GenerationTarget = CharacterAuthoringTarget;

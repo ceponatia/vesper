@@ -251,7 +251,12 @@ export function useCharacterGeneration(
         const response = await characterAuthoringRunsApi.retry(record.id, requestId);
         if (!response.ok) {
           const withoutPending = recordsRef.current.filter((item) => item.id !== requestId && item.id !== record.id);
-          store([{ ...record, error: response.error.message, errorCode: response.error.code }, ...withoutPending]);
+          store([{
+            ...record,
+            error: response.error.message,
+            errorCode: response.error.code,
+            retryFailureId: requestId,
+          }, ...withoutPending]);
           return null;
         }
         replace(response.data.run, requestId);

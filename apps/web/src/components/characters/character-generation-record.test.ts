@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyCharacterDraft } from "@/lib/client/api";
 import { emptyCharacterReview, proposalChanges } from "./character-proposals";
+import { characterGenerationIssue } from "./character-generation-status";
 import { generationCacheKey, generationProjectionReceipt, isFirstForgeAutoAccept, matchesGeneration, needsGenerationProjection, readGenerationCache, receiveGenerationReview, type CharacterGeneration } from "./character-generation-record";
 
 function fixture(overrides: Partial<CharacterGeneration> = {}): CharacterGeneration {
@@ -47,6 +48,24 @@ function changesFor(record: CharacterGeneration) {
 }
 
 describe("server character generation records", () => {
+  it("flags failed and genuinely incomplete Forge work without flagging clean or full-Fallback completions (D-406)", () => {
+    expect(characterGenerationIssue(fixture({ status: "failed", result: null, error: "provider unavailable" }))).toMatchObject({
+      title: "Could not generate missing Profile details",
+    });
+    expect(characterGenerationIssue(fixture())).toBeNull();
+    expect(characterGenerationIssue(fixture({
+      result: { proposed: emptyCharacterDraft(), diagnostics: [{ severity: "warn", code: "forge.character.profile.timeout", message: "timed out" }] },
+    }))).toMatchObject({ title: "Generation incomplete for missing Profile details" });
+    expect(characterGenerationIssue(fixture({
+      scope: null,
+      result: { proposed: emptyCharacterDraft(), diagnostics: [{ severity: "info", code: "forge.character.profile.degraded", message: "fallback" }] },
+    }))).toBeNull();
+    expect(characterGenerationIssue(fixture({
+      scope: "profile",
+      result: { proposed: emptyCharacterDraft(), diagnostics: [{ severity: "info", code: "forge.character.profile.degraded", message: "fallback" }] },
+    }))).toMatchObject({ title: "Generation incomplete for missing Profile details" });
+  });
+
   it("projects an unresolved server proposal once and removes it after a persisted rejection", () => {
     const run = fixture();
     const received = receiveGenerationReview(emptyCharacterReview(), run);
