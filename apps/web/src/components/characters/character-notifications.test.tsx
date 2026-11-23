@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// Regression for D-406: acknowledged character failures must remain available
-// without returning to the notification bell after a reload or account switch.
+// Regression for D-406: old failures stay available without becoming unread
+// again after a reload, while a different account or character starts fresh.
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyCharacterDraft } from "@/lib/client/api";
@@ -16,11 +16,11 @@ vi.mock("./character-media-status", async (importOriginal) => {
   return {
     ...actual,
     useCharacterMediaStatus: () => ({
-    jobs: mocks.jobs,
-    active: false,
-    error: null,
-    loading: false,
-    reload: vi.fn(),
+      jobs: mocks.jobs,
+      active: false,
+      error: null,
+      loading: false,
+      reload: vi.fn(),
     }),
   };
 });
@@ -101,7 +101,7 @@ describe("character notification acknowledgments (D-406)", () => {
     expect(screen.getByRole("button", { name: "Character notifications, 2 unread" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Character notifications, 2 unread" }));
     expect(screen.getByText("Could not generate missing character details")).toBeTruthy();
-    expect(screen.getByText("Reference views")).toBeTruthy();
+    expect(screen.getByText("Reference views failed")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Mark all as seen" }));
     expect(screen.getByRole("button", { name: "Character notifications" })).toBeTruthy();
     first.unmount();
