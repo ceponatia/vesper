@@ -45,7 +45,10 @@ const TRANSIENT =
  * and earn a pointless retry — which is what happened on 2026-08-05 when the
  * Replicate balance ran out mid-test.
  */
-const BILLING = /insufficient credit|payment required|\b402\b|billing/;
+const BILLING = /insufficient credit|payment required|\b402\b|billing|\(civitai_http_402; retry=never\)/;
+// A numeric segment of a Civitai AIR diagnostic can equal 402. Exclude that
+// identifier when looking for HTTP billing status or a billing message.
+const CIVITAI_RESOURCE_DIAGNOSTIC = / resourceurn=urn:air:[a-z0-9]+:[a-z0-9]+:civitai:\d+@\d+(?:\+\d+)?\.(?= |$)/g;
 /**
  * A message that already states its own retry disposition as `deliberate`,
  * `never`, or `reconcile` is never `transient`, no matter which other words
@@ -130,7 +133,7 @@ export function providerWorkSpent(failure: Pick<ImageProviderFailure, "message" 
 /** Classify an already-described provider failure message. */
 export function classifyImageFailureMessage(message: string): ImageFailureReason {
   const text = message.toLowerCase();
-  if (BILLING.test(text)) return "other";
+  if (isBillingFailureMessage(text)) return "other";
   if (CONTENT_REJECTION.test(text)) return "content_rejection";
   if (NON_TRANSIENT_DISPOSITION.test(text)) return "other";
   if (TRANSIENT.test(text)) return "transient";
@@ -139,7 +142,7 @@ export function classifyImageFailureMessage(message: string): ImageFailureReason
 
 /** True when the message describes a provider billing problem — worth saying plainly to the owner. */
 export function isBillingFailureMessage(message: string): boolean {
-  return BILLING.test(message.toLowerCase());
+  return BILLING.test(message.toLowerCase().replace(CIVITAI_RESOURCE_DIAGNOSTIC, " "));
 }
 
 /**

@@ -63,10 +63,19 @@ export type CivitaiCode = `civitai_http_${number}`
  * that prose is not retained; this token is what tells the operator the request
  * was well-formed and the resource itself is what the provider will not run.
  * Measured 2026-09-30 on every sampled Qwen Image 2.1 LoRA.
+ *
+ * `resource_access_denied`: the Civitai account lacks access to the model,
+ * version or file identified by the refusal's AIR URN.
  */
-export type CivitaiValidationReason = "resource_not_enabled";
+export type CivitaiValidationReason = "resource_not_enabled" | "resource_access_denied";
 
-export interface CivitaiFailure {
+interface CivitaiValidationDetails {
+  reason?: CivitaiValidationReason;
+  resourceUrn?: string;
+  traceId?: string;
+}
+
+export interface CivitaiFailure extends CivitaiValidationDetails {
   code: CivitaiCode;
   retry: CivitaiRetryDisposition;
   stage: CivitaiStage;
@@ -86,7 +95,6 @@ export interface CivitaiFailure {
    * reads it in the `deliberate` branch.
    */
   automaticRetryUsed?: boolean;
-  reason?: CivitaiValidationReason;
   /** `civitai_submit_unconfirmed` only: the code of the submit failure the lookup was run to resolve. */
   originalCode?: CivitaiCode;
   /** `civitai_submit_unconfirmed` only: the submit's own externalId, so an operator can match it against the workflow list later (#673). */
@@ -120,6 +128,8 @@ export interface CivitaiFailure {
 const VALIDATION_REASON_TEXT: Record<CivitaiValidationReason, string> = {
   resource_not_enabled:
     "Civitai has not enabled a selected resource for generation; choose a generation-enabled LoRA or model version.",
+  resource_access_denied:
+    "The Civitai account lacks access.",
 };
 
 const DOCUMENTED_ASYNC_REASONS = new Set([
@@ -163,6 +173,8 @@ function messageFor(failure: CivitaiFailure): string {
     return `Civitai output download failed (civitai_output_undelivered; retry=reconcile). The workflow succeeded and was already paid for, but its output could not be downloaded after ${String(attempts)} attempt${plural}. It can be recovered from that output without rendering again.`;
   }
   const reason = failure.reason ? ` reason=${failure.reason}: ${VALIDATION_REASON_TEXT[failure.reason]}` : "";
+  const resource = failure.resourceUrn ? ` resourceUrn=${failure.resourceUrn}.` : "";
+  const trace = failure.traceId ? ` traceId=${failure.traceId}.` : "";
   const paths = failure.validationPaths?.length ? ` paths=${failure.validationPaths.join(",")}.` : "";
   const retry = failure.retry === "automatic"
     ? failure.automaticRetriesExhausted ? " Automatic read retries are exhausted; the provider is temporarily unavailable." : " The provider is temporarily unavailable; Vesper retries this read automatically."
@@ -173,7 +185,7 @@ function messageFor(failure: CivitaiFailure): string {
       : failure.retry === "reconcile"
         ? " Refresh workflow status before deciding whether to replace it."
         : " Do not repeat this request with the same input.";
-  return `Civitai ${failure.stage.replaceAll("_", " ")} failed (${failure.code}; retry=${failure.retry}).${reason}${paths}${retry}`;
+  return `Civitai ${failure.stage.replaceAll("_", " ")} failed (${failure.code}; retry=${failure.retry}).${reason}${resource}${trace}${paths}${retry}`;
 }
 
 /** Provider-facing failure with a closed, redacted code and retry disposition. */
@@ -186,6 +198,8 @@ export class CivitaiError extends Error implements CivitaiFailure {
   readonly automaticRetriesExhausted: boolean | undefined;
   readonly automaticRetryUsed: boolean | undefined;
   readonly reason: CivitaiValidationReason | undefined;
+  readonly resourceUrn: string | undefined;
+  readonly traceId: string | undefined;
   readonly originalCode: CivitaiCode | undefined;
   readonly externalId: string | undefined;
   readonly roundsSearched: number | undefined;
@@ -205,6 +219,8 @@ export class CivitaiError extends Error implements CivitaiFailure {
     this.automaticRetriesExhausted = failure.automaticRetriesExhausted;
     this.automaticRetryUsed = failure.automaticRetryUsed;
     this.reason = failure.reason;
+    this.resourceUrn = failure.resourceUrn;
+    this.traceId = failure.traceId;
     this.originalCode = failure.originalCode;
     this.externalId = failure.externalId;
     this.roundsSearched = failure.roundsSearched;
@@ -244,7 +260,7 @@ export function civitaiHttpFailure(
   readOnly = true,
   validationPaths: readonly string[] = [],
   automaticRetriesExhausted = false,
-  reason?: CivitaiValidationReason,
+  validation: CivitaiValidationDetails = {},
   automaticRetryUsed = false,
 ): CivitaiError {
   const retryable = civitaiRetryableStatus(status);
@@ -258,7 +274,7 @@ export function civitaiHttpFailure(
   const code = `civitai_http_${String(status)}` as `civitai_http_${number}`;
   return new CivitaiError({
     code, retry, stage, httpStatus: status, validationPaths, automaticRetriesExhausted, automaticRetryUsed,
-    ...(reason === undefined ? {} : { reason }),
+    ...validation,
   });
 }
 
@@ -394,24 +410,35 @@ export function civitaiReasonCodes(value: unknown): string[] {
 const VALIDATION_PATH = /^[a-z][a-z0-9_]{0,63}(?:(?:\.[a-z][a-z0-9_]{0,63})|(?:\[(?:0|[1-9]\d*)\]))*$/;
 
 const RESOURCE_NOT_ENABLED = /is not enabled for generation/i;
+// Match the whole known refusal and only the numeric Civitai AIR identifiers
+// used by the workflow lanes. The optional + segment is Civitai's file pin.
+const RESOURCE_ACCESS_DENIED = /^User does not have access to resource (urn:air:(?:qwen21|flux2):(?:diffusionmodel|lora):civitai:[1-9]\d{0,19}@[1-9]\d{0,19}(?:\+[1-9]\d{0,19})?)\.$/;
+const TRACEPARENT = /^00-([a-f0-9]{32})-([a-f0-9]{16})-[a-f0-9]{2}$/;
 const MAX_SCANNED_VALIDATION_MESSAGES = 20;
 
-/**
- * The stable reason an RFC7807 validation body carries, read from its
- * `errors.messages[]` prose and returned as a token — never the prose itself,
- * which names the provider's resource and version in free text.
- */
-export function civitaiValidationReason(value: unknown): CivitaiValidationReason | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
-  const errors = (value as Record<string, unknown>).errors;
-  if (typeof errors !== "object" || errors === null || Array.isArray(errors)) return undefined;
+/** Extract closed reasons and bounded identifiers from an RFC7807 body. */
+export function civitaiValidationDetails(value: unknown): CivitaiValidationDetails {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  const body = value as Record<string, unknown>;
+  const details: CivitaiValidationDetails = {};
+  if (typeof body.traceId === "string" && body.traceId.length === 55) {
+    const trace = TRACEPARENT.exec(body.traceId);
+    if (trace && trace[1] !== "0".repeat(32) && trace[2] !== "0".repeat(16)) {
+      details.traceId = body.traceId;
+    }
+  }
+
+  const errors = body.errors;
+  if (typeof errors !== "object" || errors === null || Array.isArray(errors)) return details;
   const messages = (errors as Record<string, unknown>).messages;
-  if (!Array.isArray(messages)) return undefined;
-  return messages
-    .slice(0, MAX_SCANNED_VALIDATION_MESSAGES)
-    .some((message) => typeof message === "string" && RESOURCE_NOT_ENABLED.test(message))
-    ? "resource_not_enabled"
-    : undefined;
+  if (!Array.isArray(messages)) return details;
+  for (const message of messages.slice(0, MAX_SCANNED_VALIDATION_MESSAGES)) {
+    if (typeof message !== "string") continue;
+    const resourceUrn = RESOURCE_ACCESS_DENIED.exec(message)?.[1];
+    if (resourceUrn !== undefined) return { ...details, reason: "resource_access_denied", resourceUrn };
+    if (RESOURCE_NOT_ENABLED.test(message)) details.reason = "resource_not_enabled";
+  }
+  return details;
 }
 
 /** Retain field locations from RFC7807 errors maps, never their untrusted values. */
