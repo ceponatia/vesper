@@ -2,8 +2,10 @@
 
 **Slug:** `civitai/qwen-image-2.1`
 
-**Provenance:** probed 2026-09-30 against hosted checkpoint version `3352534` — the
-row's identity; the workflow itself pins no checkpoint (§Provider identity).
+**Provenance:** hosted checkpoint version `3352534` probed 2026-09-30 with
+provider-selected weights. A 2026-11-23 reference-edit preflight accepted
+and echoed BF16 file `3239845`. Other preflights on that file returned HTTP 400
+with an access denial.
 
 Civitai hosts Qwen Image 2.1 — a 7B single-stream DiT with a Qwen3-VL text
 encoder — on its Orchestration v2 comfy lane. One checkpoint generates from a
@@ -29,14 +31,14 @@ currency are explicit request policy.
   `sdcpp` lane (`model: "20b"` with a `version`) and not Klein's `flux2`
   engine: it has no `version`, `modelVersion`, `sampleMethod`, `schedule`,
   `enablePromptExpansion`, or control-net field.
-- The hosted checkpoint is Civitai model 2954443, version 3352534
-  (`urn:air:qwen21:diffusionmodel:civitai:2954443@3352534`). The workflow omits
-  `diffusionModel`, as Civitai's own generator does for the hosted default. The
-  row stores `3352534` as its `probed_version_id`, the identity that provenance
-  and a LoRA row's `compatibleVersionIds` name.
-- The preflight echo reports the lane, not a checkpoint, so a render records no
-  executed version. A row whose stored version is not `3352534` has no transport
-  lane and is refused before any provider call.
+- The workflow sends `diffusionModel` with the official BF16 file
+  `urn:air:qwen21:diffusionmodel:civitai:2954443@3352534+3239845` on both
+  operations. The catalog stores its containing version `3352534` as the
+  `probed_version_id` that provenance and LoRA `compatibleVersionIds` name.
+  Dispatch requires that stored version.
+- The preflight must echo the requested BF16 file before submission. The echo
+  establishes request acceptance. Confirmation of executed weights requires
+  evidence from the render.
 - Owner ruling 2026-10-01: the owner's bench renders on this row stand in for
   the graded comparison. The row is rated `editKind` `multi_reference_compose`
   and `identityPreservation` `strong`, is offered on the variant and scene
@@ -183,7 +185,7 @@ Every preflight at the provenance probe settled `accountType: "yellow"` with
   The Image Generator plans every Civitai lane at the 900-second queue-time
   ceiling that page explains.
 - The preflight echo must return, field by field, `engine`, `ecosystem`,
-  `model`, `operation`, the `prompt` verbatim, `quantity`, `cfgScale`, `steps`,
+  `model`, `diffusionModel`, `operation`, the `prompt` verbatim, `quantity`, `cfgScale`, `steps`,
   `sampler`, `scheduler`, and `outputFormat`, plus `width` and `height` on a
   create or `resolution` on an edit. It must also return the seed when one was set, the negative prompt by
   presence and value, the same number of `images`, and the `loras` map key for
@@ -196,9 +198,8 @@ Every preflight at the provenance probe settled `accountType: "yellow"` with
   submits nothing. One free what-if or the `canGenerate` flag rechecks it.
 - **Coverage at the provenance probe:** Civitai had enabled generation for none
   of 80 sampled Qwen 2.1 LoRAs (newest, highest-rated and most-downloaded,
-  mature included) and for no community 2.1 checkpoint pin; each was refused as
-  not enabled for generation. The hosted default passes the preflight because
-  the workflow pins no checkpoint.
+  mature included) and for no community 2.1 checkpoint pin. Civitai refused each
+  as generation-disabled.
 
 ## Evidence boundary
 
@@ -212,5 +213,7 @@ settlement. A what-if renders nothing. The owner's paid Image Generator renders
 on 2026-10-01 — prompt creates and reference edits, nudity without a LoRA
 included — established output quality and identity preservation by inspection,
 ranking the lane above every other bound model except Seedream 4.5, which it
-rivals. The combined curated-LoRA and reference result still requires a
-generation-enabled Qwen 2.1 LoRA and an authorized paid run on this lane.
+rivals. Those renders used provider-selected weights. Output quality and
+reference behavior for the explicit BF16 selection require paid render evidence.
+The combined curated-LoRA and reference result also requires a generation-enabled
+Qwen 2.1 LoRA.
