@@ -82,7 +82,7 @@ import { DELETE as participantRemove, PATCH as participantPatch } from "./[chatI
 import { PATCH as inspectorStatePatch } from "../admin/self/chat-inspector/[chatId]/participants/[characterId]/state/route";
 
 // Self-skips when the database is unreachable; under strict integration mode
-// (`pnpm test:int:strict`) the same failure is fatal instead — this suite owns
+// (`REQUIRE_INTEGRATION_DB=true`) the same failure is fatal instead — this suite owns
 // the chat/message deletion authorization cases, so a silent skip would hide
 // them behind a green gate.
 const ready = await probeIntegrationDb("chat.int.test", "character_chats");

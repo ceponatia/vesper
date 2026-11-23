@@ -50,7 +50,7 @@ import { POST as trialVerdict } from "./[runId]/verdict/route";
  * blinded pair crossing the wire with nothing strategy-shaped on it.
  *
  * Self-skips when the database is unreachable, except under strict integration
- * mode (`pnpm test:int:strict`), where it fails.
+ * mode (`REQUIRE_INTEGRATION_DB=true`), where it fails.
  */
 
 const ready = await probeIntegrationDb("trial-routes.int.test", "image_identity_pack_trial_runs");

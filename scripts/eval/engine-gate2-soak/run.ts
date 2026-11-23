@@ -4,7 +4,8 @@ import { gate2SoakCiProfile, gate2SoakFullProfile, runGate2Soak } from "@/server
 
 /**
  * E2.6 — the full-scale Gate 2 synthetic-month soak (developer tool; never part
- * of `verify` or CI — CI runs the small profile via `pnpm test:engine-e2-6`).
+ * of `verify` or CI — the partitioned integration inventory runs the small
+ * profile).
  *
  * Usage: pnpm eval:engine-gate2-soak [--ci-profile] [--keep]
  *   --ci-profile  run the small CI-sized profile instead of the full one

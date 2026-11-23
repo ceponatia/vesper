@@ -13,7 +13,7 @@ import {
 // Integration suite for the durable half of the cost guards: the counter
 // upsert's atomicity and conditional increment, the UTC-day reset boundary, and
 // the derived per-owner storage quota. Self-skips when the database is
-// unreachable, except under strict mode (`pnpm test:int:strict`).
+// unreachable, except under strict mode (`REQUIRE_INTEGRATION_DB=true`).
 
 const ready = await probeIntegrationDb("quota.int.test", "usage_counters");
 

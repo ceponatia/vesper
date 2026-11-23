@@ -20,7 +20,7 @@ import { promoteVariant } from "./variants";
 // expressible; the last case is the S5 shape (polymorphic entityKind/entityId
 // are unverified metadata, so ownership can never be inferred from them).
 // Self-skips when the database is unreachable, except under strict integration
-// mode (`pnpm test:int:strict`), where it fails instead.
+// mode (`REQUIRE_INTEGRATION_DB=true`), where it fails instead.
 
 const ready = await probeIntegrationDb("images variants.int.test", "images");
 

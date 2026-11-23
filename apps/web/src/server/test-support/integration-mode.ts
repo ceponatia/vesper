@@ -31,7 +31,7 @@ export const INTEGRATION_LEGACY_FILES_ENV = "VESPER_INTEGRATION_LEGACY_FILES";
 /** The task-metadata key the evidence verifier reads. */
 export const INTEGRATION_ATTESTATION_META_KEY = "vesperIntegration";
 
-/** The canonical strict-database flag; the CI launcher and `pnpm test:int:strict` set it. */
+/** The canonical strict-database flag; the partitioned CI launcher sets it. */
 export const REQUIRE_INTEGRATION_DB_ENV = "REQUIRE_INTEGRATION_DB";
 
 /**

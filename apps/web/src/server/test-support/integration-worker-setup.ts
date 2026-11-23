@@ -7,7 +7,7 @@ import { INTEGRATION_ATTESTATION_META_KEY, integrationWorkerAttestation, require
  * whose environment contradicts its mode fails that suite's collection before
  * any fixture or production module loads. In `strict`/`legacy` mode each test
  * then carries the worker's attestation in its metadata; the unpartitioned
- * `all` view (plain `pnpm test:int`) asserts and stamps nothing.
+ * `all` view asserts and stamps nothing.
  */
 const attestation = integrationWorkerAttestation({
   env: process.env,

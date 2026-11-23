@@ -69,7 +69,7 @@ import {
  * re-pin the policy.
  *
  * Self-skips when the database is unreachable, except under strict integration
- * mode (`pnpm test:int:strict`), where it fails.
+ * mode (`REQUIRE_INTEGRATION_DB=true`), where it fails.
  */
 
 const ready = await probeIntegrationDb("identity packs.int.test", "image_identity_packs");

@@ -21,7 +21,7 @@ import { simulationSuiteHarness } from "@/server/test-support";
 // The probe/pool handling comes from `simulationSuiteHarness`. That is a
 // behavioral FIX here: this file's hand-rolled probe had diverged to a plain
 // self-skip with no strict/CI rethrow at all, so an unreachable database
-// reported a silently green suite even under `pnpm test:int:strict`.
+// reported a silently green suite even under `REQUIRE_INTEGRATION_DB=true`.
 // `legacyPlayerMode: false` is the historical harness option name — the rollout
 // seed runs on a system principal and nothing here submits that player fixture,
 // so the opt-in flag stays irrelevant to this suite. The fixed rollout world is

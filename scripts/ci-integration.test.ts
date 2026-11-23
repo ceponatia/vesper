@@ -93,16 +93,8 @@ describe("Vitest invocation", () => {
     expect(buildVitestArgs({ shard: { index: 2, count: 2 }, reportFile: "r.json", passWithNoTests: true })).toContain("--passWithNoTests");
   });
 
-  it("keeps the curated engine command inside the integration project", () => {
-    const scripts = (JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts;
-    const engine = scripts["test:engine"];
-    expect(engine).toMatch(/^vitest run --project=app-int --no-file-parallelism /);
-    expect(engine).not.toMatch(/\s--\s/);
-  });
-
   it("runs both modes from the workflow with one shard count everywhere and no separator", () => {
     const workflow = readFileSync(path.join(ROOT, ".github/workflows/ci.yml"), "utf8");
-    expect(workflow).not.toMatch(/test:engine\s+--\s/);
     expect(workflow).toContain("name: integration (${{ matrix.shard }}/2)");
     expect(workflow).toContain("shard: [1, 2]");
     expect(workflow).toContain("INTEGRATION_SHARDS: 2");

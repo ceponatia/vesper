@@ -19,7 +19,7 @@ import { EVENT_RETENTION_DAYS, eventsExpired } from "./events";
  * nothing at all. Neither raises an error — both are silent.
  *
  * Self-skips when the database is unreachable; strict integration mode
- * (`pnpm test:int:strict`) fails instead.
+ * (`REQUIRE_INTEGRATION_DB=true`) fails instead.
  */
 
 const ready = await probeIntegrationDb("retention events.int.test", "events");

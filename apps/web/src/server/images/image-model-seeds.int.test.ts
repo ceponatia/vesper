@@ -56,8 +56,7 @@ import { loadImageModels } from "./models";
  *
  * `purgeOwnerRows` does NOT reach `image_models`: it is global registry data
  * with no owner column. So the mutation cases below delete and restore BY ID and
- * end with the migrated state back in place, and `test:engine` runs
- * `--no-file-parallelism`, so no other suite observes the gap.
+ * end with the migrated state back in place, so later suites observe no gap.
  */
 
 const ready = await probeIntegrationDb("images image-model-seeds.int.test", "image_models");
@@ -363,8 +362,7 @@ beforeAll(async () => {
 afterAll(async () => {
   // The net. The guard cases below restore as they go, so this normally finds
   // the migrated state intact and does nothing; it exists so a case that fails
-  // midway cannot leave the rows missing for the suites that follow in
-  // `test:engine` — `image-generator.int.test.ts` reads them.
+  // midway cannot leave the rows missing for `image-generator.int.test.ts`.
   if (ready && !(await seededRowsIntact())) await restoreSeededRows();
   // The same net for 0137's row: the retune case below leaves the band changed
   // if it dies partway, and the next run would then assert against it.

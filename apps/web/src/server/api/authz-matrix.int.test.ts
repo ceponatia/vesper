@@ -80,7 +80,7 @@ import { findPersona } from "../../app/api/personas/[id]/owned";
 // in a comment (the pattern the other int suites follow).
 //
 // Self-skips when the database is unreachable — EXCEPT under strict integration
-// mode (`pnpm test:int:strict`, i.e. REQUIRE_INTEGRATION_DB=true), where an
+// mode (`REQUIRE_INTEGRATION_DB=true`), where an
 // unreachable database fails the suite instead. A release gate that skips the
 // whole authorization matrix is worse than no gate.
 // =============================================================================
