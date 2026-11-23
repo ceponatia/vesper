@@ -51,7 +51,7 @@ import {
  * harness), fork-mid-ledger parity, crash-injection atomicity, and
  * rebuild-from-zero hash parity.
  *
- * Probe, legacy-player opt-in, seeded-world teardown and pool close all come
+ * The probe, seeded-world teardown and pool close all come
  * from the shared `simulationSuiteHarness`; the seeded cafe comes from
  * `seedSimpleBranch`. Command ids stay DERIVED from a per-command `name`
  * (`cmd-<name>-<branchId>`), which is what the `deriveEngagementId` /
