@@ -32,16 +32,20 @@ import {
  * so an explicit width/height pair is ignored there and none is sent. A chosen
  * output shape on an edit is refused rather than recorded and not applied.
  *
- * The workflow omits `diffusionModel`, as Civitai's own generator does for the
- * hosted default checkpoint (Civitai model 2954443, version 3352534). That
- * version id is the catalog row's identity for provenance and LoRA
- * compatibility; the preflight echo does not report a checkpoint, so this lane
- * never claims one as executed.
+ * Every workflow pins the official BF16 diffusion-model file from Civitai model
+ * 2954443, version 3352534. The hosted default resolved to an inaccessible
+ * INT8 file, so the preflight must echo this exact pin before a paid submission
+ * can use it. The catalog version remains the provenance and LoRA-compatibility
+ * identity.
  */
 
 
 /** The hosted checkpoint's Civitai model-version id — the catalog row's `probed_version_id`. */
 export const CIVITAI_QWEN_IMAGE_21_VERSION_ID = "3352534";
+
+/** The official Qwen Image 2.1 BF16 file accepted by the Civitai preflight. */
+export const CIVITAI_QWEN_IMAGE_21_BF16_AIR =
+  "urn:air:qwen21:diffusionmodel:civitai:2954443@3352534+3239845";
 
 export const CIVITAI_QWEN21_SAMPLER_FIELD = "sampler";
 export const CIVITAI_QWEN21_SCHEDULER_FIELD = "scheduler";
@@ -172,11 +176,11 @@ const ALLOWED_CONTROLS = new Set<string>([
  */
 const CREATE_ECHO_FIELDS = [
   "engine", "ecosystem", "model", "operation", "prompt", "width", "height", "quantity",
-  "cfgScale", "steps", "sampler", "scheduler", "outputFormat",
+  "cfgScale", "steps", "sampler", "scheduler", "outputFormat", "diffusionModel",
 ] as const;
 const EDIT_ECHO_FIELDS = [
   "engine", "ecosystem", "model", "operation", "prompt", "resolution", "quantity",
-  "cfgScale", "steps", "sampler", "scheduler", "outputFormat",
+  "cfgScale", "steps", "sampler", "scheduler", "outputFormat", "diffusionModel",
 ] as const;
 
 function isMember<T extends string>(values: readonly T[], value: unknown): value is T {
@@ -330,6 +334,7 @@ export function civitaiQwen21Workflow(
     engine: "comfy",
     ecosystem: "qwen",
     model: "2.1",
+    diffusionModel: CIVITAI_QWEN_IMAGE_21_BF16_AIR,
     operation: editing ? "editImage" : "createImage",
     prompt: request.prompt,
     ...(editing
