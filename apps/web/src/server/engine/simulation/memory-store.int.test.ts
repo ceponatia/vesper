@@ -9,9 +9,9 @@ import {
   ADMIT_AT_LOCKED_VERSION,
   expectAccepted,
   gmPrincipal,
-  playerPrincipal,
   seedSimBranch,
   simCommand,
+  simulationPlayerFixture,
   simulationSuiteHarness,
   systemPrincipal,
 } from "@/server/test-support";
@@ -42,8 +42,8 @@ const TURN_SPAN = 400;
 const harness = await simulationSuiteHarness({
   suite: "memory-store.int.test",
   table: "sim_memory_documents",
-  legacyPlayerMode: true,
 });
+const playerFixture = simulationPlayerFixture(harness, "memory-store-player");
 
 /** Cafe (hall + shop) and a park: iris overhears from the shop, noor is away. */
 interface MemoryCase {
@@ -125,6 +125,7 @@ async function seedMemoryCase(): Promise<MemoryCase> {
     ],
   });
   harness.trackWorld(worldId);
+  await playerFixture.anchorBranch(branchId);
   return ids;
 }
 
@@ -134,7 +135,7 @@ async function openChat(ids: MemoryCase): Promise<string> {
       branchId: ids.branchId,
       name: "chat",
       type: "open_engagement",
-      principal: playerPrincipal(ids.player),
+      principal: playerFixture.principal(ids.player),
       payload: { participantIds: [ids.player, ids.mara].sort(), channel: "co_present" },
     }),
     ADMIT_AT_LOCKED_VERSION,
@@ -327,7 +328,7 @@ describe.runIf(harness.ready)("E4.4 memory indexing and eligibility-before-simil
         branchId: ids.branchId,
         name: "retract",
         type: "make_disclosure",
-        principal: playerPrincipal(ids.mara),
+        principal: playerFixture.principal(ids.mara),
         payload: {
           speakerActorId: ids.mara,
           targetActorIds: [ids.player],
@@ -381,7 +382,7 @@ describe.runIf(harness.ready)("E4.4 memory indexing and eligibility-before-simil
     // Forked at the parent's head, but the head comes from the memory-index lag
     // report the test already reads — so this stays a direct `forkBranch`.
     const childBranchId = newId();
-    const { kind, principalId } = playerPrincipal(ids.player);
+    const { kind, principalId } = playerFixture.principal(ids.player);
     await forkBranch({
       parentBranchId: ids.branchId,
       childBranchId,
@@ -389,6 +390,7 @@ describe.runIf(harness.ready)("E4.4 memory indexing and eligibility-before-simil
       principal: { kind, principalId },
       reason: "what if she takes it back",
     });
+    await playerFixture.anchorBranch(childBranchId);
 
     // The child recalls its inheritance without any indexing of its own.
     const childRecall = await query(ids, ids.player, at, {}, childBranchId);
@@ -402,7 +404,7 @@ describe.runIf(harness.ready)("E4.4 memory indexing and eligibility-before-simil
         branchId: childBranchId,
         name: "retract-child",
         type: "make_disclosure",
-        principal: playerPrincipal(ids.mara),
+        principal: playerFixture.principal(ids.mara),
         payload: {
           speakerActorId: ids.mara,
           targetActorIds: [ids.player],
@@ -455,7 +457,7 @@ describe.runIf(harness.ready)("E4.4 memory indexing and eligibility-before-simil
         branchId: ids.branchId,
         name: "gossip-rent",
         type: "make_disclosure",
-        principal: playerPrincipal(ids.mara),
+        principal: playerFixture.principal(ids.mara),
         payload: {
           speakerActorId: ids.mara,
           targetActorIds: [ids.player],

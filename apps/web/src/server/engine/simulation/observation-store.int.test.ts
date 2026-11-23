@@ -6,10 +6,10 @@ import { replayObservationsHistory } from "@vesper/simulation-core/perception";
 import { db, simEvents, simObservations } from "@/server/db";
 import {
   expectAccepted,
-  playerPrincipal,
   readBranchEvents,
   seedSimBranch,
   simCommand,
+  simulationPlayerFixture,
   simulationSuiteHarness,
   type SimActorPlacement,
 } from "@/server/test-support";
@@ -25,8 +25,8 @@ const WALK = 600;
 const harness = await simulationSuiteHarness({
   suite: "observation-store.int.test",
   table: "sim_observations",
-  legacyPlayerMode: true,
 });
+const playerFixture = simulationPlayerFixture(harness, "observation-store-player");
 
 /**
  * Fixture: home has a living room (mara, iris) and a kitchen (noor) — one
@@ -123,6 +123,7 @@ async function seedPerceptionCase(): Promise<PerceptionCase> {
     placements: space.placements,
   });
   harness.trackWorld(worldId);
+  await playerFixture.anchorBranch(branchId);
   return ids;
 }
 
@@ -196,7 +197,7 @@ async function runDepartureArc(ids: PerceptionCase): Promise<void> {
       branchId: ids.branchId,
       name: "open",
       type: "open_engagement",
-      principal: playerPrincipal(ids.mara),
+      principal: playerFixture.principal(ids.mara),
       payload: { participantIds: [ids.mara, ids.iris].sort(), channel: "co_present" },
     }),
   );
@@ -207,7 +208,7 @@ async function runDepartureArc(ids: PerceptionCase): Promise<void> {
       name: "move",
       type: "move_actor",
       expectedVersion: 1,
-      principal: playerPrincipal(ids.mara),
+      principal: playerFixture.principal(ids.mara),
       payload: { actorId: ids.mara, destinationZoneId: ids.zoneShop, travelMode: "walk" },
     }),
   );
@@ -311,7 +312,7 @@ describe.runIf(harness.ready)("E4.1 durable observations", () => {
     // Fork just before the arrival: the child is mid-journey — NOT at head, so this
     // stays a direct `forkBranch` rather than the shared `forkAtHead` helper.
     const childBranchId = newId();
-    const { kind, principalId } = playerPrincipal(ids.mara);
+    const { kind, principalId } = playerFixture.principal(ids.mara);
     const fork = await forkBranch({
       parentBranchId: ids.branchId,
       childBranchId,
@@ -374,7 +375,7 @@ describe.runIf(harness.ready)("E4.1 durable observations", () => {
         name: "commit-iris",
         type: "create_commitment",
         expectedVersion: 3,
-        principal: playerPrincipal(ids.iris),
+        principal: playerFixture.principal(ids.iris),
         payload: { ...commitmentPayload, actorId: ids.iris },
       }),
     );
@@ -385,7 +386,7 @@ describe.runIf(harness.ready)("E4.1 durable observations", () => {
         name: "commit-rook",
         type: "create_commitment",
         expectedVersion: 4,
-        principal: playerPrincipal(ids.rook),
+        principal: playerFixture.principal(ids.rook),
         payload: { ...commitmentPayload, actorId: ids.rook },
       }),
     );

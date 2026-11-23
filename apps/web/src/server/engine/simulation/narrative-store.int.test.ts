@@ -20,9 +20,9 @@ import {
   forkAtHead,
   gmPrincipal,
   npcPrincipal,
-  playerPrincipal,
   seedSimBranch,
   simCommand,
+  simulationPlayerFixture,
   simulationSuiteHarness,
   systemPrincipal,
 } from "@/server/test-support";
@@ -52,8 +52,8 @@ const WALK = 300;
 const harness = await simulationSuiteHarness({
   suite: "narrative-store.int.test",
   table: "sim_narrative_cuts",
-  legacyPlayerMode: true,
 });
+const playerFixture = simulationPlayerFixture(harness, "narrative-store-player");
 
 /** One cafe with three zones; player and Mara share the hall, Iris shelves stock. */
 interface NarrativeCase {
@@ -126,6 +126,7 @@ async function seedNarrativeCase(): Promise<NarrativeCase> {
     ],
   });
   harness.trackWorld(worldId);
+  await playerFixture.anchorBranch(branchId);
   return ids;
 }
 
@@ -135,7 +136,7 @@ async function openChat(ids: NarrativeCase): Promise<string> {
       branchId: ids.branchId,
       name: "chat",
       type: "open_engagement",
-      principal: playerPrincipal(ids.player),
+      principal: playerFixture.principal(ids.player),
       payload: { participantIds: [ids.player, ids.mara].sort(), channel: "co_present" },
     }),
     ADMIT_AT_LOCKED_VERSION,

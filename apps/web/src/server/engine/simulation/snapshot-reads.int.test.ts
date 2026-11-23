@@ -18,9 +18,9 @@ import {
   ADMIT_AT_LOCKED_VERSION,
   expectAccepted,
   gmPrincipal,
-  playerPrincipal,
   seedSimBranch,
   simCommand,
+  simulationPlayerFixture,
   simulationSuiteHarness,
 } from "@/server/test-support";
 
@@ -43,8 +43,8 @@ import {
 const harness = await simulationSuiteHarness({
   suite: "snapshot-reads.int.test",
   table: "sim_engagements",
-  legacyPlayerMode: true,
 });
+const playerFixture = simulationPlayerFixture(harness, "snapshot-reads-player");
 
 const SEED_SECOND = 60_000;
 const WALK = 600;
@@ -115,6 +115,7 @@ async function seedScene(): Promise<Scene> {
       },
     ],
   });
+  await playerFixture.anchorBranch(branchId);
   harness.trackWorld(worldId);
   return scene;
 }
@@ -183,7 +184,7 @@ const command = (scene: Scene, name: string, type: string, payload: Record<strin
     name,
     type,
     payload,
-    principal: actor === undefined ? gmPrincipal : playerPrincipal(actor),
+    principal: actor === undefined ? gmPrincipal : playerFixture.principal(actor),
   });
 
 const openEngagement = async (scene: Scene): Promise<void> => {

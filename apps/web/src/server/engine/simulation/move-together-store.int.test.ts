@@ -6,9 +6,9 @@ import {
   ADMIT_AT_LOCKED_VERSION,
   expectAccepted,
   expectRejected,
-  playerPrincipal,
   seedSimBranch,
   simCommand,
+  simulationPlayerFixture,
   simulationSuiteHarness,
   type SimCommandEnvelope,
 } from "@/server/test-support";
@@ -33,8 +33,8 @@ const WALK_AB = 600;
 const harness = await simulationSuiteHarness({
   suite: "move-together-store.int.test",
   table: "sim_physical_loci",
-  legacyPlayerMode: true,
 });
+const playerFixture = simulationPlayerFixture(harness, "move-together-store-player");
 
 interface TogetherCase {
   worldId: string;
@@ -97,6 +97,7 @@ async function seedTogetherCase(): Promise<TogetherCase> {
     ],
   });
   harness.trackWorld(worldId);
+  await playerFixture.anchorBranch(branchId);
   return { worldId, branchId, playerId, primaryId, zoneA, zoneB, zoneD };
 }
 
@@ -106,7 +107,7 @@ async function openScene(ids: TogetherCase): Promise<void> {
       branchId: ids.branchId,
       name: "open",
       type: "open_engagement",
-      principal: playerPrincipal(ids.playerId),
+      principal: playerFixture.principal(ids.playerId),
       payload: { participantIds: [ids.playerId, ids.primaryId].sort(), channel: "co_present" },
     }),
     ADMIT_AT_LOCKED_VERSION,
@@ -119,7 +120,7 @@ function togetherCommand(ids: TogetherCase, destinationZoneId: string): SimComma
     branchId: ids.branchId,
     name: "together",
     type: "move_together",
-    principal: playerPrincipal(ids.playerId),
+    principal: playerFixture.principal(ids.playerId),
     payload: { actorId: ids.playerId, coTravelerActorId: ids.primaryId, destinationZoneId, travelMode: "walk" },
   });
 }
