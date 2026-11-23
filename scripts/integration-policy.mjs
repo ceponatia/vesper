@@ -64,9 +64,6 @@ export const APPLICATION_INTEGRATION_INCLUDE = Object.freeze(
   APPLICATION_INTEGRATION_ROOTS.map((root) => `${root}**/*${APPLICATION_INTEGRATION_SUFFIX}`),
 );
 
-const ACCOUNTLESS_PLAYER =
-  "submits a `player` principal whose id names no account against a branch it seeded without a chat anchor";
-
 /**
  * The audited legacy-fixture exceptions: exact repo-relative filenames, never
  * directories or globs, each with the reason it needs the capability. Every
@@ -86,30 +83,7 @@ const ACCOUNTLESS_PLAYER =
  */
 export const LEGACY_INTEGRATION_EXCEPTIONS = Object.freeze(
   [
-    ["apps/web/src/server/engine/sim-narrator.int.test.ts", `${ACCOUNTLESS_PLAYER}: playerPrincipal opens an engagement on the shared rollout branch`],
-    ["apps/web/src/server/engine/simulation/activity-store.int.test.ts", `${ACCOUNTLESS_PLAYER}: playerPrincipal activity commands expected accepted`],
-    ["apps/web/src/server/engine/simulation/body-store.int.test.ts", `${ACCOUNTLESS_PLAYER}: playerPrincipal body commands expected accepted`],
-    ["apps/web/src/server/engine/simulation/branch-store.int.test.ts", `${ACCOUNTLESS_PLAYER}: a playerPrincipal transfer expected accepted before forking`],
-    ["apps/web/src/server/engine/simulation/cohort-store.int.test.ts", `${ACCOUNTLESS_PLAYER}: "player-1" create_cohort expected to reach the domain unauthorized_principal rejection`],
     ["apps/web/src/server/engine/simulation/command-authz-legacy.int.test.ts", "proves the capability's own boundary: admits the account-less fixture on an unanchored branch, never a real account or an anchored branch"],
-    ["apps/web/src/server/engine/simulation/commitment-store.int.test.ts", `${ACCOUNTLESS_PLAYER}: playerPrincipal commitment commands expected accepted`],
-    ["apps/web/src/server/engine/simulation/engagement-store.int.test.ts", `${ACCOUNTLESS_PLAYER}: playerPrincipal engagement commands expected accepted`],
-    ["apps/web/src/server/engine/simulation/gate3-corpus.int.test.ts", `${ACCOUNTLESS_PLAYER}: "player-1" corpus commands expected accepted or domain-rejected`],
-    ["apps/web/src/server/engine/simulation/gate4-corpus.int.test.ts", `${ACCOUNTLESS_PLAYER}: playerPrincipal engagement opens expected accepted`],
-    ["apps/web/src/server/engine/simulation/gate5-corpus.int.test.ts", `${ACCOUNTLESS_PLAYER}: playerPrincipal corpus commands expected accepted or domain-rejected`],
-    ["apps/web/src/server/engine/simulation/gate6-corpus.int.test.ts", `${ACCOUNTLESS_PLAYER}: a playerPrincipal engagement open expected accepted`],
-    ["apps/web/src/server/engine/simulation/household-store.int.test.ts", `${ACCOUNTLESS_PLAYER}: playerPrincipal household commands expected accepted`],
-    ["apps/web/src/server/engine/simulation/knowledge-store.int.test.ts", `${ACCOUNTLESS_PLAYER}: playerPrincipal knowledge commands expected accepted`],
-    ["apps/web/src/server/engine/simulation/lod-store.int.test.ts", `${ACCOUNTLESS_PLAYER}: "player-1" commands expected accepted and domain-rejected`],
-    ["apps/web/src/server/engine/simulation/memory-store.int.test.ts", `${ACCOUNTLESS_PLAYER}: playerPrincipal memory commands expected accepted`],
-    ["apps/web/src/server/engine/simulation/move-together-store.int.test.ts", `${ACCOUNTLESS_PLAYER}: a playerPrincipal engagement helper expected accepted`],
-    ["apps/web/src/server/engine/simulation/narrative-store.int.test.ts", `${ACCOUNTLESS_PLAYER}: a playerPrincipal engagement open expected accepted`],
-    ["apps/web/src/server/engine/simulation/observation-store.int.test.ts", `${ACCOUNTLESS_PLAYER}: playerPrincipal observation commands expected accepted`],
-    ["apps/web/src/server/engine/simulation/promotion-store.int.test.ts", `${ACCOUNTLESS_PLAYER}: playerPrincipal commands expected accepted or domain-rejected`],
-    ["apps/web/src/server/engine/simulation/routine-store.int.test.ts", `${ACCOUNTLESS_PLAYER}: a playerPrincipal engagement open expected accepted`],
-    ["apps/web/src/server/engine/simulation/snapshot-reads.int.test.ts", `${ACCOUNTLESS_PLAYER}: a playerPrincipal engagement helper expected accepted`],
-    ["apps/web/src/server/engine/simulation/social-store.int.test.ts", `${ACCOUNTLESS_PLAYER}: playerPrincipal social commands expected accepted or domain-rejected`],
-    ["apps/web/src/server/engine/simulation/space-store.int.test.ts", `${ACCOUNTLESS_PLAYER}: playerPrincipal movement commands expected accepted`],
   ].map(([file, reason]) => Object.freeze({ file, reason })),
 );
 
