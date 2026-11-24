@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { imageFailureHealthOutcome, type ImageRenderIntent } from "@vesper/image-core";
+import { imageModelProvider } from "@vesper/image-models";
 import { type ImageGeneratorFailureCode, imageGeneratorDiagnosticCode } from "@/contracts/images/image-generator";
 import type { ImageGeneratorRunOutput } from "@/contracts/images/image-generator-outputs";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
@@ -8,8 +9,9 @@ import { db, imageGeneratorRuns } from "../db";
 import { createImageAsset, saveImageBuffer } from "./asset-storage";
 import { deleteOwnedImage, deleteOwnedImages } from "./asset-deletion";
 import { generatorRenderer } from "./image-generator-render";
+import { recordWiroTask, retryWiroGeneratorCleanup } from "./image-generator-wiro-cleanup";
 import {
-  generatorRunMeta,
+  mergeWiroRunMeta,
   IMAGE_GENERATOR_RUN_THREW,
   type ImageGeneratorRunPayload,
   type ImageGeneratorRunRow,
@@ -117,6 +119,7 @@ export async function settleGeneratorRender(
 ): Promise<ImageGeneratorRunPayload> {
   const { intent, imageCount, finalPrompt, plannedPrimaryCount } = request;
   const renderer = generatorRenderer();
+  const wiro = imageModelProvider(row.modelSlug) === "wiro";
   const outputs: ImageGeneratorRunOutput[] = [];
   const stored: string[] = [];
   /** Every prediction the run created, across every pass, oldest first. */
@@ -136,7 +139,7 @@ export async function settleGeneratorRender(
     // wrote stayed behind as hidden rows no `meta.outputs` names, which is
     // exactly what run deletion and the consistency sweep read to find them.
     try {
-      const rendered = await renderer({ mode: "intent", intent }, sink);
+      const rendered = await renderer({ mode: "intent", intent }, sink, wiro ? (token) => recordWiroTask(row, index, token) : undefined);
       firstRender ??= rendered;
       if (rendered.attempts) attempts.push(...rendered.attempts);
 
@@ -328,7 +331,7 @@ export async function settleGeneratorRender(
       failureCode: null,
       error: null,
       finishedAt: new Date(),
-      meta: generatorRunMeta(row, attemptMeta),
+      meta: mergeWiroRunMeta(row, attemptMeta),
     })
     .where(
       and(
@@ -353,6 +356,7 @@ export async function settleGeneratorRender(
     );
     return { runId: row.id, status: "discarded", outputImagesRemoved: removed, providerOutcome: true, ...provenance };
   }
+  if (wiro) await retryWiroGeneratorCleanup(row.id, row.ownerId);
   return {
     runId: row.id,
     status: "succeeded",

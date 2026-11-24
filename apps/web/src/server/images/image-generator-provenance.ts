@@ -51,7 +51,7 @@ export interface PlannedShape<TValue = unknown> {
 
 interface EffectiveRequestInput {
   model: ImageModel;
-  versionId: string;
+  versionId: string | null;
   versionRequest: ImageGeneratorVersionRequest;
   inputs: ImageGeneratorRunInputs;
   plan: PlannedImageRender;

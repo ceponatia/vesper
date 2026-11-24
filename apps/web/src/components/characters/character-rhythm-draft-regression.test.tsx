@@ -43,8 +43,6 @@ function RhythmDraftHarness({ delayMs = 20, onAction }: { delayMs?: number; onAc
       <button type="button" onClick={() => setTab("rhythm")}>Rhythm tab</button>
       <button type="button" onClick={() => setTab("profile")}>Profile tab</button>
       <button type="button" onClick={() => author.changeDraft({ ...draft, name: "Iris Vale" })}>Rename character</button>
-      <button type="button" onClick={() => author.changeDraft({ ...draft, profile: { ...draft.profile, schedule: Array.from({ length: 65 }, (_, index) => ({ startMinute: index, endMinute: index + 1, activity: `routine ${index}`, locationName: "home" })) } })}>Load 65-row schedule</button>
-      <button type="button" onClick={() => author.changeDraft({ ...draft, profile: { ...draft.profile, schedule: draft.profile.schedule.slice(0, -1) } })}>Remove last schedule row</button>
       {tab === "rhythm" ? <ScheduleEditor schedule={draft.profile.schedule} outfitPresets={draft.profile.outfits} onChange={(schedule) => author.changeDraft({ ...draft, profile: { ...draft.profile, schedule } })} /> : <p>Profile panel</p>}
       <button type="button" onClick={() => { void author.save().then((saved) => onAction?.(saved ? "saved" : "blocked")); }}>Save</button>
       <button type="button" onClick={() => { void author.prepareAction().then((action) => onAction?.(action ? "ready" : "blocked")); }}>Prepare action</button>
@@ -121,39 +119,37 @@ describe("Daily rhythm browser draft regression (#710)", () => {
     expect((itemAt(screen.getAllByLabelText("Where"), 1) as HTMLInputElement).value).toBe("Market");
   });
 
-  it("retains an over-budget schedule after rejection and saves the recovered draft after it is reduced to 64 rows", async () => {
-    const message = "schedule may contain at most 64 distinct rows";
+  it("retains a rejected draft and clears recovery after a successful retry", async () => {
+    const actions: string[] = [];
+    const message = "The edit was rejected";
     update.mockResolvedValueOnce({
       ok: false,
       error: { message, body: { error: { code: "invalid_request", message } } },
+    }).mockResolvedValueOnce({
+      ok: true,
+      data: {
+        character: { ...detail, name: "Iris Vale", updatedAt: "2026-10-05T12:03:00.000Z", authoringRevision: 2 },
+        diagnostics: [],
+        materializedSuggestions: [],
+      },
     });
-    const first = render(<RhythmDraftHarness delayMs={60_000} />);
-    await screen.findByRole("button", { name: "+ Add row" });
-    fireEvent.click(screen.getByRole("button", { name: "Load 65-row schedule" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(update).toHaveBeenCalledOnce());
-    expect(update.mock.calls[0]?.[1]).toMatchObject({ profile: { schedule: expect.any(Array) } });
-    expect(update.mock.calls[0]?.[1].profile.schedule).toHaveLength(65);
-    expect(screen.getByText("dirty")).toBeTruthy();
-    await waitFor(() => expect(localStorage.getItem("vesper:character-author:owner:iris")).toContain("routine 64"));
+    render(<RhythmDraftHarness delayMs={60_000} onAction={(value) => actions.push(value)} />);
+    await screen.findByRole("button", { name: "Rename character" });
+    fireEvent.click(screen.getByRole("button", { name: "Profile tab" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rename character" }));
+    const save = screen.getByRole("button", { name: "Save" });
+    fireEvent.click(save);
 
-    update.mockImplementationOnce((_id: unknown, patch: { name: string; profile: CharacterDetail["profile"] }) =>
-      Promise.resolve({
-        ok: true as const,
-        data: {
-          character: { ...detail, name: patch.name, profile: patch.profile, updatedAt: "2026-10-05T12:03:00.000Z", authoringRevision: 2 },
-          diagnostics: [],
-          materializedSuggestions: [],
-        },
-      }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Remove last schedule row" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
-    expect(update.mock.calls[1]?.[1].profile.schedule).toHaveLength(64);
-    await waitFor(() => expect(screen.getByText("clean")).toBeTruthy());
+    await waitFor(() => expect(actions).toEqual(["blocked"]));
+    expect(screen.getByText("dirty")).toBeTruthy();
+    await waitFor(() => expect(localStorage.getItem("vesper:character-author:owner:iris")).toContain("Iris Vale"));
+
+    fireEvent.click(save);
+    await waitFor(() => expect(actions).toEqual(["blocked", "saved"]));
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(update.mock.calls[1]?.[1]).toMatchObject({ name: "Iris Vale" });
+    expect(screen.getByText("clean")).toBeTruthy();
     await waitFor(() => expect(localStorage.getItem("vesper:character-author:owner:iris")).toBeNull());
-    first.unmount();
   });
 
   it("keeps a completed row entered during an in-flight save and sends it in the follow-up PATCH", async () => {

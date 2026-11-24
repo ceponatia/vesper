@@ -1,5 +1,5 @@
 import type { ImageGeneratorRun } from "@/contracts/images/image-generator";
-import { jsonOk, withOwnerAdminResource } from "@/server/api";
+import { jsonError, jsonOk, withOwnerAdminResource } from "@/server/api";
 import { deleteImageGeneratorRun, getImageGeneratorRunDetail } from "@/server/images";
 
 type Params = { runId: string };
@@ -22,6 +22,9 @@ export const GET = withOwnerAdminResource<Params, ImageGeneratorRun>(
 
 /** Hard-delete the run and the hidden render it produced. */
 export const DELETE = withOwnerAdminResource<Params, ImageGeneratorRun>("run", resolveRun, async (user, run) => {
-  await deleteImageGeneratorRun(run.id, user.id);
+  const removed = await deleteImageGeneratorRun(run.id, user.id);
+  if (!removed.deleted && run.wiroCleanup) {
+    return jsonError("wiro_task_retained", "This run is active or has Wiro task files awaiting import or cleanup.", 409);
+  }
   return jsonOk({ ok: true });
 });

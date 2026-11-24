@@ -10,6 +10,7 @@ The selectable image-model catalog is **DATA in `image_models`**, while the row'
   the `civitai/qwen-image-2.1` lane, whose
   [model contract](../../image-models/models/civitai-qwen-image-2-1.md) covers
   the `variant` and `scene` task defaults.
+- **Wiro** offers signed, optional models in the owner-admin [Image Generator](../../image-generator/runs.md#wiro-runs).
 - Venice remains removed — no `VENICE_*` env, `server/ai/venice.ts`, or `venice_*` provider ids.
 
 The model list is managed from the admin-only `/settings/image-models` page. Provider routing is below the render-intent seam, so Character Studio, scene rendering and the Admin Image Generator resolve profiles/models the same way regardless of which transport ultimately runs them.
@@ -27,6 +28,7 @@ player and admin selection, and image dispatch refuses those endpoints.
 
 - `REPLICATE_API_TOKEN` configures Replicate-backed image rows.
 - `CIVITAI_API_TOKEN` authenticates Civitai workflow calls and protected LoRA retrieval.
+- `WIRO_API_KEY` and `WIRO_SECRET` configure Wiro signature authentication.
 
 Each selected provider requires its own configured credential.
 

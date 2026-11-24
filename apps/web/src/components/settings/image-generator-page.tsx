@@ -64,7 +64,7 @@ export function ImageGeneratorPage({ initialRunId }: { initialRunId?: string }) 
 function AdminImageGeneratorPage({ initialRunId }: { initialRunId: string | undefined }) {
   const runs = useAsyncData(() => imageGeneratorApi.runs.list(), []);
   const uploads = useAsyncData(() => imageGeneratorApi.uploads.list(), []);
-  const models = useAsyncData(() => adminImageModelsApi.list(), []);
+  const models = useAsyncData(() => adminImageModelsApi.list("imageGenerator"), []);
 
   const [selectedRunId, setSelectedRunId] = useState<string | null>(initialRunId ?? null);
   // Bumped by every accepted create so the form remounts blank.

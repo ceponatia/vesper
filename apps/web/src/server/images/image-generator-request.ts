@@ -40,7 +40,7 @@ import { imageModelProvider } from "@vesper/image-models";
 import { providerInputViolations } from "@vesper/image-replicate";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { parseOrNull } from "@/lib/parse";
-import { previewImageModelRequest, providerInputRequest } from "../ai";
+import { loadWiroGeneratorModels, previewImageModelRequest, providerInputRequest, wiroInputProblem } from "../ai";
 import { db, imageGeneratorRuns } from "../db";
 import { imageMeta } from "./asset-storage";
 import {
@@ -167,7 +167,9 @@ export async function prepareGeneratorRequest(
   // accepts the base-slug spelling for typed input; a Generator row snapshots
   // the registry's own spelling at create, so anything but an exact hit means
   // the registration is gone.
-  const models = await loadImageModels(sink);
+  const models = imageModelProvider(row.modelSlug) === "wiro"
+    ? await loadWiroGeneratorModels()
+    : await loadImageModels(sink);
   const registered = models.find((candidate) => candidate.slug === row.modelSlug);
   if (!registered) {
     return await refuse(
@@ -364,7 +366,7 @@ export async function prepareGeneratorRequest(
     target: { aspectRatio: shape.aspectRatio },
     policy: IMAGE_GENERATOR_RENDER_POLICY,
     controls: renderControls,
-    versionId,
+    ...(versionId ? { versionId } : {}),
     // Two-phase budgets and one startup retry, narrowed by whatever this
     // model's adapter has observed. A bench can afford to wait out a cold-boot
     // queue and a player-facing lane cannot, which is why the policy is put on
@@ -503,6 +505,12 @@ export async function prepareGeneratorRequest(
     );
   }
   const sentRequest = preview.request;
+  const dimensionProblem = wiroInputProblem(sentModel, sentRequest);
+  if (dimensionProblem) {
+    return await refuse(row, imageGeneratorDiagnosticCode("provider_input_rejected"), dimensionProblem, sink, {
+      columns,
+    });
+  }
   const recordedShape: PlannedShape = {
     ...plannedShape,
     field: preview.sentShape.field ?? plannedShape.field,
@@ -618,7 +626,7 @@ function emptyPromptRefusal(model: ImageModel): string | null {
 }
 
 type ResolvedRunVersion =
-  | { ok: true; model: ImageModel; versionId: string; replayedFromRunId: string | null }
+  | { ok: true; model: ImageModel; versionId: string | null; replayedFromRunId: string | null }
   | { ok: false; code: ImageGeneratorFailureCode; message: string };
 
 /** The settled source run a captured replay names, or null for every other run. */
@@ -650,6 +658,11 @@ function resolveRunVersion(
   request: ImageGeneratorVersionRequest,
   source: ImageGeneratorRunRow | null,
 ): ResolvedRunVersion {
+  if (imageModelProvider(registered.slug) === "wiro") {
+    return request.mode === "current"
+      ? { ok: true, model: registered, versionId: null, replayedFromRunId: null }
+      : { ok: false, code: "version_replay_unsafe", message: "Wiro does not offer an immutable version to replay" };
+  }
   if (request.mode === "current") {
     const versionId = pinnedImageModelVersion(registered);
     if (!versionId) {

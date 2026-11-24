@@ -189,7 +189,10 @@ export type AdminImageRegistry = z.infer<typeof adminImageRegistrySchema>;
 
 /** Admin-only registry management (`/api/admin/self` — 404s for non-admins). */
 export const adminImageModelsApi = {
-  list: () => apiGet(adminImageRegistrySchema, "/api/admin/self/image-models"),
+  list: (surface?: "imageGenerator") => apiGet(
+    adminImageRegistrySchema,
+    surface ? "/api/admin/self/image-models?surface=imageGenerator" : "/api/admin/self/image-models",
+  ),
   create: (body: {
     slug: string;
     label?: string;

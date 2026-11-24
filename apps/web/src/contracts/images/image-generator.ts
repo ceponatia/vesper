@@ -399,6 +399,7 @@ export const imageGeneratorRunSchema = z.object({
    */
   purpose: imageGeneratorRunPurposeSchema.nullable().catch(null).default(null),
   resultImageId: z.string().min(1).nullable().default(null),
+  wiroCleanup: z.object({ pending: z.number().int().nonnegative(), held: z.number().int().nonnegative() }).optional().catch(undefined),
   /** Dotted generator code, or a verbatim shared-layer code — see the vocabulary note. */
   failureCode: z.string().nullable().default(null),
   /** Truncated provider/classifier detail beside the code. */

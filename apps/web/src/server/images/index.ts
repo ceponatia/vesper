@@ -326,6 +326,7 @@ export {
   listImageGeneratorUploads,
   toWireImageGeneratorRun,
 } from "./image-generator-store";
+export { retryWiroGeneratorCleanup } from "./image-generator-wiro-cleanup";
 export { runImageGeneratorRun } from "./image-generator-run";
 export {
   type ImageGeneratorRecoveryResult,

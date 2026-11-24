@@ -195,3 +195,27 @@ the bag is written last, so the run refuses pre-spend rather than letting an adv
 undo a reviewed correction while the record still names it.
 
 The run detail likewise surfaces a requested-versus-executed version disagreement on any single run.
+
+
+## Wiro runs
+
+The owner-admin Image Generator lists Wiro models when `WIRO_API_KEY` and
+`WIRO_SECRET` are configured and each signed Tool Detail response describes a
+supported request. Wiro runs use the provider's current endpoint. Each task
+asks for one image and can include model-specific references as task-scoped
+multipart uploads. The bench uses separate tasks when the operator requests several
+images. Production profiles and the Advanced Image Lab use their own catalogs.
+
+Vesper records each task token in private server state and checks the task's
+terminal status. Wiro files become eligible for deletion when the local output
+is readable from Vesper's image store and the run has committed its output
+reference. A failed download, invalid image, or unexpected output count keeps
+the task's files at Wiro. The run detail shows pending cleanup and allows the
+operator to retry the deletion using the same task token. Retrying cleanup
+sends neither a generation request nor a reference upload.
+
+Wiro's deletion acknowledgement covers the task's uploaded inputs and
+generated files. CDN availability is a separate observation and can lag.
+Wiro keeps the task record and parameters. Files or copies stored elsewhere
+follow the retention rules of the systems that hold them.
+[Wiro task file deletion](https://wiro.ai/docs/tasks/#post-task-inputoutputdelete).

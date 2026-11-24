@@ -1,4 +1,6 @@
 "use client";
+
+import { imageModelProvider } from "@vesper/image-models";
 import { generatorModelView } from "./image-generator-form/model";
 import { GeneratorReferences, toPurposeOption, type PrimaryRow } from "./image-generator-form/references";
 import { GeneratorControls, AdvancedInputField } from "./image-generator-form/controls";
@@ -462,7 +464,7 @@ export function ImageGeneratorForm({
     const base =
       "Required — the registered row that actually runs, pinned to an exact provider version before any spend.";
     if (models.error !== null) return `${base} The registered list could not be loaded — retry below.`;
-    return generatorModels.some((model) => pinnedImageModelVersion(model) === null)
+    return generatorModels.some((model) => imageModelProvider(model.slug) !== "wiro" && pinnedImageModelVersion(model) === null)
       ? `${base} A row with no pinned version cannot run here.`
       : base;
   })();
@@ -528,7 +530,7 @@ export function ImageGeneratorForm({
                 <Select id={id} value={modelId} onChange={(e) => setModelId(e.target.value)}>
                   <option value="">— Choose a model —</option>
                   {generatorModels.map((model) => {
-                    const runnable = pinnedImageModelVersion(model) !== null;
+                    const runnable = imageModelProvider(model.slug) === "wiro" || pinnedImageModelVersion(model) !== null;
                     return (
                       <option key={model.id} value={model.id} disabled={!runnable}>
                         {imageModelOptionLabel(model)}
@@ -721,7 +723,9 @@ export function ImageGeneratorForm({
                 {pinnedVersion !== null ? (
                   <code className="break-all">{pinnedVersion}</code>
                 ) : (
-                  <span className="text-danger-300">no pinned version — refused before any spend</span>
+                  imageModelProvider(selectedModel.slug) === "wiro"
+                    ? <span>Current Wiro endpoint</span>
+                    : <span className="text-danger-300">no pinned version — refused before any spend</span>
                 )}
               </li>
               <li>

@@ -67,6 +67,7 @@ export { adapterForImageModel } from "./registry";
 export {
   CIVITAI_FLUX2_KLEIN4B_SLUG,
   CIVITAI_QWEN_IMAGE_21_SLUG,
+  WIRO_IMAGE_MODELS,
   FAL_QWEN3_EDIT_SLUG,
   FAL_QWEN3_TEXT_SLUG,
   imageModelProvider,

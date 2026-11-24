@@ -340,6 +340,7 @@ export function renderAttemptMeta(
 export async function renderImageIntent(
   intent: ImageRenderIntent,
   sink?: DiagnosticSink,
+  recordWiroTask?: (token: string) => Promise<boolean>,
 ): Promise<RenderImageIntentResult> {
   const prepared = await resolveIntentLora(intent, sink);
   if (!prepared.ok) return { ok: false, error: prepared.error };
@@ -428,6 +429,7 @@ export async function renderImageIntent(
       // a default here would silently move every player-facing render onto
       // two-phase budgets and startup retries.
       ...(intent.executionPolicy ? { executionPolicy: intent.executionPolicy } : {}),
+      ...(recordWiroTask ? { recordWiroTask } : {}),
     },
     sink,
   );

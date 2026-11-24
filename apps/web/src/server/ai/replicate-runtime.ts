@@ -9,6 +9,7 @@ import {
 } from "@vesper/image-replicate";
 import { imageAspectInputField, type ImageModel, type ImageRenderPolicy } from "@vesper/image-core";
 import { imageModelProvider } from "@vesper/image-models";
+import { hasWiro, previewWiroInput } from "./wiro";
 import { hasCivitai } from "./civitai-runtime";
 import {
   civitaiImageModelSentShape,
@@ -91,6 +92,7 @@ export function replicateClient(): ReplicateClient {
       // picks the lane from the slug and the captured version.
       if (provider === "civitai") return runCivitaiImageModel(model, request);
       if (provider === "fal") return { ok: false, error: "Fal image models are disabled" };
+      if (provider === "wiro") return { ok: false, error: "Wiro models require Image Generator task tracking" };
       return target.runRegistryImageModel(model, request, sink);
     },
     runReplicatePreprocessor: (request) => target.runReplicatePreprocessor(request),
@@ -111,6 +113,8 @@ export function hasImageProviderForModel(model: Pick<ImageModel, "slug"> | strin
   switch (imageModelProvider(slug)) {
     case "civitai":
       return hasCivitai();
+    case "wiro":
+      return hasWiro();
     case "fal":
       return false;
     case "replicate":
@@ -185,7 +189,7 @@ export function imageModelSentShape(input: {
 }): ImageModelSentShape {
   const provider = imageModelProvider(input.model.slug);
   if (provider === "civitai") return civitaiImageModelSentShape(input);
-  if (provider === "fal") return { field: null, value: null };
+  if (provider === "fal" || provider === "wiro") return { field: null, value: null };
   return {
     field: input.aspect === null ? null : imageAspectInputField(input.model),
     value: input.aspect,
@@ -199,6 +203,9 @@ export function previewImageModelRequest(input: PreviewImageModelRequest): Previ
     return { request: previewCivitaiImageModelRequest(input), sentShape: imageModelSentShape(input) };
   }
   if (provider === "fal") return null;
+  if (provider === "wiro") {
+    return { request: previewWiroInput(input), sentShape: imageModelSentShape(input) };
+  }
   return {
     request: previewRegistryModelInput({ ...input, safetyCheckerDisabled: disableSafetyChecker() }),
     sentShape: imageModelSentShape(input),
