@@ -19,7 +19,7 @@ import {
   resolveImageLoraBindingPair,
   type ImageResolutionTier,
 } from "@vesper/image-core";
-import { imageModelOptionLabel } from "@/lib/image-model-option-label";
+import { imageModelLabelForSlug, imageModelOptionLabel } from "@/lib/image-model-option-label";
 import {
   IMAGE_GENERATOR_MAX_IMAGE_COUNT,
   IMAGE_GENERATOR_PROMPT_MAX,
@@ -480,7 +480,7 @@ export function ImageGeneratorForm({
       ) : null}
       {prefillModelMissing ? (
         <p className="mb-4 text-xs text-danger-300" role="alert">
-          {`The original ran ${prefill?.modelSlug ?? ""}, which is no longer registered — choose a model to run this `}
+          {`The original ran ${imageModelLabelForSlug(prefill?.modelSlug ?? "", registeredModels)}, which is no longer registered — choose a model to run this `}
           {"request at all, and read the result as a different arm."}
         </p>
       ) : null}
@@ -705,9 +705,12 @@ export function ImageGeneratorForm({
             <ul className="mt-1 flex flex-col gap-0.5 text-xs text-paper-300">
               <li>
                 <span className="text-paper-500">Model —</span>{" "}
-                {`${selectedModel.label} (${baseImageModelSlug(selectedModel.slug)}), `}
+                {imageModelOptionLabel(selectedModel)}
+              </li>
+              <li>
+                <span className="text-paper-500">Provider version —</span>{" "}
                 {pinnedVersion !== null ? (
-                  <span>{`pinned to ${pinnedVersion}`}</span>
+                  <code className="break-all">{pinnedVersion}</code>
                 ) : (
                   <span className="text-danger-300">no pinned version — refused before any spend</span>
                 )}

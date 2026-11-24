@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { imageGeneratorApi, meApi } from "@/lib/client/api";
+import { adminImageModelsApi, imageGeneratorApi, meApi } from "@/lib/client/api";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { usePollWhile } from "@/components/hooks/use-poll-while";
 import { PageContainer } from "@/components/shell/app-shell";
@@ -42,6 +42,7 @@ export function ImageGeneratorPage({ initialRunId }: { initialRunId?: string }) 
   const me = useAsyncData(() => meApi.get(), []);
   const runs = useAsyncData(() => imageGeneratorApi.runs.list(), []);
   const uploads = useAsyncData(() => imageGeneratorApi.uploads.list(), []);
+  const models = useAsyncData(() => adminImageModelsApi.list(), []);
 
   const [selectedRunId, setSelectedRunId] = useState<string | null>(initialRunId ?? null);
   // Bumped by every accepted create so the form remounts blank.
@@ -98,6 +99,7 @@ export function ImageGeneratorPage({ initialRunId }: { initialRunId?: string }) 
         <ImageGeneratorRunDetail
           key={selectedRunId}
           runId={selectedRunId}
+          models={models.data?.models ?? []}
           onBack={() => {
             selectRun(null);
             runs.reload({ silent: true });
@@ -148,6 +150,7 @@ export function ImageGeneratorPage({ initialRunId }: { initialRunId?: string }) 
 
         <ImageGeneratorRunList
           runs={runRows}
+          models={models.data?.models ?? []}
           loading={runs.loading}
           error={runs.error}
           onReload={() => runs.reload()}

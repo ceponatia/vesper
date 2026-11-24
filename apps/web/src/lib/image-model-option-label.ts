@@ -1,4 +1,4 @@
-import { baseImageModelSlug, resolveImageLoraBindingPair, type ImageLora, type ImageModel } from "@vesper/image-core";
+import { baseImageModelSlug, type ImageLora, type ImageModel } from "@vesper/image-core";
 import { imageModelProvider, type ImageModelProvider } from "@vesper/image-models";
 
 const PROVIDER_LABELS: Record<ImageModelProvider, string> = {
@@ -14,31 +14,38 @@ const PROVIDER_LABELS: Record<ImageModelProvider, string> = {
  */
 export function imageModelOptionName(model: ImageModel): string {
   let name = model.label.trim();
-  name = name.replace(/\s+[—–-]\s+(?:Text to Image|Edit|LoRA)$/i, "");
-  name = name.replace(/\s+\((?:Civitai|Replicate|Fal(?:\.ai)?)\s+LoRA\)$/i, "");
-  if (
-    resolveImageLoraBindingPair(
-      model.advancedCapabilities.controls.loraWeights,
-      model.advancedCapabilities.controls.loraScale,
-    ) !== null
-  ) {
-    name = name.replace(/\s+LoRA$/i, "");
-  }
+  name = name.replace(/\s+[—–-]\s+(?:[a-f\d]{16,}|[\w.-]+\/[\w./-]+(?::[a-f\d]{16,})?)$/i, "");
+  name = name.replace(/\s*:\s*[a-f\d]{16,}$/i, "");
+  name = name.replace(/\s+[—–-]\s+(?:Text to Image|Edit)$/i, "");
+  name = name.replace(/\s+\((?:Civitai|Replicate|Fal(?:\.ai)?)\)$/i, "");
+  name = name.replace(/\s+\((?:Civitai|Replicate|Fal(?:\.ai)?)\s+LoRA\)$/i, " LoRA");
   return name;
 }
 
-/** One use marker per model: a usable LoRA binding, then editing, then generation. */
+/** The compact, user-facing model name used anywhere an Image Generator model is named. */
 export function imageModelOptionLabel(model: ImageModel): string {
-  const controls = model.advancedCapabilities.controls;
-  const use =
-    resolveImageLoraBindingPair(controls.loraWeights, controls.loraScale) !== null
-      ? "LoRA"
-      : model.canEdit
-        ? "Edit"
-        : model.canGenerate
-          ? "TTS"
-          : "Unknown";
-  return `${imageModelOptionName(model)} (${use}) - ${PROVIDER_LABELS[imageModelProvider(model.slug)]}`;
+  return `${imageModelOptionName(model)} (${PROVIDER_LABELS[imageModelProvider(baseImageModelSlug(model.slug))]})`;
+}
+
+function imageModelNameFromSlug(slug: string): string {
+  const baseSlug = baseImageModelSlug(slug);
+  if (baseSlug === "replicate/qwen-image-2.1-lora") return "Qwen 2.1 Lora";
+  if (baseSlug === "alibaba/qwen-image-3/text-to-image") return "Qwen Image 3 Text to Image";
+  if (baseSlug === "alibaba/qwen-image-3/edit") return "Qwen Image 3 Edit";
+  const endpoint = baseSlug.split("/").at(-1) ?? baseSlug;
+  return endpoint
+    .split(/[-_]+/)
+    .filter((part) => part.length > 0)
+    .map((part) => (/^\d+(?:\.\d+)*$/.test(part) ? part : `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`))
+    .join(" ");
+}
+
+/** Resolve stored model slugs through the live registry with a readable legacy fallback. */
+export function imageModelLabelForSlug(slug: string, models: readonly ImageModel[]): string {
+  const baseSlug = baseImageModelSlug(slug);
+  const model = models.find((candidate) => baseImageModelSlug(candidate.slug) === baseSlug);
+  if (model !== undefined) return imageModelOptionLabel(model);
+  return `${imageModelNameFromSlug(baseSlug)} (${PROVIDER_LABELS[imageModelProvider(baseSlug)]})`;
 }
 
 /**
