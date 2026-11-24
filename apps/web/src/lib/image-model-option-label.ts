@@ -1,5 +1,10 @@
 import { baseImageModelSlug, type ImageLora, type ImageModel } from "@vesper/image-core";
-import { imageModelProvider, type ImageModelProvider } from "@vesper/image-models";
+import {
+  FAL_QWEN3_EDIT_SLUG,
+  FAL_QWEN3_TEXT_SLUG,
+  imageModelProvider,
+  type ImageModelProvider,
+} from "@vesper/image-models";
 
 const PROVIDER_LABELS: Record<ImageModelProvider, string> = {
   civitai: "Civitai",
@@ -24,14 +29,20 @@ export function imageModelOptionName(model: ImageModel): string {
 
 /** The compact, user-facing model name used anywhere an Image Generator model is named. */
 export function imageModelOptionLabel(model: ImageModel): string {
-  return `${imageModelOptionName(model)} (${PROVIDER_LABELS[imageModelProvider(baseImageModelSlug(model.slug))]})`;
+  const baseSlug = baseImageModelSlug(model.slug);
+  const name = imageModelOptionName(model);
+  const displayName =
+    baseSlug === "replicate/qwen-image-2.1-lora" || name === model.slug || name === baseSlug
+      ? imageModelNameFromSlug(baseSlug)
+      : name;
+  return `${displayName} (${PROVIDER_LABELS[imageModelProvider(baseSlug)]})`;
 }
 
 function imageModelNameFromSlug(slug: string): string {
   const baseSlug = baseImageModelSlug(slug);
   if (baseSlug === "replicate/qwen-image-2.1-lora") return "Qwen 2.1 Lora";
-  if (baseSlug === "alibaba/qwen-image-3/text-to-image") return "Qwen Image 3 Text to Image";
-  if (baseSlug === "alibaba/qwen-image-3/edit") return "Qwen Image 3 Edit";
+  if (baseSlug === FAL_QWEN3_TEXT_SLUG) return "Qwen Image 3 Text to Image";
+  if (baseSlug === FAL_QWEN3_EDIT_SLUG) return "Qwen Image 3 Edit";
   const endpoint = baseSlug.split("/").at(-1) ?? baseSlug;
   return endpoint
     .split(/[-_]+/)
