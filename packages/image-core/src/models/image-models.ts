@@ -184,9 +184,10 @@ export function baseImageModelSlug(slug: string): string {
  * capability disagree is simply not listed. Admin benches use their independent
  * stored toggles here and keep version-pin checks in the owning bench.
  *
- * This is why the two flags are independent rather than one either/or: an
- * edit-capable model that can also run bare (every seeded model except
- * `qwen-image-edit-2511`) is legitimately offered in all three places.
+ * This is why generation and editing capabilities are independent rather than
+ * one either/or: an edit-capable model that can also run bare (every seeded
+ * model except `qwen-image-edit-2511`) is legitimately offered on all three
+ * production surfaces.
  */
 export function imageModelOffersSurface(model: ImageModel, surface: ImageModelSurface): boolean {
   switch (surface) {
