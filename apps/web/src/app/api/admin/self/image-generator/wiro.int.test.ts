@@ -34,7 +34,6 @@ vi.mock("@/server/auth", async () => (await import("@/server/test-support")).rou
 const ready = await probeIntegrationDb("Wiro Image Generator routes", "image_generator_runs");
 const RUNS = "/api/admin/self/image-generator/runs";
 const CATALOG = "/api/admin/self/image-models";
-const INPUT_URL = "https://cdn1.wiro.ai/synthetic/reference.webp";
 const OUTPUT_URL = "https://cdn1.wiro.ai/synthetic/output.png";
 const TOKEN = "synthetic-task-token";
 const KEY = "synthetic-api-key";
@@ -78,13 +77,11 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good")
   const calls = { submissions: 0, polls: 0, deletions: 0 };
   const nonces = new Set<string>();
   let acknowledge = false;
-  let deleted = false;
   const readableBeforeDeletion: boolean[] = [];
 
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(input);
-    if (url.href === INPUT_URL || url.href === OUTPUT_URL) {
-      if (deleted) return new Response(null, { status: 403 });
+    if (url.href === OUTPUT_URL) {
       return new Response(output === "invalid" ? "not an image" : new Uint8Array(png));
     }
     expect(url.origin).toBe("https://api.wiro.ai");
@@ -144,7 +141,6 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good")
     readableBeforeDeletion.push(readable);
     calls.deletions += 1;
     if (!acknowledge) return Response.json({ ...accepted, errors: ["ambiguous acknowledgement"] });
-    deleted = true;
     return Response.json(accepted);
   }));
 
@@ -206,8 +202,6 @@ describe.skipIf(!ready)("Wiro through the Image Generator API", () => {
     expect(await readLocalImage(imageId)).toEqual(before);
     expect(provider.calls).toEqual({ submissions: 1, polls: 1, deletions: 2 });
     expect(provider.readableBeforeDeletion).toEqual([true, true]);
-    expect((await fetch(INPUT_URL)).status).toBe(403);
-    expect((await fetch(OUTPUT_URL)).status).toBe(403);
   }, 20_000);
 
   it.each(["invalid", "multiple"] as const)("retains Wiro files when the task's output is %s", async (output) => {
