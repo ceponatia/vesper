@@ -32,6 +32,8 @@ const BASE = {
   forPortrait: true,
   forVariant: true,
   forScene: true,
+  forImageGenerator: true,
+  forImageLab: true,
   builtin: true,
   sort: 0,
 } satisfies Partial<ImageModel>;
