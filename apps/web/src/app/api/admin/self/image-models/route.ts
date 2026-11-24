@@ -26,7 +26,9 @@ const createSchema = z.object({
   /** `owner/name`, optionally `owner/name:version` to pin. */
   slug: z.string().trim().min(3).max(200),
   label: z.string().trim().max(120).optional(),
-  surfaces: z.array(z.enum(imageModelSurfaces)).max(3).default([]),
+  surfaces: z.array(z.enum(imageModelSurfaces).exclude(["imageGenerator", "imageLab"])).max(3).default([]),
+  forImageGenerator: z.boolean().default(true),
+  forImageLab: z.boolean().default(true),
   /** Overrides the probe's prose-derived starting value. */
   maxReferences: z.number().int().min(0).max(64).optional(),
 });
@@ -103,6 +105,9 @@ export const POST = withOwnerAdmin(async (_user, req: NextRequest) => {
     forPortrait: surfaces.includes("portrait"),
     forVariant: surfaces.includes("variant"),
     forScene: surfaces.includes("scene"),
+    // Older clients submit production surfaces only. Keep their bench defaults.
+    forImageGenerator: body.value.forImageGenerator,
+    forImageLab: body.value.forImageLab,
     builtin: false,
     // New rows sort after the seeded set, whose sorts are 10..60.
     sort: 100,

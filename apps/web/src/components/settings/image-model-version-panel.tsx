@@ -70,11 +70,17 @@ function FindingsList({ profiles }: { profiles: ImageVersionProfileFindings[] })
 export function ImageModelVersionPanel({
   model,
   profiles,
+  busy,
+  onPatch,
   onChanged,
 }: {
   model: ImageModel;
   /** This model's profiles — the smoke test runs through one of them. */
   profiles: ImageModelProfile[];
+  /** Registry update state, including a current-schema refresh. */
+  busy: boolean;
+  /** Refreshes the current model's schema without comparing another version. */
+  onPatch: (body: { reprobe: true }) => void;
   /** Silent registry refetch after an activation changed the row. */
   onChanged: () => void;
 }) {
@@ -176,15 +182,31 @@ export function ImageModelVersionPanel({
             <Tag tone="ok">up to date</Tag>
           )
         ) : null}
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
+          <Button
+            size="sm"
+            variant="quiet"
+            busy={busy}
+            disabled={probing || smoking || activating}
+            onClick={() => {
+              setProbe(null);
+              setSmoke(null);
+              setBlocked(null);
+              onPatch({ reprobe: true });
+            }}
+            title="Refresh the current pinned version's schema and capabilities. This does not look for a newer version."
+          >
+            Refresh current schema
+          </Button>
           <Button
             size="sm"
             variant="quiet"
             busy={probing}
+            disabled={busy || smoking || activating}
             onClick={() => void checkLatest()}
-            title="Read the latest published version's schema and compare — read-only, no render"
+            title="Read the latest published version's schema and compare it with the current version — read-only, no render"
           >
-            Check latest
+            Compare latest
           </Button>
         </div>
       </div>

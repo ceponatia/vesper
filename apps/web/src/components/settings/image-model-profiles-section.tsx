@@ -27,6 +27,7 @@ import {
 import { useAsyncData } from "@/components/hooks/use-async";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -115,14 +116,17 @@ export function ImageModelProfilesSection({
   model,
   profiles,
   onChanged,
+  onSavingChange,
 }: {
   model: ImageModel;
   /** This model's profiles, in stored sort order (the page groups the one fetch). */
   profiles: ImageModelProfile[];
   /** Silent registry refetch after any mutation — the page owns the one fetch. */
   onChanged: () => void;
+  onSavingChange: (saving: boolean) => void;
 }) {
   const toast = useToast();
+  const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<ImageModelProfile | "new" | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ImageModelProfile | null>(null);
@@ -156,7 +160,7 @@ export function ImageModelProfilesSection({
     <div className="mt-3 border-t border-ink-600/60 pt-3">
       <div className="flex items-center justify-between gap-3">
         <h4 className="text-[11px] font-medium tracking-wide text-paper-400 uppercase">Profiles</h4>
-        {editing === null ? (
+        {editing === null && profiles.length > 0 ? (
           <Button size="sm" variant="quiet" onClick={() => setEditing("new")}>
             Add profile
           </Button>
@@ -168,6 +172,11 @@ export function ImageModelProfilesSection({
           key={editing === "new" ? "new" : editing.id}
           model={model}
           profile={editing === "new" ? null : editing}
+          saving={saving}
+          onSavingChange={(next) => {
+            setSaving(next);
+            onSavingChange(next);
+          }}
           onCancel={() => setEditing(null)}
           onSaved={(title) => {
             setEditing(null);
@@ -184,15 +193,16 @@ export function ImageModelProfilesSection({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm text-paper-200">{profile.label}</span>
-                  <code className="text-[11px] text-paper-600">{profile.key}</code>
+                  <code className="break-all text-[11px] text-paper-600">{profile.key}</code>
                   {profile.builtin ? <Tag>built-in</Tag> : null}
-                  {profile.isDefault ? <Tag tone="ok">{profile.task} default</Tag> : null}
-                  {profile.enabled ? null : <Tag>switched off</Tag>}
+                  <Tag tone="accent">{TASK_LABELS[profile.task]}</Tag>
+                  <Tag tone={profile.enabled ? "ok" : "default"}>{profile.enabled ? "enabled" : "switched off"}</Tag>
+                  {profile.isDefault ? <Tag tone="ok">default</Tag> : null}
                 </div>
                 <p className="mt-0.5 text-[11px] text-paper-600">{profileSummary(profile)}</p>
               </div>
               <div className="flex shrink-0 gap-2">
-                <Button size="sm" variant="quiet" onClick={() => setEditing(profile)}>
+                <Button size="sm" variant="quiet" disabled={saving} onClick={() => setEditing(profile)}>
                   Edit
                 </Button>
                 <Button
@@ -212,9 +222,17 @@ export function ImageModelProfilesSection({
           </div>
         ))}
         {profiles.length === 0 ? (
-          <p className="text-[11px] text-paper-600">
-            No profiles. Without one, no task can choose this model — resolution only runs on profiles.
-          </p>
+          <div className="rounded-card border border-dashed border-ink-600 px-4 py-4">
+            <p className="text-sm text-paper-300">No profiles yet</p>
+            <p className="mt-1 text-xs leading-relaxed text-paper-500">
+              Add the first profile to tell Vesper which task this model serves and how it should render.
+            </p>
+            {editing === null ? (
+              <Button className="mt-3" size="sm" variant="primary" onClick={() => setEditing("new")}>
+                Add first profile
+              </Button>
+            ) : null}
+          </div>
         ) : null}
       </div>
 
@@ -252,10 +270,14 @@ function ImageModelProfileForm({
   profile,
   onCancel,
   onSaved,
+  saving,
+  onSavingChange,
 }: {
   model: ImageModel;
   profile: ImageModelProfile | null;
   onCancel: () => void;
+  saving: boolean;
+  onSavingChange: (saving: boolean) => void;
   onSaved: (title: string) => void;
 }) {
   // The library list feeds the optional-LoRA picker. Fetched here rather than
@@ -302,7 +324,6 @@ function ImageModelProfileForm({
   const [enabled, setEnabled] = useState(profile?.enabled ?? true);
   const [isDefault, setIsDefault] = useState(profile?.isDefault ?? false);
   const [sort, setSort] = useState(String(profile?.sort ?? 100));
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const save = async () => {
@@ -399,12 +420,12 @@ function ImageModelProfileForm({
     };
 
     setError(null);
-    setSaving(true);
+    onSavingChange(true);
     const result =
       profile === null
         ? await adminImageModelProfilesApi.create(model.id, body)
         : await adminImageModelProfilesApi.update(model.id, profile.id, body);
-    setSaving(false);
+    onSavingChange(false);
     if (!result.ok) {
       // The service's refusals (eligibility, override keys, duplicate key,
       // second default) land here, beside the fields they name.
@@ -476,7 +497,7 @@ function ImageModelProfileForm({
           </Field>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Timeout (seconds)" hint={TIMEOUT_HINT}>
             {(id) => (
               <Input
@@ -490,173 +511,8 @@ function ImageModelProfileForm({
               />
             )}
           </Field>
-          <Field label="Seed policy" hint="A policy, never a stored number — a stored seed would be a pin.">
-            {(id) => (
-              <Select id={id} value={seedPolicy} onChange={(e) => setSeedPolicy(e.target.value as ImageSeedPolicy)}>
-                {imageSeedPolicies.map((entry) => (
-                  <option key={entry} value={entry}>
-                    {entry}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
           <NumberField label="Sort" hint="Picker order; seeded rows use 10–60." value={sort} placeholder="unset" onChange={setSort} />
         </div>
-
-        <Field
-          label="Reference policy (JSON)"
-          hint="Allowed/required roles, role order, per-role caps, identity strategy. Blank is the inert policy. Validated before save."
-        >
-          {(id) => (
-            <Textarea
-              id={id}
-              rows={4}
-              value={policyText}
-              spellCheck={false}
-              placeholder={'{ "allowedRoles": ["identity", "location"], "roleOrder": ["identity", "location"] }'}
-              onChange={(e) => setPolicyText(e.target.value)}
-            />
-          )}
-        </Field>
-
-        <div className="grid gap-4 sm:grid-cols-3">
-          <NumberField label="Guidance" value={guidance} step={0.1} placeholder="unset" onChange={setGuidance} />
-          <NumberField label="Steps" value={steps} placeholder="unset" onChange={setSteps} />
-          <NumberField
-            label="Edit strength"
-            hint="0–1; how far an edit may move from the source."
-            value={editStrength}
-            step={0.05}
-            placeholder="unset"
-            onChange={setEditStrength}
-          />
-          <Field label="Resolution tier" hint="Custom means the width/height pair is the request.">
-            {(id) => (
-              <Select
-                id={id}
-                value={resolution}
-                onChange={(e) => setResolution(e.target.value as "" | ImageResolutionTier)}
-              >
-                <option value="">unset</option>
-                {imageResolutionTiers.map((entry) => (
-                  <option key={entry} value={entry}>
-                    {entry}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <NumberField label="Width" value={width} placeholder="unset" onChange={setWidth} />
-          <NumberField label="Height" value={height} placeholder="unset" onChange={setHeight} />
-          <Field
-            label="Output shape"
-            hint={
-              ratioOptions.length === 0
-                ? "This model offers no ratio-shaped enum, so only the lane default applies."
-                : "Overrides the lane's own request (every portrait, scene, item or location this profile renders), not just the task default — set it only when this profile's width/height pair is the intended shape."
-            }
-          >
-            {(id) => (
-              <Select id={id} value={aspectRatio} onChange={(e) => setAspectRatio(e.target.value)}>
-                <option value="">Lane default</option>
-                {ratioOptions.map((entry) => (
-                  <option key={entry.value} value={entry.value}>
-                    {entry.label}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Fast mode" hint="Off is a request: several wrappers default their accelerated path on.">
-            {(id) => (
-              <Select
-                id={id}
-                value={fastMode}
-                onChange={(e) => setFastMode(e.target.value as ImageProfileBooleanField)}
-              >
-                <option value="">unset</option>
-                <option value="on">on</option>
-                <option value="off">off</option>
-              </Select>
-            )}
-          </Field>
-          <Field label="Thinking mode" hint="Sent only when the model's probed bindings carry it.">
-            {(id) => (
-              <Select
-                id={id}
-                value={thinkingMode}
-                onChange={(e) => setThinkingMode(e.target.value as ImageProfileBooleanField)}
-              >
-                <option value="">unset</option>
-                <option value="on">on</option>
-                <option value="off">off</option>
-              </Select>
-            )}
-          </Field>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="LoRA" hint="A library row; compatibility is judged at render time.">
-            {(id) => (
-              <Select id={id} value={loraId} onChange={(e) => setLoraId(e.target.value)}>
-                <option value="">none</option>
-                {(loras.data ?? []).map((lora) => (
-                  <option key={lora.id} value={lora.id}>
-                    {lora.label}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <NumberField
-            label="LoRA scale"
-            hint="Blank uses the row's default scale."
-            value={loraScale}
-            step={0.05}
-            placeholder="unset"
-            onChange={setLoraScale}
-          />
-        </div>
-
-        <div className="space-y-2">
-          <Field label="Negative prompt" hint="Stored default; sent only where the model binds one.">
-            {(id) => (
-              <Textarea
-                id={id}
-                rows={2}
-                maxLength={2000}
-                value={negativePrompt}
-                onChange={(e) => setNegativePrompt(e.target.value)}
-              />
-            )}
-          </Field>
-          <CheckOption
-            label="Send an empty negative prompt"
-            checked={clearNegativePrompt}
-            title="Applies when the box above is empty: sends an empty value, which CLEARS a wrapper's own negative default, instead of leaving the control unset"
-            onToggle={() => setClearNegativePrompt(!clearNegativePrompt)}
-          />
-        </div>
-
-        <Field
-          label="Provider overrides (JSON, advanced)"
-          hint="Raw provider input fields merged last. Keys are validated against this model's probed field list — an unprobed model refuses all of them (re-probe first), and reserved fields (prompt, references, aspect, version, safety) are never writable."
-        >
-          {(id) => (
-            <Textarea
-              id={id}
-              rows={3}
-              value={overridesText}
-              spellCheck={false}
-              placeholder={'{ "go_fast": true }'}
-              onChange={(e) => setOverridesText(e.target.value)}
-            />
-          )}
-        </Field>
 
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           <CheckOption
@@ -673,22 +529,197 @@ function ImageModelProfileForm({
           />
         </div>
 
-        {error !== null ? (
-          <p className="text-xs text-danger-300" role="alert">
-            {error}
-          </p>
-        ) : null}
+        <Disclosure
+          title="Render tuning"
+          description="Optional controls for the request this profile sends. Leave fields unset to use the lane or provider default."
+        >
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Seed policy" hint="A policy, never a stored number — a stored seed would be a pin.">
+              {(id) => (
+                <Select id={id} value={seedPolicy} onChange={(e) => setSeedPolicy(e.target.value as ImageSeedPolicy)}>
+                  {imageSeedPolicies.map((entry) => (
+                    <option key={entry} value={entry}>
+                      {entry}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <NumberField label="Guidance" value={guidance} step={0.1} placeholder="unset" onChange={setGuidance} />
+            <NumberField label="Steps" value={steps} placeholder="unset" onChange={setSteps} />
+            <NumberField
+              label="Edit strength"
+              hint="0–1; how far an edit may move from the source."
+              value={editStrength}
+              step={0.05}
+              placeholder="unset"
+              onChange={setEditStrength}
+            />
+            <Field label="Resolution tier" hint="Custom means the width/height pair is the request.">
+              {(id) => (
+                <Select
+                  id={id}
+                  value={resolution}
+                  onChange={(e) => setResolution(e.target.value as "" | ImageResolutionTier)}
+                >
+                  <option value="">unset</option>
+                  {imageResolutionTiers.map((entry) => (
+                    <option key={entry} value={entry}>
+                      {entry}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <NumberField label="Width" value={width} placeholder="unset" onChange={setWidth} />
+            <NumberField label="Height" value={height} placeholder="unset" onChange={setHeight} />
+            <Field
+              label="Output shape"
+              hint={
+                ratioOptions.length === 0
+                  ? "This model offers no ratio-shaped enum, so only the lane default applies."
+                  : "Overrides the lane's own request (every portrait, scene, item or location this profile renders), not just the task default — set it only when this profile's width/height pair is the intended shape."
+              }
+            >
+              {(id) => (
+                <Select id={id} value={aspectRatio} onChange={(e) => setAspectRatio(e.target.value)}>
+                  <option value="">Lane default</option>
+                  {ratioOptions.map((entry) => (
+                    <option key={entry.value} value={entry.value}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          </div>
 
-        <div className="flex items-center gap-3">
-          <Button
-            variant="primary"
-            busy={saving}
-            disabled={label.trim() === "" || key.trim() === ""}
-            onClick={() => void save()}
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Fast mode" hint="Off is a request: several wrappers default their accelerated path on.">
+              {(id) => (
+                <Select
+                  id={id}
+                  value={fastMode}
+                  onChange={(e) => setFastMode(e.target.value as ImageProfileBooleanField)}
+                >
+                  <option value="">unset</option>
+                  <option value="on">on</option>
+                  <option value="off">off</option>
+                </Select>
+              )}
+            </Field>
+            <Field label="Thinking mode" hint="Sent only when the model's probed bindings carry it.">
+              {(id) => (
+                <Select
+                  id={id}
+                  value={thinkingMode}
+                  onChange={(e) => setThinkingMode(e.target.value as ImageProfileBooleanField)}
+                >
+                  <option value="">unset</option>
+                  <option value="on">on</option>
+                  <option value="off">off</option>
+                </Select>
+              )}
+            </Field>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="LoRA" hint="A library row; compatibility is judged at render time.">
+              {(id) => (
+                <Select id={id} value={loraId} onChange={(e) => setLoraId(e.target.value)}>
+                  <option value="">none</option>
+                  {(loras.data ?? []).map((lora) => (
+                    <option key={lora.id} value={lora.id}>
+                      {lora.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <NumberField
+              label="LoRA scale"
+              hint="Blank uses the row's default scale."
+              value={loraScale}
+              step={0.05}
+              placeholder="unset"
+              onChange={setLoraScale}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Field label="Negative prompt" hint="Stored default; sent only where the model binds one.">
+              {(id) => (
+                <Textarea
+                  id={id}
+                  rows={2}
+                  maxLength={2000}
+                  value={negativePrompt}
+                  onChange={(e) => setNegativePrompt(e.target.value)}
+                />
+              )}
+            </Field>
+            <CheckOption
+              label="Send an empty negative prompt"
+              checked={clearNegativePrompt}
+              title="Applies when the box above is empty: sends an empty value, which CLEARS a wrapper's own negative default, instead of leaving the control unset"
+              onToggle={() => setClearNegativePrompt(!clearNegativePrompt)}
+            />
+          </div>
+        </Disclosure>
+
+        <Disclosure
+          title="Advanced JSON"
+          description="Rarely changed policy and provider fields. Both are parsed before save and validated again by the server."
+        >
+          <Field
+            label="Reference policy (JSON)"
+            hint="Allowed/required roles, role order, per-role caps, identity strategy. Blank is the inert policy."
           >
-            {profile === null ? "Add profile" : "Save changes"}
-          </Button>
-          <Button onClick={onCancel}>Cancel</Button>
+            {(id) => (
+              <Textarea
+                id={id}
+                rows={4}
+                value={policyText}
+                spellCheck={false}
+                placeholder={'{ "allowedRoles": ["identity", "location"], "roleOrder": ["identity", "location"] }'}
+                onChange={(e) => setPolicyText(e.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            label="Provider overrides (JSON)"
+            hint="Raw provider input fields merged last. Keys are validated against this model's probed field list — an unprobed model refuses all of them (re-probe first), and reserved fields (prompt, references, aspect, version, safety) are never writable."
+          >
+            {(id) => (
+              <Textarea
+                id={id}
+                rows={3}
+                value={overridesText}
+                spellCheck={false}
+                placeholder={'{ "go_fast": true }'}
+                onChange={(e) => setOverridesText(e.target.value)}
+              />
+            )}
+          </Field>
+        </Disclosure>
+
+        <div className="sticky bottom-0 z-30 -mx-1 mt-4 rounded-t-card border-t border-ink-600 bg-ink-900/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+          {error !== null ? (
+            <p className="mb-2 text-xs text-danger-300" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex items-center gap-3">
+            <Button
+              variant="primary"
+              busy={saving}
+              disabled={label.trim() === "" || key.trim() === ""}
+              onClick={() => void save()}
+            >
+              {profile === null ? "Add profile" : "Save changes"}
+            </Button>
+            <Button disabled={saving} onClick={onCancel}>Cancel</Button>
+          </div>
         </div>
       </div>
     </div>

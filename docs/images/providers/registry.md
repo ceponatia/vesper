@@ -4,6 +4,17 @@ A row in `image_models` is what the render path needs to call one provider model
 API reference lives in [../../image-models/README.md](../../image-models/README.md); the row is
 the runtime truth.
 
+## Browse and configure models
+
+The admin [Image models page](../../ui/pages.md) opens to a searchable catalog. The task filter
+uses enabled profiles. Each row identifies the provider, enabled profile count, and any task
+defaults. Open a model to manage its **Overview**, **Profiles**, and **Version**. The **LoRA
+Library** is a separate tab on the same page.
+
+Use **Add Replicate model** to register an endpoint, then add a task profile from its model
+detail. In **Version**, refreshing the current schema reads the registered endpoint and pin.
+Comparing the latest published version opens the candidate review and activation workflow.
+
 ## What a row carries
 
 Replicate models disagree with each other in ways no shared mapping can paper over. The
@@ -22,6 +33,15 @@ selected row's active probe.
 `updated_at` is a **column with no contract field**: the record crosses to the client as JSON,
 so adding a timestamp forces a date-serialization decision no consumer needs until the admin
 version card shows "capabilities changed at".
+
+## Admin tool availability
+
+Each model has independent **Image Generator** and **Image Lab** switches in Image models.
+Models already in the registry start enabled for both tools. When registering a model in the
+admin form, select the tools that should offer it.
+
+A disabled model is unavailable for new executions in that tool. Saved runs and experiments keep
+their recorded model and version. Task profiles continue to control player-facing use.
 
 ## Model picker labels
 

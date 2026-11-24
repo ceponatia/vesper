@@ -1748,6 +1748,8 @@ export const imageModels = pgTable(
     forPortrait: boolean("for_portrait").notNull().default(false),
     forVariant: boolean("for_variant").notNull().default(false),
     forScene: boolean("for_scene").notNull().default(false),
+    forImageGenerator: boolean("for_image_generator").notNull().default(true),
+    forImageLab: boolean("for_image_lab").notNull().default(true),
     builtin: boolean("builtin").notNull().default(false),
     sort: integer("sort").notNull().default(0),
     createdAt: createdAt(),

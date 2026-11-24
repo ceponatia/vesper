@@ -26,11 +26,13 @@ export const TASK_LABELS: Record<ImageProfileTask, string> = {
   image_set: "image set",
 };
 
-/** The legacy surface toggles, labeled once for the create form AND each model card. */
+/** The model availability switches, labeled once for the create form AND each model card. */
 export const MODEL_SURFACES: { key: ImageModelSurface; label: string; hint: string }[] = [
   { key: "portrait", label: "Portrait studio", hint: "Making a new portrait from a description" },
   { key: "variant", label: "New Variant", hint: "Editing an existing portrait" },
   { key: "scene", label: "Scene generator", hint: "Painting a chat moment from the avatar" },
+  { key: "imageGenerator", label: "Image Generator", hint: "Allow new runs in the admin Image Generator" },
+  { key: "imageLab", label: "Image Lab", hint: "Allow new experiments in the admin Image Lab" },
 ];
 
 /** Label + single-line text control — the one-line fields, spelled once. */

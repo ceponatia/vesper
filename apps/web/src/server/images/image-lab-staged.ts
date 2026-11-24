@@ -235,7 +235,7 @@ export async function runStagedScene(row: ImageLabExperimentRow, sink?: Diagnost
 
   const resolved = await resolvePinnedLabModel(row.modelSlug, "a staged scene", sink);
   if (!resolved.ok) {
-    return await settleFailed(row, labFailure("version_unpinned"), resolved.message, sink);
+    return await settleFailed(row, resolved.code, resolved.message, sink);
   }
   const { model, versionId } = resolved;
   const columns = { requestedVersionId: versionId, modelSlug: model.slug };

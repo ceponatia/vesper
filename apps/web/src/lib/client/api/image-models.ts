@@ -193,7 +193,9 @@ export const adminImageModelsApi = {
   create: (body: {
     slug: string;
     label?: string;
-    surfaces?: ImageModelSurface[];
+    surfaces?: Exclude<ImageModelSurface, "imageGenerator" | "imageLab">[];
+    forImageGenerator?: boolean;
+    forImageLab?: boolean;
     maxReferences?: number;
   }) =>
     apiPost(
@@ -215,6 +217,8 @@ export const adminImageModelsApi = {
       forPortrait?: boolean;
       forVariant?: boolean;
       forScene?: boolean;
+      forImageGenerator?: boolean;
+      forImageLab?: boolean;
       sort?: number;
       /** Owner-curated menu — no probe rewrites it, so updating it is always deliberate. */
       supportedAspects?: string[];

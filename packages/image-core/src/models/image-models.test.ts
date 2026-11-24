@@ -41,6 +41,8 @@ const model = (overrides: Partial<ImageModel> = {}): ImageModel => ({
   forPortrait: true,
   forVariant: true,
   forScene: true,
+  forImageGenerator: true,
+  forImageLab: true,
   builtin: true,
   sort: 10,
   ...overrides,
@@ -73,6 +75,14 @@ describe("imageModelSchema", () => {
     expect(parsed.identityPreservation).toBe("unknown");
     expect(parsed.operatorWarning).toBeNull();
     expect(parsed.advancedCapabilities).toEqual(emptyImageModelAdvancedCapabilities());
+  });
+
+  it("keeps rows that predate the bench switches available in both admin tools", () => {
+    // Both switches are additive registry vocabulary. A persisted row from
+    // before #735 must remain usable in the benches without an operator visit.
+    const parsed = imageModelSchema.parse(priorRow);
+    expect(parsed.forImageGenerator).toBe(true);
+    expect(parsed.forImageLab).toBe(true);
   });
 
   it("gives each parsed row its own advanced-capability object", () => {
@@ -421,6 +431,14 @@ describe("surface filtering", () => {
   it("lists a surface in stored sort order", () => {
     const models = [model({ id: "b", sort: 20 }), model({ id: "a", sort: 10 })];
     expect(imageModelsForSurface(models, "portrait").map((m) => m.id)).toEqual(["a", "b"]);
+  });
+
+  it("uses independent bench switches without changing production capability gates", () => {
+    const generateOnly = model({ canEdit: false, forImageGenerator: true, forImageLab: false, forScene: true });
+
+    expect(imageModelOffersSurface(generateOnly, "imageGenerator")).toBe(true);
+    expect(imageModelOffersSurface(generateOnly, "imageLab")).toBe(false);
+    expect(imageModelOffersSurface(generateOnly, "scene")).toBe(false);
   });
 });
 

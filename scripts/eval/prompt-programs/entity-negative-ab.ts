@@ -305,6 +305,8 @@ function trialModel(negativeField: boolean): ImageModel {
     forPortrait: true,
     forVariant: false,
     forScene: false,
+    forImageGenerator: true,
+    forImageLab: true,
     builtin: true,
     sort: 0,
   } satisfies ImageModel;

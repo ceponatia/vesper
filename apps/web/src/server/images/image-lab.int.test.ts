@@ -55,6 +55,7 @@ import { STAGED_AGE_REFUSAL, STAGED_PROGRAM_UNBOUND } from "./image-lab-staged";
 import {
   deleteImageLabExperiment,
   getImageLabExperimentDetail,
+  LAB_PROFILE_UNAVAILABLE,
   listImageLabExperiments,
   recordImageLabVerdict,
 } from "./image-lab-store";
@@ -1005,6 +1006,28 @@ describe.skipIf(!ready)("image lab experiment runs", () => {
     expect(experiment?.resultImageId).toBeNull();
   });
 
+  it("settles a direct typed model disabled for Image Lab before provider spend", async () => {
+    stubSuccessfulRenderer();
+    const identityId = await seedReadyImage("avatar");
+    const { id, sink } = await createProbe({
+      modelSlug: PINNED_SLUG,
+      inputs: [{ position: 1, role: "identity", imageId: identityId }],
+    });
+    await db().update(imageModels).set({ forImageLab: false }).where(eq(imageModels.id, PINNED_MODEL_ID));
+    try {
+      const payload = await runImageLabExperiment(id, ownerId, sink);
+      const experiment = await getImageLabExperimentDetail(id, ownerId);
+
+      expect(payload.providerOutcome).toBeNull();
+      expect(experiment?.status).toBe("failed");
+      expect(experiment?.failureCode).toBe(LAB_PROFILE_UNAVAILABLE);
+      expect(codes(sink)).toContain(LAB_PROFILE_UNAVAILABLE);
+      expect(captured).toHaveLength(0);
+    } finally {
+      await db().update(imageModels).set({ forImageLab: true }).where(eq(imageModels.id, PINNED_MODEL_ID));
+    }
+  });
+
   it("refuses stored inputs that no longer parse", async () => {
     stubSuccessfulRenderer();
     const identityId = await seedReadyImage("avatar");
@@ -1360,6 +1383,34 @@ describe.skipIf(!ready)("image lab experiment runs", () => {
     expect(experiment?.status).toBe("failed");
     expect(experiment?.failureCode).toBe(imageLabDiagnosticCode("input_missing"));
     expect(captured).toHaveLength(0);
+  });
+
+  it("settles a profile baseline when its resolved model is disabled for Image Lab", async () => {
+    stubSuccessfulRenderer();
+    const [offered] = await loadImageModelProfilesForTask("variant");
+    if (!offered) throw new Error("the image lab suite requires an offered variant profile");
+    const characterId = await seedCharacterWithPortrait();
+    const sink = new DiagnosticCollector();
+    const created = await createImageLabExperiment({
+      ownerId,
+      request: { kind: "baseline_portrait", characterId, instruction: "same lane settings", inputs: [] },
+      sink,
+    });
+    if (!created.ok) throw new Error(`unexpected baseline create refusal: ${created.refusal.code}`);
+    await db().update(imageModels).set({ forImageLab: false }).where(eq(imageModels.id, offered.model.id));
+    try {
+      const payload = await runImageLabExperiment(created.experiment.id, ownerId, sink);
+      const experiment = await getImageLabExperimentDetail(created.experiment.id, ownerId);
+
+      expect(payload.providerOutcome).toBeNull();
+      expect(experiment?.status).toBe("failed");
+      expect(experiment?.failureCode).toBe(LAB_PROFILE_UNAVAILABLE);
+      expect(experiment?.profileId).toBe(offered.profile.id);
+      expect(experiment?.modelSlug).toBe(offered.model.slug);
+      expect(captured).toHaveLength(0);
+    } finally {
+      await db().update(imageModels).set({ forImageLab: true }).where(eq(imageModels.id, offered.model.id));
+    }
   });
 });
 

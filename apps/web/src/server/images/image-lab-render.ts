@@ -618,23 +618,9 @@ export async function storeLabRender(
 
 // --- shared reads ----------------------------------------------------------
 
-/**
- * Resolve a slug to a registered model. An exact match wins; otherwise the
- * pinned and unpinned spellings of one slug are treated as the same model, so an
- * admin typing `qwen/qwen-image-edit-2511` still finds a row stored with its
- * version suffix.
- */
-async function resolveLabModel(slug: string, sink?: DiagnosticSink): Promise<ImageModel | null> {
-  const models = await loadImageModels(sink);
-  const base = baseImageModelSlug(slug);
-  return (
-    models.find((model) => model.slug === slug) ??
-    models.find((model) => baseImageModelSlug(model.slug) === base) ??
-    null
-  );
-}
-
-type PinnedLabModelResult = { ok: true; model: ImageModel; versionId: string } | { ok: false; message: string };
+type PinnedLabModelResult =
+  | { ok: true; model: ImageModel; versionId: string }
+  | { ok: false; code: string; message: string };
 
 /**
  * The model a lab run executes and the exact version it pins, or the reason it
@@ -643,13 +629,39 @@ type PinnedLabModelResult = { ok: true; model: ImageModel; versionId: string } |
  * question, so the run is refused before any spend — and the refusal message
  * differs only in `subject`, the run's own name for itself.
  */
-export async function resolvePinnedLabModel(slug: string, subject: string, sink?: DiagnosticSink): Promise<PinnedLabModelResult> {
-  const model = await resolveLabModel(slug, sink);
-  if (!model) return { ok: false, message: `no registered image model matches ${slug}` };
+export async function resolvePinnedLabModel(
+  slug: string,
+  subject: string,
+  sink?: DiagnosticSink,
+): Promise<PinnedLabModelResult> {
+  const models = await loadImageModels(sink);
+  const exact = models.find((candidate) => candidate.slug === slug);
+  // Preserve the resolver's established exact-then-first-base choice. A
+  // disabled match is refused below, never skipped in favour of different
+  // weights that happen to share its base slug.
+  const model =
+    exact ??
+    models.find((candidate) => baseImageModelSlug(candidate.slug) === baseImageModelSlug(slug)) ??
+    null;
+  if (!model) {
+    return {
+      ok: false,
+      code: labFailure("version_unpinned"),
+      message: `no registered image model matches ${slug}`,
+    };
+  }
+  if (!model.forImageLab) {
+    return {
+      ok: false,
+      code: LAB_PROFILE_UNAVAILABLE,
+      message: `${model.slug} is disabled for Image Lab`,
+    };
+  }
   const versionId = pinnedImageModelVersion(model);
   if (!versionId) {
     return {
       ok: false,
+      code: labFailure("version_unpinned"),
       message: `${model.slug} has no exact provider version to pin; ${subject} cannot run against a floating latest`,
     };
   }

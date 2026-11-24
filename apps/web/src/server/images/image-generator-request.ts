@@ -177,6 +177,14 @@ export async function prepareGeneratorRequest(
       sink,
     );
   }
+  if (!registered.forImageGenerator) {
+    return await refuse(
+      row,
+      imageGeneratorDiagnosticCode("model_disabled"),
+      `${registered.slug} is disabled for Image Generator`,
+      sink,
+    );
+  }
 
   // 3. Settle which version runs — the registry's current pin, or the exact one
   // a source run captured — and put it on the record BEFORE anything can spend:

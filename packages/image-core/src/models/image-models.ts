@@ -66,8 +66,14 @@ export const imageReferenceTransports = ["file", "data_url"] as const;
 export const imageReferenceTransportSchema = z.enum(imageReferenceTransports);
 export type ImageReferenceTransport = (typeof imageReferenceTransports)[number];
 
-/** The surfaces a model can be offered on. */
-export const imageModelSurfaces = ["portrait", "variant", "scene"] as const;
+/** The production and admin surfaces a model can be offered on. */
+export const imageModelSurfaces = [
+  "portrait",
+  "variant",
+  "scene",
+  "imageGenerator",
+  "imageLab",
+] as const;
 export const imageModelSurfaceSchema = z.enum(imageModelSurfaces);
 export type ImageModelSurface = (typeof imageModelSurfaces)[number];
 
@@ -142,6 +148,8 @@ export const imageModelSchema = z.object({
   forPortrait: z.boolean().default(false),
   forVariant: z.boolean().default(false),
   forScene: z.boolean().default(false),
+  forImageGenerator: z.boolean().default(true),
+  forImageLab: z.boolean().default(true),
   /** Marks a seeded row for display. Does NOT gate deletion (owner ruling 4). */
   builtin: z.boolean().default(false),
   sort: z.number().int().default(0),
@@ -171,14 +179,15 @@ export function baseImageModelSlug(slug: string): string {
 }
 
 /**
- * Whether a model may be OFFERED on a surface: the stored toggle AND the
- * capability it implies. A row whose toggle and flags disagree is simply not
- * listed — no error, no diagnostic. Editing surfaces need `canEdit`; making a
- * portrait from nothing needs `canGenerate`.
+ * Whether a model may be OFFERED on a surface. Production surfaces combine
+ * their stored toggle with the capability they imply; a row whose toggle and
+ * capability disagree is simply not listed. Admin benches use their independent
+ * stored toggles here and keep version-pin checks in the owning bench.
  *
- * This is why the two flags are independent rather than one either/or: an
- * edit-capable model that can also run bare (every seeded model except
- * `qwen-image-edit-2511`) is legitimately offered in all three places.
+ * This is why generation and editing capabilities are independent rather than
+ * one either/or: an edit-capable model that can also run bare (every seeded
+ * model except `qwen-image-edit-2511`) is legitimately offered on all three
+ * production surfaces.
  */
 export function imageModelOffersSurface(model: ImageModel, surface: ImageModelSurface): boolean {
   switch (surface) {
@@ -188,6 +197,10 @@ export function imageModelOffersSurface(model: ImageModel, surface: ImageModelSu
       return model.forVariant && model.canEdit;
     case "scene":
       return model.forScene && model.canEdit;
+    case "imageGenerator":
+      return model.forImageGenerator;
+    case "imageLab":
+      return model.forImageLab;
   }
 }
 

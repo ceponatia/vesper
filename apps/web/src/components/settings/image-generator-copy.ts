@@ -86,6 +86,8 @@ function generatorFailureCopy(code: ImageGeneratorFailureCode): string {
   switch (code) {
     case "model_missing":
       return "The model this run named is no longer in the registry — its stored slug resolves to nothing. Refused before any spend. Re-register the model, or duplicate the run onto one that exists.";
+    case "model_disabled":
+      return "The model still exists, but it is disabled for Image Generator. Refused before any spend. Enable it for this bench, or duplicate the run onto an enabled model.";
     case "version_unpinned":
       return "The model's exact provider version could not be pinned. Refused before any spend — a result that cannot name the weights it ran on cannot be compared with anything.";
     case "operation_unsupported":

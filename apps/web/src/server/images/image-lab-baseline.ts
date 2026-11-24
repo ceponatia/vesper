@@ -67,6 +67,16 @@ export async function runBaseline(
 
   const subject = resolvedSubject.subject;
   const resolved = subject.profile;
+  if (!resolved.model.forImageLab) {
+    const columns = { profileId: resolved.profile.id, modelSlug: resolved.model.slug };
+    return await settleFailed(
+      row,
+      LAB_PROFILE_UNAVAILABLE,
+      `${resolved.model.slug} is disabled for Image Lab`,
+      sink,
+      { columns },
+    );
+  }
   const intent: ImageRenderIntent = {
     profile: resolved,
     prompt: row.instruction,

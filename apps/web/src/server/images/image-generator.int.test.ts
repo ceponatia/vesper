@@ -695,6 +695,45 @@ describe.skipIf(!ready)("image generator bench execution", () => {
 // ---------------------------------------------------------------------------
 
 describe.skipIf(!ready)("image generator pre-spend refusals", () => {
+  it("refuses a newly requested model disabled for the Image Generator", async () => {
+    await db().update(imageModels).set({ forImageGenerator: false }).where(eq(imageModels.id, PINNED_MODEL_ID));
+    try {
+      const sink = new DiagnosticCollector();
+      const created = await createImageGeneratorRun({
+        ownerId,
+        request: { modelId: PINNED_MODEL_ID, prompt: "a model the operator disabled" },
+        sink,
+      });
+
+      expect(created).toEqual({
+        ok: false,
+        refusal: { code: "model_disabled", message: `${PINNED_SLUG} is disabled for Image Generator` },
+      });
+      expect(codes(sink)).toContain(imageGeneratorDiagnosticCode("model_disabled"));
+      expect(captured).toHaveLength(0);
+    } finally {
+      await db().update(imageModels).set({ forImageGenerator: true }).where(eq(imageModels.id, PINNED_MODEL_ID));
+    }
+  });
+
+  it("settles a queued run when its model is disabled before provider spend", async () => {
+    stubSuccessfulRenderer();
+    const { id, sink } = await createRun();
+    await db().update(imageModels).set({ forImageGenerator: false }).where(eq(imageModels.id, PINNED_MODEL_ID));
+    try {
+      const payload = await runImageGeneratorRun(id, ownerId, sink);
+      const row = await storedRow(id);
+
+      expect(payload.providerOutcome).toBeNull();
+      expect(row?.status).toBe("failed");
+      expect(row?.failureCode).toBe(imageGeneratorDiagnosticCode("model_disabled"));
+      expect(codes(sink)).toContain(imageGeneratorDiagnosticCode("model_disabled"));
+      expect(captured).toHaveLength(0);
+    } finally {
+      await db().update(imageModels).set({ forImageGenerator: true }).where(eq(imageModels.id, PINNED_MODEL_ID));
+    }
+  });
+
   it("refuses a model whose registration vanished after create", async () => {
     stubSuccessfulRenderer();
     const { id, sink } = await createRun({ modelId: DISPOSABLE_MODEL_ID });

@@ -89,7 +89,7 @@ export async function runFinishingPass(row: ImageLabExperimentRow, sink?: Diagno
 
   const resolved = await resolvePinnedLabModel(row.modelSlug, "a finishing pass", sink);
   if (!resolved.ok) {
-    return await settleFailed(row, labFailure("version_unpinned"), resolved.message, sink);
+    return await settleFailed(row, resolved.code, resolved.message, sink);
   }
   const { model, versionId } = resolved;
   const columns = { requestedVersionId: versionId, modelSlug: model.slug };
