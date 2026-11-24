@@ -28,8 +28,8 @@ import {
   type ImageGeneratorVersionPolicy,
 } from "@/contracts/images/image-generator";
 import { INTIMATE_SCENE_LORA_ID, INTIMATE_SCENE_LORA_PREFILL_SLUG } from "@/contracts/images/intimate-scene-lora";
-import { adminImageModelsApi, imageGeneratorApi, imageLorasApi } from "@/lib/client/api";
-import { useAsyncData } from "@/components/hooks/use-async";
+import { imageGeneratorApi, imageLorasApi, type AdminImageRegistry } from "@/lib/client/api";
+import { useAsyncData, type AsyncState } from "@/components/hooks/use-async";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
@@ -70,6 +70,7 @@ export type { ImageGeneratorPrefill } from "./image-generator-form/prefill";
 const NO_DELETED_IMAGES: ReadonlySet<string> = new Set();
 
 export interface ImageGeneratorFormProps {
+  models: AsyncState<AdminImageRegistry>;
   prefill?: ImageGeneratorPrefill | null;
   /** Images deleted since this form mounted — any selection naming one is cleared. */
   deletedImageIds?: ReadonlySet<string>;
@@ -78,12 +79,12 @@ export interface ImageGeneratorFormProps {
 }
 
 export function ImageGeneratorForm({
+  models,
   prefill = null,
   deletedImageIds = NO_DELETED_IMAGES,
   onCreated,
 }: ImageGeneratorFormProps) {
   const toast = useToast();
-  const models = useAsyncData(() => adminImageModelsApi.list(), []);
   const loras = useAsyncData(() => imageLorasApi.list(), []);
 
   const [modelId, setModelId] = useState("");
@@ -478,15 +479,15 @@ export function ImageGeneratorForm({
           {" — the same request, seed included. Change one thing; nothing runs until you submit."}
         </p>
       ) : null}
-      {prefillModelMissing ? (
+      {prefillModelMissing && prefill !== null ? (
         <p className="mb-4 text-xs text-danger-300" role="alert">
-          {`The original ran ${imageModelLabelForSlug(prefill?.modelSlug ?? "", registeredModels)}, which is no longer registered — choose a model to run this `}
+          {`The original ran ${imageModelLabelForSlug(prefill.modelSlug, registeredModels)}, which is no longer registered — choose a model to run this `}
           {"request at all, and read the result as a different arm."}
         </p>
       ) : null}
       {versionDrift ? (
         <div className="mb-4 flex flex-col gap-2 rounded-card border border-danger-500/40 bg-ink-950/40 px-3 py-2">
-          <p className="text-xs text-danger-300" role="alert">
+          <p className="break-words text-xs text-danger-300" role="alert">
             {`The original pinned version ${prefill?.requestedVersionId ?? ""}, but this model now pins `}
             {`${pinnedVersion ?? ""} — running the current one is a different arm, not a same-model comparison.`}
           </p>

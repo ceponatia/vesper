@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { adminImageModelsApi, imageGeneratorApi, meApi } from "@/lib/client/api";
+import { adminImageModelsApi, imageGeneratorApi, meApi, type AdminImageRegistry } from "@/lib/client/api";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { usePollWhile } from "@/components/hooks/use-poll-while";
 import { PageContainer } from "@/components/shell/app-shell";
@@ -42,7 +42,11 @@ export function ImageGeneratorPage({ initialRunId }: { initialRunId?: string }) 
   const me = useAsyncData(() => meApi.get(), []);
   const runs = useAsyncData(() => imageGeneratorApi.runs.list(), []);
   const uploads = useAsyncData(() => imageGeneratorApi.uploads.list(), []);
-  const models = useAsyncData(() => adminImageModelsApi.list(), []);
+  const isAdmin = me.data?.role === "admin";
+  const models = useAsyncData<AdminImageRegistry>(
+    async () => isAdmin ? adminImageModelsApi.list() : { ok: true, data: { models: [], profiles: [] } },
+    [isAdmin],
+  );
 
   const [selectedRunId, setSelectedRunId] = useState<string | null>(initialRunId ?? null);
   // Bumped by every accepted create so the form remounts blank.
@@ -71,8 +75,6 @@ export function ImageGeneratorPage({ initialRunId }: { initialRunId?: string }) 
   const runRows = runs.data ?? [];
   const anyLive = runRows.some((run) => run.status === "pending" || run.status === "running");
   usePollWhile(anyLive, () => runs.reload({ silent: true }), POLL_MS, { maxPolls: MAX_LIST_POLLS });
-
-  const isAdmin = me.data?.role === "admin";
 
   if (me.loading && !me.data) {
     return (
@@ -135,6 +137,7 @@ export function ImageGeneratorPage({ initialRunId }: { initialRunId?: string }) 
       <div className="flex flex-col gap-6">
         <ImageGeneratorForm
           key={`${String(prefill?.id ?? 0)}-${String(formGeneration)}`}
+          models={models}
           prefill={prefill?.values ?? null}
           deletedImageIds={deletedUploadIds}
           onCreated={(runId) => {
