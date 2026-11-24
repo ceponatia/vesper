@@ -1,12 +1,13 @@
 "use client";
 
+import { useState } from "react";
+
 import {
   imageEditKinds,
   imageIdentityPreservationRatings,
   type ImageEditKind,
   type ImageIdentityPreservation,
 } from "@vesper/image-core";
-import { imageModelProvider } from "@vesper/image-models";
 import {
   imageReferenceTransports,
   type adminImageModelsApi,
@@ -15,11 +16,13 @@ import {
   type ImageModelSurface,
   type ImageReferenceTransport,
 } from "@/lib/client/api";
-import { Button } from "@/components/ui/button";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Tag } from "@/components/ui/tag";
+import { Tabs, type TabDef } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import { MODEL_SURFACES } from "./image-admin-shared";
 import { ImageModelProfilesSection } from "./image-model-profiles-section";
 import { ImageModelVersionPanel } from "./image-model-version-panel";
@@ -46,6 +49,14 @@ const SURFACE_FIELDS = {
   imageLab: "forImageLab",
 } as const satisfies Record<ImageModelSurface, keyof ImageModel & keyof ImageModelPatchBody>;
 
+const detailTabs = [
+  { id: "overview", label: "Overview" },
+  { id: "profiles", label: "Profiles" },
+  { id: "version", label: "Version" },
+] as const satisfies ReadonlyArray<TabDef<"overview" | "profiles" | "version">>;
+
+type DetailTab = (typeof detailTabs)[number]["id"];
+
 export function ModelRow({
   model,
   profiles,
@@ -63,6 +74,8 @@ export function ModelRow({
   /** Silent registry refetch (profile CRUD, version activation). */
   onChanged: () => void;
 }) {
+  const [tab, setTab] = useState<DetailTab>("overview");
+  const tabPrefix = `image-model-${model.id}`;
   const capable: Record<ImageModelSurface, boolean> = {
     portrait: model.canGenerate,
     variant: model.canEdit,
@@ -90,25 +103,29 @@ export function ModelRow({
             {model.referenceTransport === "data_url" ? " · inlined references" : ""}
           </p>
         </div>
-        <div className="flex shrink-0 gap-2">
-          {imageModelProvider(model.slug) === "replicate" ? (
-            <Button
-              size="sm"
-              variant="quiet"
-              busy={busy}
-              onClick={() => onPatch({ reprobe: true })}
-              title="Re-read this model's API and refresh what it can do — never the reviewed ratings"
-            >
-              Re-probe
-            </Button>
-          ) : null}
-          <Button size="sm" variant="quiet" onClick={onDelete}>
-            Remove
-          </Button>
-        </div>
+        <ActionMenu
+          ariaLabel={`Actions for ${model.label}`}
+          items={[{ label: "Remove model", onSelect: onDelete, danger: true, disabled: busy }]}
+        />
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-4">
+      <Tabs
+        tabs={detailTabs}
+        value={tab}
+        onChange={setTab}
+        idPrefix={tabPrefix}
+        ariaLabel={`${model.label} configuration`}
+        className="mt-4"
+      />
+
+      <section
+        id={`${tabPrefix}-panel-overview`}
+        role="tabpanel"
+        aria-labelledby={`${tabPrefix}-tab-overview`}
+        hidden={tab !== "overview"}
+        className="pt-3"
+      >
+        <div className="flex flex-wrap items-center gap-4">
         {MODEL_SURFACES.map((surface) => (
           <label
             key={surface.key}
@@ -169,12 +186,12 @@ export function ModelRow({
             className="h-7 w-16 text-xs"
           />
         </label>
-      </div>
+        </div>
 
-      {/* The owner's own columns: the display label, the two reviewed judgments,
-          and the operator caveat. Saved on blur / on change like the reference
-          cap — no separate save button on a card of independent facts. */}
-      <div className="mt-3 grid gap-3 border-t border-ink-600/60 pt-3 sm:grid-cols-2 lg:grid-cols-4">
+        {/* The owner's own columns: the display label, the two reviewed judgments,
+            and the operator caveat. Saved on blur / on change like the reference
+            cap — no separate save button on a card of independent facts. */}
+        <div className="mt-3 grid gap-3 border-t border-ink-600/60 pt-3 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Label" hint="Shown in every picker.">
           {(id) => (
             <Input
@@ -224,14 +241,19 @@ export function ModelRow({
             </Select>
           )}
         </Field>
-        <Field label="Operator warning" hint="Shown in pickers before use. Clear the box to retract it.">
+        <Field
+          label="Operator warning"
+          hint="Shown in pickers before use. Clear the box to retract it."
+          className="sm:col-span-2 lg:col-span-4"
+        >
           {(id) => (
-            <Input
+            <Textarea
               id={id}
               defaultValue={model.operatorWarning ?? ""}
               maxLength={500}
               disabled={busy}
               placeholder="none"
+              rows={3}
               onBlur={(e) => {
                 const next = e.target.value.trim();
                 if (next !== (model.operatorWarning ?? "")) onPatch({ operatorWarning: next === "" ? null : next });
@@ -239,10 +261,34 @@ export function ModelRow({
             />
           )}
         </Field>
-      </div>
+        </div>
+      </section>
 
-      <ImageModelVersionPanel model={model} profiles={profiles} onChanged={onChanged} />
-      <ImageModelProfilesSection model={model} profiles={profiles} onChanged={onChanged} />
+      <section
+        id={`${tabPrefix}-panel-profiles`}
+        role="tabpanel"
+        aria-labelledby={`${tabPrefix}-tab-profiles`}
+        hidden={tab !== "profiles"}
+        className="pt-3"
+      >
+        <ImageModelProfilesSection model={model} profiles={profiles} onChanged={onChanged} />
+      </section>
+
+      <section
+        id={`${tabPrefix}-panel-version`}
+        role="tabpanel"
+        aria-labelledby={`${tabPrefix}-tab-version`}
+        hidden={tab !== "version"}
+        className="pt-3"
+      >
+        <ImageModelVersionPanel
+          model={model}
+          profiles={profiles}
+          busy={busy}
+          onPatch={onPatch}
+          onChanged={onChanged}
+        />
+      </section>
     </div>
   );
 }
