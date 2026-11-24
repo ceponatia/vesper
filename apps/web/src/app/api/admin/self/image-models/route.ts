@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { imageModelSurfaces } from "@vesper/image-core";
+import { imageModelSurfaceSchema } from "@vesper/image-core";
 import { imageModelProvider } from "@vesper/image-models";
 import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
 import { db, imageModels } from "@/server/db";
@@ -26,7 +26,9 @@ const createSchema = z.object({
   /** `owner/name`, optionally `owner/name:version` to pin. */
   slug: z.string().trim().min(3).max(200),
   label: z.string().trim().max(120).optional(),
-  surfaces: z.array(z.enum(imageModelSurfaces)).max(imageModelSurfaces.length).optional(),
+  surfaces: z.array(imageModelSurfaceSchema.exclude(["imageGenerator", "imageLab"])).max(3).default([]),
+  forImageGenerator: z.boolean().default(true),
+  forImageLab: z.boolean().default(true),
   /** Overrides the probe's prose-derived starting value. */
   maxReferences: z.number().int().min(0).max(64).optional(),
 });
@@ -40,7 +42,6 @@ export const POST = withOwnerAdmin(async (_user, req: NextRequest) => {
   const body = await readBody(req, createSchema);
   if (!body.ok) return body.response;
   const { slug, surfaces } = body.value;
-  const selectedSurfaces = surfaces ?? [];
   if (imageModelProvider(slug) === "fal") {
     return jsonError("image_model.provider_retired", "Fal image models are retired", 400);
   }
@@ -101,13 +102,12 @@ export const POST = withOwnerAdmin(async (_user, req: NextRequest) => {
     referenceTransport: "file" as const,
     // The operator's own starting cap wins over the probe's prose-derived guess.
     maxReferences: body.value.maxReferences ?? probe.maxReferences,
-    forPortrait: selectedSurfaces.includes("portrait"),
-    forVariant: selectedSurfaces.includes("variant"),
-    forScene: selectedSurfaces.includes("scene"),
-    // Older callers omit `surfaces`; preserve their historical access to both
-    // admin benches. An explicit array is authoritative, including an empty one.
-    forImageGenerator: surfaces === undefined || selectedSurfaces.includes("imageGenerator"),
-    forImageLab: surfaces === undefined || selectedSurfaces.includes("imageLab"),
+    forPortrait: surfaces.includes("portrait"),
+    forVariant: surfaces.includes("variant"),
+    forScene: surfaces.includes("scene"),
+    // Older clients submit production surfaces only. Keep their bench defaults.
+    forImageGenerator: body.value.forImageGenerator,
+    forImageLab: body.value.forImageLab,
     builtin: false,
     // New rows sort after the seeded set, whose sorts are 10..60.
     sort: 100,

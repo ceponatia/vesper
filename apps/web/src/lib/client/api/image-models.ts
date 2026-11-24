@@ -193,7 +193,9 @@ export const adminImageModelsApi = {
   create: (body: {
     slug: string;
     label?: string;
-    surfaces?: ImageModelSurface[];
+    surfaces?: Exclude<ImageModelSurface, "imageGenerator" | "imageLab">[];
+    forImageGenerator?: boolean;
+    forImageLab?: boolean;
     maxReferences?: number;
   }) =>
     apiPost(

@@ -62,7 +62,12 @@ export function ImageModelsPage() {
     const trimmed = slug.trim();
     if (!trimmed) return;
     setAdding(true);
-    const result = await adminImageModelsApi.create({ slug: trimmed, surfaces });
+    const result = await adminImageModelsApi.create({
+      slug: trimmed,
+      surfaces: surfaces.filter((surface) => surface !== "imageGenerator" && surface !== "imageLab"),
+      forImageGenerator: surfaces.includes("imageGenerator"),
+      forImageLab: surfaces.includes("imageLab"),
+    });
     setAdding(false);
     if (!result.ok) {
       // The probe is the one place this feature fails loudly rather than
