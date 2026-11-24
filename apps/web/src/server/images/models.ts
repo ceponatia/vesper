@@ -19,16 +19,17 @@ import {
   providerDefaultDimensions,
   type ProviderExecutionPolicy,
 } from "@vesper/image-core";
-import { FAL_QWEN3_EDIT_SLUG, FAL_QWEN3_TEXT_SLUG } from "@vesper/image-models";
+import { FAL_QWEN3_EDIT_SLUG, FAL_QWEN3_TEXT_SLUG, imageModelProvider } from "@vesper/image-models";
 import type {
   ProviderInputViolation,
+  RegistryModelRequest,
   RenderControlReference,
   ReplicatePredictionAttempt,
   UnsentReferenceReport,
 } from "@vesper/image-replicate";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { db, imageModels } from "../db";
-import { imageModelSentShape, replicateClient } from "../ai";
+import { imageModelSentShape, replicateClient, runWiroImageModel } from "../ai";
 import { prepareModelPrompt } from "./model-adapters";
 import { prepareRenderReferences, referencePreparationTarget } from "./reference-preparation";
 
@@ -213,6 +214,7 @@ export interface RenderWithModelInput {
    * (`benchExecutionPolicy`) and read the attempts it makes the result carry.
    */
   executionPolicy?: ProviderExecutionPolicy;
+  recordWiroTask?: (token: string) => Promise<boolean>;
 }
 
 export interface RenderWithModelResult {
@@ -420,22 +422,21 @@ export async function renderWithModel(
       ),
     });
   }
-  const result = await replicateClient().runRegistryImageModel(
-    model,
-    {
-      prompt,
-      ...(references ? { references } : {}),
-      ...(controlReferences.length ? { controlReferences } : {}),
-      aspect: typeof aspectValue === "string" ? aspectValue : null,
-      ...(input.controlInput ? { controlInput: input.controlInput } : {}),
-      ...(input.typedControlFields?.length ? { typedControlFields: input.typedControlFields } : {}),
-      ...(typeof input.timeoutMs === "number" ? { timeoutMs: input.timeoutMs } : {}),
-      ...(input.versionId ? { versionId: input.versionId } : {}),
-      ...(input.policy ? { policy: input.policy } : {}),
-      ...(input.executionPolicy ? { executionPolicy: input.executionPolicy } : {}),
-    },
-    sink,
-  );
+  const request: RegistryModelRequest = {
+    prompt,
+    ...(references ? { references } : {}),
+    ...(controlReferences.length ? { controlReferences } : {}),
+    aspect: typeof aspectValue === "string" ? aspectValue : null,
+    ...(input.controlInput ? { controlInput: input.controlInput } : {}),
+    ...(input.typedControlFields?.length ? { typedControlFields: input.typedControlFields } : {}),
+    ...(typeof input.timeoutMs === "number" ? { timeoutMs: input.timeoutMs } : {}),
+    ...(input.versionId ? { versionId: input.versionId } : {}),
+    ...(input.policy ? { policy: input.policy } : {}),
+    ...(input.executionPolicy ? { executionPolicy: input.executionPolicy } : {}),
+  };
+  const result = imageModelProvider(model.slug) === "wiro" && input.recordWiroTask
+    ? await runWiroImageModel(model, request, input.recordWiroTask)
+    : await replicateClient().runRegistryImageModel(model, request, sink);
   const sentShape = imageModelSentShape({
     model,
     aspect: typeof aspectValue === "string" ? aspectValue : null,

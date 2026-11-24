@@ -5,7 +5,7 @@ import { imageModelSurfaces } from "@vesper/image-core";
 import { imageModelProvider } from "@vesper/image-models";
 import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
 import { db, imageModels } from "@/server/db";
-import { replicateClient } from "@/server/ai";
+import { loadWiroGeneratorModels, replicateClient } from "@/server/ai";
 import { imageModelProbeFields, loadImageModelProfiles, loadImageModels } from "@/server/images";
 import { newId } from "@/lib/ids";
 
@@ -33,9 +33,13 @@ const createSchema = z.object({
   maxReferences: z.number().int().min(0).max(64).optional(),
 });
 
-export const GET = withOwnerAdmin(async () => {
-  const [models, profiles] = await Promise.all([loadImageModels(), loadImageModelProfiles()]);
-  return jsonOk({ models, profiles });
+export const GET = withOwnerAdmin(async (_user, req) => {
+  const [models, profiles, wiro] = await Promise.all([
+    loadImageModels(),
+    loadImageModelProfiles(),
+    req.nextUrl.searchParams.get("surface") === "imageGenerator" ? loadWiroGeneratorModels() : [],
+  ]);
+  return jsonOk({ models: [...models, ...wiro], profiles });
 });
 
 export const POST = withOwnerAdmin(async (_user, req: NextRequest) => {
@@ -44,6 +48,10 @@ export const POST = withOwnerAdmin(async (_user, req: NextRequest) => {
   const { slug, surfaces } = body.value;
   if (imageModelProvider(slug) === "fal") {
     return jsonError("image_model.provider_retired", "Fal image models are retired", 400);
+  }
+
+  if (imageModelProvider(slug) === "wiro") {
+    return jsonError("image_model.bench_only", "Wiro models are available through Image Generator", 400);
   }
 
   const [existing] = await db().select({ id: imageModels.id }).from(imageModels).where(eq(imageModels.slug, slug)).limit(1);

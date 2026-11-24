@@ -1,3 +1,4 @@
+import { imageModelProvider } from "@vesper/image-models";
 import type { ImageModel, ImageResolutionTier, ImageLora } from "@vesper/image-core";
 import {
   IMAGE_GENERATOR_MAX_IMAGE_COUNT,
@@ -306,7 +307,7 @@ export function generatorRequestReady({
 }) {
   const ready =
     selectedModel !== null &&
-    pinnedVersion !== null &&
+    (pinnedVersion !== null || imageModelProvider(selectedModel.slug) === "wiro") &&
     (!promptRequired || prompt.trim() !== "") &&
     primaryComplete &&
     !overCapacity &&

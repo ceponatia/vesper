@@ -22,6 +22,7 @@ export interface GeneratorRenderRequest {
 export type GeneratorRenderer = (
   request: GeneratorRenderRequest,
   sink?: DiagnosticSink,
+  recordWiroTask?: (token: string) => Promise<boolean>,
 ) => Promise<RenderImageIntentResult>;
 
 /**
@@ -41,5 +42,5 @@ export function setImageGeneratorRendererForTesting(renderer: GeneratorRenderer 
  * test captures stops being evidence of what the provider was sent.
  */
 export function generatorRenderer(): GeneratorRenderer {
-  return injectedRenderer ?? ((request, sink) => renderImageIntent(request.intent, sink));
+  return injectedRenderer ?? ((request, sink, recordWiroTask) => renderImageIntent(request.intent, sink, recordWiroTask));
 }

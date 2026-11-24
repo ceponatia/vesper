@@ -3,6 +3,7 @@ import {
   FAL_QWEN3_EDIT_SLUG,
   FAL_QWEN3_TEXT_SLUG,
   imageModelProvider,
+  WIRO_IMAGE_MODELS,
   type ImageModelProvider,
 } from "@vesper/image-models";
 
@@ -10,6 +11,7 @@ const PROVIDER_LABELS: Record<ImageModelProvider, string> = {
   civitai: "Civitai",
   fal: "Fal.ai",
   replicate: "Replicate",
+  wiro: "Wiro",
 };
 
 /**
@@ -35,7 +37,8 @@ export function imageModelOptionLabel(model: ImageModel): string {
     baseSlug === "replicate/qwen-image-2.1-lora" || name === model.slug || name === baseSlug
       ? imageModelNameFromSlug(baseSlug)
       : name;
-  return `${displayName} (${PROVIDER_LABELS[imageModelProvider(baseSlug)]})`;
+  const provider = imageModelProvider(baseSlug);
+  return provider === "wiro" ? displayName : `${displayName} (${PROVIDER_LABELS[provider]})`;
 }
 
 function imageModelNameFromSlug(slug: string): string {
@@ -56,6 +59,8 @@ export function imageModelLabelForSlug(slug: string, models: readonly ImageModel
   const baseSlug = baseImageModelSlug(slug);
   const model = models.find((candidate) => baseImageModelSlug(candidate.slug) === baseSlug);
   if (model !== undefined) return imageModelOptionLabel(model);
+  const wiro = WIRO_IMAGE_MODELS.find((entry) => entry.slug === baseSlug);
+  if (wiro) return wiro.label;
   return `${imageModelNameFromSlug(baseSlug)} (${PROVIDER_LABELS[imageModelProvider(baseSlug)]})`;
 }
 

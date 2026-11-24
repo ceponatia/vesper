@@ -7,6 +7,7 @@ const PROVIDER_LABELS: Record<ImageModelProvider, string> = {
   civitai: "Civitai",
   fal: "Fal.ai",
   replicate: "Replicate",
+  wiro: "Wiro",
 };
 
 export interface ModelCatalogSummary {

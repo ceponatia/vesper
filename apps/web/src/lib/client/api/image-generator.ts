@@ -83,6 +83,11 @@ export const imageGeneratorApi = {
         z.object({ run: imageGeneratorRunSchema }),
         `${IMAGE_GENERATOR_API_ROOT}/runs/${runId}/outputs/${index}/recover`,
       ),
+    retryWiroCleanup: (runId: string) =>
+      apiPost(
+        z.object({ run: imageGeneratorRunSchema }),
+        `${IMAGE_GENERATOR_API_ROOT}/runs/${runId}/wiro-cleanup`,
+      ),
     /** Hard-deletes the run and its hidden output. */
     remove: (runId: string) =>
       apiDelete(`${IMAGE_GENERATOR_API_ROOT}/runs/${runId}`),

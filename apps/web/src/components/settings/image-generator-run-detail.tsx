@@ -315,6 +315,7 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
   const detail = useAsyncData(() => imageGeneratorApi.runs.detail(runId), [runId]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [retryingWiroCleanup, setRetryingWiroCleanup] = useState(false);
   const [enlarged, setEnlarged] = useState<string | null>(null);
   // Several tiles may recover at once; only the recovering tile itself waits,
   // tracked by the output's own 1-based `index` rather than a single flag.
@@ -356,6 +357,10 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
 
   const chip = imageGeneratorStatusChip(run.status);
   const settled = run.status === "succeeded" || run.status === "failed";
+  const wiroCleanup = run.wiroCleanup;
+  const wiroRunRetained = wiroCleanup !== undefined && (
+    run.status === "running" || wiroCleanup.pending > 0 || wiroCleanup.held > 0
+  );
   const versionsDisagree = providerVersionsDisagree(run.requestedVersionId, run.executedVersionId);
   const versionUndisclosed = run.requestedVersionId !== null && isUndisclosedProviderVersion(run.executedVersionId);
   const controls = controlEntries(run.controls);
@@ -406,6 +411,18 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
     toast.push(imageGeneratorRecoveredToast);
   };
 
+  const retryCleanup = async () => {
+    setRetryingWiroCleanup(true);
+    const result = await imageGeneratorApi.runs.retryWiroCleanup(run.id);
+    setRetryingWiroCleanup(false);
+    if (!result.ok || (result.data.run.wiroCleanup?.pending ?? 0) > 0) {
+      toast.push({ title: "Wiro file cleanup is still pending", tone: "error" });
+    } else {
+      toast.push({ title: "Wiro confirmed file deletion", tone: "success" });
+    }
+    detail.reload({ silent: true });
+  };
+
   const duplicate = () => {
     toast.push({
       title: "Form pre-filled",
@@ -444,7 +461,7 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
         <BackButton onBack={onBack} />
         <div className="flex items-center gap-2">
           {settled ? <Button size="sm" onClick={duplicate}>Duplicate</Button> : null}
-          <Button size="sm" variant="quiet" onClick={() => setConfirmDelete(true)}>
+          <Button size="sm" variant="quiet" disabled={wiroRunRetained} onClick={() => setConfirmDelete(true)}>
             Delete run
           </Button>
         </div>
@@ -469,6 +486,24 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
           created {instantText(run.createdAt)} · started {instantText(run.startedAt)} · finished{" "}
           {instantText(run.finishedAt)}
         </p>
+        {settled && wiroCleanup ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-paper-300">
+            {wiroCleanup.pending > 0 ? (
+              <>
+                <span>Wiro file deletion is pending. Saved images are available below.</span>
+                <Button size="sm" busy={retryingWiroCleanup} onClick={() => void retryCleanup()}>
+                  Retry Wiro cleanup
+                </Button>
+              </>
+            ) : null}
+            {wiroCleanup.held > 0 ? (
+              <span>Vesper kept the Wiro task files for outputs it could not import.</span>
+            ) : null}
+            {wiroCleanup.pending === 0 && wiroCleanup.held === 0 && run.status === "succeeded" ? (
+              <span>Wiro confirmed file deletion.</span>
+            ) : null}
+          </div>
+        ) : null}
       </header>
 
       <div className="mb-6 grid gap-3 sm:grid-cols-3">

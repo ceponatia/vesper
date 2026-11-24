@@ -26,11 +26,14 @@ import {
   type ImageGeneratorUpload,
   imageGeneratorUploadSourceSchema,
 } from "@/contracts/images/image-generator-upload";
+import { imageModelProvider } from "@vesper/image-models";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { parseOr, parseOrNull } from "@/lib/parse";
+import { loadWiroGeneratorModels } from "../ai";
 import { db, imageGeneratorRuns, images } from "../db";
 import { deleteOwnedImages, purgeImagesWhere } from "./asset-deletion";
 import { imageMeta } from "./asset-storage";
+import { generatorRunDeletable, wiroCleanupSummary } from "./image-generator-wiro-cleanup";
 import { loadImageModel } from "./models";
 import { undeliveredRenderOutput } from "./paid-output";
 
@@ -92,9 +95,11 @@ const storedAttemptListSchema = z.array(storedAttemptSchema);
  * travel — every Generator surface is owner-scoped by its route.
  */
 export function toWireImageGeneratorRun(row: ImageGeneratorRunRow, sink?: DiagnosticSink): ImageGeneratorRun {
+  const wiroCleanup = wiroCleanupSummary(row);
   return {
     id: row.id,
     status: row.status,
+    ...(wiroCleanup ? { wiroCleanup } : {}),
     modelSlug: row.modelSlug,
     requestedVersionId: row.requestedVersionId,
     executedVersionId: row.executedVersionId,
@@ -365,7 +370,9 @@ export async function createImageGeneratorRun(
   input: CreateImageGeneratorRunInput,
 ): Promise<CreateImageGeneratorRunResult> {
   const { ownerId, request, sink } = input;
-  const model = await loadImageModel(request.modelId);
+  const model = imageModelProvider(request.modelId) === "wiro"
+    ? (await loadWiroGeneratorModels()).find(({ id }) => id === request.modelId)
+    : await loadImageModel(request.modelId);
   if (!model) {
     sink?.push(
       diag("warn", "image_generator.model_missing", "no registered image model matches the requested id", {
@@ -497,7 +504,7 @@ export async function settleGeneratorRunFailed(
       failureCode,
       error: message.slice(0, 2000),
       finishedAt: new Date(),
-      ...(extras.meta ? { meta: generatorRunMeta(row, extras.meta) } : {}),
+      ...(extras.meta ? { meta: mergeWiroRunMeta(row, extras.meta) } : {}),
     })
     .where(
       and(
@@ -507,6 +514,13 @@ export async function settleGeneratorRunFailed(
       ),
     );
   return { runId: row.id, status: "failed", failureCode, providerOutcome: extras.providerOutcome ?? null };
+}
+
+/** Keep the private Wiro task map written after the run was loaded. */
+export function mergeWiroRunMeta(row: ImageGeneratorRunRow, written: Record<string, unknown>) {
+  return imageModelProvider(row.modelSlug) === "wiro"
+    ? sql`${imageGeneratorRuns.meta} || ${JSON.stringify(written)}::jsonb`
+    : generatorRunMeta(row, written);
 }
 
 export interface DeleteImageGeneratorRunResult {
@@ -566,7 +580,7 @@ export async function deleteImageGeneratorRuns(
       meta: imageGeneratorRuns.meta,
     })
     .from(imageGeneratorRuns)
-    .where(and(inArray(imageGeneratorRuns.id, ids), eq(imageGeneratorRuns.ownerId, ownerId)));
+    .where(and(inArray(imageGeneratorRuns.id, ids), eq(imageGeneratorRuns.ownerId, ownerId), generatorRunDeletable()));
   if (owned.length === 0) return { deleted: 0, outputImagesRemoved: 0 };
 
   const ownedIds = owned.map((row) => row.id);
@@ -575,7 +589,7 @@ export async function deleteImageGeneratorRuns(
 
   const removed = await db()
     .delete(imageGeneratorRuns)
-    .where(and(inArray(imageGeneratorRuns.id, ownedIds), eq(imageGeneratorRuns.ownerId, ownerId)))
+    .where(and(inArray(imageGeneratorRuns.id, ownedIds), eq(imageGeneratorRuns.ownerId, ownerId), generatorRunDeletable()))
     .returning({ resultImageId: imageGeneratorRuns.resultImageId, meta: imageGeneratorRuns.meta });
 
   // A render that settled BETWEEN the read above and this delete attached
