@@ -55,6 +55,7 @@ import { STAGED_AGE_REFUSAL, STAGED_PROGRAM_UNBOUND } from "./image-lab-staged";
 import {
   deleteImageLabExperiment,
   getImageLabExperimentDetail,
+  LAB_PROFILE_UNAVAILABLE,
   listImageLabExperiments,
   recordImageLabVerdict,
 } from "./image-lab-store";
@@ -1019,8 +1020,8 @@ describe.skipIf(!ready)("image lab experiment runs", () => {
 
       expect(payload.providerOutcome).toBeNull();
       expect(experiment?.status).toBe("failed");
-      expect(experiment?.failureCode).toBe(imageLabDiagnosticCode("profile_unavailable"));
-      expect(codes(sink)).toContain(imageLabDiagnosticCode("profile_unavailable"));
+      expect(experiment?.failureCode).toBe(LAB_PROFILE_UNAVAILABLE);
+      expect(codes(sink)).toContain(LAB_PROFILE_UNAVAILABLE);
       expect(captured).toHaveLength(0);
     } finally {
       await db().update(imageModels).set({ forImageLab: true }).where(eq(imageModels.id, PINNED_MODEL_ID));
@@ -1403,7 +1404,7 @@ describe.skipIf(!ready)("image lab experiment runs", () => {
 
       expect(payload.providerOutcome).toBeNull();
       expect(experiment?.status).toBe("failed");
-      expect(experiment?.failureCode).toBe(imageLabDiagnosticCode("profile_unavailable"));
+      expect(experiment?.failureCode).toBe(LAB_PROFILE_UNAVAILABLE);
       expect(experiment?.profileId).toBe(offered.profile.id);
       expect(experiment?.modelSlug).toBe(offered.model.slug);
       expect(captured).toHaveLength(0);
