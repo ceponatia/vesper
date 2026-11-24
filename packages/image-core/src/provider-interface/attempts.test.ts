@@ -35,6 +35,8 @@ const model = (overrides: Partial<ImageModel> = {}): ImageModel => ({
   forPortrait: false,
   forVariant: true,
   forScene: true,
+  forImageGenerator: true,
+  forImageLab: true,
   builtin: true,
   sort: 20,
   ...overrides,
