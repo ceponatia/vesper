@@ -26,7 +26,7 @@ const createSchema = z.object({
   /** `owner/name`, optionally `owner/name:version` to pin. */
   slug: z.string().trim().min(3).max(200),
   label: z.string().trim().max(120).optional(),
-  surfaces: z.array(z.enum(imageModelSurfaces)).max(3).default([]),
+  surfaces: z.array(z.enum(imageModelSurfaces)).max(imageModelSurfaces.length).optional(),
   /** Overrides the probe's prose-derived starting value. */
   maxReferences: z.number().int().min(0).max(64).optional(),
 });
@@ -40,6 +40,7 @@ export const POST = withOwnerAdmin(async (_user, req: NextRequest) => {
   const body = await readBody(req, createSchema);
   if (!body.ok) return body.response;
   const { slug, surfaces } = body.value;
+  const selectedSurfaces = surfaces ?? [];
   if (imageModelProvider(slug) === "fal") {
     return jsonError("image_model.provider_retired", "Fal image models are retired", 400);
   }
@@ -100,9 +101,13 @@ export const POST = withOwnerAdmin(async (_user, req: NextRequest) => {
     referenceTransport: "file" as const,
     // The operator's own starting cap wins over the probe's prose-derived guess.
     maxReferences: body.value.maxReferences ?? probe.maxReferences,
-    forPortrait: surfaces.includes("portrait"),
-    forVariant: surfaces.includes("variant"),
-    forScene: surfaces.includes("scene"),
+    forPortrait: selectedSurfaces.includes("portrait"),
+    forVariant: selectedSurfaces.includes("variant"),
+    forScene: selectedSurfaces.includes("scene"),
+    // Older callers omit `surfaces`; preserve their historical access to both
+    // admin benches. An explicit array is authoritative, including an empty one.
+    forImageGenerator: surfaces === undefined || selectedSurfaces.includes("imageGenerator"),
+    forImageLab: surfaces === undefined || selectedSurfaces.includes("imageLab"),
     builtin: false,
     // New rows sort after the seeded set, whose sorts are 10..60.
     sort: 100,

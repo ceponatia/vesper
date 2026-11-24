@@ -73,6 +73,8 @@ const patchSchema = z.object({
   forPortrait: z.boolean().optional(),
   forVariant: z.boolean().optional(),
   forScene: z.boolean().optional(),
+  forImageGenerator: z.boolean().optional(),
+  forImageLab: z.boolean().optional(),
   sort: z.number().int().min(0).max(9999).optional(),
   /**
    * Owner-CURATED, never re-probed: the stored list is the probe's menu minus
