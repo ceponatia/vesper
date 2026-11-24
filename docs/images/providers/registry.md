@@ -23,6 +23,15 @@ selected row's active probe.
 so adding a timestamp forces a date-serialization decision no consumer needs until the admin
 version card shows "capabilities changed at".
 
+## Admin tool availability
+
+Each model has independent **Image Generator** and **Image Lab** switches in Image models.
+Models already in the registry start enabled for both tools. When registering a model in the
+admin form, select the tools that should offer it.
+
+A disabled model is unavailable for new executions in that tool. Saved runs and experiments keep
+their recorded model and version. Task profiles continue to control player-facing use.
+
 ## Model picker labels
 
 The Image Generator displays model labels as `Name (Provider)`. The shared

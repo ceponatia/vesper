@@ -48,6 +48,8 @@ All experiment kinds dispatch through `apps/web/src/server/images/image-lab-run.
 
 ## Model/version behavior at a glance
 
+Models must be enabled for Image Lab. See [admin tool availability](../images/providers/registry.md#admin-tool-availability).
+
 For the model-selecting kinds the create form uses a registry-backed Model picker. `Default` keeps the experiment kind's normal model choice, registered pinnable rows can be selected directly, and `Other` accepts an alternate provider-path spelling. Rows that cannot supply an exact version pin are visible but disabled.
 
 The Model slot does **not** mean the same thing for every experiment kind:

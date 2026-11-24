@@ -15,6 +15,9 @@ Everything starts unset: the provider's own defaults rule until the admin explic
 
 ## Model and LoRA names in the pickers
 
+The model must be enabled for this bench in Image models. See
+[admin tool availability](../images/providers/registry.md#admin-tool-availability).
+
 The Model select, selected request summary, and run views use the shared
 [model label format](../images/providers/registry.md#model-picker-labels).
 The model ID stays the option value, and the select disables rows without a runnable pinned version.
