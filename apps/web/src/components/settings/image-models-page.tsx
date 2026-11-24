@@ -42,6 +42,7 @@ export function ImageModelsPage() {
   const addTriggerRef = useRef<HTMLButtonElement>(null);
   const detailTriggerRef = useRef<HTMLButtonElement>(null);
   const detailActionTriggerRef = useRef<HTMLElement>(null);
+  const catalogScrollTop = useRef(0);
 
   const [catalogTab, setCatalogTab] = useState<CatalogTab>("models");
   const [search, setSearch] = useState("");
@@ -77,11 +78,17 @@ export function ImageModelsPage() {
   const restoreFocus = (element: HTMLElement | null) => {
     requestAnimationFrame(() => element?.focus({ preventScroll: true }));
   };
+  const returnToCatalog = (trigger: HTMLElement | null) => {
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: catalogScrollTop.current, behavior: "instant" });
+      trigger?.focus({ preventScroll: true });
+    });
+  };
   const closeDetail = () => {
     if (profileSaving) return;
     setPendingDelete(null);
     setSelectedModelId(null);
-    restoreFocus(detailTriggerRef.current);
+    returnToCatalog(detailTriggerRef.current);
   };
   const closeAdd = () => {
     setAddOpen(false);
@@ -149,7 +156,7 @@ export function ImageModelsPage() {
     const removed = pendingDelete;
     setPendingDelete(null);
     setSelectedModelId(null);
-    restoreFocus(addTriggerRef.current);
+    returnToCatalog(addTriggerRef.current);
     toast.push({ title: `${removed.label} removed`, tone: "success" });
     registry.reload({ silent: true });
   };
@@ -223,6 +230,7 @@ export function ImageModelsPage() {
             <Button
               variant="primary"
               onClick={(event) => {
+                catalogScrollTop.current = window.scrollY;
                 addTriggerRef.current = event.currentTarget;
                 setAddError(null);
                 setAddOpen(true);
@@ -244,6 +252,7 @@ export function ImageModelsPage() {
                   type="button"
                   aria-haspopup="dialog"
                   onClick={(event) => {
+                    catalogScrollTop.current = window.scrollY;
                     detailTriggerRef.current = event.currentTarget;
                     setSelectedModelId(model.id);
                   }}
