@@ -27,6 +27,7 @@ import {
 import { useAsyncData } from "@/components/hooks/use-async";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -156,7 +157,7 @@ export function ImageModelProfilesSection({
     <div className="mt-3 border-t border-ink-600/60 pt-3">
       <div className="flex items-center justify-between gap-3">
         <h4 className="text-[11px] font-medium tracking-wide text-paper-400 uppercase">Profiles</h4>
-        {editing === null ? (
+        {editing === null && profiles.length > 0 ? (
           <Button size="sm" variant="quiet" onClick={() => setEditing("new")}>
             Add profile
           </Button>
@@ -186,8 +187,9 @@ export function ImageModelProfilesSection({
                   <span className="text-sm text-paper-200">{profile.label}</span>
                   <code className="text-[11px] text-paper-600">{profile.key}</code>
                   {profile.builtin ? <Tag>built-in</Tag> : null}
-                  {profile.isDefault ? <Tag tone="ok">{profile.task} default</Tag> : null}
-                  {profile.enabled ? null : <Tag>switched off</Tag>}
+                  <Tag tone="accent">{TASK_LABELS[profile.task]}</Tag>
+                  <Tag tone={profile.enabled ? "ok" : "default"}>{profile.enabled ? "enabled" : "switched off"}</Tag>
+                  {profile.isDefault ? <Tag tone="ok">default</Tag> : null}
                 </div>
                 <p className="mt-0.5 text-[11px] text-paper-600">{profileSummary(profile)}</p>
               </div>
@@ -212,9 +214,17 @@ export function ImageModelProfilesSection({
           </div>
         ))}
         {profiles.length === 0 ? (
-          <p className="text-[11px] text-paper-600">
-            No profiles. Without one, no task can choose this model — resolution only runs on profiles.
-          </p>
+          <div className="rounded-card border border-dashed border-ink-600 px-4 py-4">
+            <p className="text-sm text-paper-300">No profiles yet</p>
+            <p className="mt-1 text-xs leading-relaxed text-paper-500">
+              Add the first profile to tell Vesper which task this model serves and how it should render.
+            </p>
+            {editing === null ? (
+              <Button className="mt-3" size="sm" variant="primary" onClick={() => setEditing("new")}>
+                Add first profile
+              </Button>
+            ) : null}
+          </div>
         ) : null}
       </div>
 
@@ -476,7 +486,7 @@ function ImageModelProfileForm({
           </Field>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Timeout (seconds)" hint={TIMEOUT_HINT}>
             {(id) => (
               <Input
@@ -490,37 +500,40 @@ function ImageModelProfileForm({
               />
             )}
           </Field>
-          <Field label="Seed policy" hint="A policy, never a stored number — a stored seed would be a pin.">
-            {(id) => (
-              <Select id={id} value={seedPolicy} onChange={(e) => setSeedPolicy(e.target.value as ImageSeedPolicy)}>
-                {imageSeedPolicies.map((entry) => (
-                  <option key={entry} value={entry}>
-                    {entry}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
           <NumberField label="Sort" hint="Picker order; seeded rows use 10–60." value={sort} placeholder="unset" onChange={setSort} />
         </div>
 
-        <Field
-          label="Reference policy (JSON)"
-          hint="Allowed/required roles, role order, per-role caps, identity strategy. Blank is the inert policy. Validated before save."
-        >
-          {(id) => (
-            <Textarea
-              id={id}
-              rows={4}
-              value={policyText}
-              spellCheck={false}
-              placeholder={'{ "allowedRoles": ["identity", "location"], "roleOrder": ["identity", "location"] }'}
-              onChange={(e) => setPolicyText(e.target.value)}
-            />
-          )}
-        </Field>
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          <CheckOption
+            label="Enabled"
+            checked={enabled}
+            title="A switched-off profile leaves every picker; stored picks degrade to the task default"
+            onToggle={() => setEnabled(!enabled)}
+          />
+          <CheckOption
+            label={`Global default for ${TASK_LABELS[task]}`}
+            checked={isDefault}
+            title="At most one enabled default per task — saving a second is refused until the first is unticked"
+            onToggle={() => setIsDefault(!isDefault)}
+          />
+        </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <Disclosure
+          title="Render tuning"
+          description="Optional controls for the request this profile sends. Leave fields unset to use the lane or provider default."
+        >
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Seed policy" hint="A policy, never a stored number — a stored seed would be a pin.">
+              {(id) => (
+                <Select id={id} value={seedPolicy} onChange={(e) => setSeedPolicy(e.target.value as ImageSeedPolicy)}>
+                  {imageSeedPolicies.map((entry) => (
+                    <option key={entry} value={entry}>
+                      {entry}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
           <NumberField label="Guidance" value={guidance} step={0.1} placeholder="unset" onChange={setGuidance} />
           <NumberField label="Steps" value={steps} placeholder="unset" onChange={setSteps} />
           <NumberField
@@ -642,36 +655,43 @@ function ImageModelProfileForm({
           />
         </div>
 
-        <Field
-          label="Provider overrides (JSON, advanced)"
-          hint="Raw provider input fields merged last. Keys are validated against this model's probed field list — an unprobed model refuses all of them (re-probe first), and reserved fields (prompt, references, aspect, version, safety) are never writable."
-        >
-          {(id) => (
-            <Textarea
-              id={id}
-              rows={3}
-              value={overridesText}
-              spellCheck={false}
-              placeholder={'{ "go_fast": true }'}
-              onChange={(e) => setOverridesText(e.target.value)}
-            />
-          )}
-        </Field>
+        </Disclosure>
 
-        <div className="flex flex-wrap gap-x-6 gap-y-2">
-          <CheckOption
-            label="Enabled"
-            checked={enabled}
-            title="A switched-off profile leaves every picker; stored picks degrade to the task default"
-            onToggle={() => setEnabled(!enabled)}
-          />
-          <CheckOption
-            label={`Global default for ${TASK_LABELS[task]}`}
-            checked={isDefault}
-            title="At most one enabled default per task — saving a second is refused until the first is unticked"
-            onToggle={() => setIsDefault(!isDefault)}
-          />
-        </div>
+        <Disclosure
+          title="Advanced JSON"
+          description="Rarely changed policy and provider fields. Both are parsed before save and validated again by the server."
+        >
+          <Field
+            label="Reference policy (JSON)"
+            hint="Allowed/required roles, role order, per-role caps, identity strategy. Blank is the inert policy."
+          >
+            {(id) => (
+              <Textarea
+                id={id}
+                rows={4}
+                value={policyText}
+                spellCheck={false}
+                placeholder={'{ "allowedRoles": ["identity", "location"], "roleOrder": ["identity", "location"] }'}
+                onChange={(e) => setPolicyText(e.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            label="Provider overrides (JSON)"
+            hint="Raw provider input fields merged last. Keys are validated against this model's probed field list — an unprobed model refuses all of them (re-probe first), and reserved fields (prompt, references, aspect, version, safety) are never writable."
+          >
+            {(id) => (
+              <Textarea
+                id={id}
+                rows={3}
+                value={overridesText}
+                spellCheck={false}
+                placeholder={'{ "go_fast": true }'}
+                onChange={(e) => setOverridesText(e.target.value)}
+              />
+            )}
+          </Field>
+        </Disclosure>
 
         {error !== null ? (
           <p className="text-xs text-danger-300" role="alert">
@@ -679,7 +699,7 @@ function ImageModelProfileForm({
           </p>
         ) : null}
 
-        <div className="flex items-center gap-3">
+        <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 -mx-1 mt-4 flex items-center gap-3 rounded-t-card border-t border-ink-600 bg-ink-900/95 px-4 py-3 backdrop-blur md:bottom-0">
           <Button
             variant="primary"
             busy={saving}
