@@ -38,6 +38,14 @@ import { ImageModelVersionPanel } from "./image-model-version-panel";
 
 export type ImageModelPatchBody = Parameters<typeof adminImageModelsApi.update>[1];
 
+const SURFACE_FIELDS = {
+  portrait: "forPortrait",
+  variant: "forVariant",
+  scene: "forScene",
+  imageGenerator: "forImageGenerator",
+  imageLab: "forImageLab",
+} as const satisfies Record<ImageModelSurface, keyof ImageModel & keyof ImageModelPatchBody>;
+
 export function ModelRow({
   model,
   profiles,
@@ -55,15 +63,12 @@ export function ModelRow({
   /** Silent registry refetch (profile CRUD, version activation). */
   onChanged: () => void;
 }) {
-  const enabled: Record<ImageModelSurface, boolean> = {
-    portrait: model.forPortrait,
-    variant: model.forVariant,
-    scene: model.forScene,
-  };
   const capable: Record<ImageModelSurface, boolean> = {
     portrait: model.canGenerate,
     variant: model.canEdit,
     scene: model.canEdit,
+    imageGenerator: true,
+    imageLab: true,
   };
 
   return (
@@ -120,15 +125,9 @@ export function ModelRow({
           >
             <input
               type="checkbox"
-              checked={enabled[surface.key]}
+              checked={model[SURFACE_FIELDS[surface.key]]}
               disabled={!capable[surface.key] || busy}
-              onChange={() =>
-                onPatch({
-                  ...(surface.key === "portrait" ? { forPortrait: !model.forPortrait } : {}),
-                  ...(surface.key === "variant" ? { forVariant: !model.forVariant } : {}),
-                  ...(surface.key === "scene" ? { forScene: !model.forScene } : {}),
-                })
-              }
+              onChange={(event) => onPatch({ [SURFACE_FIELDS[surface.key]]: event.target.checked })}
               className="accent-accent-500"
             />
             {surface.label}

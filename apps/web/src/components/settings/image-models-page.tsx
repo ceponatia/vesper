@@ -73,7 +73,7 @@ export function ImageModelsPage() {
     setSlug("");
     toast.push({
       title: `Added ${result.data.model.label}`,
-      description: "It has no profiles yet — nothing offers a model without one. Add a profile on its card.",
+      description: "To use it for player-facing tasks, add a profile on its card.",
       tone: "success",
     });
     registry.reload({ silent: true });
