@@ -185,7 +185,7 @@ export function ImageModelProfilesSection({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm text-paper-200">{profile.label}</span>
-                  <code className="text-[11px] text-paper-600">{profile.key}</code>
+                  <code className="break-all text-[11px] text-paper-600">{profile.key}</code>
                   {profile.builtin ? <Tag>built-in</Tag> : null}
                   <Tag tone="accent">{TASK_LABELS[profile.task]}</Tag>
                   <Tag tone={profile.enabled ? "ok" : "default"}>{profile.enabled ? "enabled" : "switched off"}</Tag>
@@ -534,127 +534,126 @@ function ImageModelProfileForm({
                 </Select>
               )}
             </Field>
-          <NumberField label="Guidance" value={guidance} step={0.1} placeholder="unset" onChange={setGuidance} />
-          <NumberField label="Steps" value={steps} placeholder="unset" onChange={setSteps} />
-          <NumberField
-            label="Edit strength"
-            hint="0–1; how far an edit may move from the source."
-            value={editStrength}
-            step={0.05}
-            placeholder="unset"
-            onChange={setEditStrength}
-          />
-          <Field label="Resolution tier" hint="Custom means the width/height pair is the request.">
-            {(id) => (
-              <Select
-                id={id}
-                value={resolution}
-                onChange={(e) => setResolution(e.target.value as "" | ImageResolutionTier)}
-              >
-                <option value="">unset</option>
-                {imageResolutionTiers.map((entry) => (
-                  <option key={entry} value={entry}>
-                    {entry}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <NumberField label="Width" value={width} placeholder="unset" onChange={setWidth} />
-          <NumberField label="Height" value={height} placeholder="unset" onChange={setHeight} />
-          <Field
-            label="Output shape"
-            hint={
-              ratioOptions.length === 0
-                ? "This model offers no ratio-shaped enum, so only the lane default applies."
-                : "Overrides the lane's own request (every portrait, scene, item or location this profile renders), not just the task default — set it only when this profile's width/height pair is the intended shape."
-            }
-          >
-            {(id) => (
-              <Select id={id} value={aspectRatio} onChange={(e) => setAspectRatio(e.target.value)}>
-                <option value="">Lane default</option>
-                {ratioOptions.map((entry) => (
-                  <option key={entry.value} value={entry.value}>
-                    {entry.label}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-        </div>
+            <NumberField label="Guidance" value={guidance} step={0.1} placeholder="unset" onChange={setGuidance} />
+            <NumberField label="Steps" value={steps} placeholder="unset" onChange={setSteps} />
+            <NumberField
+              label="Edit strength"
+              hint="0–1; how far an edit may move from the source."
+              value={editStrength}
+              step={0.05}
+              placeholder="unset"
+              onChange={setEditStrength}
+            />
+            <Field label="Resolution tier" hint="Custom means the width/height pair is the request.">
+              {(id) => (
+                <Select
+                  id={id}
+                  value={resolution}
+                  onChange={(e) => setResolution(e.target.value as "" | ImageResolutionTier)}
+                >
+                  <option value="">unset</option>
+                  {imageResolutionTiers.map((entry) => (
+                    <option key={entry} value={entry}>
+                      {entry}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <NumberField label="Width" value={width} placeholder="unset" onChange={setWidth} />
+            <NumberField label="Height" value={height} placeholder="unset" onChange={setHeight} />
+            <Field
+              label="Output shape"
+              hint={
+                ratioOptions.length === 0
+                  ? "This model offers no ratio-shaped enum, so only the lane default applies."
+                  : "Overrides the lane's own request (every portrait, scene, item or location this profile renders), not just the task default — set it only when this profile's width/height pair is the intended shape."
+              }
+            >
+              {(id) => (
+                <Select id={id} value={aspectRatio} onChange={(e) => setAspectRatio(e.target.value)}>
+                  <option value="">Lane default</option>
+                  {ratioOptions.map((entry) => (
+                    <option key={entry.value} value={entry.value}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Fast mode" hint="Off is a request: several wrappers default their accelerated path on.">
-            {(id) => (
-              <Select
-                id={id}
-                value={fastMode}
-                onChange={(e) => setFastMode(e.target.value as ImageProfileBooleanField)}
-              >
-                <option value="">unset</option>
-                <option value="on">on</option>
-                <option value="off">off</option>
-              </Select>
-            )}
-          </Field>
-          <Field label="Thinking mode" hint="Sent only when the model's probed bindings carry it.">
-            {(id) => (
-              <Select
-                id={id}
-                value={thinkingMode}
-                onChange={(e) => setThinkingMode(e.target.value as ImageProfileBooleanField)}
-              >
-                <option value="">unset</option>
-                <option value="on">on</option>
-                <option value="off">off</option>
-              </Select>
-            )}
-          </Field>
-        </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Fast mode" hint="Off is a request: several wrappers default their accelerated path on.">
+              {(id) => (
+                <Select
+                  id={id}
+                  value={fastMode}
+                  onChange={(e) => setFastMode(e.target.value as ImageProfileBooleanField)}
+                >
+                  <option value="">unset</option>
+                  <option value="on">on</option>
+                  <option value="off">off</option>
+                </Select>
+              )}
+            </Field>
+            <Field label="Thinking mode" hint="Sent only when the model's probed bindings carry it.">
+              {(id) => (
+                <Select
+                  id={id}
+                  value={thinkingMode}
+                  onChange={(e) => setThinkingMode(e.target.value as ImageProfileBooleanField)}
+                >
+                  <option value="">unset</option>
+                  <option value="on">on</option>
+                  <option value="off">off</option>
+                </Select>
+              )}
+            </Field>
+          </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="LoRA" hint="A library row; compatibility is judged at render time.">
-            {(id) => (
-              <Select id={id} value={loraId} onChange={(e) => setLoraId(e.target.value)}>
-                <option value="">none</option>
-                {(loras.data ?? []).map((lora) => (
-                  <option key={lora.id} value={lora.id}>
-                    {lora.label}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <NumberField
-            label="LoRA scale"
-            hint="Blank uses the row's default scale."
-            value={loraScale}
-            step={0.05}
-            placeholder="unset"
-            onChange={setLoraScale}
-          />
-        </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="LoRA" hint="A library row; compatibility is judged at render time.">
+              {(id) => (
+                <Select id={id} value={loraId} onChange={(e) => setLoraId(e.target.value)}>
+                  <option value="">none</option>
+                  {(loras.data ?? []).map((lora) => (
+                    <option key={lora.id} value={lora.id}>
+                      {lora.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <NumberField
+              label="LoRA scale"
+              hint="Blank uses the row's default scale."
+              value={loraScale}
+              step={0.05}
+              placeholder="unset"
+              onChange={setLoraScale}
+            />
+          </div>
 
-        <div className="space-y-2">
-          <Field label="Negative prompt" hint="Stored default; sent only where the model binds one.">
-            {(id) => (
-              <Textarea
-                id={id}
-                rows={2}
-                maxLength={2000}
-                value={negativePrompt}
-                onChange={(e) => setNegativePrompt(e.target.value)}
-              />
-            )}
-          </Field>
-          <CheckOption
-            label="Send an empty negative prompt"
-            checked={clearNegativePrompt}
-            title="Applies when the box above is empty: sends an empty value, which CLEARS a wrapper's own negative default, instead of leaving the control unset"
-            onToggle={() => setClearNegativePrompt(!clearNegativePrompt)}
-          />
-        </div>
-
+          <div className="space-y-2">
+            <Field label="Negative prompt" hint="Stored default; sent only where the model binds one.">
+              {(id) => (
+                <Textarea
+                  id={id}
+                  rows={2}
+                  maxLength={2000}
+                  value={negativePrompt}
+                  onChange={(e) => setNegativePrompt(e.target.value)}
+                />
+              )}
+            </Field>
+            <CheckOption
+              label="Send an empty negative prompt"
+              checked={clearNegativePrompt}
+              title="Applies when the box above is empty: sends an empty value, which CLEARS a wrapper's own negative default, instead of leaving the control unset"
+              onToggle={() => setClearNegativePrompt(!clearNegativePrompt)}
+            />
+          </div>
         </Disclosure>
 
         <Disclosure
@@ -693,22 +692,23 @@ function ImageModelProfileForm({
           </Field>
         </Disclosure>
 
-        {error !== null ? (
-          <p className="text-xs text-danger-300" role="alert">
-            {error}
-          </p>
-        ) : null}
-
-        <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 -mx-1 mt-4 flex items-center gap-3 rounded-t-card border-t border-ink-600 bg-ink-900/95 px-4 py-3 backdrop-blur md:bottom-0">
-          <Button
-            variant="primary"
-            busy={saving}
-            disabled={label.trim() === "" || key.trim() === ""}
-            onClick={() => void save()}
-          >
-            {profile === null ? "Add profile" : "Save changes"}
-          </Button>
-          <Button onClick={onCancel}>Cancel</Button>
+        <div className="sticky bottom-0 z-30 -mx-1 mt-4 rounded-t-card border-t border-ink-600 bg-ink-900/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+          {error !== null ? (
+            <p className="mb-2 text-xs text-danger-300" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex items-center gap-3">
+            <Button
+              variant="primary"
+              busy={saving}
+              disabled={label.trim() === "" || key.trim() === ""}
+              onClick={() => void save()}
+            >
+              {profile === null ? "Add profile" : "Save changes"}
+            </Button>
+            <Button onClick={onCancel}>Cancel</Button>
+          </div>
         </div>
       </div>
     </div>
