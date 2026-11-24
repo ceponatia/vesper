@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useAsyncData } from "@/components/hooks/use-async";
+import { useDebouncedValue } from "@/components/hooks/use-debounced-value";
 import { useIsAdmin } from "@/components/hooks/use-is-admin";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
@@ -11,7 +12,7 @@ import { EntityImage } from "@/components/ui/entity-image";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { engineComparisonApi } from "@/lib/api-engine-comparison";
-import { charactersApi, chatPresetsApi, chatsApi, type ApiResult, type CharacterSummary, type ChatPreset } from "@/lib/client/api";
+import { charactersApi, chatPresetsApi, chatsApi, type ApiResult, type CharacterSummary } from "@/lib/client/api";
 
 /** Roster cap — mirrors the server's MAX_CHAT_PARTICIPANTS; 2–4 is the typical roster. */
 const MAX_PICKS = 4;
@@ -37,12 +38,28 @@ export function NewChatDialog({
   /** Pre-picked character; omitted ⇒ the dialog shows a character picker. */
   characterId?: string;
 }) {
-  const router = useRouter();
   const isAdmin = useIsAdmin();
+  // Closing unmounts the draft and cancels any pending search.
+  if (!open) return null;
+
+  return <NewChatDialogContents onClose={onClose} characterId={characterId} isAdmin={isAdmin} />;
+}
+
+function NewChatDialogContents({
+  onClose,
+  characterId,
+  isAdmin,
+}: {
+  onClose: () => void;
+  characterId?: string;
+  isAdmin: boolean;
+}) {
+  const router = useRouter();
   /** Selection order preserved — index 0 is the primary participant. */
   const [picked, setPicked] = useState<string[]>([]);
   const [filter, setFilter] = useState("");
-  const [search, setSearch] = useState(""); // debounced → server q
+  const debouncedFilter = useDebouncedValue(filter, 250);
+  const search = debouncedFilter.trim();
   const [memory, setMemory] = useState<"shared" | "fresh">("shared");
   const [presetId, setPresetId] = useState("");
   const [title, setTitle] = useState("");
@@ -52,33 +69,15 @@ export function NewChatDialog({
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // The filter re-queries the server (name/tag + semantic match) instead of
-  // narrowing the capped first page — past LIST_LIMIT characters, a client-only
-  // filter can't see rows that never loaded.
-  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    return () => {
-      if (searchTimer.current) clearTimeout(searchTimer.current);
-    };
-  }, []);
-  const onFilter = (value: string) => {
-    setFilter(value);
-    if (searchTimer.current) clearTimeout(searchTimer.current);
-    searchTimer.current = setTimeout(() => setSearch(value.trim()), 250);
-  };
-
   const needsPicker = !characterId;
   const characters = useAsyncData(
     () =>
-      open && needsPicker
+      needsPicker
         ? charactersApi.list(search ? { q: search } : {})
         : Promise.resolve<ApiResult<CharacterSummary[]>>({ ok: true, data: [] }),
-    [open, needsPicker, search],
+    [needsPicker, search],
   );
-  const presets = useAsyncData(
-    () => (open ? chatPresetsApi.list() : Promise.resolve<ApiResult<ChatPreset[]>>({ ok: true, data: [] })),
-    [open],
-  );
+  const presets = useAsyncData(() => chatPresetsApi.list(), []);
   const selectedIds = characterId ? [characterId] : picked;
   const filtered = characters.data ?? [];
   const comparisonEligible = selectedIds.length === 1;
@@ -89,21 +88,8 @@ export function NewChatDialog({
     );
   };
 
-  const reset = () => {
-    setPicked([]);
-    setFilter("");
-    setSearch("");
-    setMemory("shared");
-    setPresetId("");
-    setTitle("");
-    setEngineComparison(false);
-    setCreatedChatId(null);
-    setError(null);
-  };
-
   const close = () => {
     if (creating) return;
-    reset();
     onClose();
   };
 
@@ -146,7 +132,7 @@ export function NewChatDialog({
 
   return (
     <Dialog
-      open={open}
+      open
       onClose={close}
       title="New conversation"
       footer={
@@ -169,7 +155,7 @@ export function NewChatDialog({
         {needsPicker ? (
           <div>
             <p className="mb-2 text-xs tracking-wide text-paper-500 uppercase">Who with? (up to {MAX_PICKS})</p>
-            <Input placeholder="Search characters…" value={filter} onChange={(e) => onFilter(e.target.value)} />
+            <Input placeholder="Search characters…" value={filter} onChange={(e) => setFilter(e.target.value)} />
             <div className="mt-2 grid max-h-56 grid-cols-4 gap-2 overflow-y-auto sm:grid-cols-6">
               {characters.loading ? (
                 <p className="col-span-full text-sm text-paper-500">Loading…</p>

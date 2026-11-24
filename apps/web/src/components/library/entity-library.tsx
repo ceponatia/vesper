@@ -19,6 +19,7 @@ import { parseOr } from "@/lib/parse";
 import { visibleTags } from "@/lib/tags";
 import { useForgeCharacter } from "@/components/characters/use-forge-character";
 import { useAsyncData } from "@/components/hooks/use-async";
+import { useDebouncedValue } from "@/components/hooks/use-debounced-value";
 import { usePollWhile } from "@/components/hooks/use-poll-while";
 import { PageContainer } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
@@ -452,7 +453,7 @@ export function EntityLibrary({ entity }: { entity: LibraryEntity }) {
   // One-time snapshot of the stored toolbar state, feeding the initializers below.
   const [stored] = useState(() => readStoredLibraryState(entity, config));
   const [query, setQuery] = useState(stored.query ?? "");
-  const [search, setSearch] = useState(stored.query ?? ""); // debounced
+  const search = useDebouncedValue(query, 300);
   const [tagSel, setTagSel] = useState<string[]>(stored.tagSel ?? []);
   const [tagPanel, setTagPanel] = useState(false);
   const [tagFilter, setTagFilter] = useState("");
@@ -476,22 +477,6 @@ export function EntityLibrary({ entity }: { entity: LibraryEntity }) {
     [entity, search, tagKey, scope, sort],
   );
   const { reload } = list;
-
-  // Debounce: schedule the search update on input. The timer lives in a ref —
-  // in state, two keystrokes between renders both read the stale value, so the
-  // first timeout never cleared (duplicate fetches; codebase-review A10) — and
-  // is cleared on unmount so no setSearch fires on a dead component.
-  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    return () => {
-      if (searchTimer.current) clearTimeout(searchTimer.current);
-    };
-  }, []);
-  const onQuery = (value: string) => {
-    setQuery(value);
-    if (searchTimer.current) clearTimeout(searchTimer.current);
-    searchTimer.current = setTimeout(() => setSearch(value), 300);
-  };
 
   // Switching buckets clears facet picks — a clothing category has no meaning
   // under Object, and stale invisible filters would silently empty the grid.
@@ -751,7 +736,7 @@ export function EntityLibrary({ entity }: { entity: LibraryEntity }) {
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Input
           value={query}
-          onChange={(e) => onQuery(e.target.value)}
+          onChange={(e) => setQuery(e.target.value)}
           placeholder={`Search ${config.title.toLowerCase()}…`}
           aria-label="Search"
           className="max-w-72"
