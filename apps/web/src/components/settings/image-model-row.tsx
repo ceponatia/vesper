@@ -74,7 +74,7 @@ export function ModelRow({
   /** Silent registry refetch (profile CRUD, version activation). */
   onChanged: () => void;
 }) {
-  const [tab, setTab] = useState<DetailTab>("overview");
+  const [tab, setTab] = useState<DetailTab>(() => profiles.length === 0 ? "profiles" : "overview");
   const tabPrefix = `image-model-${model.id}`;
   const capable: Record<ImageModelSurface, boolean> = {
     portrait: model.canGenerate,
