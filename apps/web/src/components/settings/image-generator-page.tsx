@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { adminImageModelsApi, imageGeneratorApi, meApi, type AdminImageRegistry } from "@/lib/client/api";
+import { adminImageModelsApi, imageGeneratorApi, meApi } from "@/lib/client/api";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { usePollWhile } from "@/components/hooks/use-poll-while";
 import { PageContainer } from "@/components/shell/app-shell";
@@ -40,13 +40,31 @@ const MAX_LIST_POLLS = 100;
 
 export function ImageGeneratorPage({ initialRunId }: { initialRunId?: string }) {
   const me = useAsyncData(() => meApi.get(), []);
+
+  if (me.loading && !me.data) {
+    return (
+      <PageContainer>
+        <Skeleton className="h-8 w-56" />
+      </PageContainer>
+    );
+  }
+
+  if (me.data?.role !== "admin") {
+    return (
+      <PageContainer>
+        <h1 className="prose-display text-2xl">Image generator</h1>
+        <p className="mt-2 text-sm text-paper-400">This page is only available to administrators.</p>
+      </PageContainer>
+    );
+  }
+
+  return <AdminImageGeneratorPage initialRunId={initialRunId} />;
+}
+
+function AdminImageGeneratorPage({ initialRunId }: { initialRunId: string | undefined }) {
   const runs = useAsyncData(() => imageGeneratorApi.runs.list(), []);
   const uploads = useAsyncData(() => imageGeneratorApi.uploads.list(), []);
-  const isAdmin = me.data?.role === "admin";
-  const models = useAsyncData<AdminImageRegistry>(
-    async () => isAdmin ? adminImageModelsApi.list() : { ok: true, data: { models: [], profiles: [] } },
-    [isAdmin],
-  );
+  const models = useAsyncData(() => adminImageModelsApi.list(), []);
 
   const [selectedRunId, setSelectedRunId] = useState<string | null>(initialRunId ?? null);
   // Bumped by every accepted create so the form remounts blank.
@@ -75,23 +93,6 @@ export function ImageGeneratorPage({ initialRunId }: { initialRunId?: string }) 
   const runRows = runs.data ?? [];
   const anyLive = runRows.some((run) => run.status === "pending" || run.status === "running");
   usePollWhile(anyLive, () => runs.reload({ silent: true }), POLL_MS, { maxPolls: MAX_LIST_POLLS });
-
-  if (me.loading && !me.data) {
-    return (
-      <PageContainer>
-        <Skeleton className="h-8 w-56" />
-      </PageContainer>
-    );
-  }
-
-  if (!isAdmin) {
-    return (
-      <PageContainer>
-        <h1 className="prose-display text-2xl">Image generator</h1>
-        <p className="mt-2 text-sm text-paper-400">This page is only available to administrators.</p>
-      </PageContainer>
-    );
-  }
 
   if (selectedRunId !== null) {
     return (
