@@ -270,13 +270,18 @@ export function ImageLabExperimentForm({
   // form: Default and Other both still work, and Other never depended on the
   // list — which is what keeps a registry outage from closing the bench.
   const registeredModels = models.data?.models ?? [];
+  const labModels = registeredModels.filter((model) => model.forImageLab);
   // The registry row a run would actually resolve, by the runner's own rule:
   // exact slug first, then the pinned and unpinned spellings of one slug
-  // (`resolveLabModel`). Asking it here means what the form says about a model
+  // (`resolvePinnedLabModel`). Asking it here means what the form says about a model
   // is what the runner will do with it — including for a pasted path, which is
   // how an admin learns the path is unregistered BEFORE submitting.
+  const exactModel = registeredModels.find((model) => model.slug === effectiveModelSlug);
+  // Exact spelling wins even when that row is disabled, then the registry's
+  // first same-base row wins exactly as before. Availability refuses that
+  // resolved row; it never changes which weights the typed path identifies.
   const resolvedModel =
-    registeredModels.find((model) => model.slug === effectiveModelSlug) ??
+    exactModel ??
     registeredModels.find(
       (model) => baseImageModelSlug(model.slug) === baseImageModelSlug(effectiveModelSlug),
     ) ??
@@ -291,7 +296,7 @@ export function ImageLabExperimentForm({
     // The unrunnable-row sentence appears only when there IS such a row. A
     // standing explanation of a condition nobody can see reads as a warning
     // about the model in the box.
-    return registeredModels.some((model) => pinnedImageModelVersion(model) === null)
+    return labModels.some((model) => pinnedImageModelVersion(model) === null)
       ? `${base} A row with no pinned version cannot run here — the lab pins an exact version before it spends.`
       : base;
   })();
@@ -462,7 +467,9 @@ export function ImageLabExperimentForm({
   // controls are not on screen, so a choice left over from another kind must
   // not hold the run on a box the admin cannot see.
   const ready =
-    kindReady && (isBaseline || modelChoice !== OTHER_MODEL_CHOICE || customModelSlug.trim() !== "");
+    kindReady &&
+    (isBaseline || modelChoice !== OTHER_MODEL_CHOICE || customModelSlug.trim() !== "") &&
+    (isBaseline || resolvedModel?.forImageLab !== false);
 
   const describeInput = (input: ImageLabInput): string => {
     if (control !== null && input.imageId === control.imageId) {
@@ -592,7 +599,7 @@ export function ImageLabExperimentForm({
                         options only (`[&>option]:bg-ink-850`), and a nested group would
                         render its rows unstyled. */}
                     <option value={DEFAULT_MODEL_CHOICE}>{`Default — ${blankModelDefault}`}</option>
-                    {registeredModels.map((model) => {
+                    {labModels.map((model) => {
                       // A row with no exact version to pin is refused by the runner
                       // before it spends (`resolvePinnedLabModel`), so it is offered
                       // as what it is — visible, named, and unselectable — rather
@@ -618,6 +625,10 @@ export function ImageLabExperimentForm({
                     resolvedModel === null ? (
                       <p className="text-xs text-danger-300" role="alert">
                         {`No registered model matches ${effectiveModelSlug} — the run is refused before it spends.`}
+                      </p>
+                    ) : !resolvedModel.forImageLab ? (
+                      <p className="text-xs text-danger-300" role="alert">
+                        {`${resolvedModel.slug} is disabled for Image Lab — choose an enabled model to run.`}
                       </p>
                     ) : resolvedModel.operatorWarning ? (
                       <p className="text-xs text-paper-500" title={resolvedModel.operatorWarning}>

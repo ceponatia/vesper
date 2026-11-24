@@ -53,7 +53,7 @@ export async function runControlProbe(row: ImageLabExperimentRow, sink?: Diagnos
 
   const resolved = await resolvePinnedLabModel(row.modelSlug, "a probe", sink);
   if (!resolved.ok) {
-    return await settleFailed(row, labFailure("version_unpinned"), resolved.message, sink);
+    return await settleFailed(row, resolved.code, resolved.message, sink);
   }
   const { model, versionId } = resolved;
 
@@ -229,7 +229,7 @@ export async function runControlled(
 
   const resolved = await resolvePinnedLabModel(row.modelSlug, "a controlled experiment", sink);
   if (!resolved.ok) {
-    return await settleFailed(row, labFailure("version_unpinned"), resolved.message, sink);
+    return await settleFailed(row, resolved.code, resolved.message, sink);
   }
   const { model, versionId } = resolved;
   // Recorded on every settle from here on: the pin and the model are resolved

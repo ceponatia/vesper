@@ -374,6 +374,17 @@ export async function createImageGeneratorRun(
     );
     return { ok: false, refusal: { code: "model_missing", message: "no registered image model matches that id" } };
   }
+  if (!model.forImageGenerator) {
+    sink?.push(
+      diag("warn", "image_generator.model_disabled", "the requested image model is disabled for Image Generator", {
+        context: { modelId: request.modelId, modelSlug: model.slug },
+      }),
+    );
+    return {
+      ok: false,
+      refusal: { code: "model_disabled", message: `${model.slug} is disabled for Image Generator` },
+    };
+  }
 
   let sourceRunId: string | null = null;
   if (request.sourceRunId !== undefined) {

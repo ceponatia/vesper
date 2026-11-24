@@ -117,7 +117,7 @@ export async function runTwoCharacterScene(row: ImageLabExperimentRow, sink?: Di
 
   const resolved = await resolvePinnedLabModel(row.modelSlug, "a two-character scene", sink);
   if (!resolved.ok) {
-    return await settleFailed(row, labFailure("version_unpinned"), resolved.message, sink);
+    return await settleFailed(row, resolved.code, resolved.message, sink);
   }
   const { model, versionId } = resolved;
   const columns = { requestedVersionId: versionId, modelSlug: model.slug };

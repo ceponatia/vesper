@@ -152,6 +152,7 @@ export function ImageGeneratorForm({
   const [submitting, setSubmitting] = useState(false);
 
   const registeredModels = models.data?.models ?? [];
+  const generatorModels = registeredModels.filter((model) => model.forImageGenerator);
 
   // The model-change reset's latch, declared before the prefill adoption below
   // so the adoption can advance it in the same pass and keep its seeded values.
@@ -169,7 +170,7 @@ export function ImageGeneratorForm({
   const [prefillModelResolved, setPrefillModelResolved] = useState(prefill === null);
   if (!prefillModelResolved && models.data !== null) {
     setPrefillModelResolved(true);
-    const match = registeredModels.find((model) => model.slug === prefill?.modelSlug);
+    const match = generatorModels.find((model) => model.slug === prefill?.modelSlug);
     if (match !== undefined) {
       setModelId(match.id);
       setPrevModelId(match.id);
@@ -177,7 +178,7 @@ export function ImageGeneratorForm({
     }
   }
 
-  const selectedModel = registeredModels.find((model) => model.id === modelId) ?? null;
+  const selectedModel = generatorModels.find((model) => model.id === modelId) ?? null;
 
   // A different model is a different capability record, so every model-specific
   // section returns to unset: bindings, descriptors, and their defaults are
@@ -381,6 +382,7 @@ export function ImageGeneratorForm({
 
   const {
     prefillModelMissing,
+    prefillModelDisabled,
     versionDrift,
     effectiveVersionId,
     loraVersionMismatch,
@@ -460,7 +462,7 @@ export function ImageGeneratorForm({
     const base =
       "Required — the registered row that actually runs, pinned to an exact provider version before any spend.";
     if (models.error !== null) return `${base} The registered list could not be loaded — retry below.`;
-    return registeredModels.some((model) => pinnedImageModelVersion(model) === null)
+    return generatorModels.some((model) => pinnedImageModelVersion(model) === null)
       ? `${base} A row with no pinned version cannot run here.`
       : base;
   })();
@@ -483,6 +485,12 @@ export function ImageGeneratorForm({
         <p className="mb-4 text-xs text-danger-300" role="alert">
           {`The original ran ${imageModelLabelForSlug(prefill.modelSlug, registeredModels)}, which is no longer registered — choose a model to run this `}
           {"request at all, and read the result as a different arm."}
+        </p>
+      ) : null}
+      {prefillModelDisabled && prefill !== null ? (
+        <p className="mb-4 text-xs text-danger-300" role="alert">
+          {`The original ran ${imageModelLabelForSlug(prefill.modelSlug, registeredModels)}, which is disabled for Image Generator — choose an enabled model to run this `}
+          {"request, and read the result as a different arm."}
         </p>
       ) : null}
       {versionDrift ? (
@@ -519,7 +527,7 @@ export function ImageGeneratorForm({
               <>
                 <Select id={id} value={modelId} onChange={(e) => setModelId(e.target.value)}>
                   <option value="">— Choose a model —</option>
-                  {registeredModels.map((model) => {
+                  {generatorModels.map((model) => {
                     const runnable = pinnedImageModelVersion(model) !== null;
                     return (
                       <option key={model.id} value={model.id} disabled={!runnable}>

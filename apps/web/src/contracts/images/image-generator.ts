@@ -333,6 +333,8 @@ export type ImageGeneratorCreateRunRequest = z.infer<typeof imageGeneratorCreate
 export const imageGeneratorFailureCodes = [
   /** The stored slug no longer resolves in the registry. */
   "model_missing",
+  /** The row exists, but an operator has disabled it for the Generator bench. */
+  "model_disabled",
   /** No exact provider version resolvable before spend. */
   "version_unpinned",
   /** Prompt-only on a model that cannot generate; references on one that cannot edit. */

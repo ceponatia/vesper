@@ -57,6 +57,12 @@ export function reconcileGeneratorPrefill({
     modelsLoaded &&
     modelId === "" &&
     !registeredModels.some((model) => model.slug === prefill.modelSlug);
+  const prefillModelDisabled =
+    prefill !== null &&
+    prefillModelResolved &&
+    modelsLoaded &&
+    modelId === "" &&
+    registeredModels.some((model) => model.slug === prefill.modelSlug && !model.forImageGenerator);
   const versionDrift =
     prefill !== null &&
     prefill.requestedVersionId !== null &&
@@ -135,6 +141,7 @@ export function reconcileGeneratorPrefill({
 
   return {
     prefillModelMissing,
+    prefillModelDisabled,
     versionDrift,
     effectiveVersionId,
     loraVersionMismatch,
