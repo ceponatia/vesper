@@ -64,6 +64,7 @@ export function ModelRow({
   onPatch,
   onDelete,
   onChanged,
+  onProfileSavingChange,
 }: {
   model: ImageModel;
   /** This model's profiles, grouped out of the page's one registry fetch. */
@@ -73,6 +74,7 @@ export function ModelRow({
   onDelete: () => void;
   /** Silent registry refetch (profile CRUD, version activation). */
   onChanged: () => void;
+  onProfileSavingChange: (saving: boolean) => void;
 }) {
   const [tab, setTab] = useState<DetailTab>(() => profiles.length === 0 ? "profiles" : "overview");
   const tabPrefix = `image-model-${model.id}`;
@@ -271,7 +273,12 @@ export function ModelRow({
         hidden={tab !== "profiles"}
         className="pt-3"
       >
-        <ImageModelProfilesSection model={model} profiles={profiles} onChanged={onChanged} />
+        <ImageModelProfilesSection
+          model={model}
+          profiles={profiles}
+          onChanged={onChanged}
+          onSavingChange={onProfileSavingChange}
+        />
       </section>
 
       <section

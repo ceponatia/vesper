@@ -187,7 +187,13 @@ export function ImageModelVersionPanel({
             size="sm"
             variant="quiet"
             busy={busy}
-            onClick={() => onPatch({ reprobe: true })}
+            disabled={probing || smoking || activating}
+            onClick={() => {
+              setProbe(null);
+              setSmoke(null);
+              setBlocked(null);
+              onPatch({ reprobe: true });
+            }}
             title="Refresh the current pinned version's schema and capabilities. This does not look for a newer version."
           >
             Refresh current schema
@@ -196,6 +202,7 @@ export function ImageModelVersionPanel({
             size="sm"
             variant="quiet"
             busy={probing}
+            disabled={busy || smoking || activating}
             onClick={() => void checkLatest()}
             title="Read the latest published version's schema and compare it with the current version — read-only, no render"
           >

@@ -116,14 +116,17 @@ export function ImageModelProfilesSection({
   model,
   profiles,
   onChanged,
+  onSavingChange,
 }: {
   model: ImageModel;
   /** This model's profiles, in stored sort order (the page groups the one fetch). */
   profiles: ImageModelProfile[];
   /** Silent registry refetch after any mutation — the page owns the one fetch. */
   onChanged: () => void;
+  onSavingChange: (saving: boolean) => void;
 }) {
   const toast = useToast();
+  const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<ImageModelProfile | "new" | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ImageModelProfile | null>(null);
@@ -169,6 +172,11 @@ export function ImageModelProfilesSection({
           key={editing === "new" ? "new" : editing.id}
           model={model}
           profile={editing === "new" ? null : editing}
+          saving={saving}
+          onSavingChange={(next) => {
+            setSaving(next);
+            onSavingChange(next);
+          }}
           onCancel={() => setEditing(null)}
           onSaved={(title) => {
             setEditing(null);
@@ -194,7 +202,7 @@ export function ImageModelProfilesSection({
                 <p className="mt-0.5 text-[11px] text-paper-600">{profileSummary(profile)}</p>
               </div>
               <div className="flex shrink-0 gap-2">
-                <Button size="sm" variant="quiet" onClick={() => setEditing(profile)}>
+                <Button size="sm" variant="quiet" disabled={saving} onClick={() => setEditing(profile)}>
                   Edit
                 </Button>
                 <Button
@@ -262,10 +270,14 @@ function ImageModelProfileForm({
   profile,
   onCancel,
   onSaved,
+  saving,
+  onSavingChange,
 }: {
   model: ImageModel;
   profile: ImageModelProfile | null;
   onCancel: () => void;
+  saving: boolean;
+  onSavingChange: (saving: boolean) => void;
   onSaved: (title: string) => void;
 }) {
   // The library list feeds the optional-LoRA picker. Fetched here rather than
@@ -312,7 +324,6 @@ function ImageModelProfileForm({
   const [enabled, setEnabled] = useState(profile?.enabled ?? true);
   const [isDefault, setIsDefault] = useState(profile?.isDefault ?? false);
   const [sort, setSort] = useState(String(profile?.sort ?? 100));
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const save = async () => {
@@ -409,12 +420,12 @@ function ImageModelProfileForm({
     };
 
     setError(null);
-    setSaving(true);
+    onSavingChange(true);
     const result =
       profile === null
         ? await adminImageModelProfilesApi.create(model.id, body)
         : await adminImageModelProfilesApi.update(model.id, profile.id, body);
-    setSaving(false);
+    onSavingChange(false);
     if (!result.ok) {
       // The service's refusals (eligibility, override keys, duplicate key,
       // second default) land here, beside the fields they name.
@@ -707,7 +718,7 @@ function ImageModelProfileForm({
             >
               {profile === null ? "Add profile" : "Save changes"}
             </Button>
-            <Button onClick={onCancel}>Cancel</Button>
+            <Button disabled={saving} onClick={onCancel}>Cancel</Button>
           </div>
         </div>
       </div>
