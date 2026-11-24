@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { imageProfileTasks } from "@vesper/image-core";
+import { useRef, useState } from "react";
 import {
   adminImageModelsApi,
   meApi,
@@ -12,55 +13,92 @@ import { useAsyncData } from "@/components/hooks/use-async";
 import { PageContainer } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { ErrorState } from "@/components/ui/error-state";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Sheet } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
-import { MODEL_SURFACES } from "./image-admin-shared";
+import { MODEL_SURFACES, TASK_LABELS } from "./image-admin-shared";
+import { filterModelCatalog, summarizeModelCatalog, type CatalogTask } from "./image-model-catalog";
 import { ImageLoraLibrary } from "./image-lora-library";
 import { ModelRow, type ImageModelPatchBody } from "./image-model-row";
 
-/**
- * The image-model registry's management page. Admin-only: paste a Replicate
- * model path, tick the surfaces it should appear in, save. The routes beneath
- * `/api/admin/self` are the real gate — they 404 for non-admins — so the check
- * here is only so a non-admin sees an explanation instead of a page of failed
- * requests.
- *
- * One registry fetch feeds everything: the model cards, each card's nested
- * profiles and version corner (`ModelRow`), and the LoRA library's
- * compatibility list — so no two sections can disagree about which models
- * exist. Seeded models and profiles are ordinary rows: editable and deletable
- * like any other; `builtin` is a note, not a lock.
- */
+type CatalogTab = "models" | "loras";
 
+const CATALOG_TABS = [
+  { id: "models", label: "Models" },
+  { id: "loras", label: "LoRA Library" },
+] as const;
+
+/** Admin-only image-model catalog, profiles, and curated LoRA library. */
 export function ImageModelsPage() {
   const me = useAsyncData(() => meApi.get(), []);
   const registry = useAsyncData(() => adminImageModelsApi.list(), []);
   const toast = useToast();
+  const addTriggerRef = useRef<HTMLButtonElement>(null);
+  const detailTriggerRef = useRef<HTMLButtonElement>(null);
+  const detailActionTriggerRef = useRef<HTMLElement>(null);
 
+  const [catalogTab, setCatalogTab] = useState<CatalogTab>("models");
+  const [search, setSearch] = useState("");
+  const [taskFilter, setTaskFilter] = useState<CatalogTask>("all");
+  const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
+  const [createdModel, setCreatedModel] = useState<ImageModel | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
   const [slug, setSlug] = useState("");
   const [surfaces, setSurfaces] = useState<ImageModelSurface[]>(["portrait"]);
   const [adding, setAdding] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [profileSaving, setProfileSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<ImageModel | null>(null);
 
   const isAdmin = me.data?.role === "admin";
   const models = registry.data?.models ?? [];
   const profiles = registry.data?.profiles ?? [];
-  const profilesFor = (model: ImageModel): ImageModelProfile[] =>
-    profiles.filter((profile) => profile.imageModelId === model.id);
+  const profilesByModel = new Map<string, ImageModelProfile[]>();
+  for (const profile of profiles) {
+    const modelProfiles = profilesByModel.get(profile.imageModelId);
+    if (modelProfiles === undefined) profilesByModel.set(profile.imageModelId, [profile]);
+    else modelProfiles.push(profile);
+  }
+  const selectedModel =
+    selectedModelId === null
+      ? undefined
+      : (models.find((model) => model.id === selectedModelId) ??
+        (createdModel?.id === selectedModelId ? createdModel : undefined));
+  const filteredModels = filterModelCatalog(models, profilesByModel, search, taskFilter);
+
+  const profilesFor = (model: ImageModel): ImageModelProfile[] => profilesByModel.get(model.id) ?? [];
+  const restoreFocus = (element: HTMLElement | null) => {
+    requestAnimationFrame(() => element?.focus({ preventScroll: true }));
+  };
+  const closeDetail = () => {
+    if (profileSaving) return;
+    setPendingDelete(null);
+    setSelectedModelId(null);
+    restoreFocus(detailTriggerRef.current);
+  };
+  const closeAdd = () => {
+    setAddOpen(false);
+    setAddError(null);
+    restoreFocus(addTriggerRef.current);
+  };
 
   const toggleSurface = (surface: ImageModelSurface) => {
     setSurfaces((current) =>
-      current.includes(surface) ? current.filter((s) => s !== surface) : [...current, surface],
+      current.includes(surface) ? current.filter((entry) => entry !== surface) : [...current, surface],
     );
   };
 
   const add = async () => {
     const trimmed = slug.trim();
     if (!trimmed) return;
+    setAddError(null);
     setAdding(true);
     const result = await adminImageModelsApi.create({
       slug: trimmed,
@@ -70,15 +108,19 @@ export function ImageModelsPage() {
     });
     setAdding(false);
     if (!result.ok) {
-      // The probe is the one place this feature fails loudly rather than
-      // degrading — a mistyped path is caught here instead of at render time.
-      toast.push({ title: "Couldn't add that model", description: result.error.message, tone: "error" });
+      setAddError(result.error.message);
       return;
     }
     setSlug("");
+    setSurfaces(["portrait"]);
+    setCatalogTab("models");
+    setAddOpen(false);
+    setCreatedModel(result.data.model);
+    detailTriggerRef.current = addTriggerRef.current;
+    setSelectedModelId(result.data.model.id);
     toast.push({
       title: `Added ${result.data.model.label}`,
-      description: "To use it for player-facing tasks, add a profile on its card.",
+      description: "Add its first profile before using it for player-facing tasks.",
       tone: "success",
     });
     registry.reload({ silent: true });
@@ -96,16 +138,19 @@ export function ImageModelsPage() {
   };
 
   const confirmDelete = async () => {
-    if (!pendingDelete) return;
+    if (pendingDelete === null) return;
     setBusyId(pendingDelete.id);
     const result = await adminImageModelsApi.remove(pendingDelete.id);
     setBusyId(null);
-    setPendingDelete(null);
     if (!result.ok) {
       toast.push({ title: "Delete failed", description: result.error.message, tone: "error" });
       return;
     }
-    toast.push({ title: "Model removed", tone: "success" });
+    const removed = pendingDelete;
+    setPendingDelete(null);
+    setSelectedModelId(null);
+    restoreFocus(addTriggerRef.current);
+    toast.push({ title: `${removed.label} removed`, tone: "success" });
     registry.reload({ silent: true });
   };
 
@@ -131,30 +176,145 @@ export function ImageModelsPage() {
       <header className="mb-6">
         <h1 className="prose-display text-2xl">Image models</h1>
         <p className="mt-1 text-sm text-paper-400">
-          Which Replicate models the app can use, and how each job uses them. Adding a model reads its API to work out
-          what it can do — a path that doesn&rsquo;t exist is rejected here rather than failing later on a render.
+          Browse the registry, configure task profiles, and manage the compatible LoRA library.
         </p>
       </header>
 
-      <section className="mb-8 rounded-card border border-ink-600 bg-ink-850 p-5">
-        <h2 className="mb-3 text-xs font-medium tracking-wide text-paper-400 uppercase">Add a model</h2>
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Replicate model path" className="min-w-72 flex-1">
-            {(id) => (
-              <Input
-                id={id}
-                value={slug}
-                onChange={(e) => setSlug(e.target.value)}
-                placeholder="stability-ai/stable-diffusion-3.5-large"
-                spellCheck={false}
-              />
-            )}
-          </Field>
-          <Button variant="primary" onClick={add} busy={adding} disabled={!slug.trim()}>
-            Add model
-          </Button>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-4">
+      <Tabs
+        tabs={CATALOG_TABS}
+        value={catalogTab}
+        onChange={setCatalogTab}
+        idPrefix="image-model-catalog"
+        ariaLabel="Image model administration"
+      />
+
+      <section
+          id="image-model-catalog-panel-models"
+          role="tabpanel"
+          aria-labelledby="image-model-catalog-tab-models"
+          className="pt-5"
+          hidden={catalogTab !== "models"}
+      >
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="flex min-w-0 flex-1 flex-wrap gap-3">
+              <Field label="Search models" className="min-w-56 flex-1">
+                {(id) => (
+                  <Input
+                    id={id}
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Name, provider, or path"
+                  />
+                )}
+              </Field>
+              <Field label="Task" className="w-44">
+                {(id) => (
+                  <Select id={id} value={taskFilter} onChange={(event) => setTaskFilter(event.target.value as CatalogTask)}>
+                    <option value="all">All tasks</option>
+                    {imageProfileTasks.map((task) => (
+                      <option key={task} value={task}>
+                        {TASK_LABELS[task]}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            </div>
+            <Button
+              variant="primary"
+              onClick={(event) => {
+                addTriggerRef.current = event.currentTarget;
+                setAddError(null);
+                setAddOpen(true);
+              }}
+            >
+              Add Replicate model
+            </Button>
+          </div>
+
+          {registry.error ? <ErrorState error={registry.error} onRetry={() => registry.reload()} /> : null}
+          {registry.loading && !registry.data ? <Skeleton className="mt-4 h-24 w-full" /> : null}
+
+          <div className="mt-4 divide-y divide-ink-700 rounded-card border border-ink-600 bg-ink-850">
+            {filteredModels.map((model) => {
+              const summary = summarizeModelCatalog(model, profilesFor(model));
+              return (
+                <button
+                  key={model.id}
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={(event) => {
+                    detailTriggerRef.current = event.currentTarget;
+                    setSelectedModelId(model.id);
+                  }}
+                  className="block w-full cursor-pointer px-4 py-3 text-left transition-colors hover:bg-ink-800 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-400"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <span className="font-medium text-paper-100">{model.label}</span>
+                    <span className="text-xs text-paper-400">{summary.provider}</span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-paper-400">
+                    <span>
+                      {summary.enabledProfiles.length === 0
+                        ? "No enabled profiles"
+                        : `${summary.enabledProfiles.length} enabled profile${summary.enabledProfiles.length === 1 ? "" : "s"}`}
+                    </span>
+                    <span>
+                      {summary.defaultTasks.length === 0
+                        ? "No task defaults"
+                        : `Defaults: ${summary.defaultTasks.map((task) => TASK_LABELS[task]).join(", ")}`}
+                    </span>
+                    <span>{summary.capability}</span>
+                  </div>
+                  <span className="mt-1 block truncate font-mono text-[11px] text-paper-500">{model.slug}</span>
+                </button>
+              );
+            })}
+            {registry.data !== null && filteredModels.length === 0 ? (
+              <p className="px-4 py-6 text-sm text-paper-500">
+                {models.length === 0 ? "No models registered. Add a Replicate model to begin." : "No models match this search and task filter."}
+              </p>
+            ) : null}
+          </div>
+      </section>
+      <section
+        id="image-model-catalog-panel-loras"
+        role="tabpanel"
+        aria-labelledby="image-model-catalog-tab-loras"
+        className="pt-5"
+        hidden={catalogTab !== "loras"}
+      >
+        <ImageLoraLibrary models={models} />
+      </section>
+
+      <Dialog
+        open={addOpen}
+        onClose={adding ? () => {} : closeAdd}
+        title="Add a Replicate model"
+        footer={
+          <>
+            <Button variant="quiet" onClick={closeAdd} disabled={adding}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={() => void add()} busy={adding} disabled={!slug.trim()}>
+              Add model
+            </Button>
+          </>
+        }
+      >
+        <Field label="Replicate model path">
+          {(id) => (
+            <Input
+              id={id}
+              value={slug}
+              onChange={(event) => setSlug(event.target.value)}
+              placeholder="stability-ai/stable-diffusion-3.5-large"
+              spellCheck={false}
+              autoFocus
+            />
+          )}
+        </Field>
+        <div className="mt-4 flex flex-wrap gap-4">
           {MODEL_SURFACES.map((surface) => (
             <label key={surface.key} className="flex items-center gap-2 text-sm text-paper-300" title={surface.hint}>
               <input
@@ -167,49 +327,43 @@ export function ImageModelsPage() {
             </label>
           ))}
         </div>
-        <p className="mt-2 text-[11px] text-paper-600">
-          Append <code>:version</code> to pin a specific version. Without one, the model tracks whatever Replicate
-          currently publishes — which can change its inputs underneath us.
+        {addError !== null ? <p role="alert" className="mt-3 text-sm text-danger-300">{addError}</p> : null}
+        <p className="mt-3 text-[11px] text-paper-500">
+          Append <code>:version</code> to pin a specific version. The model opens after its API probe completes.
         </p>
-      </section>
+      </Dialog>
 
-      {registry.error ? <ErrorState error={registry.error} onRetry={() => registry.reload()} /> : null}
-      {registry.loading && !registry.data ? <Skeleton className="h-24 w-full" /> : null}
-
-      <div className="flex flex-col gap-3">
-        {models.map((model) => (
-          <ModelRow
-            key={model.id}
-            model={model}
-            profiles={profilesFor(model)}
-            busy={busyId === model.id}
-            onPatch={(body) => void patch(model, body)}
-            onDelete={() => setPendingDelete(model)}
-            onChanged={() => registry.reload({ silent: true })}
-          />
-        ))}
-        {registry.data?.models.length === 0 ? (
-          <p className="text-sm text-paper-500">
-            No models registered. Nothing in the app can render an image until you add one.
-          </p>
+      <Sheet open={selectedModel !== undefined} onClose={closeDetail} title={selectedModel?.label ?? "Image model"} size="detail">
+        {selectedModel !== undefined ? (
+          <div className="p-4">
+            <ModelRow
+              model={selectedModel}
+              profiles={profilesFor(selectedModel)}
+              busy={busyId === selectedModel.id || profileSaving}
+              onPatch={(body) => void patch(selectedModel, body)}
+              onDelete={() => {
+                detailActionTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                setPendingDelete(selectedModel);
+              }}
+              onChanged={() => registry.reload({ silent: true })}
+              onProfileSavingChange={setProfileSaving}
+            />
+            <ConfirmDialog
+              open={pendingDelete !== null}
+              onClose={() => {
+                setPendingDelete(null);
+                restoreFocus(detailActionTriggerRef.current);
+              }}
+              onConfirm={() => void confirmDelete()}
+              title={`Remove ${pendingDelete?.label ?? "this model"}?`}
+              confirmLabel="Remove"
+              busy={busyId === pendingDelete?.id}
+            >
+              It disappears from every picker, and its profiles go with it. Existing images are untouched, and any conversation still pointing at it falls back to the default for that job.
+            </ConfirmDialog>
+          </div>
         ) : null}
-      </div>
-
-      {/* The registry the page already holds feeds the library's compatibility
-          list — one fetch, so the two can never disagree about which models exist. */}
-      <ImageLoraLibrary models={models} />
-
-      <ConfirmDialog
-        open={pendingDelete !== null}
-        onClose={() => setPendingDelete(null)}
-        onConfirm={() => void confirmDelete()}
-        title={`Remove ${pendingDelete?.label ?? "this model"}?`}
-        confirmLabel="Remove"
-        busy={busyId === pendingDelete?.id}
-      >
-        It disappears from every picker, and its profiles go with it. Existing images are untouched, and any
-        conversation still pointing at it falls back to the default for that job.
-      </ConfirmDialog>
+      </Sheet>
     </PageContainer>
   );
 }
