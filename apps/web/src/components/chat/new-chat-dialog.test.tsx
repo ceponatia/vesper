@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Regression for D-398: closing the picker cancels a pending search before a quick reopen.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -14,11 +14,12 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock("@/components/hooks/use-is-admin", () => ({ useIsAdmin: () => false }));
-vi.mock("@/components/ui/dialog", () => ({
-  Dialog: ({ open, children, footer }: { open: boolean; children: ReactNode; footer: ReactNode }) =>
-    open ? <div>{children}{footer}</div> : null,
-}));
-vi.mock("@/components/ui/entity-image", () => ({ EntityImage: () => null }));
+vi.mock("@/components/ui/entity-image", () => {
+  function EntityImage() {
+    return null;
+  }
+  return { EntityImage };
+});
 vi.mock("@/lib/api-engine-comparison", () => ({ engineComparisonApi: { start: mocks.comparison } }));
 vi.mock("@/lib/client/api", () => ({
   charactersApi: { list: mocks.characters },
