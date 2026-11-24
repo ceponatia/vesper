@@ -66,4 +66,3 @@ export function filterModelCatalog(
     return profiles.some((profile) => profile.enabled && profile.task === task);
   });
 }
-
