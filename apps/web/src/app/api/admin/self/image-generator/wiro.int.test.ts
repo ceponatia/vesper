@@ -7,7 +7,7 @@ import type { ImageGeneratorRun } from "@/contracts/images/image-generator";
 import { GET as catalog } from "@/app/api/admin/self/image-models/route";
 import { GET as file } from "@/app/api/images/[id]/file/route";
 import { db, imageGeneratorRuns } from "@/server/db";
-import { createImageAsset, saveImageBuffer } from "@/server/images";
+import { createImageAsset, saveOwnedImageBuffer } from "@/server/images";
 import {
   apiRequest,
   bindAuthUser,
@@ -55,7 +55,7 @@ beforeAll(async () => {
   otherId = other.id;
   bindAuthUser(authState, owner);
   const reference = await createImageAsset({ ownerId, kind: "generator_output" });
-  expect((await saveImageBuffer(reference.id, await testPngBuffer()))?.status).toBe("ready");
+  expect((await saveOwnedImageBuffer(reference.id, ownerId, await testPngBuffer()))?.status).toBe("ready");
   referenceId = reference.id;
 });
 
