@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { imageModelSurfaceSchema } from "@vesper/image-core";
+import { imageModelSurfaces } from "@vesper/image-core";
 import { imageModelProvider } from "@vesper/image-models";
 import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
 import { db, imageModels } from "@/server/db";
@@ -26,7 +26,7 @@ const createSchema = z.object({
   /** `owner/name`, optionally `owner/name:version` to pin. */
   slug: z.string().trim().min(3).max(200),
   label: z.string().trim().max(120).optional(),
-  surfaces: z.array(imageModelSurfaceSchema.exclude(["imageGenerator", "imageLab"])).max(3).default([]),
+  surfaces: z.array(z.enum(imageModelSurfaces).exclude(["imageGenerator", "imageLab"])).max(3).default([]),
   forImageGenerator: z.boolean().default(true),
   forImageLab: z.boolean().default(true),
   /** Overrides the probe's prose-derived starting value. */
