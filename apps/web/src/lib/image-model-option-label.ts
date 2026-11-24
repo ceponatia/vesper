@@ -70,10 +70,11 @@ export function imageLoraOptionLabel(lora: ImageLora, models: readonly ImageMode
     .filter((model) => lora.compatibleModelSlugs.includes(baseImageModelSlug(model.slug)))
     .flatMap((model) => {
       const name = imageModelOptionName(model);
+      const withoutLora = name.replace(/\s+LoRA$/i, "");
       // A Base-LoRA endpoint may share the family name with weights that are
       // not themselves labeled "Base" (the seeded FLUX.2 RefControl LoRA).
-      const familyName = name.replace(/\s+Base$/i, "");
-      return familyName === name ? [name] : [name, familyName];
+      const familyName = withoutLora.replace(/\s+Base$/i, "");
+      return [...new Set([name, withoutLora, familyName])];
     })
     .sort((left, right) => right.length - left.length);
   for (const name of compatibleNames) {
