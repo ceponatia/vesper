@@ -40,6 +40,7 @@ function lora(overrides: Record<string, unknown> = {}): ImageLora {
 
 const loraWeights = { field: "lora_weights", type: "string" } as const;
 const loraScale = { field: "lora_scale", type: "number" } as const;
+const PINNED_QWEN_LORA_SLUG = "replicate/qwen-image-2.1-lora:a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5";
 
 describe("imageModelOptionLabel", () => {
   it("shows the curated Qwen name and provider without its endpoint slug", () => {
@@ -103,12 +104,23 @@ describe("imageModelOptionLabel", () => {
       imageModelOptionLabel(model({ label: "Metadata Only", canGenerate: false, canEdit: false })),
     ).toBe("Metadata Only (Replicate)");
   });
+
+  it("removes a raw pinned endpoint from a Qwen LoRA registry label", () => {
+    expect(
+      imageModelOptionLabel(
+        model({
+          slug: PINNED_QWEN_LORA_SLUG,
+          label: `Qwen 2.1 Lora — ${PINNED_QWEN_LORA_SLUG}`,
+        }),
+      ),
+    ).toBe("Qwen 2.1 Lora (Replicate)");
+  });
 });
 
 describe("imageModelLabelForSlug", () => {
   it("uses the live curated row for a pinned saved Qwen 2.1 LoRA run", () => {
     const qwen = model({
-      slug: "replicate/qwen-image-2.1-lora:5d6eb7b857f0b5138169b48770f4727d7f7466c9de1c4cfcf1c2fa3b5b97065d",
+      slug: PINNED_QWEN_LORA_SLUG,
       label: "Qwen 2.1 Lora (Replicate)",
     });
     expect(imageModelLabelForSlug(qwen.slug, [qwen])).toBe("Qwen 2.1 Lora (Replicate)");
@@ -117,7 +129,7 @@ describe("imageModelLabelForSlug", () => {
   it("uses a readable Qwen fallback when an old saved run has no live row", () => {
     expect(
       imageModelLabelForSlug(
-        "replicate/qwen-image-2.1-lora:5d6eb7b857f0b5138169b48770f4727d7f7466c9de1c4cfcf1c2fa3b5b97065d",
+        PINNED_QWEN_LORA_SLUG,
         [],
       ),
     ).toBe("Qwen 2.1 Lora (Replicate)");
