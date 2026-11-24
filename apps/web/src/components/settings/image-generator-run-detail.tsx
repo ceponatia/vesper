@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   isUndisclosedProviderVersion,
   providerVersionsDisagree,
+  type ImageModel,
   type ImageRenderControls,
 } from "@vesper/image-core";
 import type { ImageGeneratorRun } from "@/contracts/images/image-generator";
@@ -33,6 +34,7 @@ import {
   imageGeneratorStatusChip,
 } from "./image-generator-copy";
 import type { ImageGeneratorPrefill } from "./image-generator-form";
+import { imageModelLabelForSlug } from "@/lib/image-model-option-label";
 
 /**
  * One generator run, whole: exactly what was requested, what was actually sent,
@@ -71,6 +73,7 @@ const POLL_MS = 3000;
 
 export interface ImageGeneratorRunDetailProps {
   runId: string;
+  models: readonly ImageModel[];
   onBack: () => void;
   onDeleted: () => void;
   /** The duplicate hand-off: values for the create form, applied by the caller. Nothing submits here. */
@@ -307,7 +310,7 @@ function RecoverableOutputTile({ busy, onRecover }: { busy: boolean; onRecover: 
   );
 }
 
-export function ImageGeneratorRunDetail({ runId, onBack, onDeleted, onDuplicate, onOpenRun }: ImageGeneratorRunDetailProps) {
+export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDuplicate, onOpenRun }: ImageGeneratorRunDetailProps) {
   const toast = useToast();
   const detail = useAsyncData(() => imageGeneratorApi.runs.detail(runId), [runId]);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -450,7 +453,7 @@ export function ImageGeneratorRunDetail({ runId, onBack, onDeleted, onDuplicate,
       <header className="mb-5">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="prose-display text-xl">
-            <code>{run.modelSlug}</code>
+            {imageModelLabelForSlug(run.modelSlug, models)}
           </h1>
           <Tag tone={chip.tone}>{chip.label}</Tag>
           {run.sourceRunId !== null ? <Tag>variant</Tag> : null}
@@ -576,7 +579,8 @@ export function ImageGeneratorRunDetail({ runId, onBack, onDeleted, onDuplicate,
       <section className="mb-6 rounded-card border border-ink-600 bg-ink-850 p-4">
         <h2 className="text-xs font-medium tracking-wide text-paper-400 uppercase">Recorded request</h2>
         <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Fact label="Model" value={<code className="break-all">{run.modelSlug}</code>} />
+          <Fact label="Model" value={imageModelLabelForSlug(run.modelSlug, models)} />
+          <Fact label="Endpoint" value={<code className="break-all">{run.modelSlug}</code>} />
           <Fact
             label="Requested version"
             value={

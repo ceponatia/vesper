@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { ImageModel } from "@vesper/image-core";
 import type { ImageGeneratorRun } from "@/contracts/images/image-generator";
 import {
   imageGeneratorRunOutputImageIds,
@@ -15,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/tag";
 import { useToast } from "@/components/ui/toast";
 import { imageGeneratorStatusChip } from "./image-generator-copy";
+import { imageModelLabelForSlug } from "@/lib/image-model-option-label";
 
 /**
  * Every generator run, newest first — the bench's history.
@@ -44,6 +46,7 @@ import { imageGeneratorStatusChip } from "./image-generator-copy";
 
 export interface ImageGeneratorRunListProps {
   runs: ImageGeneratorRun[];
+  models: readonly ImageModel[];
   loading: boolean;
   error: ApiError | null;
   onReload: () => void;
@@ -120,7 +123,7 @@ function RunThumb({ run }: { run: ImageGeneratorRun }) {
   return <Skeleton className="size-16 shrink-0 rounded-card" />;
 }
 
-export function ImageGeneratorRunList({ runs, loading, error, onReload, onSelect }: ImageGeneratorRunListProps) {
+export function ImageGeneratorRunList({ runs, models, loading, error, onReload, onSelect }: ImageGeneratorRunListProps) {
   const toast = useToast();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [pending, setPending] = useState<PendingDelete | null>(null);
@@ -239,7 +242,7 @@ export function ImageGeneratorRunList({ runs, loading, error, onReload, onSelect
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm font-medium text-paper-200">
-                    <code>{run.modelSlug}</code>
+                    {imageModelLabelForSlug(run.modelSlug, models)}
                   </h3>
                   <Tag tone={chip.tone}>{chip.label}</Tag>
                   {badge !== null ? <Tag>{badge}</Tag> : null}

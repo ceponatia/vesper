@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { imageGeneratorApi, meApi } from "@/lib/client/api";
+import { adminImageModelsApi, imageGeneratorApi, meApi } from "@/lib/client/api";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { usePollWhile } from "@/components/hooks/use-poll-while";
 import { PageContainer } from "@/components/shell/app-shell";
@@ -40,8 +40,31 @@ const MAX_LIST_POLLS = 100;
 
 export function ImageGeneratorPage({ initialRunId }: { initialRunId?: string }) {
   const me = useAsyncData(() => meApi.get(), []);
+
+  if (me.loading && !me.data) {
+    return (
+      <PageContainer>
+        <Skeleton className="h-8 w-56" />
+      </PageContainer>
+    );
+  }
+
+  if (me.data?.role !== "admin") {
+    return (
+      <PageContainer>
+        <h1 className="prose-display text-2xl">Image generator</h1>
+        <p className="mt-2 text-sm text-paper-400">This page is only available to administrators.</p>
+      </PageContainer>
+    );
+  }
+
+  return <AdminImageGeneratorPage initialRunId={initialRunId} />;
+}
+
+function AdminImageGeneratorPage({ initialRunId }: { initialRunId: string | undefined }) {
   const runs = useAsyncData(() => imageGeneratorApi.runs.list(), []);
   const uploads = useAsyncData(() => imageGeneratorApi.uploads.list(), []);
+  const models = useAsyncData(() => adminImageModelsApi.list(), []);
 
   const [selectedRunId, setSelectedRunId] = useState<string | null>(initialRunId ?? null);
   // Bumped by every accepted create so the form remounts blank.
@@ -71,25 +94,6 @@ export function ImageGeneratorPage({ initialRunId }: { initialRunId?: string }) 
   const anyLive = runRows.some((run) => run.status === "pending" || run.status === "running");
   usePollWhile(anyLive, () => runs.reload({ silent: true }), POLL_MS, { maxPolls: MAX_LIST_POLLS });
 
-  const isAdmin = me.data?.role === "admin";
-
-  if (me.loading && !me.data) {
-    return (
-      <PageContainer>
-        <Skeleton className="h-8 w-56" />
-      </PageContainer>
-    );
-  }
-
-  if (!isAdmin) {
-    return (
-      <PageContainer>
-        <h1 className="prose-display text-2xl">Image generator</h1>
-        <p className="mt-2 text-sm text-paper-400">This page is only available to administrators.</p>
-      </PageContainer>
-    );
-  }
-
   if (selectedRunId !== null) {
     return (
       <PageContainer>
@@ -98,6 +102,7 @@ export function ImageGeneratorPage({ initialRunId }: { initialRunId?: string }) 
         <ImageGeneratorRunDetail
           key={selectedRunId}
           runId={selectedRunId}
+          models={models.data?.models ?? []}
           onBack={() => {
             selectRun(null);
             runs.reload({ silent: true });
@@ -133,6 +138,7 @@ export function ImageGeneratorPage({ initialRunId }: { initialRunId?: string }) 
       <div className="flex flex-col gap-6">
         <ImageGeneratorForm
           key={`${String(prefill?.id ?? 0)}-${String(formGeneration)}`}
+          models={models}
           prefill={prefill?.values ?? null}
           deletedImageIds={deletedUploadIds}
           onCreated={(runId) => {
@@ -148,6 +154,7 @@ export function ImageGeneratorPage({ initialRunId }: { initialRunId?: string }) 
 
         <ImageGeneratorRunList
           runs={runRows}
+          models={models.data?.models ?? []}
           loading={runs.loading}
           error={runs.error}
           onReload={() => runs.reload()}

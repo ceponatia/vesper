@@ -142,10 +142,7 @@ Curated model dropdowns (narrator, agent, chat) render through `ModelSelect`
 renders as its own option — the id as-is — so a legacy or env-override id is never silently
 swapped.
 
-The Image Generator Model select uses the shared pure `lib/image-model-option-label.ts`
-formatter for its display text. The canonical `Name (Type) - Provider` rule and its type
-priority are in
-[../images/providers/registry.md](../images/providers/registry.md) §Model picker labels.
-The other image-model dropdowns can use the same formatter. The Generator's separate LoRA library
-select uses a display shortening of the curated library-row label
-([../image-generator/form.md](../image-generator/form.md) §Model and LoRA names in the pickers).
+The Image Generator uses the shared pure `lib/image-model-option-label.ts` formatter for model
+display text. See the [model label format](../images/providers/registry.md#model-picker-labels).
+The separate LoRA library select uses the curated library label with repeated model names removed.
+See the [Image Generator form](../image-generator/form.md#model-and-lora-names-in-the-pickers).
