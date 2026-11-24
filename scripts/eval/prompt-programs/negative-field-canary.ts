@@ -204,6 +204,8 @@ function sd35Model(): ImageModel {
     forPortrait: true,
     forVariant: false,
     forScene: false,
+    forImageGenerator: true,
+    forImageLab: true,
     builtin: true,
     sort: 50,
   } satisfies ImageModel;
@@ -276,6 +278,8 @@ function pulidModel(): ImageModel {
     forPortrait: false,
     forVariant: true,
     forScene: true,
+    forImageGenerator: true,
+    forImageLab: true,
     builtin: true,
     sort: 90,
   } satisfies ImageModel;
@@ -321,6 +325,8 @@ function ponyModel(): ImageModel {
     forPortrait: true,
     forVariant: false,
     forScene: false,
+    forImageGenerator: true,
+    forImageLab: true,
     builtin: true,
     sort: 80,
   } satisfies ImageModel;
