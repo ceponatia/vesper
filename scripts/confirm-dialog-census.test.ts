@@ -32,6 +32,7 @@ const COMPONENTS_DIR = path.join(process.cwd(), "apps/web/src/components");
 /** Sorted, and kept that way — `sourceFilesUnder` walks in `readdir` order, which is not stable. */
 const ALLOWED_DIALOG_IMPORTERS: readonly string[] = [
   "apps/web/src/components/characters/avatar-upload-dialog.tsx",
+  "apps/web/src/components/characters/character-edit-page.tsx", // Original brief is a reading surface.
   "apps/web/src/components/characters/character-proposal-review.tsx",
   "apps/web/src/components/characters/chat-scenario-modal.tsx",
   "apps/web/src/components/characters/chat-state-tools.tsx",
@@ -114,6 +115,7 @@ describe("raw Dialog importer census", () => {
  * mixed-use file is exactly the hole this map exists to close.
  */
 const MIXED_USE_CONFIRM_SITES: ReadonlyMap<string, number> = new Map([
+  ["apps/web/src/components/characters/character-edit-page.tsx", 1],
   ["apps/web/src/components/chat/chat-conversation.tsx", 1],
   ["apps/web/src/components/chat/chats-page.tsx", 1],
   ["apps/web/src/components/settings/files-page.tsx", 1],
