@@ -110,7 +110,7 @@ describe("character editor controls (D-411)", () => {
     const bell = screen.getByRole("button", { name: "Character notifications" });
     expect(trigger.parentElement?.parentElement?.parentElement).toBe(bell.parentElement?.parentElement);
     fireEvent.click(bell);
-    expect(screen.getByText("No recent media jobs.")).toBeTruthy();
+    expect(await screen.findByText("No recent media jobs.")).toBeTruthy();
     fireEvent.keyDown(document.activeElement ?? bell, { key: "Escape" });
     expect(document.activeElement).toBe(bell);
   });
@@ -203,8 +203,26 @@ describe("character editor controls (D-411)", () => {
   it("retains progress and disables Forge actions while whole-character filling is active", async () => {
     await openEditor();
     mocks.active = {
-      operation: "fill", scope: null, label: "missing character details", status: "running",
-    } as CharacterGeneration;
+      id: "fill-all",
+      ownerId: "owner",
+      target: { kind: "character", id: "iris" },
+      operation: "fill",
+      scope: null,
+      label: "missing character details",
+      base: { name: saved.name, tags: saved.tags, profile: saved.profile, suggestedItems: [] },
+      creationStart: null,
+      source: { authoringRevision: saved.authoringRevision, imageId: null },
+      status: "pending",
+      result: null,
+      error: null,
+      retryOf: null,
+      rootRunId: "fill-all",
+      persisted: true,
+      proposal: { revision: 1, status: "unresolved", choices: {}, appliedDraft: null, undo: null },
+      createdAt: saved.updatedAt,
+      startedAt: saved.updatedAt,
+      finishedAt: null,
+    };
     fireEvent.change(screen.getByLabelText("Character section"), { target: { value: "personality" } });
     const controls = within(screen.getByRole("group", { name: "Forge tools" })).getAllByRole("button");
     expect(controls.every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
