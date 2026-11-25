@@ -53,6 +53,8 @@ export interface CharacterEditorProps {
   onTabChange?: (tab: CharacterEditorTab) => void;
   onComplete?: (scope: CharacterSheetScope) => void;
   completing?: CharacterSheetScope | null;
+  onCompleteAll?: () => void;
+  completingAll?: boolean;
   generationDisabled?: boolean;
   onChange: (next: CharacterDraft) => void;
   /** Edit mode shows per-tab Re-draft buttons. */
@@ -86,6 +88,8 @@ export function CharacterEditor({
   onTabChange,
   onComplete,
   completing = null,
+  onCompleteAll,
+  completingAll = false,
   generationDisabled = false,
   onChange,
   onRedraft,
@@ -126,7 +130,7 @@ export function CharacterEditor({
     { id: "chat", label: "Chat" },
   ];
   const scope = characterSheetScopes.find((id) => id === tab);
-  const generationBusy = generationDisabled || redrafting !== null || completing !== null || derivingPortrait;
+  const generationBusy = generationDisabled || redrafting !== null || completing !== null || completingAll || derivingPortrait;
 
   const patchProfile = (patch: Partial<CharacterDraft["profile"]>) =>
     onChange({ ...draft, profile: { ...draft.profile, ...patch } });
@@ -162,17 +166,19 @@ export function CharacterEditor({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="sticky top-[var(--app-header-height,3.25rem)] z-30 -mx-1 border-b border-ink-600 bg-ink-900/95 px-1 py-2 backdrop-blur">
-        <div className="md:hidden">
-          <Field label="Character section">
-            {(id) => (
-              <Select id={id} value={tab} onChange={(event) => setTab(event.target.value as CharacterEditorTab)}>
-                {tabs.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-              </Select>
-            )}
-          </Field>
+      <div className="sticky top-[var(--app-header-height,3.25rem)] z-30 -mx-1 bg-ink-900/95 px-1 backdrop-blur">
+        <div className="border-b border-ink-600 md:border-b-0">
+          <div className="py-2 md:hidden">
+            <Field label="Character section">
+              {(id) => (
+                <Select id={id} value={tab} onChange={(event) => setTab(event.target.value as CharacterEditorTab)}>
+                  {tabs.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
+                </Select>
+              )}
+            </Field>
+          </div>
+          <Tabs tabs={tabs} value={tab} onChange={setTab} idPrefix={panelPrefix} ariaLabel="Character sections" className="hidden md:flex" />
         </div>
-        <Tabs tabs={tabs} value={tab} onChange={setTab} idPrefix={panelPrefix} ariaLabel="Character sections" className="hidden md:flex" />
         {relationshipSaveStatus !== "saved" ? (
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-ink-600 bg-ink-800 px-3 py-2">
             <p role={relationshipSaveStatus === "error" || relationshipSaveStatus === "blocked" ? "alert" : "status"}
@@ -188,29 +194,6 @@ export function CharacterEditor({
           </div>
         ) : null}
       </div>
-      {scope ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {onComplete ? (
-            <Button size="sm" variant="primary" onClick={() => onComplete(scope)} busy={completing === scope}
-              disabled={generationBusy} title="Suggest missing details in this section, preserving everything already authored.">
-              Complete missing {characterSections[scope].label.toLowerCase()} details
-            </Button>
-          ) : null}
-          {onRedraft ? (
-            <Button size="sm" onClick={() => onRedraft(scope)} busy={redrafting === scope} disabled={generationBusy}
-              title="Propose replacements for this section, including manually authored values. Review changes before accepting; identity facts stay fixed.">
-              Rewrite this section
-            </Button>
-          ) : null}
-          {onPortraitAttributes && tab === "attributes" && avatarImageId ? (
-            <Button size="sm" onClick={onPortraitAttributes} busy={derivingPortrait} disabled={generationBusy || pendingProposalCount > 0}
-              title={pendingProposalCount > 0 ? "Review pending character suggestions before completing from the portrait" : "Read the portrait and propose appearance details. Review disagreements before accepting."}>
-              Complete using portrait
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-
       {diagnostics.length > 0 ? (
         <Disclosure
           title="Generation notes"
@@ -218,6 +201,38 @@ export function CharacterEditor({
         >
           <DiagnosticList diagnostics={diagnostics} />
         </Disclosure>
+      ) : null}
+      {(scope && (onComplete || onRedraft || (onPortraitAttributes && tab === "attributes" && avatarImageId))) || onCompleteAll ? (
+        <div role="group" aria-label="Forge tools" className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3 border-b border-ink-600 pb-4">
+          <span className="inline-flex items-center gap-1.5 text-sm font-medium text-paper-200"><span aria-hidden="true" className="text-accent-400">✦</span>Forge</span>
+          {scope ? <div role="group" aria-label={`${characterSections[scope].label} Forge actions`} className="flex min-w-0 flex-wrap items-center gap-2">
+            {onComplete ? (
+              <Button size="sm" variant="primary" onClick={() => onComplete(scope)} busy={completing === scope}
+                disabled={generationBusy} title="Suggest missing details in this section, preserving everything already authored.">
+                Fill in blanks
+              </Button>
+            ) : null}
+            {onRedraft ? (
+              <Button size="sm" onClick={() => onRedraft(scope)} busy={redrafting === scope} disabled={generationBusy}
+                title="Propose replacements for this section, including manually authored values. Review changes before accepting; identity facts stay fixed.">
+                Rewrite section
+              </Button>
+            ) : null}
+            {onPortraitAttributes && tab === "attributes" && avatarImageId ? (
+              <Button size="sm" onClick={onPortraitAttributes} busy={derivingPortrait} disabled={generationBusy || pendingProposalCount > 0}
+                title={pendingProposalCount > 0 ? "Review pending character suggestions before completing from the portrait" : "Read the portrait and propose appearance details. Review disagreements before accepting."}>
+                Complete using portrait
+              </Button>
+            ) : null}
+          </div> : null}
+          {onCompleteAll ? <div role="group" aria-label="Whole character Forge actions" className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="text-xs text-paper-400">Whole character</span>
+            <Button size="sm" onClick={onCompleteAll} busy={completingAll} disabled={generationBusy}
+              title="Propose missing details across the whole character for review. Your existing values stay unchanged.">
+              Fill all blanks
+            </Button>
+          </div> : null}
+        </div>
       ) : null}
 
       <div role="tabpanel" id={`${panelPrefix}-panel-relationships`}

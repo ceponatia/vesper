@@ -10,10 +10,11 @@ import { useAsyncData } from "@/components/hooks/use-async";
 import { useAutosave } from "@/components/hooks/use-autosave";
 import { PublishToggle } from "@/components/library/publish-toggle";
 import { PageContainer } from "@/components/shell/app-shell";
-import { ActionMenu } from "@/components/ui/action-menu";
+import { ActionMenu, type ActionMenuItem } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Disclosure } from "@/components/ui/disclosure";
+import { Dialog } from "@/components/ui/dialog";
 import { EntityImage } from "@/components/ui/entity-image";
 import { ErrorState } from "@/components/ui/error-state";
 import { Field } from "@/components/ui/field";
@@ -51,6 +52,8 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
   const [tab, setTab] = useState<CharacterEditorTab>("profile");
   const editor = useRef<HTMLDivElement>(null);
   const [forgeOpen, setForgeOpen] = useState(false);
+  const [originalBriefOpen, setOriginalBriefOpen] = useState(false);
+  const briefTrigger = useRef<HTMLElement | null>(null);
   const [briefPrompt, setBriefPrompt] = useState("");
   const briefPrefilled = useRef(false);
   const [forgeDiagnostics, setForgeDiagnostics] = useState<readonly Diagnostic[]>([]);
@@ -279,49 +282,84 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
     );
   }
 
+  const characterActions = (publish?: ActionMenuItem) => (
+    <ActionMenu
+      label=""
+      ariaLabel="Character actions"
+      items={[
+        ...(draft.profile.creationBrief ? [{
+          label: "View original brief",
+          hasPopup: "dialog" as const,
+          onSelect: () => {
+            briefTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            setOriginalBriefOpen(true);
+          },
+        }] : []),
+        {
+          label: "Duplicate",
+          onSelect: () => void clone(),
+          busy: cloning,
+          disabled: busy !== null || author.blocked,
+        },
+        { label: "Delete character", onSelect: () => setConfirmDelete(true), danger: true },
+        ...(publish ? [{ ...publish, separatorBefore: true }] : []),
+      ]}
+    />
+  );
+  const closeOriginalBrief = () => {
+    setOriginalBriefOpen(false);
+    briefTrigger.current?.focus();
+  };
+  const briefFields = <>
+    <Field label={draft.profile.creationBrief ? "Original brief (read only)" : "Describe your character"}>
+      {(id) => (
+        <Textarea
+          id={id}
+          rows={5}
+          maxLength={CHARACTER_CREATION_BRIEF_MAX}
+          value={draft.profile.creationBrief || briefPrompt}
+          readOnly={!!draft.profile.creationBrief || busy === "create"}
+          onChange={(event) => setBriefPrompt(event.target.value)}
+          placeholder="A human woman in her forties, a harbor-master with dry humor, auburn hair and a weathered blue coat…"
+        />
+      )}
+    </Field>
+    <Button
+      className="mt-3"
+      variant={draft.profile.creationBrief ? "ghost" : "primary"}
+      busy={busy === "create"}
+      disabled={!(briefPrompt.trim() || draft.profile.creationBrief) || busy !== null || author.blocked || !reviewStore.ready || reviewStore.conflict}
+      onClick={() => void generate("create")}
+    >
+      {draft.profile.creationBrief ? "Regenerate character suggestions" : "Forge character"}
+    </Button>
+    {draft.profile.creationBrief ? (
+      <p className="mt-2 text-xs text-paper-400">Use the section actions to refine one part. Regenerating proposes a full replacement for review.</p>
+    ) : null}
+  </>;
+
   return (
     <PageContainer>
       <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <h1 className="prose-display min-w-0 truncate text-2xl">{draft.name || "Untitled character"}</h1>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            variant="primary"
-            onClick={() => void generate("fill")}
-            busy={busy === "fill"}
-            disabled={busy !== null || author.blocked || !reviewStore.ready || reviewStore.conflict}
-            title="Propose missing details for review. Your existing values stay unchanged."
-          >
-            Complete all missing details
-          </Button>
-          {detail.data ? <PublishToggle kind="character" id={characterId} visibility={detail.data.visibility} onChanged={() => { void author.refreshServer(); detail.reload({ silent: true }); }} /> : null}
-          <div className="ml-auto flex shrink-0 items-center gap-1">
-            <ActionMenu
-              label="Character actions"
-              items={[
-                {
-                  label: "Duplicate",
-                  onSelect: () => void clone(),
-                  busy: cloning,
-                  disabled: busy !== null || author.blocked,
-                },
-                { label: "Delete character", onSelect: () => setConfirmDelete(true), danger: true },
-              ]}
-            />
-            <CharacterNotifications
-              ownerId={ownerId}
-              characterId={characterId}
-              records={generation.records}
-              generationBlocked={busy !== null || author.blocked || !reviewStore.ready || reviewStore.conflict}
-              generationUnavailable={generation.unavailable}
-              onForgeRefresh={generation.refresh}
-              onForgeRetry={generation.retry}
-              onForgeDismiss={generation.dismiss}
-              onMediaRetry={() => {
-                setTab("portrait");
-                editor.current?.focus();
-              }}
-            />
-          </div>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {detail.data ? <PublishToggle kind="character" id={characterId} visibility={detail.data.visibility}
+            onChanged={() => { void author.refreshServer(); detail.reload({ silent: true }); }}
+            renderAction={characterActions} /> : characterActions()}
+          <CharacterNotifications
+            ownerId={ownerId}
+            characterId={characterId}
+            records={generation.records}
+            generationBlocked={busy !== null || author.blocked || !reviewStore.ready || reviewStore.conflict}
+            generationUnavailable={generation.unavailable}
+            onForgeRefresh={generation.refresh}
+            onForgeRetry={generation.retry}
+            onForgeDismiss={generation.dismiss}
+            onMediaRetry={() => {
+              setTab("portrait");
+              editor.current?.focus();
+            }}
+          />
         </div>
       </div>
       {reviewStore.notice ? <p role="status" className="mb-3 text-sm text-warning">{reviewStore.notice}</p> : null}
@@ -334,38 +372,18 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
       </div> : null}
       {author.recovery ? <CharacterAuthorRecoveryNotice key={author.recovery.id} recovery={author.recovery} disabled={saving || author.storage.conflict} onRestore={author.resolveRecovery} onDiscard={() => void author.discardRecovery()} /> : null}
       <CharacterGenerationStatus active={generation.active} />
-      <Disclosure
-        title={draft.profile.creationBrief ? "Original brief" : "Creation brief"}
-        description={draft.profile.creationBrief ? "Kept as context for later suggestions" : "Describe the character to draft with the Forge"}
+      {draft.profile.creationBrief ? <Dialog open={originalBriefOpen} onClose={closeOriginalBrief} title="Original brief" size="lg"
+        footer={<Button onClick={closeOriginalBrief}>Close</Button>}>
+        <p className="mb-3 text-sm text-paper-400">Kept as context for later suggestions</p>
+        {briefFields}
+      </Dialog> : <Disclosure
+        title="Creation brief"
+        description="Describe the character to draft with the Forge"
         defaultOpen={forgeOpen}
         className="mb-5"
       >
-        <Field label={draft.profile.creationBrief ? "Original brief (read only)" : "Describe your character"}>
-          {(id) => (
-            <Textarea
-              id={id}
-              rows={5}
-              maxLength={CHARACTER_CREATION_BRIEF_MAX}
-              value={draft.profile.creationBrief || briefPrompt}
-              readOnly={!!draft.profile.creationBrief || busy === "create"}
-              onChange={(event) => setBriefPrompt(event.target.value)}
-              placeholder="A human woman in her forties, a harbor-master with dry humor, auburn hair and a weathered blue coat…"
-            />
-          )}
-        </Field>
-        <Button
-          className="mt-3"
-          variant={draft.profile.creationBrief ? "ghost" : "primary"}
-          busy={busy === "create"}
-          disabled={!(briefPrompt.trim() || draft.profile.creationBrief) || busy !== null || author.blocked || !reviewStore.ready || reviewStore.conflict}
-          onClick={() => void generate("create")}
-        >
-          {draft.profile.creationBrief ? "Regenerate character suggestions" : "Forge character"}
-        </Button>
-        {draft.profile.creationBrief ? (
-          <p className="mt-2 text-xs text-paper-400">Use the section actions to refine one part. Regenerating proposes a full replacement for review.</p>
-        ) : null}
-      </Disclosure>
+        {briefFields}
+      </Disclosure>}
       <CharacterProposalReview draft={draft} review={reviewStore.data} onReviewChange={reviewStore.update} onChange={changeDraft}
         onDecision={async (proposal, action, choices) => {
           let expectedAuthoringRevision: number | undefined;
@@ -407,6 +425,8 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
         redrafting={busy === "redraft" ? scopeBusy : null}
         onComplete={(scope) => void generate("fill", scope)}
         completing={busy === "fill" ? scopeBusy : null}
+        onCompleteAll={() => void generate("fill")}
+        completingAll={busy === "fill" && scopeBusy === null}
         generationDisabled={busy !== null || !reviewStore.ready || reviewStore.conflict || author.blocked}
         pendingProposalCount={pendingProposalCount}
         preparePortraitGeneration={author.prepareAction}

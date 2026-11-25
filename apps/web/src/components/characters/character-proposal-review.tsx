@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { EntityImage } from "@/components/ui/entity-image";
 import { Select } from "@/components/ui/select";
+import { useToast } from "@/components/ui/toast";
 import { applyCharacterProposal, describeProposalValue, proposalChanges, proposalConflicts, valueAt, type CharacterProposal, type CharacterReviewState, type ProposalChoices } from "./character-proposals";
 
 function evidenceForChange(proposal: CharacterProposal, path: readonly (string | { id: string })[]): PortraitFieldEvidence | null {
@@ -37,8 +38,9 @@ export function CharacterProposalReview({ draft, review, onReviewChange, onChang
     undo: CharacterProposal | null;
   } | null>;
 }) {
+  const toast = useToast();
   const [openId, setOpenId] = useState<string | null>(null);
-  const proposal = review.pending.find((p) => p.id === openId) ?? (review.undo?.id === openId ? review.undo : null);
+  const proposal = review.pending.find((p) => p.id === openId);
   const blocked = () => disabled || isBlocked?.() === true;
   const [deciding, setDeciding] = useState(false);
   const accept = async (item: CharacterProposal, choices: ProposalChoices) => {
@@ -55,15 +57,15 @@ export function CharacterProposalReview({ draft, review, onReviewChange, onChang
     const handledId = item.sourceRunId ?? item.id;
     onReviewChange({ ...review, pending: review.pending.filter((p) => p.id !== item.id), handledIds: [...new Set([...(review.handledIds ?? []), handledId])], undo: persisted.undo });
     setOpenId(null);
+    toast.push({ title: "Changes accepted", tone: "success" });
   };
-  if (!review.pending.length && !review.undo) return null;
+  if (!review.pending.length) return null;
   return (
     <section aria-label="Character suggestions" className="mb-5 rounded-card border border-accent-500/40 bg-ink-850 p-4">
-      <p className="text-sm font-medium text-paper-200">{review.pending.length ? `${review.pending.length} suggestion${review.pending.length === 1 ? "" : "s"} awaiting review` : "Changes accepted"}</p>
+      <p className="text-sm font-medium text-paper-200">{review.pending.length} suggestion{review.pending.length === 1 ? "" : "s"} awaiting review</p>
       <p className="mt-1 text-xs text-paper-400">Your edits save independently. Suggestions only apply when you accept them.</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {review.pending.map((item) => <Button key={item.id} disabled={disabled} onClick={() => { if (!blocked()) setOpenId(item.id); }}>Review {item.label}</Button>)}
-        {review.undo ? <Button variant="ghost" disabled={disabled} onClick={() => { if (!blocked()) setOpenId(review.undo?.id ?? null); }}>Undo last accepted changes</Button> : null}
       </div>
       {proposal && !disabled ? <CharacterProposalDialog key={proposal.id} draft={draft} proposal={proposal} disabled={deciding} onClose={() => setOpenId(null)} onAccept={(choices) => { void accept(proposal, choices); }} onReject={() => {
         if (blocked()) return;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { Button, Spinner } from "./button";
 import { cx } from "./cx";
 
@@ -10,6 +10,9 @@ export interface ActionMenuItem {
   disabled?: boolean;
   danger?: boolean;
   busy?: boolean;
+  separatorBefore?: boolean;
+  title?: string;
+  hasPopup?: "dialog";
 }
 
 /** Secondary actions with the same outside-click/Escape convention as AccountMenu. */
@@ -47,6 +50,7 @@ export function ActionMenu({ label = "More actions", ariaLabel = label, items }:
       <Button
         size="sm"
         variant="quiet"
+        className={!label ? "min-w-11" : undefined}
         data-menu-trigger=""
         aria-label={ariaLabel}
         aria-haspopup="menu"
@@ -98,25 +102,29 @@ export function ActionMenu({ label = "More actions", ariaLabel = label, items }:
           }}
         >
           {items.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              disabled={item.disabled || item.busy}
-              aria-busy={item.busy || undefined}
-              className={cx(
-                "touch-target flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-                item.danger ? "text-danger-300 hover:bg-danger-500/10" : "text-paper-200 hover:bg-ink-700",
-              )}
-              onClick={() => {
-                setOpen(false);
-                focusTrigger();
-                item.onSelect();
-              }}
-            >
-              {item.busy ? <Spinner /> : null}{item.label}
-            </button>
+            <Fragment key={item.label}>
+              {item.separatorBefore ? <div role="separator" className="my-1 border-t border-ink-600" /> : null}
+              <button
+                type="button"
+                role="menuitem"
+                title={item.title}
+                aria-haspopup={item.hasPopup}
+                tabIndex={-1}
+                disabled={item.disabled || item.busy}
+                aria-busy={item.busy || undefined}
+                className={cx(
+                  "touch-target flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                  item.danger ? "text-danger-300 hover:bg-danger-500/10" : "text-paper-200 hover:bg-ink-700",
+                )}
+                onClick={() => {
+                  setOpen(false);
+                  focusTrigger();
+                  item.onSelect();
+                }}
+              >
+                {item.busy ? <Spinner /> : null}{item.label}
+              </button>
+            </Fragment>
           ))}
         </div>
       ) : null}

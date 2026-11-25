@@ -85,9 +85,8 @@ body configuration, the creation brief or unrelated sections. Relationship outpu
 its note, the premise note and looming flag. Missing or invalid scoped schedule/relationship
 objects retain authored data instead of clearing it; invalid objects also produce diagnostics.
 
-Generated changes enter explicit proposal review. Accept applies the chosen changes, Reject
-leaves the authored draft alone, and Undo restores accepted values where subsequent edits do not
-conflict. A save indicator is not a substitute for generation review. Each action is recorded on
+Generated changes enter explicit proposal review. Accept applies the chosen changes and Reject
+leaves the authored draft alone. A save indicator is not a substitute for generation review. Each action is recorded on
 the owner-scoped authoring run and conditioned on its proposal revision and the character's content
 revision. Another browser can resume the same review, while a stale decision receives a conflict
 instead of replacing newer work.

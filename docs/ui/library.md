@@ -5,8 +5,10 @@ The grids, editors and pickers behind `/characters`, `/personas`, `/locations`, 
 
 ## Character editing and Forge review
 
-The character editor keeps its useful completion action in the header, with Duplicate and Delete
-under **Character actions**. The sticky save bar reports author edits and saving; generated
+The character editor's **…** button is named **Character actions** for assistive technology.
+It groups Duplicate, Delete, **View original brief** when a saved brief exists, and the existing
+publish control, separated from routine actions. Opening the menu never publishes a character.
+The notification bell stays beside the menu. The sticky save bar reports author edits and saving; generated
 suggestions have their own explicit review surface. Character section navigation sticks beneath
 the global header, with a compact selector on phones. Field ownership and generation scopes share
 one registry ([../authoring/in-sheet-forge.md](../authoring/in-sheet-forge.md)). Optional voice
@@ -16,8 +18,12 @@ anatomy remains in the attribute accordion.
 **New** and **Forge** both create the character immediately and open its editing page — New plain,
 Forge with the creation-brief panel expanded
 ([../authoring/character-forge.md](../authoring/character-forge.md)). After a full Forge, the
-generated character leads the page; section revisions stay beside the tabs, and the original brief
-remains available in that panel as authoring context. Save and autosave there are the only save
+generated character leads the page; the saved brief opens in a dialog from the menu as authoring
+context. Below the single navigation divider, the **✦ Forge** toolbar offers **Fill in blanks**
+and **Rewrite section** on supported sections. **Fill all blanks** follows in a spaced group
+labelled **Whole character**, including on Portrait studio and Chat, which have no section tools.
+The toolbar wraps on narrow screens and has its own divider before the form fields.
+Save and autosave there are the only save
 paths. Generation notes remain available through a summarized disclosure. These surfaces share the
 same editor and form primitives as manual authoring.
 

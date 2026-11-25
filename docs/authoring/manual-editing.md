@@ -33,8 +33,9 @@ The section registry owns placement, generation scopes and section detail counts
 
 ## Reviewing character suggestions
 
-- **Complete all missing details** fills absent values across sections. **Rewrite this section**
-  can propose changes to authored values within the selected section. The visible section and generation scope agree.
+- **Fill in blanks** fills absent values in the current section. **Rewrite section** can propose
+  changes to authored values within that section. **Fill all blanks** fills absent values across
+  the whole character. The visible section and generation scope agree.
 - Completion, section rewrites, Forge regeneration and portrait-derived attributes return a
   reviewable proposal. The author draft stays unchanged until an explicit acceptance. The first
   Forge on a still-blank character applies directly, with no review step
@@ -56,10 +57,9 @@ The section registry owns placement, generation scopes and section detail counts
 - Ordinary saved-character edits autosave during generation and while proposals wait. Explicit
   saves and narrator-model changes share the same serialized write queue; a save response does
   not clear the dirty state of edits made while it was in flight.
-- Undo offers the inverse of the last accepted changes through the same conflict review. Later
-  independent edits survive; later edits to the same field require a choice. Materialized outfit
-  item ids join the undo receipt even when the save completes after leaving the editor. Undo
-  removes their character references, not the library items.
+- Acceptance shows a brief, non-blocking success toast. The editor has no persistent accepted
+  panel or undo control. The underlying undo receipt remains stored; materialized outfit item ids
+  join it even when the save completes after leaving the editor.
 - Pending reviews, decisions and the undo receipt persist with the owner-scoped server run. The
   browser retains a bounded cache for fast recovery, while another signed-in browser can resume
   the same pending run or review without starting another model call.
