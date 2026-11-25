@@ -35,11 +35,11 @@ vi.mock("./use-character-generation", () => ({
 }));
 // Nested surfaces have their own suites; keep the real section navigation,
 // Forge controls, Profile fields, review UI, autosave, menu, and bell here.
-vi.mock("./relationships-editor", () => ({ RelationshipsEditor: () => null }));
-vi.mock("./portrait-studio", () => ({ PortraitStudio: () => null }));
-vi.mock("./character-chat", () => ({ CharacterChat: () => null }));
-vi.mock("./attribute-picker", () => ({ AttributePicker: () => null }));
-vi.mock("./outfit-editor", () => ({ OutfitEditor: () => null }));
+vi.mock("./relationships-editor", () => ({ RelationshipsEditor: vi.fn(() => null) }));
+vi.mock("./portrait-studio", () => ({ PortraitStudio: vi.fn(() => null) }));
+vi.mock("./character-chat", () => ({ CharacterChat: vi.fn(() => null) }));
+vi.mock("./attribute-picker", () => ({ AttributePicker: vi.fn(() => null) }));
+vi.mock("./outfit-editor", () => ({ OutfitEditor: vi.fn(() => null) }));
 
 import { CharacterEditPage } from "./character-edit-page";
 
@@ -219,7 +219,7 @@ describe("character editor controls (D-411)", () => {
       rootRunId: "fill-all",
       persisted: true,
       proposal: { revision: 1, status: "unresolved", choices: {}, appliedDraft: null, undo: null },
-      createdAt: saved.updatedAt,
+      createdAt: "2026-11-23T12:00:00.000Z",
       startedAt: saved.updatedAt,
       finishedAt: null,
     };
