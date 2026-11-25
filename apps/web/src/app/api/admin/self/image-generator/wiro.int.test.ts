@@ -6,6 +6,7 @@ import type { ImageModel } from "@vesper/image-core";
 import type { ImageGeneratorRun } from "@/contracts/images/image-generator";
 import { GET as catalog } from "@/app/api/admin/self/image-models/route";
 import { GET as file } from "@/app/api/images/[id]/file/route";
+import { imageGeneratorApi } from "@/lib/client/api/image-generator";
 import { db, imageGeneratorRuns } from "@/server/db";
 import { createImageAsset, saveOwnedImageBuffer } from "@/server/images";
 import {
@@ -23,7 +24,8 @@ import {
   type TempDataRoot,
 } from "@/server/test-support";
 import { POST as createRun } from "./runs/route";
-import { GET as getRun } from "./runs/[runId]/route";
+import { DELETE as deleteRun, GET as getRun } from "./runs/[runId]/route";
+import { POST as discardRun } from "./runs/[runId]/discard/route";
 import { POST as retryCleanup } from "./runs/[runId]/wiro-cleanup/route";
 
 const authState = vi.hoisted(() => ({
@@ -217,4 +219,73 @@ describe.skipIf(!ready)("Wiro through the Image Generator API", () => {
     expect((await retryCleanup(request, routeCtx({ runId: id }))).status).toBe(200);
     expect(provider.calls).toEqual({ submissions: 1, polls: 1, deletions: 0 });
   }, 20_000);
+
+  it("requires owner confirmation and all Wiro acknowledgements before discarding history", async () => {
+    const local = await createImageAsset({ ownerId, kind: "generator_output" });
+    expect((await saveOwnedImageBuffer(local.id, ownerId, await testPngBuffer()))?.status).toBe("ready");
+    const before = await readLocalImage(local.id);
+    const secondToken = "synthetic-second-task-token";
+    const [run] = await db().insert(imageGeneratorRuns).values({
+      ownerId,
+      status: "running",
+      modelSlug: MODEL.slug,
+      prompt: "Synthetic discard fixture",
+      resultImageId: local.id,
+      meta: { wiroTasks: { "1": TOKEN, "2": secondToken } },
+    }).returning({ id: imageGeneratorRuns.id });
+    if (!run) throw new Error("Expected a synthetic run");
+
+    const runPath = `${RUNS}/${run.id}`;
+    const path = `${runPath}/discard`;
+    const ctx = routeCtx({ runId: run.id });
+    const discard = () => imageGeneratorApi.runs.discardFailedRun(run.id);
+    const deletions: string[] = [];
+    let providerRequests = 0;
+    let second: "running" | "denied" | "accepted" = "running";
+    vi.stubEnv("WIRO_API_KEY", KEY);
+    vi.stubEnv("WIRO_SECRET", SECRET);
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init: RequestInit): Promise<Response> => {
+      if (input === path) {
+        expect(init.method).toBe("POST");
+        return discardRun(apiRequest(input, { body: init.body }), ctx);
+      }
+      const url = new URL(input);
+      expect(url.origin).toBe("https://api.wiro.ai");
+      providerRequests += 1;
+      const { tasktoken } = JSON.parse(String(init.body)) as { tasktoken: string };
+      expect([TOKEN, secondToken]).toContain(tasktoken);
+      if (url.pathname === "/v1/Task/Detail") {
+        const status = tasktoken === secondToken && second === "running" ? "task_running" : "task_postprocess_end";
+        return Response.json({ ...accepted, tasklist: [{ id: "123", status }] });
+      }
+      expect(url.pathname).toBe("/v1/Task/InputOutputDelete");
+      deletions.push(tasktoken);
+      return Response.json(tasktoken === secondToken && second === "denied"
+        ? { result: false, errors: [secondToken] }
+        : accepted);
+    }));
+
+    expect(await discard()).toMatchObject({ ok: false, error: { code: "wiro_discard_ineligible" } });
+    await db().update(imageGeneratorRuns).set({ status: "failed" }).where(eq(imageGeneratorRuns.id, run.id));
+    expect((await discardRun(apiRequest(path, { body: { confirmed: false } }), ctx)).status).toBe(400);
+    expect(await withAuthUser(authState, { id: otherId }, discard)).toMatchObject({ ok: false, error: { status: 404 } });
+    expect((await deleteRun(apiRequest(runPath, { method: "DELETE" }), ctx)).status).toBe(409);
+    expect(providerRequests).toBe(0);
+
+    expect(await discard()).toMatchObject({ ok: false, error: { code: "wiro_discard_unconfirmed" } });
+    expect(deletions.splice(0)).toEqual([TOKEN]);
+
+    second = "denied";
+    const denied = await discard();
+    expect(denied).toMatchObject({ ok: false, error: { code: "wiro_discard_unconfirmed" } });
+    expect(JSON.stringify(denied)).not.toContain(secondToken);
+    expect(deletions.splice(0).sort()).toEqual([TOKEN, secondToken].sort());
+    expect((await detail(run.id)).wiroCleanup).toEqual({ pending: 0, held: 2 });
+
+    second = "accepted";
+    expect(await discard()).toEqual({ ok: true, data: { ok: true } });
+    expect(deletions.sort()).toEqual([TOKEN, secondToken].sort());
+    expect((await getRun(apiRequest(runPath), ctx)).status).toBe(404);
+    expect(await readLocalImage(local.id)).toEqual(before);
+  });
 });

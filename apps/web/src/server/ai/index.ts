@@ -15,5 +15,5 @@ export * from "./paid-render-output";
 export * from "./civitai-runtime";
 export * from "./civitai-qwen21-runtime";
 export * from "./image-providers";
-export { deleteWiroTaskFiles, runWiroImageModel, wiroInputProblem } from "./wiro";
+export { deleteWiroTaskFiles, isWiroTaskTerminal, runWiroImageModel, wiroInputProblem } from "./wiro";
 export { loadWiroGeneratorModels } from "./wiro-models";
