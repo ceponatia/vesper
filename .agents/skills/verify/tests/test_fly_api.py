@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import textwrap
 import unittest
+from urllib.parse import urlparse
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "fly-api.sh"
@@ -24,11 +25,25 @@ class FlyApiTest(unittest.TestCase):
         self.state = self.root / "curl-index"
         self.cache = self.root / "cache"
         self.jar = self.cache / "vesper" / "fly.cookies"
-        self.base = "https://vesper.fly.dev"
+        self.base = "https://vesper-snarebox.fly.dev"
+        self.app = "vesper-snarebox"
         self.secret = "fixture-password-must-not-leak"
 
         (self.bin / "fly").write_text(
-            "#!/bin/sh\nprintf '%s\\n' \"$FAKE_FLY_SECRET\"\n",
+            textwrap.dedent(
+                """\
+                #!/bin/sh
+                [ "$#" -eq 6 ] \\
+                  && [ "$1" = ssh ] \\
+                  && [ "$2" = console ] \\
+                  && [ "$3" = -a ] \\
+                  && [ "$4" = "$FAKE_FLY_APP" ] \\
+                  && [ "$5" = -C ] \\
+                  && [ "$6" = "printenv DEV_PASSWORD" ] \\
+                  || exit 64
+                printf '%s\\n' "$FAKE_FLY_SECRET"
+                """
+            ),
             encoding="utf-8",
         )
         (self.bin / "curl").write_text(
@@ -39,6 +54,7 @@ class FlyApiTest(unittest.TestCase):
                 import os
                 from pathlib import Path
                 import sys
+                from urllib.parse import urlparse
 
                 def option(args, flag):
                     positions = [i for i, value in enumerate(args) if value == flag]
@@ -104,7 +120,10 @@ class FlyApiTest(unittest.TestCase):
 
                 cookie = entry.get("set_cookie")
                 if cookie:
-                    domain = "#HttpOnly_vesper.fly.dev" if cookie.get("http_only", True) else "vesper.fly.dev"
+                    domain = urlparse(base).hostname
+                    assert domain is not None
+                    if cookie.get("http_only", True):
+                        domain = f"#HttpOnly_{domain}"
                     Path(jar).write_text(
                         "# Netscape HTTP Cookie File\\n"
                         f"{domain}\\tTRUE\\t/\\t{str(cookie.get('secure', True)).upper()}\\t"
@@ -134,10 +153,12 @@ class FlyApiTest(unittest.TestCase):
 
     def seed_cookie(self, value: str = "seed", *, expires: int = 4102444800) -> None:
         cookie = self.cookie(value, expires=expires)
+        domain = urlparse(self.base).hostname
+        self.assertIsNotNone(domain)
         self.jar.parent.mkdir(parents=True, exist_ok=True)
         self.jar.write_text(
             "# Netscape HTTP Cookie File\n"
-            f"#HttpOnly_vesper.fly.dev\tTRUE\t/\tTRUE\t{expires}\t{cookie['name']}\t{value}\n",
+            f"#HttpOnly_{domain}\tTRUE\t/\tTRUE\t{expires}\t{cookie['name']}\t{value}\n",
             encoding="utf-8",
         )
 
@@ -174,7 +195,14 @@ class FlyApiTest(unittest.TestCase):
             entry["set_cookie"] = set_cookie
         return entry
 
-    def run_api(self, plan: list[dict[str, object]], *args: str) -> subprocess.CompletedProcess[str]:
+    def run_api(
+        self,
+        plan: list[dict[str, object]],
+        *args: str,
+        environment: dict[str, str] | None = None,
+        base: str | None = None,
+        app: str | None = None,
+    ) -> subprocess.CompletedProcess[str]:
         env = {
             **os.environ,
             "PATH": f"{self.bin}:{os.environ['PATH']}",
@@ -182,10 +210,15 @@ class FlyApiTest(unittest.TestCase):
             "FAKE_CURL_PLAN": json.dumps(plan),
             "FAKE_CURL_STATE": str(self.state),
             "FAKE_FLY_SECRET": self.secret,
-            "FAKE_BASE": self.base,
+            "FAKE_BASE": base or self.base,
+            "FAKE_FLY_APP": app or self.app,
             "FAKE_COOKIE_JAR": str(self.jar),
             "FAKE_QA_EMAIL": "uxtest-main@vesper.local",
         }
+        for name in ("VESPER_FLY_URL", "VESPER_FLY_APP", "VESPER_QA_EMAIL"):
+            env.pop(name, None)
+        if environment:
+            env.update(environment)
         return subprocess.run(
             [str(SCRIPT), *args],
             text=True,
@@ -204,6 +237,33 @@ class FlyApiTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout, '{"ok":true}')
         self.assertIn("HTTP 200", result.stderr)
+        self.assert_secret_absent(result)
+
+    def test_defaults_target_the_renamed_fly_url_and_app(self) -> None:
+        result = self.run_api([self.login_call(set_cookie=self.cookie())], "login")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("signed in", result.stderr)
+        self.assert_secret_absent(result)
+
+    def test_url_override_keeps_the_default_fly_app(self) -> None:
+        base = "https://qa-override.example.test"
+        result = self.run_api(
+            [self.login_call(set_cookie=self.cookie())],
+            "login",
+            environment={"VESPER_FLY_URL": base},
+            base=base,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assert_secret_absent(result)
+
+    def test_app_override_keeps_the_default_fly_url(self) -> None:
+        result = self.run_api(
+            [self.login_call(set_cookie=self.cookie())],
+            "login",
+            environment={"VESPER_FLY_APP": "vesper-override"},
+            app="vesper-override",
+        )
+        self.assertEqual(result.returncode, 0)
         self.assert_secret_absent(result)
 
     def test_500_and_403_fail_by_default(self) -> None:

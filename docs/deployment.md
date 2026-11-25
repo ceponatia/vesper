@@ -54,7 +54,7 @@ The generated file has three problems: it scales to zero (kills the worker), set
 256 MB RAM (can't boot Next), and runs no migrations. Use this instead:
 
 ```toml
-app = 'vesper'
+app = 'vesper-snarebox'
 primary_region = 'iad'
 
 [build]
@@ -89,24 +89,24 @@ primary_region = 'iad'
    app at it by hand:
    ```
    # In the Neon console: create a project, copy its connection string, then:
-   fly secrets set DATABASE_URL="postgresql://…neon.tech/…?sslmode=require" -a vesper
+   fly secrets set DATABASE_URL="postgresql://…neon.tech/…?sslmode=require" -a vesper-snarebox
    ```
    There is no Fly Postgres app — the DB lives entirely on Neon. pgvector is
    enabled by the baseline migration (`CREATE EXTENSION IF NOT EXISTS vector`),
    which `pnpm db:migrate` runs automatically on deploy.
 2. **Volume for images:**
    ```
-   fly volumes create vesper_data --region iad --size 3 -a vesper
+   fly volumes create vesper_data --region iad --size 3 -a vesper-snarebox
    ```
 3. **Secrets** (runtime-only — the Docker build never sees them):
    ```
    fly secrets set \
      BETTER_AUTH_SECRET="$(openssl rand -base64 32)" \
-     BETTER_AUTH_URL="https://vesper.fly.dev" \
+     BETTER_AUTH_URL="https://vesper-snarebox.fly.dev" \
      OPENROUTER_API_KEY="..." \
      DATA_ROOT="/app/data" \
      DEV_PASSWORD="..." \
-     -a vesper
+     -a vesper-snarebox
    ```
    In the image secret commands, replace `YOUR_FLY_APP` with the target app name.
    Set `REPLICATE_API_TOKEN` for Replicate-backed renders, preprocessors, and LoRA
@@ -129,11 +129,11 @@ primary_region = 'iad'
    ([getting-started.md](getting-started.md) §Environment); without it those rows
    fall back to the lane's default narrator and everything else is unaffected:
    ```
-   fly secrets set FEATHERLESS_API_TOKEN="..." -a vesper
+   fly secrets set FEATHERLESS_API_TOKEN="..." -a vesper-snarebox
    ```
 4. **Seed the dev/admin credential** once Postgres is migrated:
    ```
-   fly ssh console -a vesper -C "pnpm db:seed"
+   fly ssh console -a vesper-snarebox -C "pnpm db:seed"
    ```
 
 ## Deploy
@@ -152,9 +152,9 @@ Fly↔GitHub integration firing; every release so far has been a hand-run
 - **Deploy the same tree CI validated.** `fly deploy` ships your working tree,
   not a git ref — deploy from a clean `main` checkout at the commit the
   dispatch ran against.
-- **From the CLI:** `fly deploy -a vesper` — Fly builds the Dockerfile on its
+- **From the CLI:** `fly deploy -a vesper-snarebox` — Fly builds the Dockerfile on its
   remote builder, runs the `release_command` (`pnpm -w run db:migrate`) against Neon,
-  then cuts the Machine over to the new version. Verify with `fly status -a vesper`.
+  then cuts the Machine over to the new version. Verify with `fly status -a vesper-snarebox`.
 - **If the remote builder returns `unauthorized`:** build locally and push —
   `fly deploy --local-only` (needs local Docker). Re-auth with `fly auth login`
   and confirm the app is in your legacy org (`fly orgs list`, `fly apps list`).
@@ -210,12 +210,12 @@ checkpoints; neither is a local wrapper.
 
 **`prod` is a code branch, not an environment.** Merging to `prod` moves code and
 nothing else: no workflow deploys from it, and there is no separate prod Fly app
-or prod database. Deploying is the manual `fly deploy -a vesper` above, run from
-a checkout of the branch being shipped, and `vesper` is the one app it targets.
+or prod database. Deploying is the manual `fly deploy -a vesper-snarebox` above, run from
+a checkout of the branch being shipped, and `vesper-snarebox` is the one app it targets.
 
 ## Security
 
-The app is on the **public internet** at `https://vesper.fly.dev`, so access
+The app is on the **public internet** at `https://vesper-snarebox.fly.dev`, so access
 control rests entirely on **Better Auth** ([auth/README.md](auth/README.md)) plus the `admin`
 role and private entity `visibility`. For a dev build, **gate or disable open
 email sign-up** so only accounts you approve can get in. (This is the tradeoff

@@ -16,6 +16,8 @@ For a deliberate negative case, name the one acceptable status. The body remains
 .agents/skills/verify/fly-api.sh --expect 403 POST /api/example '{}'
 ```
 
-A cookie-bearing `POST`, `PUT`, `PATCH`, or `DELETE` requires `Origin: https://vesper.fly.dev`; otherwise CSRF rejects it before authorization. Owner-admin handlers live below `/api/admin/self`. Lab and admin data are owner-scoped, so the QA account cannot exercise owner-only rows belonging to another account.
+Cookie-bearing `POST`, `PUT`, `PATCH`, and `DELETE` requests require an origin trusted by the deployment. The helper sends `Origin: https://vesper-snarebox.fly.dev` by default. `VESPER_FLY_URL` overrides the base URL and origin header; `VESPER_FLY_APP` overrides the SSH target.
+
+Owner-admin handlers live below `/api/admin/self`. Lab and admin data are owner-scoped, so the QA account cannot exercise owner-only rows belonging to another account.
 
 Use API mutations only when the request authorizes them. Inspect relevant route and parser code before inventing a payload, and preserve created records and their IDs for owner review under the [live-test retention rule](../SKILL.md). Testing authorization does not authorize deleting test-created state as cleanup; deletion requires an explicit owner request. Do not infer success only from HTTP status: parse the documented response shape and inspect the resulting resource or UI state.

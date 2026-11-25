@@ -12,7 +12,7 @@ Choose the smallest route that proves the requested behavior:
 - **Deploy:** only when the target code is absent from Fly and deployment is part of the user's request or already authorized. Read [references/deployment.md](references/deployment.md) before acting.
 - **Run a feature-flag experiment:** read [references/feature-flags.md](references/feature-flags.md) before changing any secret. A flag change restarts the Machine and may require prerequisite flags.
 
-UI verification runs against `https://vesper.fly.dev`, never local Postgres plus
+UI verification runs against `https://vesper-snarebox.fly.dev`, never local Postgres plus
 `pnpm dev`. Do not run local tests, Vitest, lint, typecheck, or builds as part of
 this workflow; CI owns code gates. Invoke `browser:control-in-app-browser` for UI
 work and follow its current browser runtime schema; do not encode browser APIs

@@ -11,9 +11,9 @@
 # Response bodies go to stdout. Diagnostics and status lines go to stderr.
 set -euo pipefail
 
-BASE="${VESPER_FLY_URL:-https://vesper.fly.dev}"
+BASE="${VESPER_FLY_URL:-https://vesper-snarebox.fly.dev}"
 EMAIL="${VESPER_QA_EMAIL:-uxtest-main@vesper.local}"
-APP="${VESPER_FLY_APP:-vesper}"
+APP="${VESPER_FLY_APP:-vesper-snarebox}"
 JAR="${XDG_CACHE_HOME:-$HOME/.cache}/vesper/fly.cookies"
 EXPECTED_STATUS=""
 RESPONSE_CODE=""
