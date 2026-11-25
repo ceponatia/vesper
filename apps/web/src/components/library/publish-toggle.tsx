@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { charactersApi, itemsApi, locationsApi, socialCardsApi, type ApiResult, type Visibility } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";
+import type { ActionMenuItem } from "@/components/ui/action-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import {
@@ -38,16 +39,31 @@ const updaters: Record<ShareableKind, (id: string, body: unknown) => Promise<Api
  * other kinds retain a brief inline notice before their one-click action. Copy and flow rule
  * both live in `./publish-disclosure` so a test pins them.
  */
-export function PublishToggle({ kind, id, visibility, onChanged }: { kind: ShareableKind; id: string; visibility: Visibility; onChanged?: () => void }) {
+export function PublishToggle({ kind, id, visibility, onChanged, renderAction }: {
+  kind: ShareableKind; id: string; visibility: Visibility; onChanged?: () => void;
+  renderAction?: (action: ActionMenuItem) => ReactNode;
+}) {
   const toast = useToast();
   const [current, setCurrent] = useState<Visibility>(visibility);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const trigger = useRef<HTMLElement | null>(null);
   const isPublic = current === "public";
   const next: Visibility = isPublic ? "private" : "public";
   // Whether this *kind* can ever ask to confirm — the dialog is mounted only
   // then, so an item's toggle never carries the character copy in its tree.
   const confirmable = publishConfirmRequired(kind, "public");
+  const action: ActionMenuItem = {
+    label: isPublic ? "● Public" : "Publish",
+    busy: busy && !confirming,
+    hasPopup: confirmable && !isPublic ? "dialog" : undefined,
+    title: isPublic ? "Public — discoverable and copyable by anyone. Click to make private." : "Private — only you. Click to publish.",
+    onSelect: () => {
+      trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (publishConfirmRequired(kind, next)) setConfirming(true);
+      else void apply();
+    },
+  };
 
   async function apply() {
     setBusy(true);
@@ -70,24 +86,21 @@ export function PublishToggle({ kind, id, visibility, onChanged }: { kind: Share
 
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">
-      <Button
+      {renderAction ? renderAction(action) : <Button
         variant="ghost"
         size="sm"
-        busy={busy && !confirming}
-        onClick={() => {
-          if (publishConfirmRequired(kind, next)) setConfirming(true);
-          else void apply();
-        }}
-        aria-haspopup={confirmable && !isPublic ? "dialog" : undefined}
-        title={isPublic ? "Public — discoverable and copyable by anyone. Click to make private." : "Private — only you. Click to publish."}
+        busy={action.busy}
+        onClick={action.onSelect}
+        aria-haspopup={action.hasPopup}
+        title={action.title}
       >
-        {isPublic ? "● Public" : "Publish"}
-      </Button>
+        {action.label}
+      </Button>}
       {!confirmable ? <p className="max-w-xs text-xs text-paper-500">{CLONE_DISCLOSURE[kind]}</p> : null}
       {confirmable ? (
         <ConfirmDialog
           open={confirming}
-          onClose={() => setConfirming(false)}
+          onClose={() => { setConfirming(false); trigger.current?.focus(); }}
           onConfirm={() => void apply()}
           title={CHARACTER_PUBLISH_CONFIRM.title}
           cancelLabel={CHARACTER_PUBLISH_CONFIRM.cancelLabel}

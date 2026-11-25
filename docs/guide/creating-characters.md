@@ -45,15 +45,16 @@ End move selection and focus through the tabs. Generation diagnostics are availa
 Start typing whatever you have — a bio fragment, a few attributes, three trait
 sliders — and let the AI do the rest, from the editor itself:
 
-- **Complete missing details** suggests additions for the selected section while preserving
-  authored values. The sheet completion action applies that rule across the character.
-- **Rewrite this section** proposes replacements for the selected section, including manually
+- **Fill in blanks** in the **Forge** toolbar suggests additions for the selected section while
+  preserving authored values. **Fill all blanks**, labelled **Whole character**, applies that rule
+  across the character.
+- **Rewrite section** proposes replacements for the selected section, including manually
   authored values. Other sections and the original creation brief stay intact.
 - **Complete using portrait** in Appearance proposes details visible in the portrait and shows
   disagreements with the sheet for review.
 
 Review the before/after changes, then **Accept** or **Reject** the proposal. If you edited the
-same detail while generation was running, choose which value to keep. **Undo** can reverse an
-accepted change and checks for later edits before applying. Ordinary edits continue autosaving
+same detail while generation was running, choose which value to keep. Accepting shows a brief
+success message. Ordinary edits continue autosaving
 on saved characters while proposals wait. Saving or starting another AI operation does not
 accept a pending proposal.

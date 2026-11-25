@@ -20,10 +20,10 @@ Manual form placement, autosave and proposal acceptance belong to
 
 ## The creation brief
 
-- The character page's creation-brief panel opens expanded when reached with `?forge=1`, collapsed
-  otherwise. With no saved brief, it holds an editable textarea and **Forge character**. With a
-  saved brief, it shows the brief read-only as **Original brief** and offers **Regenerate character
-  suggestions** instead.
+- With no saved brief, the character page's creation-brief panel opens expanded when reached with
+  `?forge=1`, collapsed otherwise. It holds an editable textarea and **Forge character**. With a
+  saved brief, **View original brief** in the character actions menu opens a dialog showing the
+  brief read-only and offering **Regenerate character suggestions**.
 - A `create` authoring run targets a saved character (`{ kind: "character", id }`). The server
   rebuilds the generation base and the creation snapshot from the saved row: it uses the row's
   saved brief when present, else the submitted prompt, and refuses a run whose effective brief is
