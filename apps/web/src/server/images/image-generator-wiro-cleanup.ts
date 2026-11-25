@@ -3,7 +3,7 @@ import { z } from "zod";
 import { WIRO_IMAGE_MODELS, imageModelProvider } from "@vesper/image-models";
 import { imageGeneratorRunOutputs } from "@/contracts/images/image-generator-outputs";
 import { log } from "@/server/log";
-import { deleteWiroTaskFiles } from "../ai";
+import { deleteWiroTaskFiles, isWiroTaskTerminal } from "../ai";
 import { db, imageGeneratorRuns } from "../db";
 import { imageMeta } from "./asset-storage";
 import { readOwnedImageBytes } from "./owned-image-reads";
@@ -97,5 +97,47 @@ export async function retryWiroGeneratorCleanup(runId: string, ownerId: string):
     }
   } catch {
     log.warn("images", "Wiro task cleanup could not be completed", { runId });
+  }
+}
+
+type DiscardResult = "discarded" | "not_found" | "ineligible" | "unconfirmed";
+
+/** Keep the original receipts until the guarded history delete commits. */
+export async function discardFailedWiroGeneratorRun(runId: string, ownerId: string): Promise<DiscardResult> {
+  try {
+    const [run] = await db().select().from(imageGeneratorRuns).where(owned(runId, ownerId)).limit(1);
+    if (!run) return "not_found";
+    if (run.status !== "failed" || imageModelProvider(run.modelSlug) !== "wiro") return "ineligible";
+
+    const tasks = privateTasks(run.meta);
+    const tokens = [...new Set(Object.values(tasks))];
+    if (tokens.length === 0) return "ineligible";
+
+    const acknowledged = await Promise.all(tokens.map(async (token) =>
+      (await isWiroTaskTerminal(token)) && (await deleteWiroTaskFiles(token)),
+    ));
+    if (acknowledged.some((confirmed) => !confirmed)) {
+      log.warn("images", "Wiro has not confirmed cleanup for every discarded task", { runId });
+      return "unconfirmed";
+    }
+
+    // A failed Wiro run cannot be claimed again; Duplicate creates a new row.
+    // No lock spans provider I/O. Compare the receipts so only the history
+    // covered by these acknowledgements can disappear. Concurrent discards
+    // can repeat the idempotent provider call.
+    const [deleted] = await db()
+      .delete(imageGeneratorRuns)
+      .where(and(
+        owned(runId, ownerId),
+        eq(imageGeneratorRuns.status, "failed"),
+        eq(imageGeneratorRuns.modelSlug, run.modelSlug),
+        sql`${taskMap} = ${JSON.stringify(tasks)}::jsonb`,
+      ))
+      .returning({ id: imageGeneratorRuns.id });
+    return deleted ? "discarded" : "unconfirmed";
+  } catch {
+    // Provider and database errors can contain private receipt data.
+    log.warn("images", "Failed Wiro run discard could not be completed", { runId });
+    return "unconfirmed";
   }
 }

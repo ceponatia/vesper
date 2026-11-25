@@ -313,7 +313,7 @@ function RecoverableOutputTile({ busy, onRecover }: { busy: boolean; onRecover: 
 export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDuplicate, onOpenRun }: ImageGeneratorRunDetailProps) {
   const toast = useToast();
   const detail = useAsyncData(() => imageGeneratorApi.runs.detail(runId), [runId]);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmRemoval, setConfirmRemoval] = useState<"delete" | "discard" | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [retryingWiroCleanup, setRetryingWiroCleanup] = useState(false);
   const [enlarged, setEnlarged] = useState<string | null>(null);
@@ -326,15 +326,24 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
   usePollWhile(live, () => detail.reload({ silent: true }), POLL_MS);
 
   const remove = async () => {
+    if (confirmRemoval === null) return;
+    const discarding = confirmRemoval === "discard";
     setDeleting(true);
-    const result = await imageGeneratorApi.runs.remove(runId);
+    const result = discarding
+      ? await imageGeneratorApi.runs.discardFailedRun(runId)
+      : await imageGeneratorApi.runs.remove(runId);
     setDeleting(false);
-    setConfirmDelete(false);
+    setConfirmRemoval(null);
     if (!result.ok) {
-      toast.push({ title: "Delete failed", description: result.error.message, tone: "error" });
+      toast.push({
+        title: discarding ? "Discard failed" : "Delete failed",
+        description: result.error.message,
+        tone: "error",
+      });
+      if (discarding && result.error.status === 404) onBack();
       return;
     }
-    toast.push({ title: "Run deleted", tone: "success" });
+    toast.push({ title: discarding ? "Run discarded" : "Run deleted", tone: "success" });
     onDeleted();
   };
 
@@ -358,6 +367,7 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
   const chip = imageGeneratorStatusChip(run.status);
   const settled = run.status === "succeeded" || run.status === "failed";
   const wiroCleanup = run.wiroCleanup;
+  const canDiscard = run.status === "failed" && (wiroCleanup?.held ?? 0) > 0;
   const wiroRunRetained = wiroCleanup !== undefined && (
     run.status === "running" || wiroCleanup.pending > 0 || wiroCleanup.held > 0
   );
@@ -461,9 +471,15 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
         <BackButton onBack={onBack} />
         <div className="flex items-center gap-2">
           {settled ? <Button size="sm" onClick={duplicate}>Duplicate</Button> : null}
-          <Button size="sm" variant="quiet" disabled={wiroRunRetained} onClick={() => setConfirmDelete(true)}>
-            Delete run
-          </Button>
+          {canDiscard ? (
+            <Button size="sm" variant="quiet" onClick={() => setConfirmRemoval("discard")}>
+              Discard failed run
+            </Button>
+          ) : (
+            <Button size="sm" variant="quiet" disabled={wiroRunRetained} onClick={() => setConfirmRemoval("delete")}>
+              Delete run
+            </Button>
+          )}
         </div>
       </div>
 
@@ -923,15 +939,18 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
       ) : null}
 
       <ConfirmDialog
-        open={confirmDelete}
-        onClose={() => setConfirmDelete(false)}
+        open={confirmRemoval !== null}
+        onClose={() => setConfirmRemoval(null)}
         onConfirm={() => void remove()}
-        title="Delete this run?"
+        title={confirmRemoval === "discard" ? "Discard this failed run?" : "Delete this run?"}
+        confirmLabel={confirmRemoval === "discard" ? "Discard failed run" : "Delete"}
         busy={deleting}
       >
-        {storedOutputIds.length > 1
-          ? `The record and the ${String(storedOutputIds.length)} hidden images it rendered are removed. Input images are not touched.`
-          : "The record and the hidden image it rendered are removed. Input images are not touched."}
+        {confirmRemoval === "discard"
+          ? "This deletes remaining input and output files on Wiro. Once Wiro confirms cleanup for every task, the run is removed from history. Vesper keeps local images."
+          : storedOutputIds.length > 1
+            ? `The record and the ${String(storedOutputIds.length)} hidden images it rendered are removed. Input images are not touched.`
+            : "The record and the hidden image it rendered are removed. Input images are not touched."}
       </ConfirmDialog>
 
       {/* The prompt rides the lightbox only for an image this run PRODUCED —

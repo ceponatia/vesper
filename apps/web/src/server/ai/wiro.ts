@@ -69,6 +69,13 @@ export async function deleteWiroTaskFiles(token: string): Promise<boolean> {
   return acknowledgement.safeParse(await wiroPost("/Task/InputOutputDelete", { tasktoken: token })).success;
 }
 
+/** A Vesper timeout can leave a task running at Wiro. Check before discarding its files. */
+export async function isWiroTaskTerminal(token: string): Promise<boolean> {
+  const detail = taskDetail.safeParse(await wiroPost("/Task/Detail", { tasktoken: token }));
+  const status = detail.success ? detail.data.tasklist[0]?.status : undefined;
+  return status === "task_postprocess_end" || status === "task_cancel";
+}
+
 interface WiroRequestFields {
   model: ImageModel;
   prompt: string;

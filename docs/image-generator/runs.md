@@ -214,6 +214,13 @@ the task's files at Wiro. The run detail shows pending cleanup and allows the
 operator to retry the deletion using the same task token. Retrying cleanup
 sends neither a generation request nor a reference upload.
 
+For a failed Wiro run with retained task receipts, the run detail offers
+**Discard failed run**. Confirmation authorizes deletion of the task files at
+Wiro. Vesper checks that each task is terminal and removes the run from history
+only after Wiro acknowledges every cleanup. If any acknowledgement is missing,
+the run and its receipts stay available for retry. Discard preserves local
+images.
+
 Wiro's deletion acknowledgement covers the task's uploaded inputs and
 generated files. CDN availability is a separate observation and can lag.
 Wiro keeps the task record and parameters. Files or copies stored elsewhere
