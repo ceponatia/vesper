@@ -70,10 +70,8 @@ find "$RECOVERY_DIR" -maxdepth 1 -type f ! -name SHA256SUMS -print0 |
 ## Deliver recovered work
 
 1. Keep every original source ref and worktree.
-2. Establish or reopen the issue that owns the behavior. Use `vesper-docs` for
-   issue content and `vesper-board` for creation, relations, and lifecycle.
-3. Use `vesper-agent-build` to create the new issue-linked worktree or partial
-   slice. Port the unique behavior by reviewed commits or patches; do not merge
+2. Establish or reopen the Linear issue that owns the behavior.
+3. Use `vesper-linear-delivery` to set up the feature branch and its PR link. Port the unique behavior by reviewed commits or patches; do not merge
    an obsolete branch wholesale across conflicts.
 4. Compare the recovered diff with the evidence inventory. Apply current
    architecture and durable docs rather than restoring superseded structure.
@@ -105,7 +103,7 @@ Immediately before cleanup:
   as separate actions; authorization for one does not imply the others;
 - keep recovery evidence until the accepted delivery or explicit evidence cleanup.
 
-Normal worktree removal may use the `vesper-agent-build` helper after these checks.
+Use normal `git worktree remove` only after these checks.
 Never pass `--force` merely because a worktree is inconvenient. `git branch -d`
 will reject many squash-delivered branches because graph ancestry is absent; use
 force deletion only for a specifically authorized ref whose full SHA and

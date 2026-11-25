@@ -11,11 +11,8 @@ import sys
 
 LIMIT = 65536
 ROLES = {
-    "vesper-context-scout": "vesper-task-context",
-    "vesper-ux-reviewer": "vesper-ux-review",
-    "vesper-ui-reviewer": "vesper-ui-quality",
-    "vesper-scenario-reviewer": "vesper-scenario-review",
-    "vesper-test-keeper": "vesper-testing",
+    "vesper-builder": "vesper-linear-delivery",
+    "vesper-reviewer": "vesper-linear-delivery",
     "vesper-chat-tester": "verify",
 }
 STATUSES = {"verified", "failed", "unverified", "not-applicable"}

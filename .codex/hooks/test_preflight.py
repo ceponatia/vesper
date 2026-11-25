@@ -136,7 +136,7 @@ ALLOWED = [
     "ls node_modules/.bin",
     "echo 'run pnpm typecheck in CI'",
     "python .codex/hooks/test_preflight.py",
-    "bash .agents/skills/vesper-agent-build/tests/worktree-paths.sh",
+    "bash .agents/skills/vesper-linear-delivery/tests/scan-diff.sh",
     "pnpm install --offline --frozen-lockfile",
     "next dev",
     "rg --files-with-matches eslint",

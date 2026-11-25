@@ -1,5 +1,5 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-  - name: Vesper Development board
-    url: https://github.com/users/ceponatia/projects/7
-    about: Where work state lives — Status, Horizon, Priority, Area and Effort are set here after an issue is filed.
+  - name: Vesper issues in Linear
+    url: https://linear.app/snr-reverie/project/vesper-61a1ed9c2f64
+    about: Draft and track Vesper work and bugs in Linear.

@@ -1,6 +1,6 @@
 ---
 name: vesper-branch-recovery
-description: Classify and recover stale Vesper branches or abandoned worktrees. Use for suspected lost work before cleanup; ordinary worktree creation belongs to vesper-agent-build.
+description: Classify and recover stale Vesper branches or abandoned worktrees. Use for suspected lost work before cleanup; ordinary worktree creation belongs to vesper-linear-delivery.
 ---
 
 # Recover Vesper branch work
@@ -45,8 +45,8 @@ Classify each source as one of:
 
 Read [recovery and cleanup](references/recovery-and-cleanup.md) for dirty state,
 detached commits, recovery delivery, or an authorized deletion. Ordinary new
-worktree creation remains in `vesper-agent-build`; `vesper-board` owns issue and
-PR linkage, and `vesper-pr-review` owns CI and review.
+worktree creation and issue/PR linkage belong to `vesper-linear-delivery`;
+`vesper-pr-review` owns CI and review.
 
 ## Finish truthfully
 

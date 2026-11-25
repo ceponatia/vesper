@@ -6,6 +6,22 @@ and drift evidence. Follow `docs/images/providers/README.md` when transport or
 probing changes. Inspect current source at the affected seams below; catalog-only
 work does not require reading every adapter and transport implementation.
 
+## Required capabilities
+
+Do not recommend, onboard, or use fal.ai-hosted image models for Vesper. A
+production image model must support NSFW generation, reference-image inputs,
+and NSFW output from a reference edit. Verify the exact provider endpoint and
+version and its policy and account restrictions; a model-family claim or a
+safety-toggle field is not evidence. Runtime LoRA support is optional. When
+supported and integrated, use the curated LoRA library and verify a LoRA plus
+references on the exact endpoint before any production route sends one.
+
+An unverified model can be made selectable only in the admin Image Generator
+bench to gather evidence. Keep production profiles disabled, and label the
+account restrictions, content and reference behavior, and output quality that
+remain unverified. Bench access does not establish production suitability.
+Do not run a live or paid probe without explicit scope.
+
 ## Registry and provider truth
 
 The selectable image-model catalog is data in `image_models`, managed through

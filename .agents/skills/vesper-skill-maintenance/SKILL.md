@@ -30,7 +30,7 @@ python3 .agents/skills/vesper-skill-maintenance/scripts/check_structure.py vespe
 
 Omit names to check all repository skills. It verifies real canonical directories
 under `.agents/skills` and required files; `rolesync check` verifies the
-generated `.claude/skills` copies. Its JSON report and exit status describe
+generated Codex roles. Its JSON report and exit status describe
 **structure only**. It does not validate YAML, reference paths, Markdown links,
 runtime discovery, tool availability, or behavior.
 

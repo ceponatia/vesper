@@ -51,12 +51,10 @@ fix commit and location, then resolve it. Never silently fix a thread and never
 resolve one you did not address. Reply with reasoning and leave it open when
 owner judgment is still needed.
 
-Correction rounds are capped per finding: two on the default worker (Sonnet
-on Claude, the default worker on Codex), then one on the escalation role.
-When that round does not close the finding, stop the loop — leave the thread
-open with the escalation record and hand the PR to the owner for review and
-next steps instead of requesting another review pass. The root instructions'
-subagent model policy owns the cap.
+Avoid repetitive correction loops. Reuse the worker's verified context,
+attempt a materially different correction if warranted, and stop when a
+finding needs an owner decision or no credible next attempt remains. Keep
+unresolved findings open with the evidence and next action.
 
 Read [references/operations.md](references/operations.md) when CI fails, review
 findings exist, Codex needs another pass, the branch moved concurrently, or a
