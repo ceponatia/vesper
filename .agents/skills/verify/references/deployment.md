@@ -6,8 +6,8 @@ The release candidate must be one exact, clean `main` commit that the deliberate
 
 1. Confirm the checkout is on `main`, clean, and at the intended commit. Fetch as needed and record its SHA.
 2. Run `gh workflow run CI --ref main`, identify that dispatch, and wait for its final result. Confirm its `headSha` equals the recorded local SHA and every gate is green.
-3. Run `fly deploy -a vesper` from that unchanged clean checkout. Fly sends the working tree, so any commit or file change after CI invalidates the match and requires a new dispatch.
-4. Run `fly status -a vesper`, identify the resulting release, and verify the target behavior. Deployment completion is not behavioral evidence.
+3. Run `fly deploy -a vesper-snarebox` from that unchanged clean checkout. Fly sends the working tree, so any commit or file change after CI invalidates the match and requires a new dispatch.
+4. Run `fly status -a vesper-snarebox`, identify the resulting release, and verify the target behavior. Deployment completion is not behavioral evidence.
 
 Do not bypass a dirty-tree refusal for verification. If the shared checkout cannot be made into the exact clean validated `main` tree without disturbing other work, use a clean temporary worktree at the validated SHA.
 

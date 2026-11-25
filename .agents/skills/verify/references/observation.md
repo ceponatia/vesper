@@ -6,7 +6,7 @@ For UI work, invoke `browser:control-in-app-browser` and follow the current
 browser runtime schema it documents. Do not hard-code browser tool APIs in this
 skill.
 
-Sign in at `https://vesper.fly.dev/sign-in` as `uxtest-main@vesper.local`. Retrieve `DEV_PASSWORD` from the Fly Machine only when needed, never echo it or save it. `/api/dev/impersonate` is disabled in the production build. If the account is unavailable, treat seeding as a separate live mutation and perform it only when authorized.
+Sign in at `https://vesper-snarebox.fly.dev/sign-in` as `uxtest-main@vesper.local`. Retrieve `DEV_PASSWORD` from the Fly Machine only when needed, never echo it or save it. `/api/dev/impersonate` is disabled in the production build. If the account is unavailable, treat seeding as a separate live mutation and perform it only when authorized.
 
 List the QA account's existing chats before creating one. Prefer editing a suitable existing chat. If isolation requires a new chat, record why and retain it for owner review. Follow the [live-test retention rule](../SKILL.md) for all created entities and their supporting records and assets; include review URLs or IDs in the handoff.
 
