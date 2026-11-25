@@ -93,7 +93,7 @@ Real accounts via [Better Auth](https://better-auth.com) ([auth/README.md](auth/
 
 **Authorization** is one seam ([auth/visibility.md](auth/visibility.md)): every **write** is owner-strict (`ownerId = me`; a non-owner write 404s, never confirming the row). **Reads** on the browse/preview/copy path widen to **owner-or-public** via `findViewable` — characters/locations/items/social-cards carry a `visibility` (`private` default | `public`); personas and chats are always private. A public entity is **copyable** (`POST /:kind/:id/clone` → an owned, private copy with `clonedFromId` provenance and self-contained images), never live-referenced.
 
-**Dev/QA:** `POST /api/dev/impersonate { userId }` mints a real signed session (the old `vesper_user` raw-id cookie is gone). Dev routes 404 in production. See [CLAUDE.md](../CLAUDE.md) for the seeded credential.
+**Dev/QA:** `POST /api/dev/impersonate { userId }` mints a real signed session (the old `vesper_user` raw-id cookie is gone). Dev routes 404 in production. See [dev and QA ergonomics](auth/README.md#dev-and-qa-ergonomics) for the seeded credential.
 
 ## Pagination & limits
 

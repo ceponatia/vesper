@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vesper Linear Delivery"
+  short_description: "Draft, build, verify, and close Vesper Linear issues"
+  default_prompt: "Use $vesper-linear-delivery to work this Vesper issue and keep its validation evidence and status accurate."

@@ -52,15 +52,15 @@ class HookTests(unittest.TestCase):
         self.assertLess(len(output["additionalContext"]), 1800)
 
     def test_subagent_adds_only_its_role_pointer(self):
-        output = self.invoke("SubagentStart", agent_type="vesper-ui-reviewer")
+        output = self.invoke("SubagentStart", agent_type="vesper-reviewer")
         text = output["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("vesper-ui-quality/SKILL.md", text)
+        self.assertIn("vesper-linear-delivery/SKILL.md", text)
         self.assertNotIn("vesper-scenario-review/SKILL.md", text)
 
     def test_test_keeper_role_points_at_vesper_testing_skill(self):
-        output = self.invoke("SubagentStart", agent_type="vesper-test-keeper")
+        output = self.invoke("SubagentStart", agent_type="vesper-builder")
         text = output["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("vesper-testing/SKILL.md", text)
+        self.assertIn("vesper-linear-delivery/SKILL.md", text)
 
     def test_no_record_leaves_ordinary_conversation_quiet(self):
         self.assertEqual(self.invoke(), {})
@@ -168,10 +168,10 @@ class HookTests(unittest.TestCase):
                        check=True, capture_output=True)
         config = json.loads((SCRIPT.parents[1] / "hooks.json").read_text())
         cap = config["hooks"]["SubagentStart"][0]["hooks"][0]["additionalContextLimit"]
-        output = self.invoke("SubagentStart", cwd=str(worktree), agent_type="vesper-ui-reviewer")
+        output = self.invoke("SubagentStart", cwd=str(worktree), agent_type="vesper-reviewer")
         context = output["hookSpecificOutput"]["additionalContext"]
         self.assertLessEqual(len(context), cap)
-        self.assertIn("vesper-ui-quality/SKILL.md", context)
+        self.assertIn("vesper-linear-delivery/SKILL.md", context)
 
     def test_preserved_preflight_allows_docs_and_rejects_application_gate_payload(self):
         preflight = SCRIPT.with_name("preflight.py")
@@ -182,13 +182,6 @@ class HookTests(unittest.TestCase):
                 result = subprocess.run([sys.executable, "-B", str(preflight)],
                                         input=json.dumps(payload), capture_output=True, text=True)
                 self.assertEqual(result.returncode, expected, result.stderr)
-
-    def test_preflight_compatibility_path_resolves_to_canonical_source(self):
-        repo = SCRIPT.parents[2]
-        alias = repo / ".claude/hooks/preflight.py"
-        self.assertTrue(alias.is_symlink())
-        self.assertEqual(alias.resolve(strict=True), SCRIPT.with_name("preflight.py"))
-
 
 if __name__ == "__main__":
     unittest.main()

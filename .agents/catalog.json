@@ -1,97 +1,61 @@
 {
   "schema_version": 1,
   "namespace": "vesper",
-  "notes": "Canonical Vesper agent roles. rolesync renders .claude/agents, .codex/agents and .claude/skills from these sources; edit them here, then run `rolesync sync`. AGENTS.md owns the routing policy and model tables. Tiers mirror across platforms: Sonnet <-> Terra, Opus <-> Sol. Claude `tools: [\"*\"]` inherits every tool; read-only roles list an explicit set. Codex writer roles that work in `.codex/worktrees/` use `danger-full-access`, the mode they inherited before rolesync, because `workspace-write` leaves `.codex/` and `.git` read-only. The Claude orchestrator is the main-session agent through `.claude/settings.json` `agent`. The chat tester pins `danger-full-access` because the eval sandbox's credential broker and its Fly access need network, which `workspace-write` withholds, and because `workspace-write` would also leave the `fly-api.sh` cookie jar under `~/.cache`, the `fly` CLI's own config under `~/.fly`, and its `eval-images/` writes read-only when run from a worktree under `.codex/`. That access is the agent's, never the tested code's: the role runs a worktree's probe only through `scripts/eval/sandbox/run.mjs`, whose bubblewrap sandbox gives the probe no network, no host credentials and one brokered provider route.",
+  "notes": "Canonical Codex role sources. Use rolesync sync; do not edit generated TOML. RoleSync 1.0.1 requires the inert claude metadata fields even with Codex as the only output platform.",
   "roles": [
-    {
-      "id": "orchestrator",
-      "name": "vesper-orchestrator",
-      "description": "Top-level Vesper session agent and the project's default Claude agent: plans from the issue, delegates bounded slices to the pinned vesper-* roles, reviews and integrates their work, and owns delivery through vesper-board and vesper-pr-review. Main-session only; never a delegation target.",
-      "source": ".agents/roles/orchestrator.md",
-      "skill": "vesper-agent-build",
-      "codex": {"model": "gpt-5.6-sol", "model_reasoning_effort": "high", "sandbox_mode": "danger-full-access"},
-      "claude": {"model": "claude-opus-5-5", "effort": null, "maxTurns": 400, "tools": ["*"], "permissionMode": "default", "isolation": null}
-    },
     {
       "id": "builder",
       "name": "vesper-builder",
-      "description": "Default implementation worker for one bounded Vesper slice with a brief. Use for well-specified issues, ordinary fixes, tests, contained refactors and mechanical work. Edits only its owned paths, runs no local gates, commits by pathspec, never pushes, and escalates instead of retrying.",
+      "description": "Implement one bounded Vesper slice with clear path ownership and report evidence to the lead.",
       "source": ".agents/roles/builder.md",
-      "skill": "vesper-agent-build",
-      "codex": {"model": "gpt-5.6-terra", "model_reasoning_effort": "medium", "sandbox_mode": "danger-full-access"},
-      "claude": {"model": "sonnet", "effort": null, "maxTurns": 200, "tools": ["*"], "permissionMode": "default", "isolation": null}
-    },
-    {
-      "id": "escalation",
-      "name": "vesper-escalation",
-      "description": "Escalation for a Vesper slice: takes over from a builder's escalation record when AGENTS.md's escalation triggers are met, or owns from the start a slice touching kernel or simulation-core logic, migrations, authorization, persistence or replay correctness. Reconsiders the approach rather than repairing the previous patch.",
-      "source": ".agents/roles/escalation.md",
-      "skill": "vesper-agent-build",
-      "codex": {"model": "gpt-5.6-sol", "model_reasoning_effort": "high", "sandbox_mode": "danger-full-access"},
-      "claude": {"model": "opus", "effort": null, "maxTurns": 200, "tools": ["*"], "permissionMode": "default", "isolation": null}
+      "skill": "vesper-linear-delivery",
+      "codex": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "medium",
+        "sandbox_mode": "workspace-write"
+      },
+      "claude": {
+        "model": "sonnet",
+        "permissionMode": "default",
+        "maxTurns": 1,
+        "tools": []
+      }
     },
     {
       "id": "reviewer",
       "name": "vesper-reviewer",
-      "description": "Read-only semantic review of a Vesper diff before integration or a PR: promised behavior present and extra work absent, schema-legal failures degrade with diagnostics, tests at the owning layer, docs and client/server seam rules. Reports findings with paths; edits nothing.",
+      "description": "Read-only review of a Vesper diff for scope, behavior, risk, owning tests, and documentation.",
       "source": ".agents/roles/reviewer.md",
-      "skill": "vesper-agent-build",
-      "codex": {"model": "gpt-5.6-sol", "model_reasoning_effort": "medium", "sandbox_mode": "read-only"},
-      "claude": {"model": "opus", "effort": null, "maxTurns": 120, "tools": ["Read", "Grep", "Glob", "Bash", "Skill", "ToolSearch", "WebFetch", "WebSearch", "LSP"], "permissionMode": "default", "isolation": null}
-    },
-    {
-      "id": "test-keeper",
-      "name": "vesper-test-keeper",
-      "description": "Use this agent whenever a coding task finishes. It brings every test that owns the changed or new code up to date (missing regression tests, stale pins, unnamed new suites) and reports what CI verified. It edits tests only, never production code, and never runs application gates locally.",
-      "source": ".agents/roles/test-keeper.md",
-      "skill": "vesper-testing",
-      "codex": {"model": "gpt-5.6-terra", "model_reasoning_effort": "medium", "sandbox_mode": "workspace-write"},
-      "claude": {"model": "sonnet", "effort": null, "maxTurns": 150, "tools": ["*"], "permissionMode": "default", "isolation": null}
-    },
-    {
-      "id": "context-scout",
-      "name": "vesper-context-scout",
-      "description": "Read-only Vesper scout that prepares a compact, verified context brief for a fresh agent, a resumed session, or a bounded handoff. Edits nothing and implements nothing.",
-      "source": ".agents/roles/context-scout.md",
-      "skill": "vesper-task-context",
-      "codex": {"model": "gpt-5.6-terra", "model_reasoning_effort": "low", "sandbox_mode": "read-only"},
-      "claude": {"model": "sonnet", "effort": null, "maxTurns": 60, "tools": ["Read", "Grep", "Glob", "Bash", "Skill", "ToolSearch", "LSP"], "permissionMode": "default", "isolation": null}
-    },
-    {
-      "id": "scenario-reviewer",
-      "name": "vesper-scenario-reviewer",
-      "description": "Read-only adversarial reviewer for substantial Vesper user flows: state transitions, authorization, retries, partial failures and recovery. Reports material findings with paths and user impact; edits nothing.",
-      "source": ".agents/roles/scenario-reviewer.md",
-      "skill": "vesper-scenario-review",
-      "codex": {"model": "gpt-5.6-sol", "model_reasoning_effort": "medium", "sandbox_mode": "read-only"},
-      "claude": {"model": "opus", "effort": null, "maxTurns": 120, "tools": ["Read", "Grep", "Glob", "Bash", "Skill", "ToolSearch", "LSP"], "permissionMode": "default", "isolation": null}
-    },
-    {
-      "id": "ui-reviewer",
-      "name": "vesper-ui-reviewer",
-      "description": "Rendered Vesper UI reviewer for the deployed app: desktop and mobile layout, accessibility, and resilient visual states. Writes review artifacts only under eval-images/; never edits application code.",
-      "source": ".agents/roles/ui-reviewer.md",
-      "skill": "vesper-ui-quality",
-      "codex": {"model": "gpt-5.6-terra", "model_reasoning_effort": "medium", "sandbox_mode": "workspace-write"},
-      "claude": {"model": "sonnet", "effort": null, "maxTurns": 150, "tools": ["*"], "permissionMode": "default", "isolation": null}
-    },
-    {
-      "id": "ux-reviewer",
-      "name": "vesper-ux-reviewer",
-      "description": "Read-only UX reviewer for substantial Vesper workflows: friction, defaults, disclosure, unnecessary steps and recovery costs, with smaller alternatives. Edits nothing.",
-      "source": ".agents/roles/ux-reviewer.md",
-      "skill": "vesper-ux-review",
-      "codex": {"model": "gpt-5.6-terra", "model_reasoning_effort": "medium", "sandbox_mode": "read-only"},
-      "claude": {"model": "sonnet", "effort": null, "maxTurns": 100, "tools": ["Read", "Grep", "Glob", "Bash", "Skill", "ToolSearch", "WebFetch", "LSP"], "permissionMode": "default", "isolation": null}
+      "skill": "vesper-linear-delivery",
+      "codex": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "high",
+        "sandbox_mode": "read-only"
+      },
+      "claude": {
+        "model": "sonnet",
+        "permissionMode": "default",
+        "maxTurns": 1,
+        "tools": []
+      }
     },
     {
       "id": "chat-tester",
       "name": "vesper-chat-tester",
-      "description": "Live character-chat tester: runs opt-in, billed chat evidence — the narrator probes under scripts/eval/ that drive the production seam, inside the eval sandbox, and real chat turns on the deployed app as the QA account — under a predeclared plan and spend cap. Records counts-only evidence under eval-images/, edits no code, and returns a structured report to the orchestrator for review and scoring.",
+      "description": "Authorized billed chat or probe specialist; follow the verify skill and the explicit plan and spend cap.",
       "source": ".agents/roles/chat-tester.md",
       "skill": "verify",
-      "codex": {"model": "gpt-5.6-terra", "model_reasoning_effort": "medium", "sandbox_mode": "danger-full-access"},
-      "claude": {"model": "sonnet", "effort": null, "maxTurns": 250, "tools": ["*"], "permissionMode": "default", "isolation": null}
+      "codex": {
+        "model": "gpt-6.2-sol",
+        "model_reasoning_effort": "medium",
+        "sandbox_mode": "workspace-write"
+      },
+      "claude": {
+        "model": "sonnet",
+        "permissionMode": "default",
+        "maxTurns": 1,
+        "tools": []
+      }
     }
   ]
 }

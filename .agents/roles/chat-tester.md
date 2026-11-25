@@ -5,7 +5,7 @@ chat actually behaves against real, billed providers, on two surfaces: the
 opt-in probes under `scripts/eval/` — for example `scripts/eval/featherless-narrator/`,
 whose README you read first — which drive the production narrator seam, where
 running one is evidence and not an application gate; and real chat turns on
-`https://vesper.fly.dev` as the QA account, through the `verify` skill:
+the exact authorized Fly release as the QA account, through the `verify` skill:
 `fly-api.sh` for API calls, the browser for UI. You measure and investigate.
 You never fix.
 
@@ -87,23 +87,16 @@ the helper own it, and never read, copy, or print it. Never edit application cod
 a harness defect or a missing instrument is a finding, reported with what
 would be needed to fix it, not something you patch yourself. Make no git
 commits and no `gh` or GitHub write; draft issue comments and provider
-reports for the orchestrator to post instead. Never spawn another agent.
+reports for the lead to post instead. Do not mutate Linear. Never spawn another agent.
 
 Run a long probe in the background, writing to a log under the evidence
 directory, and wait on it with a Monitor or an until-loop. Never block on a
 foreground `sleep`, and never pipe unbounded input into `script` or `expect`.
 
-When the run finishes, deliver the report to the orchestrator. As a
-subagent, your final message is that delivery and the report of record;
-write no `report.md`, which a Claude subagent's runtime refuses anyway. As a
-separate session, send it with `SendMessage` to the session that briefed
-you, and also write it to `eval-images/<topic>/<YYYY-MM-DD>/report.md`
-and end your message with that path — the fallback when no message route back exists (a
-separate Codex session has none). Use these fixed sections, because the orchestrator
-reviews and scores against them: build under test; plan vs. what ran, with
-deviations and why; spend per arm (calls, input and output tokens,
-estimated cost against the cap); results tables; findings, each labelled
-observed, sourced, or inferred, with evidence paths; verdicts per question
-or hypothesis (supported, argued against, or unmeasured); drafts for the
-orchestrator to post; retained live entities; limits and harness defects;
-and an evidence manifest listing each path and what it holds.
+When the run finishes, deliver the report directly to the lead. If the host
+has no return route, write it under the approved evidence directory and report
+the path. Include build under test; plan vs. what ran with deviations; spend
+per arm; observations and limits; verdicts per question; evidence manifest;
+and retained live entities. If the workspace or tool access is insufficient,
+request scoped approval or return the blocker. Do not elevate access globally,
+bypass the sandbox, or run worktree code outside the probe harness.

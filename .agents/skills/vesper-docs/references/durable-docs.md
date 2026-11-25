@@ -29,7 +29,7 @@ folder's `README.md`, so a nested page never earns a root row.
 A durable doc may **never** contain: `Status:` lines · "next" / "remaining
 work" / "not started" · slice or stage numbers · rollout checklists · roadmap
 priority · current blockers · "awaiting owner" · PR or issue state. All of that
-is board state.
+belongs in Linear work state.
 
 The distinction that matters — an architectural **requirement** belongs in the
 page; **project state** does not:
@@ -58,8 +58,8 @@ than restate it, and no page under `docs/` may add a fourth.
    (`docs/image-models/models/README.md` owns that line's form) or the host
    and exact model record for a text model
    (`docs/text-models/models/README.md` owns that one) — and the
-   text-only record a measured trial or benchmark earns under the research rule
-   in [issue authoring](issues.md), dated with the build, model version, or dataset it ran against. A
+   text-only evidence record for a measured trial or benchmark, dated with
+   the build, model version, or dataset it ran against. A
    date pinned to nothing is not an evidence record.
 3. **Owner rulings** stated in a reference page, dated at the attribution —
    an `Owner ruling <YYYY-MM-DD>:` line, or an inline `(owner ruling
@@ -127,8 +127,6 @@ Before finishing any change this skill governed:
 - **No dynamic state in any durable doc you touched** — check against the
   banned list above, and search touched files for `Status:`, `slice`,
   `remaining`, `awaiting`, `blocked on`.
-- **Issues you filed are complete:** on the board with fields set, sub-issues
-  linked to their parent, dependencies wired as relations, labels applied.
 - Tables you touched are aligned or converted to lists; no residue phrases in
   anything you wrote.
 

@@ -60,7 +60,7 @@ See [docs/getting-started.md](docs/getting-started.md) for the full prerequisite
 - `docs/`: architecture, setup, and system reference documentation.
 - `docker/`: the local Postgres/pgvector image used by `docker compose up -d postgres`.
 - `tools/`: standalone development tools (e.g. the image lab).
-- `.agents/skills/` and `.claude/`: agent skills and roles used to develop Vesper (see Contributing).
+- `.agents/skills/` and `.codex/`: project skills, roles, and hooks. See [AGENTS.md](AGENTS.md).
 
 ## Development notes
 

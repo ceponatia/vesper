@@ -3,9 +3,8 @@
 ## Discovery and runtime changes
 
 - Confirm the active host's discovery locations and actual loaded skill catalog.
-  Vesper's canonical sources are real directories in `.agents/skills`; rolesync
-  renders the `.claude/skills` copies from them. A current copy alone is not
-  runtime proof.
+  Vesper's canonical skills are real directories under `.agents/skills`.
+  Published metadata and checked-in role files alone are not runtime proof.
 - Use the native `openai-docs` workflow for current Codex capability questions.
   Inspect local configuration and available tool schemas first. Do not replace
   a product name while retaining another host's API.
@@ -30,8 +29,8 @@ Choose relevant cases rather than running this entire list after every edit:
   expired cookie, failure exit status, and no secret leakage.
 - CI/review helpers: exact full head SHA, required check selection, skipped or
   absent jobs, reviewer identity, and stale review evidence.
-- Board helpers: recoverable partial writes, resumable operations, clearing
-  missing fields, readback mismatch, and upstream command errors.
+- Linear delivery: pending or failed checks, concurrent issue edits, readback
+  mismatch, and unavailable Triage.
 - Worktree helpers: preexisting paths/branches, unrelated dirty state, legacy
   paths, moving refs, and failures without destructive fallback.
 - Structure helper: missing resources, non-directory canonical skills, scoped checks,

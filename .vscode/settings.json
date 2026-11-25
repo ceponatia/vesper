@@ -17,7 +17,7 @@
     "tsconfig.json": "tsconfig.*.json, tsconfig.tsbuildinfo",
     "docker-compose.yml": "docker-compose.*.yml",
     ".env.example": ".env, .env.*",
-    "README.md": "AGENTS.md, CLAUDE.md",
+    "README.md": "AGENTS.md",
     "roadmap.md": "roadmap.*.md"
   }
 }

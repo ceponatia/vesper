@@ -18,7 +18,7 @@ describe("CI path classification: per-file gate selection", () => {
     ["ordinary component source requires integration but not docker", ["apps/web/src/components/foo.tsx"], { integration: true, docker: false }],
     ["chat contracts require integration", ["apps/web/src/contracts/chat/x.ts"], { integration: true }],
     ["an unrecognized path fails closed to code and integration", ["some/unknown/path.xyz"], { code: true, integration: true }],
-    ["a preflight hook change requires integration", [".claude/hooks/preflight.py"], { integration: true }],
+    ["a preflight hook change requires integration", [".codex/hooks/preflight.py"], { integration: true }],
     ["engine/simulation source requires both integration and the narrow engine gate", ["apps/web/src/server/engine/simulation/space-store.ts"], { integration: true, engine: true }],
     ["simulation-core package source runs the narrow engine gate", ["packages/simulation-core/src/lib/x.ts"], { engine: true }],
     ["authoring source requires integration", ["apps/web/src/server/authoring/library-relationships.ts"], { integration: true }],

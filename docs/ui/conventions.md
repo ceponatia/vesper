@@ -1,5 +1,8 @@
 # UI conventions
 
+When JSX prose wraps at an expression or element boundary, preserve word
+spacing with `{" "}` or explicit string-expression children.
+
 - **Server components fetch; client components interact.** Data flows in through route handlers
   already shaped for the view — no client-side joins.
 - **Client data layer:** plain `fetch` plus small hooks (the chat conversation's transcript and

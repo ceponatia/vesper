@@ -39,16 +39,11 @@ Prefer strengthening a nearby test over adding a parallel suite. Prefer table-, 
 - Preserve literal pins only when the literal is the contract, such as a wire format, persisted hash, security allowlist, or migration compatibility value.
 - A behavior-preserving refactor does not create a testing obligation. Fix tests that break only because private arrangement changed.
 
-When unrelated test debt is discovered, add it to the relevant existing GitHub issue only if issue updates are within the current authorized scope. Otherwise report it in the handoff for the owner to route. Never create a repository working document for test debt.
-
-## After a coding task
-
-The `vesper-test-keeper` role (`.codex/agents/vesper-test-keeper.toml`,
-`.claude/agents/vesper-test-keeper.md`) applies these rules to one finished
-change: it brings every test that owns the changed or new code in line with the
-diff, edits tests only, and reports the CI evidence. Its procedure is
-[references/test-keeper.md](references/test-keeper.md); run it before an
-implementation is reported complete.
+The lead reconciles the owning tests and verification after a coding task.
+A second agent can help when independent review is useful but is not required
+for every edit. See [test reconciliation](references/test-reconciliation.md).
+Route genuinely unrelated defects through `vesper-linear-delivery`; do not
+expand the current change into a test-debt cleanup.
 
 ## Finish with exact evidence
 

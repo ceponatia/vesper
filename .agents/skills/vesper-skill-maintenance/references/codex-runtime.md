@@ -1,12 +1,12 @@
 # Vesper Codex runtime configuration
 
 Project roles live in `.codex/agents/*.toml`, rendered by rolesync from
-`.agents/catalog.json`, `.agents/common.md`, and `.agents/roles/` together with
-their Claude counterparts in `.claude/agents/`; edit the canonical sources and run
-`rolesync sync`, never the generated files. Optional task-context and evidence
-hooks live in `.codex/hooks.json` with handlers under `.codex/hooks/`. The existing
-PreToolUse preflight remains separate. `.claude/hooks/preflight.py` links to its
-canonical Codex implementation so compatibility callers do not drift.
+`.agents/catalog.json`, `.agents/common.md`, and `.agents/roles/`. Edit the
+canonical sources and run `rolesync sync`, never the generated files. Codex is
+the only output platform; RoleSync 1.0.1 still validates inert fields for its
+other platform. Optional task-context and evidence hooks live in
+`.codex/hooks.json` with handlers under `.codex/hooks/`. The PreToolUse
+preflight remains separate.
 
 ## What the hooks do
 
@@ -24,11 +24,11 @@ canonical Codex implementation so compatibility callers do not drift.
 
 `vesper-task-context` owns the optional record format and when to use it. Keep
 records under gitignored `eval-images/`; update/reset them when task scope changes.
-They are task artifacts, not memories or another source of GitHub work state.
+They are task artifacts, not memories or another source of Linear work state.
 
 ## Validate each boundary
 
-1. Run `rolesync check` so the generated roles and skill copies match their
+1. Run `rolesync check` so the generated roles match their
    canonical sources, then parse project TOML/JSON and check role names, required
    fields, metadata, and handler paths. Preserve unrelated settings and avoid
    duplicate hook sources.
@@ -51,10 +51,7 @@ Consult the current [hook documentation](https://learn.chatgpt.com/docs/hooks)
 and [custom-agent documentation](https://learn.chatgpt.com/docs/agent-configuration/subagents)
 for the active host's schema. The Codex project roles pin their model and
 `model_reasoning_effort`; `.codex/config.toml` defines no project-wide agent
-model or effort fallback. `AGENTS.md` owns the role table, the policy target
-for roles without a project profile, and the escalation criteria. Claude roles
-under `.claude/agents/` use host-native pins, and
-`.claude/hooks/agent_policy.py` (a symlink to `.codex/hooks/agent_policy.py`,
-loaded by Claude Code only) enforces their use. The project does not raise
-concurrency, change global approval policy, or use model-driven review hooks
-after each edit.
+model or effort fallback. Choose the
+effort appropriate to the task where the host supports it. The project does not
+raise concurrency, change global approval policy, or use model-driven review
+hooks after each edit.

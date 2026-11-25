@@ -90,7 +90,7 @@ The seed (`pnpm db:seed`) provisions that credential (`DEV_PASSWORD`, default
 `ensureDevCredential` refuses unless `DEV_PASSWORD` is explicitly set, because the default is
 committed to the repo and the credential is reachable through the public sign-in surface.
 `GET /api/dev/me` (dev-only) returns the resolved user. The QA flow itself is in
-[CLAUDE.md](../../CLAUDE.md).
+[the verification skill](../../.agents/skills/verify/SKILL.md).
 
 ## Env
 

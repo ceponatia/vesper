@@ -42,9 +42,8 @@ do not turn missing evidence into either support or rejection.
 - Lane prompt modules own what the narrator or image model is told. Do not move
   prompt policy into a transport or duplicate provider field truth in an adapter.
 
-Use `vesper-agent-build` for delegated implementation, `vesper-docs` for issue
-content or durable documentation, and `vesper-board` for lifecycle operations.
-Those skills retain ownership of their workflows and authorization rules.
+Use `vesper-linear-delivery` for issue work and `vesper-docs` for technical
+references under `docs/`.
 
 ## Prove the delivered behavior
 
