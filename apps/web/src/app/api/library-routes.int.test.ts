@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { characterChats, characterReferenceViews, characters, db, imageGeneratorRuns, images, items, jobs, locations } from "@/server/db";
 import { resetRateLimits } from "@/server/api";
-import { disableSafetyChecker, isDemoMode, replicateClient } from "@/server/ai";
+import { disableSafetyChecker, isDemoMode, replicateClient, type CivitaiWorkflow } from "@/server/ai";
 import {
   createImageAsset,
   imageMeta,
@@ -17,8 +17,6 @@ import {
   uploadBodyReference,
   type ImageRow,
 } from "@/server/images";
-import type { CivitaiWorkflow } from "@/server/ai/civitai-runtime";
-import { civitaiApiToken } from "@/server/images/lora-credentials";
 import type { ImageRunReport } from "@vesper/image-system";
 import type { CharacterMediaJobsResponse, ReferenceView, ReferenceViewQueueOutcome, ReferenceViewSetSummary } from "@/contracts";
 
@@ -46,9 +44,11 @@ vi.mock("@/server/ai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/ai")>();
   return { ...actual, isDemoMode: vi.fn(actual.isDemoMode), replicateClient: vi.fn(actual.replicateClient) };
 });
+const civitaiTokenFixture = vi.hoisted(() => ({ value: null as string | null }));
+
 vi.mock("@/server/images/lora-credentials", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/images/lora-credentials")>();
-  return { ...actual, civitaiApiToken: vi.fn(actual.civitaiApiToken) };
+  return { ...actual, civitaiApiToken: () => civitaiTokenFixture.value ?? actual.civitaiApiToken() };
 });
 
 import {
@@ -1680,9 +1680,8 @@ describe.skipIf(!ready)("Portrait Studio edit submissions", () => {
         : new Response(new Uint8Array(png), { headers: { "content-type": "image/png" } });
     });
     const demoMode = vi.mocked(isDemoMode);
-    const token = vi.mocked(civitaiApiToken);
     demoMode.mockReturnValue(false);
-    token.mockReturnValue("offline-reference-fixture");
+    civitaiTokenFixture.value = "offline-reference-fixture";
 
     const base = `/api/characters/${id}/reference-views`;
     const ctx = routeCtx({ id });
@@ -1808,7 +1807,7 @@ describe.skipIf(!ready)("Portrait Studio edit submissions", () => {
     } finally {
       fetchMock.mockRestore();
       demoMode.mockReset();
-      token.mockReset();
+      civitaiTokenFixture.value = null;
       await purgeOwnerRows([owner.id]);
     }
   }, 40_000);
