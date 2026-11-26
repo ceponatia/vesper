@@ -78,7 +78,7 @@ const avatarImageSystem = createImageSystem<RenderImageIntentResult, DiagnosticS
       requiresReceipt: needsCivitaiReceipt,
     }],
   ]),
-  safetyCheckerDisabled: disableSafetyChecker,
+  safetyCheckerDisabled: () => disableSafetyChecker(),
   async resolveLora(intent, sink) {
     const prepared = await prepareImageIntentLora(intent, sink);
     return prepared.ok
