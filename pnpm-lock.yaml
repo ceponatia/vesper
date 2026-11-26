@@ -45,6 +45,9 @@ importers:
       '@vesper/image-sd':
         specifier: workspace:*
         version: link:packages/image-sd
+      '@vesper/image-system':
+        specifier: workspace:*
+        version: link:packages/image-system
       '@vesper/simulation-core':
         specifier: workspace:*
         version: link:packages/simulation-core
@@ -111,6 +114,9 @@ importers:
       '@vesper/image-sd':
         specifier: workspace:*
         version: link:../../packages/image-sd
+      '@vesper/image-system':
+        specifier: workspace:*
+        version: link:../../packages/image-system
       '@vesper/simulation-core':
         specifier: workspace:*
         version: link:../../packages/simulation-core
@@ -252,6 +258,28 @@ importers:
         specifier: ^4.4.3
         version: 4.4.3
     devDependencies:
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.8
+        version: 4.1.8(@opentelemetry/api@1.9.1)(@types/node@24.13.2)(jsdom@30.1.2(@noble/hashes@2.3.0))(vite@8.0.16(@types/node@24.13.2)(esbuild@0.28.0)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0))
+
+  packages/image-system:
+    dependencies:
+      '@vesper/image-core':
+        specifier: workspace:*
+        version: link:../image-core
+      '@vesper/image-models':
+        specifier: workspace:*
+        version: link:../image-models
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+    devDependencies:
+      tsx:
+        specifier: ^4.20.0
+        version: 4.22.4
       typescript:
         specifier: ^5.8.3
         version: 5.9.3

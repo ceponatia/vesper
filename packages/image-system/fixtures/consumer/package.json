@@ -1,0 +1,8 @@
+{
+  "name": "standalone-image-consumer",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@vesper/image-system": "workspace:*"
+  }
+}

@@ -64,6 +64,7 @@
     "@vesper/contracts": "workspace:*",
     "@vesper/image-models": "workspace:*",
     "@vesper/image-sd": "workspace:*",
+    "@vesper/image-system": "workspace:*",
     "@vesper/simulation-core": "workspace:*",
     "@vesper/text-models": "workspace:*",
     "dotenv": "^17.0.0",

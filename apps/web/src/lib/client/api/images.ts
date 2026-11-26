@@ -6,6 +6,7 @@ import {
   type PortraitVariantKind,
 } from "@/contracts";
 import { sceneReferenceSchema } from "@vesper/image-core";
+import { imageRunReportSchema } from "@vesper/image-system";
 
 import { apiDelete, apiGet, apiPatch, apiPost, withQuery } from "./http";
 import {
@@ -74,6 +75,7 @@ export const imageRowMetaSchema = z
      * loose: the Gallery only carries it, and a strict shape here would strip
      * a record written by a newer deploy. */
     render: z.record(z.string(), z.unknown()).optional().catch(undefined),
+    runReport: imageRunReportSchema.optional().catch(undefined),
     /** The visual-state provenance a digest-fed lane records at reserve time
      * (`VisualImageProvenance`) — loose for the same reason as `render`. */
     visualState: z.record(z.string(), z.unknown()).optional().catch(undefined),

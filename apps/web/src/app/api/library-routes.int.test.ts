@@ -1,8 +1,13 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { pinnedImageModelVersion } from "@vesper/image-core";
+import { createReplicateClient } from "@vesper/image-replicate";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { characterChats, characters, db, images, items, jobs, locations } from "@/server/db";
+import { characterChats, characters, db, imageGeneratorRuns, images, items, jobs, locations } from "@/server/db";
 import { resetRateLimits } from "@/server/api";
-import { saveOwnedImageBuffer, type ImageRow } from "@/server/images";
+import { disableSafetyChecker, isDemoMode, replicateClient } from "@/server/ai";
+import { imageMeta, resolveImageProfileForTask, saveOwnedImageBuffer, type ImageRow } from "@/server/images";
+import type { ImageRunReport } from "@vesper/image-system";
+import type { CharacterMediaJobsResponse } from "@/contracts";
 
 // Demo-mode route-handler integration suite (docs/testing.md §api): handlers
 // invoked directly with mocked auth against DATABASE_URL. Self-skips when the
@@ -10,17 +15,34 @@ import { saveOwnedImageBuffer, type ImageRow } from "@/server/images";
 
 const authState = vi.hoisted(() => ({
   user: { id: "", email: "", name: "Routes Int", role: "admin" as const },
+  signedIn: true,
 }));
 
-vi.mock("@/server/auth", async () => (await import("@/server/test-support")).routeAuthModule(authState));
+vi.mock("@/server/auth", async () => {
+  const auth = (await import("@/server/test-support")).routeAuthModule(authState);
+  return {
+    ...auth,
+    getCurrentUser: async () => {
+      if (!authState.signedIn) throw new auth.Unauthenticated();
+      return authState.user;
+    },
+  };
+});
+
+vi.mock("@/server/ai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/ai")>();
+  return { ...actual, isDemoMode: vi.fn(actual.isDemoMode), replicateClient: vi.fn(actual.replicateClient) };
+});
 
 import {
   apiRequest,
+  attr,
   bindAuthUser,
   canonicalImageRow,
   endTestPool,
   expectApiError,
   expectJson,
+  makeProfile,
   probeIntegrationDb,
   purgeOwnerRows,
   routeCtx,
@@ -38,6 +60,7 @@ import {
 } from "./characters/[id]/route";
 import { POST as forgeCharacterRoute } from "./characters/forge/route";
 import { POST as avatarRoute } from "./characters/[id]/avatar/route";
+import { GET as mediaJobsRoute } from "./characters/[id]/media-jobs/route";
 import { GET as listPortraitsRoute, POST as portraitRoute } from "./characters/[id]/portraits/route";
 import {
   DELETE as deletePortraitRoute,
@@ -981,6 +1004,231 @@ describe.skipIf(!ready)("images: avatar job, portraits, serving", () => {
     );
     expect(settled.rendering).toBe(false);
   });
+});
+
+describe.skipIf(!ready)("canonical avatar image-system reports", () => {
+  interface PortraitEvidence {
+    id: string;
+    status: string;
+    prompt: string;
+    recoverable: boolean;
+    meta: { runReport?: ImageRunReport; request?: unknown; candidates?: { group: string; index: number }; error?: string };
+  }
+
+  it("submits the production request and exposes separate safe candidate outcomes through both portrait reads", async () => {
+    const owner = await seedTestUser("avatar-image-system", { role: "admin" });
+    const outsider = authState.user.id;
+    const demoMode = vi.mocked(isDemoMode);
+    const client = vi.mocked(replicateClient);
+    try {
+      await withAuthUser(authState, { id: owner.id }, async () => {
+        const profile = makeProfile({ attributes: [
+          attr("identity.apparent_age", "late_twenties"),
+          attr("identity.gender", "female"),
+          attr("skin.tone", "brown"),
+          attr("hair.color", "platinum"),
+          attr("hair.length", "shoulder_length"),
+          attr("eyes.color", "blue"),
+          attr("face.shape", "oval"),
+          attr("build.frame", "sturdy"),
+          attr("build.weight_presentation", "soft"),
+        ] });
+        const [subject, sibling] = await db().insert(characters).values([
+          { ownerId: owner.id, name: "Avatar Evidence", profile },
+          { ownerId: owner.id, name: "Other Character" },
+        ]).returning();
+        if (!subject || !sibling) throw new Error("avatar test characters were not inserted");
+        const { id } = subject;
+        const requestedPick = "unavailable-test-pick";
+        const resolved = await resolveImageProfileForTask("portrait", requestedPick);
+        if (!resolved) throw new Error("the seeded portrait default was not resolved");
+        expect(resolved.model.slug).toBe("qwen/qwen-image-2512");
+        const version = pinnedImageModelVersion(resolved.model) ?? "observed-test-revision";
+        const png = await testPngBuffer();
+        const timing = {
+          created_at: "2020-01-01T00:00:00.000Z",
+          started_at: "2020-01-01T00:00:00.100Z",
+          completed_at: "2020-01-01T00:00:00.600Z",
+          metrics: { predict_time: 0.5 },
+        };
+        const submits: { path: string; body: { version?: string; input: Record<string, unknown> } }[] = [];
+        const providerError = "Contact https://replicate.delivery/signed?secret=private-provider-error";
+        const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+          if (init?.method !== "POST" || new URL(String(url)).origin !== "https://api.replicate.com") {
+            throw new Error("unexpected request in the offline avatar test");
+          }
+          const path = new URL(String(url)).pathname;
+          const body = JSON.parse(String(init.body)) as (typeof submits)[number]["body"];
+          submits.push({ path, body });
+          return submits.length === 2
+            ? Response.json({ id: "private-failed-prediction", status: "failed", version, error: providerError, ...timing })
+            : Response.json({
+                id: `private-prediction-${submits.length}`, status: "succeeded", version,
+                output: `data:image/png;base64,${png.toString("base64")}`, ...timing,
+              });
+        });
+        demoMode.mockReturnValue(false);
+        client.mockReturnValue(createReplicateClient({
+          apiToken: "offline-fixture-only",
+          safetyCheckerDisabled: disableSafetyChecker(),
+          predictionTimeoutMs: 30_000,
+        }));
+
+        const portraitUrl = `/api/characters/${id}/portraits`;
+        const detail = (imageId: string, parent = id) => getPortraitRoute(
+          apiRequest(`/api/characters/${parent}/portraits/${imageId}`),
+          routeCtx({ id: parent, imageId }),
+        );
+        const list = () => listPortraitsRoute(apiRequest(portraitUrl), routeCtx({ id }));
+        const queue = (body: Record<string, unknown>) => avatarRoute(
+          apiRequest(`/api/characters/${id}/avatar`, {
+            body: { authoringRevision: subject.authoringRevision, modelId: requestedPick, ...body },
+          }),
+          routeCtx({ id }),
+        );
+
+        try {
+          const queued = await expectJson<{ jobId: string; requestId: string }>(
+            await queue({ candidates: 2, requestId: "client-portrait-group" }), 202,
+          );
+          expect(queued).toEqual({ jobId: expect.any(String), characterId: id, requestId: "client-portrait-group" });
+          const job = await waitForJob(queued.jobId);
+          expect(job.status).toBe("done");
+          const [firstId, secondId] = (job.payload as { imageIds: string[] }).imageIds;
+          if (!firstId || !secondId) throw new Error("the job omitted a candidate");
+          expect(new Set([firstId, secondId, queued.jobId, queued.requestId]).size).toBe(4);
+
+          const first = (await expectJson<{ image: PortraitEvidence }>(await detail(firstId))).image;
+          const second = (await expectJson<{ image: PortraitEvidence }>(await detail(secondId))).image;
+          expect(first.status).toBe("ready");
+          expect(second.status).toBe("failed");
+          expect(first.meta.candidates?.group).toEqual(second.meta.candidates?.group);
+          expect([first.meta.candidates?.index, second.meta.candidates?.index]).toEqual([1, 2]);
+          const appliedSeed = first.meta.runReport?.planned?.controls.seed;
+          expect(appliedSeed).toEqual(expect.any(Number));
+          expect(submits).toHaveLength(2);
+          for (const { path, body } of submits) {
+            expect(path).toBe("/v1/models/qwen/qwen-image-2512/predictions");
+            expect(body).not.toHaveProperty("version");
+            expect(body.input).toMatchObject({
+              prompt: first.prompt,
+              aspect_ratio: "3:4",
+              seed: expect.any(Number),
+              disable_safety_checker: disableSafetyChecker(),
+              output_format: resolved.model.outputFormat,
+            });
+            expect(body.input).not.toHaveProperty("image");
+          }
+          expect(submits[0]?.body.input.seed).toBe(appliedSeed);
+          expect(first.prompt).toMatch(/platinum hair/i);
+          for (const [row, outcome] of [[first, "succeeded"], [second, "failed"]] as const) {
+            expect(row.meta.request).toEqual({ id: queued.requestId, candidates: 2 });
+            expect(row.meta.runReport).toMatchObject({
+              runId: row.id, outcome,
+              selection: {
+                requested: requestedPick, resolution: "fallback",
+                resolved: { provider: "replicate", model: resolved.model.slug, revision: null },
+                actual: { provider: "replicate", model: resolved.model.slug, revision: version },
+              },
+              submission: { state: "confirmed", count: 1, shape: { field: "aspect_ratio", value: "3:4" } },
+              attempts: [{ outcome, queuedMs: 100, renderMs: 500 }],
+              usage: null, cost: { source: "unknown", amount: null, unit: null },
+            });
+          }
+          expect(second.meta.error).toBe("The selected provider could not deliver an image.");
+          const [storedFailure] = await db().select({ meta: images.meta }).from(images).where(eq(images.id, secondId));
+          expect(imageMeta(storedFailure?.meta)).toMatchObject({
+            render: { predictionId: "private-failed-prediction" }, runReport: second.meta.runReport,
+          });
+          const [afterCandidates] = await db().select().from(characters).where(eq(characters.id, id));
+          expect(afterCandidates?.avatarImageId).toBeNull();
+          expect(afterCandidates?.acceptedAvatarImageId).toBeNull();
+
+          // A legacy row can carry private recovery values at both metadata
+          // levels. The owner gets the row and recoverability, not the receipt.
+          const [legacy, wrongKind] = await db().insert(images).values([
+            canonicalImageRow({ ownerId: owner.id, kind: "portrait_variant" as const, entityKind: "character" as const, entityId: id,
+              status: "failed" as const, meta: {
+                recoveryClaim: "private-lease-token",
+                render: {
+                  modelSlug: "civitai/qwen-image-2.1",
+                  predictionId: "private-workflow",
+                  undeliveredOutputId: "private-blob",
+                  cleanupToken: "private-cleanup",
+                },
+                error: providerError,
+              },
+            }),
+            canonicalImageRow({ ownerId: owner.id, kind: "scene" as const, entityKind: "character" as const, entityId: id }),
+          ]).returning();
+          if (!legacy || !wrongKind) throw new Error("portrait authorization fixtures were not inserted");
+
+          const legacyDetail = await expectJson<{ image: PortraitEvidence }>(await detail(legacy.id));
+          expect(legacyDetail.image.meta).not.toHaveProperty("runReport");
+          expect(legacyDetail.image.recoverable).toBe(true);
+          const listed = await expectJson<{ portraits: PortraitEvidence[]; rendering: boolean }>(await list());
+          expect(listed.rendering).toBe(false);
+          expect(listed.portraits.find((row) => row.id === firstId)?.meta.runReport).toEqual(first.meta.runReport);
+          expect(listed.portraits.find((row) => row.id === secondId)?.meta.runReport).toEqual(second.meta.runReport);
+          expect(listed.portraits.find((row) => row.id === legacy.id)?.recoverable).toBe(true);
+          expect(listed.portraits.map((row) => row.id)).not.toContain(wrongKind.id);
+          expect(JSON.stringify([first, second, legacyDetail, listed])).not.toMatch(
+            /private-(?:prediction|failed|blob|workflow|cleanup|lease|provider-error)|undeliveredOutputId|cleanupToken|recoveryClaim/,
+          );
+
+          await withAuthUser(authState, { id: outsider }, async () => {
+            expect((await detail(firstId)).status).toBe(404);
+            expect((await list()).status).toBe(404);
+          });
+          expect((await detail(firstId, sibling.id)).status).toBe(404);
+          expect((await detail(wrongKind.id)).status).toBe(404);
+          authState.signedIn = false;
+          try {
+            expect((await detail(firstId)).status).toBe(401);
+            expect((await list()).status).toBe(401);
+          } finally {
+            authState.signedIn = true;
+          }
+
+          const media = await expectJson<CharacterMediaJobsResponse>(await mediaJobsRoute(
+            apiRequest(`/api/characters/${id}/media-jobs`), routeCtx({ id }),
+          ));
+          expect(media.jobs.find(({ id: jobId }) => jobId === queued.jobId)?.results).toEqual([
+            { kind: "image", id: firstId, imageId: firstId },
+          ]);
+          expect(JSON.stringify(media)).not.toMatch(/runReport|private-/);
+
+          const replay = await expectJson<{ jobId: string }>(await queue({
+            retry: { mode: "same_composition", sourceImageId: firstId },
+          }), 202);
+          expect((await waitForJob(replay.jobId)).status).toBe("done");
+          expect(submits).toHaveLength(3);
+          expect(submits[2]).toMatchObject({
+            path: "/v1/predictions", body: { version, input: { seed: appliedSeed, aspect_ratio: "3:4", prompt: first.prompt } },
+          });
+
+          const refused = await expectJson<{ jobId: string }>(await queue({
+            retry: { mode: "same_composition", sourceImageId: wrongKind.id },
+          }), 202);
+          const refusedJob = await waitForJob(refused.jobId);
+          const refusedId = (refusedJob.payload as { imageId: string }).imageId;
+          const refusedRow = (await expectJson<{ image: PortraitEvidence }>(await detail(refusedId))).image;
+          expect(refusedRow.status).toBe("failed");
+          expect(refusedRow.meta.runReport).toMatchObject({
+            runId: refusedId, outcome: "refused", submission: { state: "not_sent", count: 0 }, attempts: [],
+          });
+          expect(submits).toHaveLength(3);
+          expect(await db().select().from(imageGeneratorRuns).where(eq(imageGeneratorRuns.ownerId, owner.id))).toEqual([]);
+        } finally {
+          client.mockReset();
+          demoMode.mockReset();
+          fetchMock.mockRestore();
+        }
+      });
+    } finally {
+      await purgeOwnerRows([owner.id]);
+    }
+  }, 30_000);
 });
 
 describe.skipIf(!ready)("forge endpoints (demo mode) and rate limiting", () => {

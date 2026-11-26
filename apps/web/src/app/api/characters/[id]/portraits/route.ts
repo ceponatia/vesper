@@ -6,6 +6,7 @@ import { imageRenderRejection, jobCapRejection, jsonOk, readBody, startJob, with
 import { hasLiveCharacterJob } from "@/server/db";
 import { findOwnedCharacter } from "../owned";
 import { avatarReplayMapForPortraits, listOwnedPortraits } from "./owned";
+import { toOwnerPortrait } from "./portrait-response";
 
 type Params = { id: string };
 
@@ -55,7 +56,7 @@ export const GET = withAuthorizedResource<Params, OwnedCharacter>(
     // model/profile/version still current. A world-state change is only
     // detectable at request time, so it never shows up here.
     const replay = await avatarReplayMapForPortraits(portraits, user.id, id, modelId);
-    return jsonOk({ portraits, rendering: avatarLive || variantLive, replay });
+    return jsonOk({ portraits: portraits.map(toOwnerPortrait), rendering: avatarLive || variantLive, replay });
   },
 );
 

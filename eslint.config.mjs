@@ -34,9 +34,9 @@ const RESTRICT_PACKAGE_SUBPATH = {
 // application runtime (`apps/web/src/server/ai/replicate-runtime.ts`).
 // (monorepo-image-core.spec.replicate.md §"Server-only application boundary".)
 const RESTRICT_TRANSPORT_PACKAGE = {
-  group: ["@vesper/image-replicate"],
+  group: ["@vesper/image-replicate", "@vesper/image-system/server"],
   message:
-    "@vesper/image-replicate is server-only — it carries the provider credential. Client-importable layers must not import it; reach the provider through a route handler and @/server/ai.",
+    "Image execution is server-only. Client-importable layers reach it through a route handler.",
 };
 
 const NAMING_CONVENTION = [

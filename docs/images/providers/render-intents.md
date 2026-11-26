@@ -19,7 +19,9 @@ The application half (`server/images/render-intent.ts`) resolves the LoRA bindin
 library, resolves the deployment facts the planner may not read — today just whether the
 provider's safety checker is bypassed — reports the diagnostics below, and calls the transport.
 
-A lane renders through `renderImageIntent` and never touches the planner directly. The Advanced
+The canonical avatar calls [the image-system API](../../../packages/image-system/README.md), which
+uses `planImageRender` and the same plan execution code as `renderImageIntent`. Other production
+lanes enter through `renderImageIntent`. The Advanced
 Image Lab is the one exception, because it needs the compiled prompt before it renders. The
 [Image Generator](../../image-generator/README.md) renders through `renderImageIntent` too, with
 a synthetic per-run profile and an explicit version pin — it is the consumer the `providerInputs`

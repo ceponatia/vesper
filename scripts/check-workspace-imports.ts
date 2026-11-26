@@ -90,6 +90,7 @@ export const VESPER_WORKSPACE_POLICY: WorkspacePolicy = {
     "@vesper/image-sd": 30,
     "@vesper/image-replicate": 30,
     "@vesper/image-models": 30,
+    "@vesper/image-system": 40,
   },
   applicationLayer: 100,
   runtimes: {
@@ -100,6 +101,7 @@ export const VESPER_WORKSPACE_POLICY: WorkspacePolicy = {
     "@vesper/image-sd": "universal",
     "@vesper/image-models": "universal",
     "@vesper/image-replicate": "server",
+    "@vesper/image-system": "universal",
   },
   serverOnlyModules: ["next", "sharp", "pg", "drizzle-orm", "better-auth", "replicate", "server-only"],
   singleRuntimeGlobals: ["process", "Buffer", "require", "__dirname", "__filename", "document", "window", "localStorage", "navigator"],
@@ -145,6 +147,8 @@ export interface PackageExport {
   readonly subpath: string;
   /** Package-relative target, exactly as the manifest spells it. */
   readonly target: string;
+  /** Conditional export explicitly unavailable to a browser resolver. */
+  readonly browserBlocked?: true;
 }
 
 /** An `exports` entry that cannot be honoured as public API, and why. */
@@ -346,7 +350,10 @@ function readExports(exportsField: unknown): { entries: PackageExport[]; defects
       continue;
     }
 
-    entries.push({ key, subpath: key === "." ? "" : key.slice(1), target });
+    entries.push({
+      key, subpath: key === "." ? "" : key.slice(1), target,
+      ...(asRecord(value).browser === null ? { browserBlocked: true as const } : {}),
+    });
   }
 
   return { entries, defects };
@@ -842,9 +849,13 @@ export function checkWorkspaceImports(
       }
     }
 
-    const runtime = isApplication(workspace) ? "server" : (policy.runtimes[name] ?? "server");
+    const packageRuntime = isApplication(workspace) ? "server" : (policy.runtimes[name] ?? "server");
+    const browserBlockedFiles = workspace.manifest.exports
+      .filter((entry) => entry.browserBlocked)
+      .map((entry) => canonicalize(join(workspace.dir, entry.target)));
 
     for (const file of collectSourceFiles(workspace, workspaces)) {
+      const runtime = browserBlockedFiles.includes(canonicalize(file)) ? "server" : packageRuntime;
       const role = classifyFile(workspace, file);
       const source = readFileSync(file, "utf8");
       const refs = collectImports(file, source);
@@ -920,6 +931,11 @@ export function checkWorkspaceImports(
               specifier,
               `"${specifier}" resolves to nothing. If the target moved to another workspace, import it by package name (or, for the application, through its alias) rather than repairing the path.`,
             );
+          } else if (runtime === "universal" && role === "runtime" && !ref.typeOnly &&
+            browserBlockedFiles.some((entry) => entry === target || entry.replace(/\.[cm]?tsx?$/, "") ===
+              target.replace(/\.[cm]?[jt]sx?$/, ""))) {
+            report(file, ref.line, "universal-runtime-dependency", specifier,
+              "A browser-safe module may not load an entry excluded by the browser export condition.");
           }
           continue;
         }
@@ -991,6 +1007,10 @@ export function checkWorkspaceImports(
               );
             }
             continue;
+          }
+          if (runtime === "universal" && role === "runtime" && !ref.typeOnly && entry.browserBlocked) {
+            report(file, ref.line, "universal-runtime-dependency", specifier,
+              "A browser-safe module may not load an entry excluded by the browser export condition.");
           }
           const targetRank = policy.layers[packageName];
           const sourceRank = rankOf(workspace);

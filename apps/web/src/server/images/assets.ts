@@ -64,6 +64,8 @@ export interface ImagePipelineOptions {
   asset: CreateImageAssetOptions;
   /** Non-null ⇒ fail the reserved row with this text and stop: no generation, no hooks. */
   failedPrecondition?: string | null;
+  /** Evidence for a refusal that occurs before produce is called. */
+  preconditionMeta?: (asset: ImageRow) => Record<string, unknown>;
   /** Runs once the row exists, before the generation clock starts. */
   afterReserve?: (asset: ImageRow) => Promise<void>;
   /** The generation step, handed its own reserved row. Anything it throws is caught here. */
@@ -167,7 +169,7 @@ export async function runImagePipeline(opts: ImagePipelineOptions): Promise<Imag
 
   const precondition = opts.failedPrecondition ?? null;
   if (precondition !== null) {
-    await failImage(asset.id, precondition);
+    await failImage(asset.id, precondition, opts.preconditionMeta?.(asset));
     return { imageId: asset.id, status: "failed" };
   }
 

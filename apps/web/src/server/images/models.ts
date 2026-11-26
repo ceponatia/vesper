@@ -24,6 +24,7 @@ import type {
   ProviderInputViolation,
   RegistryModelRequest,
   RenderControlReference,
+  ReplicateImageResult,
   ReplicatePredictionAttempt,
   UnsentReferenceReport,
 } from "@vesper/image-replicate";
@@ -215,6 +216,8 @@ export interface RenderWithModelInput {
    */
   executionPolicy?: ProviderExecutionPolicy;
   recordWiroTask?: (token: string) => Promise<boolean>;
+  recordPaidOutput?: RegistryModelRequest["recordPaidOutput"];
+  observeAttempts?: boolean;
 }
 
 export interface RenderWithModelResult {
@@ -273,10 +276,9 @@ export interface RenderWithModelResult {
   /** The returned image's own pixel dimensions, when they could be read. */
   outputDimensions?: { width: number; height: number };
   /**
-   * Every prediction this render created, oldest first — passed through
-   * untouched from `ReplicateImageResult`, where the rule is recorded: present
-   * ONLY when the caller supplied an `executionPolicy`, because only then can
-   * one render create more than one prediction.
+   * Observed predictions, oldest first, passed through from
+   * `ReplicateImageResult`. Available under an execution policy or by explicit
+   * request under the existing single budget.
    *
    * `predictionId`/`executedVersionId` above keep describing the FINAL attempt,
    * so every existing consumer reads exactly what it always did. A bench that
@@ -284,6 +286,7 @@ export interface RenderWithModelResult {
    * model ran and failed" tellable apart after the fact.
    */
   attempts?: ReplicatePredictionAttempt[];
+  submission?: ReplicateImageResult["submission"];
 }
 
 /** The crop this render actually performed, or null when it needed none. */
@@ -424,6 +427,8 @@ export async function renderWithModel(
   }
   const request: RegistryModelRequest = {
     prompt,
+    ...(input.observeAttempts ? { observeAttempts: true } : {}),
+    ...(input.recordPaidOutput ? { recordPaidOutput: input.recordPaidOutput } : {}),
     ...(references ? { references } : {}),
     ...(controlReferences.length ? { controlReferences } : {}),
     aspect: typeof aspectValue === "string" ? aspectValue : null,
@@ -478,6 +483,7 @@ export async function renderWithModel(
     // execution policy, which is every production render, so a stored result
     // gains no new key it did not have.
     ...(result.attempts ? { attempts: result.attempts } : {}),
+    ...(result.submission ? { submission: result.submission } : {}),
   };
   if (!result.ok || !result.image) {
     return { ok: false, ...provenance, shape: shape(null, null), error: result.error ?? `${model.slug} returned no image` };
