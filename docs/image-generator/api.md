@@ -1,5 +1,9 @@
 # API, jobs, and code map
 
+The routes here serve the owner-admin bench. Portrait Studio reads canonical avatar evidence directly
+from the [owner-scoped portrait endpoints](../images/pipelines/avatars.md#the-job-and-the-studio).
+Applications integrating image execution start with the [image-system package API](../../packages/image-system/README.md).
+
 ## Routes
 
 | Route                                                                  | Wrapper                  | Methods              |

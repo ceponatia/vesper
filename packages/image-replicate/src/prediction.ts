@@ -81,13 +81,12 @@ export interface ReplicateImageResult {
    */
   providerInputViolations?: ProviderInputViolation[];
   /**
-   * Every prediction this run created, oldest first — present ONLY when the
-   * caller supplied an `executionPolicy`, because only then can one run create
-   * more than one prediction. The provenance fields above keep describing the
-   * FINAL attempt, so a caller that never reads this reads exactly what it
-   * always did (owner ruling 2026-08-24).
+   * Observed predictions, oldest first. Available when a caller supplies an
+   * execution policy or asks for attempt evidence under the single budget.
+   * The provenance fields above describe the final attempt.
    */
   attempts?: ReplicatePredictionAttempt[];
+  submission?: "not_sent" | "confirmed" | "unknown";
 }
 
 /**
@@ -176,6 +175,8 @@ type ReplicatePrediction = z.infer<typeof predictionSchema>;
  * the only party that knows which of them it asked for.
  */
 export interface PredictionRunOptions {
+  /** Return attempt evidence under the existing single-budget policy as well. */
+  observeAttempts?: boolean;
   timeoutMs?: number;
   versionId?: string;
   /** Read the image URL off THIS field when the output is an object. */
@@ -253,11 +254,11 @@ export async function runPrediction(
   const budget = resolvePredictionBudget(config, request);
   const maxAttempts = budget.kind === "phased" ? budget.maxStartupRetries + 1 : 1;
   const attempts: ReplicatePredictionAttempt[] = [];
-  // Attempts are reported only under a policy. A lane that passed none gets one
-  // prediction by construction, and handing it a one-element list would put a
-  // new field into results the application already stores.
+  // Lanes opt in to evidence independently of how their prediction is watched.
   const settle = (result: ReplicateImageResult): ReplicateImageResult =>
-    budget.kind === "phased" && attempts.length > 0 ? { ...result, attempts: [...attempts] } : result;
+    (budget.kind === "phased" || request.observeAttempts) && attempts.length > 0
+      ? { ...result, attempts: [...attempts] }
+      : result;
 
   for (let attemptNumber = 1; ; attemptNumber += 1) {
     const attempt = await attemptPrediction(http, model, input, request, budget, pickOutput);
@@ -313,11 +314,18 @@ async function attemptPrediction(
       body: JSON.stringify(target.version ? { version: target.version, input } : { input }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    if (!response.ok) return { result: { ok: false, error: await responseError(response) } };
+    if (!response.ok) {
+      return { result: {
+        ok: false,
+        error: await responseError(response),
+        ...(request.observeAttempts && [400, 401, 402, 403, 404, 422, 429].includes(response.status)
+          ? { submission: "not_sent" as const } : {}),
+      } };
+    }
     prediction = predictionSchema.parse(await response.json());
   } catch (err) {
-    // No prediction exists, so there is no attempt to record and no id to
-    // report — inventing either would be worse than admitting none.
+    // The response did not establish a prediction. The provider could still
+    // have accepted the submission, so there is no definitive count or id.
     return { result: { ok: false, error: errorText(err) } };
   }
 

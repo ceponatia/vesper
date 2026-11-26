@@ -105,6 +105,7 @@ export {
   imageReferenceTransportSchema,
   imageReferenceTransports,
   imageRenderControlsSchema,
+  imageResolutionTierSchema,
   imageResolutionTiers,
   imageSeedPolicies,
   isUndisclosedProviderVersion,
@@ -434,6 +435,7 @@ export {
   resolveImageRenderPolicy,
   resolveRenderTarget,
 } from "./render-intent";
+export { resolveIntentSeed } from "./render-intent/render-seed";
 export type {
   ControlReferenceTransport,
   DroppedImageReference,

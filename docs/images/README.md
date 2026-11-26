@@ -34,8 +34,11 @@ Paths stay where they are: the four folders are siblings under `docs/`, not nest
 
 ## Where the code lives
 
-The suite spans three places, and the split is the load-bearing distinction:
+The suite uses these workspace boundaries.
 
+- **`packages/image-system/`** (`@vesper/image-system`) — the [capability and execution API](../../packages/image-system/README.md)
+  for another application. The canonical avatar supplies a resolved prompt and endpoint to the
+  server façade and keeps admission, storage, and promotion in the host.
 - **`packages/image-core/`** (`@vesper/image-core`) — the provider-neutral engine. What a model can
   do, which references a render may carry and in what role, how a prompt compiles for a profile,
   what an identity pack is and when it is usable, how controls bind to a provider's real fields,
@@ -102,10 +105,8 @@ Use `generateChecked` for any prompt-composition step; the shell's `saveImageBuf
 write.
 
 Shared leaf helpers, never re-rolled: `unwrapReplicateImage` (a provider result → bytes-or-throw
-with the caller's fallback text), `renderImageIntent` (`images/render-intent.ts` — the seam every
-generating lane renders through, after resolving its task's profile with
-`resolveImageProfileForTask`; never call `renderWithModel` or the provider directly, or the
-profile's controls, the shape negotiation and the crop are all skipped), `readImageBytes` (row bytes
+with the caller's fallback text), `renderImageIntent` (the existing production renderer
+for variants, scenes, and other lanes), `readImageBytes` (row bytes
 or null) and `imageMeta` (jsonb narrowing) from `asset-storage.ts`,
 `purgeImagesWhere` from `asset-deletion.ts` (caller-owned delete predicate — see
 [asset-registry.md](asset-registry.md)), `runInBatches` (`@/lib/batches` — the batch buttons' loop),

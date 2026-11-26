@@ -18,7 +18,9 @@ no adapter renders exactly as it does today — `adapterForImageModel` returning
 nothing is the ordinary answer, not an error.
 
 Model behavior reference: [docs/image-models/](../../docs/image-models/README.md).
-How the application uses the image system: [docs/images/](../../docs/images/README.md).
+How an application executes an image operation: [@vesper/image-system](../image-system/README.md).
+The image system joins the registered family behavior to the planner. Generic
+endpoints can use their configured transport with no family adapter.
 
 ## The three pieces
 
@@ -139,20 +141,15 @@ character or chat contracts, ambient environment variables — and its two peers
 `@vesper/image-replicate` and `@vesper/image-sd`.
 
 ```text
-                    @vesper/contracts
-                           ▲
-                   @vesper/image-core
-              ▲            ▲            ▲
- @vesper/image-models  @vesper/image-sd  @vesper/image-replicate
-              ▲            ▲            ▲
-              └────────────┼────────────┘
-                     @vesper/web
+@vesper/web → @vesper/image-system → @vesper/image-models → @vesper/image-core
+@vesper/web → @vesper/image-sd → @vesper/image-core
+@vesper/web → @vesper/image-replicate → @vesper/image-core
 ```
 
 Equal rank means neither peer may import the other. This package says what a
 family needs, the SD package defines recipes, the transport package knows how to
-reach `api.replicate.com`; the application holds the credential, resolves the
-model, and puts them together. `@vesper/image-core` sits **below** and may not
+reach `api.replicate.com`; the application holds the credential and resolves
+the model. The façade applies model behavior when it plans an image operation. `@vesper/image-core` sits **below** and may not
 import this package either — model behavior reaches the render kernel through a
 hook the application injects, never through an upward import.
 

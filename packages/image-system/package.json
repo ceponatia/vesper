@@ -1,0 +1,29 @@
+{
+  "name": "@vesper/image-system",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Host-configured image capabilities and render execution.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": {
+      "browser": null,
+      "default": "./src/server.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@vesper/image-core": "workspace:*",
+    "@vesper/image-models": "workspace:*",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.0",
+    "typescript": "^5.8.3",
+    "vitest": "^4.1.8"
+  }
+}

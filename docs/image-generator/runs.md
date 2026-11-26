@@ -5,6 +5,9 @@
 request through `image-generator-provenance.ts`; `image-generator-settle.ts` owns
 sequential rendering, output storage and cleanup when a run disappears during rendering.
 
+Canonical avatar evidence is attached to each candidate's image row through the
+[portrait pipeline](../images/pipelines/avatars.md#the-job-and-the-studio).
+
 ## Runs are immutable records
 
 One run is one row in `image_generator_runs`

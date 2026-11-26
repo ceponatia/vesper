@@ -450,6 +450,22 @@ describe("declared subpath exports", () => {
     ).toEqual([]);
   });
 
+  it("separates browser-safe modules from conditional server entries", () => {
+    const files = {
+      ...coreManifest({ ".": "./src/index.ts", "./server": { browser: null, default: "./src/server.ts" } }),
+      "packages/core/src/server.ts": `import { Buffer } from "node:buffer";
+export const bytes = Buffer.alloc(1);
+`,
+      "src/app.ts": 'export { bytes } from "@vesper/core/server";',
+    };
+    expect(check(files)).toEqual([]);
+    const violations = check({
+      ...files,
+      "packages/core/src/index.ts": 'export { bytes } from "./server.js";',
+    });
+    expect(rules(violations)).toEqual(["universal-runtime-dependency"]);
+  });
+
   it("puts a subpath edge through the layer rules like any other package edge", () => {
     // The proof that a legal subpath import still RECORDS its package edge: the
     // checker used to bail out of this branch before the rank comparison, so a

@@ -1178,6 +1178,7 @@ export async function runCivitaiLane(
   const token = civitaiApiToken();
   if (!token) return { ok: false, error: "CIVITAI_API_TOKEN not configured" };
   let predictionId: string | undefined;
+  let submission: "not_sent" | "unknown" = "not_sent";
   try {
     lane.validate(model, request);
     if ((request.controlReferences?.length ?? 0) > 0) throw new Error(`${lane.name} does not expose dedicated structural image inputs`);
@@ -1194,7 +1195,9 @@ export async function runCivitaiLane(
       throw civitaiAsyncFailure(preflight.status, preflight.errors, preflight.blocked);
     }
     const refusal = validateCivitaiPreflightEcho(preflight, preflightRequest, lane);
-    if (refusal) return { ok: false, error: refusal };
+    if (refusal) {
+      return { ok: false, error: refusal, ...(request.observeAttempts ? { submission } : {}) };
+    }
 
     // Only the externalId changes here: generation inputs and the payment
     // policy stay identical to the preflight. A fresh id rather than the
@@ -1207,6 +1210,7 @@ export async function runCivitaiLane(
     const submitStartedAt = Date.now();
     let result: CivitaiWorkflowResult;
     try {
+      submission = "unknown";
       const submitted = await sendWorkflow(submitWorkflow, token, false);
       // Recorded BEFORE parsing (second correction round, #673), restoring
       // the pre-#673 contract (see `ReplicateImageResult.predictionId`,
@@ -1226,7 +1230,10 @@ export async function runCivitaiLane(
       // read of the answer failing, so it is looked up read-only, by this
       // submit's own externalId, before the render is declared failed. The
       // paid POST above is never resent on any path through this catch.
-      if (isDefinitelyRejectedSubmit(submitError)) throw submitError;
+      if (isDefinitelyRejectedSubmit(submitError)) {
+        submission = "not_sent";
+        throw submitError;
+      }
       const originalCode = submitError instanceof CivitaiError ? submitError.code : "civitai_submit_response_invalid";
       const outcome = await lookupUnconfirmedSubmit(token, submitWorkflow.externalId, submitStartedAt);
       if (!outcome.match) {
@@ -1274,9 +1281,23 @@ export async function runCivitaiLane(
     // it will download — retried for up to ~8 minutes. Its ids go to whatever
     // record the render belongs to BEFORE that starts, so a process that dies
     // mid-download leaves a paid output to recover rather than nothing at all.
-    // Best-effort and bounded (`recordPaidRenderOutput`): it never fails the
-    // render and never holds the download back for long.
-    await recordPaidRenderOutput({ predictionId: result.id, outputId: image.id, modelSlug: model.slug });
+    // The host's strict checkpoint must acknowledge the write. Other callers
+    // retain the existing bounded, best-effort recorder.
+    if (request.recordPaidOutput) {
+      const recorded = await request.recordPaidOutput({ predictionId: result.id, outputId: image.id }).catch(() => false);
+      if (!recorded) {
+        return {
+          ok: false,
+          predictionId: result.id,
+          undeliveredOutputId: image.id,
+          ...(lane.executedVersionId === undefined ? {} : { executedVersionId: lane.executedVersionId }),
+          sentReferenceCount: references.length,
+          error: "Civitai paid output receipt could not be recorded (retry=reconcile). Recover the existing output.",
+        };
+      }
+    } else {
+      await recordPaidRenderOutput({ predictionId: result.id, outputId: image.id, modelSlug: model.slug });
+    }
     return {
       ok: true,
       image: await downloadOutput(image.id, token),
@@ -1317,6 +1338,7 @@ export async function runCivitaiLane(
       ok: false,
       ...(predictionId ? { predictionId } : {}),
       ...(undeliveredOutputId ? { undeliveredOutputId } : {}),
+      ...(request.observeAttempts ? { submission: predictionId ? "confirmed" : submission } : {}),
       error: final,
     };
   }

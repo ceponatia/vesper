@@ -2038,6 +2038,27 @@ describe("Civitai Klein v2 paid output recorded before its download (#687)", () 
     expect(events).toEqual(["record", `fetch ${blobUrl("output.jpg")}`]);
   });
 
+  it.each([true, false])("honors the durable receipt acknowledgement before downloading (%s)", async (acknowledged) => {
+    const events: string[] = [];
+    stubWorkflow("succeeded", [{ id: "output.jpg", available: true }], events);
+    const observed = vi.fn(async () => {
+      await Promise.resolve();
+      events.push("durable receipt");
+      return acknowledged;
+    });
+    const bestEffort = vi.fn(async () => undefined);
+    const result = await withPaidRenderOutputRecorder(bestEffort, () => runCivitaiKleinImageModel(MODEL, {
+      ...request,
+      recordPaidOutput: observed,
+    }));
+
+    expect(observed).toHaveBeenCalledWith({ predictionId: "submit-paid", outputId: "output.jpg" });
+    expect(bestEffort).not.toHaveBeenCalled();
+    expect(result.ok).toBe(acknowledged);
+    expect(events).toEqual(acknowledged ? ["durable receipt", `fetch ${blobUrl("output.jpg")}`] : ["durable receipt"]);
+    if (!acknowledged) expect(result).toMatchObject({ undeliveredOutputId: "output.jpg" });
+  });
+
   it.each([
     ["a failed workflow", "failed", [{ id: "output.jpg", available: true }]],
     ["a workflow whose only output is blocked", "succeeded", [{ id: "blocked.jpg", available: true, blockedReason: "blocked" }]],

@@ -5,6 +5,7 @@ import { absoluteImagePath, invalidateIdentityPackForSource } from "@/server/ima
 import { jsonError, jsonOk, withAuthorizedResource } from "@/server/api";
 import { findOwnedCharacter } from "../../owned";
 import { findPortrait } from "../owned";
+import { toOwnerPortrait } from "../portrait-response";
 
 type Params = { id: string; imageId: string };
 
@@ -27,7 +28,7 @@ export const GET = withAuthorizedResource<Params, OwnedCharacter>(
     const { id, imageId } = await ctx.params;
     const row = await findPortrait(user.id, id, imageId);
     if (!row) return jsonError("not_found", "portrait not found", 404);
-    return jsonOk({ image: row });
+    return jsonOk({ image: toOwnerPortrait(row) });
   },
 );
 

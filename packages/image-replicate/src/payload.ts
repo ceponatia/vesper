@@ -25,6 +25,9 @@ export interface RenderControlReference {
 
 export interface RegistryModelRequest {
   prompt: string;
+  observeAttempts?: boolean;
+  /** Host acknowledgement for transports that record a receipt before output download. */
+  recordPaidOutput?: (receipt: { predictionId: string; outputId: string }) => Promise<boolean>;
   /**
    * Ordered identity/location references; trimmed to what the model accepts.
    * PREPARED bytes, never raw buffers: the application's preparation step

@@ -27,7 +27,7 @@ vi.mock("./model-profiles", async (importOriginal) => {
 });
 vi.mock("./render-intent", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./render-intent")>();
-  return { ...actual, renderImageIntent: vi.fn() };
+  return { ...actual, executeImageRenderPlan: vi.fn() };
 });
 vi.mock("./standalone-subject-visual", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./standalone-subject-visual")>();
@@ -49,7 +49,7 @@ import {
 import { standaloneWardrobeGarments } from "./avatar-wardrobe";
 import { AVATAR_REPLAY_REFUSAL_TEXT } from "./avatar-replay";
 import { resolveImageProfileForTask } from "./model-profiles";
-import { renderImageIntent } from "./render-intent";
+import { executeImageRenderPlan } from "./render-intent";
 import { buildStandaloneLaneCut } from "./standalone-subject-visual";
 import {
   attr,
@@ -207,7 +207,7 @@ describe("generateAvatar program wiring", () => {
     vi.mocked(isDemoMode).mockReturnValue(options.demo);
     vi.mocked(resolveImageProfileForTask).mockResolvedValue(options.picked ?? null);
     vi.mocked(buildStandaloneLaneCut).mockImplementation(actualBuildStandaloneLaneCut);
-    vi.mocked(renderImageIntent).mockResolvedValue({ ok: true, image: Buffer.from("png") });
+    vi.mocked(executeImageRenderPlan).mockResolvedValue({ ok: true, image: Buffer.from("png") });
     // The reserve → produce shell, minus the database: a failed precondition
     // never reaches produce, which is what "before provider spend" means here.
     vi.mocked(runImagePipeline).mockImplementation(async (opts) => {
@@ -240,7 +240,7 @@ describe("generateAvatar program wiring", () => {
     expect(opts?.asset.meta).toMatchObject({ demo: true, style: "realistic", model: "demo" });
     // The provenance fragment lands at RESERVE time, so it survives a thrown produce.
     expect(opts?.asset.meta?.visualState).toMatchObject({ version: 1, scopeKey: "standalone_character:chr-1" });
-    expect(vi.mocked(renderImageIntent)).not.toHaveBeenCalled();
+    expect(vi.mocked(executeImageRenderPlan)).not.toHaveBeenCalled();
     expect(sink.items.filter((d) => d.code.startsWith("images.avatar."))).toEqual([]);
   });
 
@@ -250,14 +250,14 @@ describe("generateAvatar program wiring", () => {
     await expect(generate(sink)).resolves.toEqual({ imageId: "img-1", imageIds: ["img-1"] });
     const opts = reserved();
     expect(opts?.failedPrecondition ?? null).toBeNull();
-    const intent = vi.mocked(renderImageIntent).mock.calls[0]?.[0];
-    expect(intent?.prompt).toBe(opts?.asset.prompt);
-    expect(intent?.prompt).toMatch(/late twenties/);
+    const plan = vi.mocked(executeImageRenderPlan).mock.calls[0]?.[1];
+    expect(plan?.prompt).toBe(opts?.asset.prompt);
+    expect(plan?.prompt).toMatch(/late twenties/);
     // The registry's PROSE, not its label form (#547): an image-eligible
     // attribute that declares a phrase reaches every dialect as the noun
     // phrase it was authored as.
-    expect(intent?.prompt).toMatch(/platinum hair/i);
-    expect(intent?.prompt).toMatch(/blue eyes/i);
+    expect(plan?.prompt).toMatch(/platinum hair/i);
+    expect(plan?.prompt).toMatch(/blue eyes/i);
     expect(Object.keys(opts?.asset.meta ?? {})).toEqual(
       expect.arrayContaining(["visualState", IMAGE_PROMPT_PROGRAM_META_KEY, IMAGE_WORLD_STATE_META_KEY]),
     );
@@ -275,7 +275,7 @@ describe("generateAvatar program wiring", () => {
     expect(opts?.failedPrecondition).toContain("test-only/unbound-portrait");
     expect(opts?.failedPrecondition).toContain("portrait-standard");
     expect(opts?.asset.prompt).toBe("");
-    expect(vi.mocked(renderImageIntent)).not.toHaveBeenCalled();
+    expect(vi.mocked(executeImageRenderPlan)).not.toHaveBeenCalled();
     expectDiagnostic(sink, AVATAR_PROGRAM_UNBOUND);
   });
 
@@ -295,7 +295,7 @@ describe("generateAvatar program wiring", () => {
     expect(opts?.asset.prompt).toBe("");
     // The refused attempt still records WHICH visual moment it refused over.
     expect(opts?.asset.meta?.visualState).toMatchObject({ scopeKey: "standalone_character:chr-1" });
-    expect(vi.mocked(renderImageIntent)).not.toHaveBeenCalled();
+    expect(vi.mocked(executeImageRenderPlan)).not.toHaveBeenCalled();
     // The compile's own refusal code (image-core `compile-program.ts`).
     expectDiagnostic(sink, "image_prompt_program.missing_required_fact");
   });
@@ -330,8 +330,8 @@ describe("generateAvatar program wiring", () => {
     const result = await generateAvatar({ characterId: "chr-1", userId: "u-1", candidates: 2, requestId: "req-xyz" });
     expect(result).toEqual({ imageId: "img-1", imageIds: ["img-1", "img-2"] });
     expect(vi.mocked(runImagePipeline)).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(renderImageIntent)).toHaveBeenCalledTimes(2);
-    for (const intentCall of vi.mocked(renderImageIntent).mock.calls) {
+    expect(vi.mocked(executeImageRenderPlan)).toHaveBeenCalledTimes(2);
+    for (const intentCall of vi.mocked(executeImageRenderPlan).mock.calls) {
       expect(intentCall[0]?.controls?.seed).toBeUndefined();
     }
     const [firstOpts, secondOpts] = vi.mocked(runImagePipeline).mock.calls.map((c) => c[0]);
@@ -371,8 +371,8 @@ describe("generateAvatar program wiring", () => {
   ] as const)("a failed render throws its attempt record with it: %s", async (_label, error, undelivered) => {
     prime({ demo: false, profile: lindaProfile(), name: "Linda", picked: bound });
     const attempt = { modelSlug: "civitai/qwen-image-2.1", predictionId: "wf-1", ...undelivered, shape: null };
-    vi.mocked(renderImageIntent).mockResolvedValue(
-      { ok: false, error, predictionId: "wf-1", attempt } as unknown as Awaited<ReturnType<typeof renderImageIntent>>,
+    vi.mocked(executeImageRenderPlan).mockResolvedValue(
+      { ok: false, error, predictionId: "wf-1", attempt } as unknown as Awaited<ReturnType<typeof executeImageRenderPlan>>,
     );
     let thrown: unknown;
     vi.mocked(runImagePipeline).mockImplementation(async (opts) => {
@@ -389,7 +389,10 @@ describe("generateAvatar program wiring", () => {
     expect(thrown).toBeInstanceOf(ImageProduceError);
     if (!(thrown instanceof ImageProduceError)) throw new Error("expected an ImageProduceError");
     expect(thrown.message).toBe(error);
-    expect(thrown.meta).toEqual({ render: attempt });
+    expect(thrown.meta).toMatchObject({ render: attempt, runReport: {
+      runId: "img-1", outcome: "failed", submission: { state: "confirmed", count: 1 },
+    } });
+    expect(thrown.meta?.runReport).not.toHaveProperty("undeliveredOutputId");
   });
 
   it("stamps no meta.request at all when the caller sends no requestId", async () => {
@@ -418,7 +421,7 @@ describe("generateAvatar program wiring", () => {
     expect(programMeta?.programFingerprint).toBeTruthy();
 
     vi.mocked(runImagePipeline).mockClear();
-    vi.mocked(renderImageIntent).mockClear();
+    vi.mocked(executeImageRenderPlan).mockClear();
     mockDb.mockImplementation(
       () =>
         ({
@@ -470,7 +473,7 @@ describe("generateAvatar program wiring", () => {
       seed: 777,
       pinnedVersionId: null,
     });
-    const intent = vi.mocked(renderImageIntent).mock.calls[0]?.[0];
+    const intent = vi.mocked(executeImageRenderPlan).mock.calls[0]?.[0];
     expect(intent?.controls?.seed).toBe(777);
     // The lane probe's fixture model pins nothing today, so the replay
     // follows the source's own (also unpinned) version — no explicit
@@ -497,7 +500,7 @@ describe("generateAvatar program wiring", () => {
     expect(programMeta?.programFingerprint).toBeTruthy();
 
     vi.mocked(runImagePipeline).mockClear();
-    vi.mocked(renderImageIntent).mockClear();
+    vi.mocked(executeImageRenderPlan).mockClear();
     mockDb.mockImplementation(
       () =>
         ({
@@ -542,7 +545,7 @@ describe("generateAvatar program wiring", () => {
     const opts = vi.mocked(runImagePipeline).mock.calls[0]?.[0];
     expect(opts?.failedPrecondition ?? null).toBeNull();
     expect(opts?.asset.meta?.retry).toMatchObject({ pinnedVersionId: "v-source-exact" });
-    const intent = vi.mocked(renderImageIntent).mock.calls[0]?.[0];
+    const intent = vi.mocked(executeImageRenderPlan).mock.calls[0]?.[0];
     expect(intent?.versionId).toBe("v-source-exact");
   });
 
@@ -585,7 +588,7 @@ describe("generateAvatar program wiring", () => {
     expect(result.imageIds).toHaveLength(1);
     const opts = vi.mocked(runImagePipeline).mock.calls[0]?.[0];
     expect(opts?.failedPrecondition).toBe(AVATAR_REPLAY_REFUSAL_TEXT.model_changed);
-    expect(vi.mocked(renderImageIntent)).not.toHaveBeenCalled();
+    expect(vi.mocked(executeImageRenderPlan)).not.toHaveBeenCalled();
     expectDiagnostic(sink, "images.avatar.replay_refused");
     // Correction round: a REFUSED replay must never write the named source
     // anywhere on the row — `images.source_image_id` carries no FK, so a
@@ -616,7 +619,7 @@ describe("generateAvatar program wiring", () => {
     expect(result.imageIds).toHaveLength(1);
     const opts = vi.mocked(runImagePipeline).mock.calls[0]?.[0];
     expect(opts?.failedPrecondition).toBe(AVATAR_REPLAY_REFUSAL_TEXT.demo_mode);
-    expect(vi.mocked(renderImageIntent)).not.toHaveBeenCalled();
+    expect(vi.mocked(executeImageRenderPlan)).not.toHaveBeenCalled();
     expectDiagnostic(sink, "images.avatar.replay_refused");
     expect(sink.items.find((d) => d.code === "images.avatar.replay_refused")?.context).toMatchObject({
       characterId: "chr-1",
@@ -697,7 +700,7 @@ describe("generateAvatar program wiring", () => {
     // No seed: a new variation is a DIFFERENT composition of the same subject,
     // so the lane leaves `resolveIntentSeed` to draw its own.
     expect(opts?.asset.meta?.retry).toEqual({ mode: "new_variation", sourceImageId: "img-source" });
-    expect(vi.mocked(renderImageIntent).mock.calls[0]?.[0]?.controls?.seed).toBeUndefined();
+    expect(vi.mocked(executeImageRenderPlan).mock.calls[0]?.[0]?.controls?.seed).toBeUndefined();
   });
 
   /** Every way the named row fails the pointer's ownership/scope check. */
@@ -725,7 +728,7 @@ describe("generateAvatar program wiring", () => {
     const opts = vi.mocked(runImagePipeline).mock.calls[0]?.[0];
     // Dropped, not refused: the render proceeds and the provider is reached.
     expect(opts?.failedPrecondition ?? null).toBeNull();
-    expect(vi.mocked(renderImageIntent)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(executeImageRenderPlan)).toHaveBeenCalledTimes(1);
     // The unvouchable id appears NOWHERE on the row — not as the column, not
     // inside the retry bag.
     expect(opts?.asset.sourceImageId).toBeUndefined();

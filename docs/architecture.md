@@ -10,7 +10,7 @@
 | ORM        | Drizzle ORM + drizzle-kit                       | SQL migrations generated with `drizzle-kit generate`, applied with `pnpm db:migrate` (the drizzle-orm migrator in `scripts/db-migrate.ts`); never `drizzle-kit push` |
 | LLM        | AI SDK 6 (`ai`) + `@openrouter/ai-sdk-provider` | `streamText` for narrative, `generateChecked` (structured output + repair) for agents                                                                                |
 | Embeddings | OpenRouter `/embeddings` endpoint               | 1536-dim, pgvector columns on owning tables                                                                                                                          |
-| Image gen  | Replicate (text-to-image + reference edit)      | One backend; the model list is data in `image_models` — see [images/providers/README.md](images/providers/README.md)                                                               |
+| Image gen  | Registry-backed image providers               | Active models are data in `image_models` — see [images/providers/README.md](images/providers/README.md)                                                               |
 | Validation | Zod 4                                           | All registries, all JSONB boundaries, all API input                                                                                                                  |
 | Styling    | Tailwind CSS 4                                  | Design tokens in `globals.css` `@theme`                                                                                                                              |
 | Tests      | Vitest 4                                        | See [testing.md](testing.md)                                                                                                                                         |
@@ -26,6 +26,8 @@ A package is not the default shape for a boundary here. Most module boundaries a
 `@vesper/image-replicate` is there for a third reason: a package's **runtime target** is part of its contract, and this one is deliberately server-only. It performs network IO and carries the provider credential, so client-importable layers are barred from importing it. Being server-only is not permission to be ambient, though — it reads no environment. `apps/web/src/server/ai/replicate-runtime.ts` is the only code that reads `REPLICATE_*`; it builds one configured client per process and everything else asks that client.
 
 `@vesper/image-sd` is the Stable Diffusion implementation layer above `@vesper/image-core`: the generation recipes, training-manifest contracts and deployment contracts that are specifically about operating Stable Diffusion well, with no provider IO of its own. It sits at the **same layer rank** as `@vesper/image-replicate`, which is the same architectural statement again: the recipe layer may not call the provider, the transport may not decide what a render should be, and the application is where an SD recipe becomes a Replicate call.
+
+`@vesper/image-system` composes image planning and model behavior above the image packages. Its root export is browser-safe and its conditional `/server` export is blocked in browser resolution. The host supplies executable provider bindings and retains authorization, catalog selection, provider credentials, and storage. See the [package entry points](../packages/image-system/README.md).
 
 The two kinds of boundary are enforced differently, because they promise different things. A folder boundary is a spelling rule: the ESLint `no-restricted-imports` rules in `eslint.config.mjs` reject the import paths that would cross it. A **workspace** boundary is a containment rule, and spelling cannot decide it — `../../foundation/src/x` never mentions `packages/` and still leaves the package. So `pnpm lint:package-boundaries` (`scripts/check-workspace-imports.ts`) resolves every import and answers the questions ESLint cannot:
 
@@ -48,6 +50,7 @@ vesper/                  # the workspace root: operational scripts + repo toolin
   packages/              # workspace packages — no app imports (see below)
     contracts/           #   @vesper/contracts: diagnostics, parseOr, determinism primitives
     image-replicate/     #   @vesper/image-replicate: server-only Replicate transport
+    image-system/        #   @vesper/image-system: capabilities and host-configured execution
     image-sd/            #   @vesper/image-sd: Stable Diffusion recipes, training + deployment contracts
     simulation-core/     #   @vesper/simulation-core: the simulation domain
       src/
