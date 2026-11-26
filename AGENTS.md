@@ -37,8 +37,10 @@
 - Use a branch and PR for code, configuration, dependencies, or workflow changes
   unless the user explicitly directs otherwise. Use conventional commits and
   [vesper-pr-review](.agents/skills/vesper-pr-review/SKILL.md) for current-head CI
-  and review. Do not add CI workflows, merge, deploy, or mutate live state
-  without the applicable authorization.
+  and review. The default Git closeout is to squash-merge eligible work after
+  verification, remove the delivered task branch, and fast-forward local main
+  as described in the Linear delivery skill. Do not add CI workflows or mutate
+  live state without separate authorization. Do not deploy as part of delivery.
 - Use [vesper-db-change](.agents/skills/vesper-db-change/SKILL.md) before changing
   schema or stored data, [vesper-model-onboard](.agents/skills/vesper-model-onboard/SKILL.md)
   for provider/model suitability or changes, and [verify](.agents/skills/verify/SKILL.md) for
