@@ -6,6 +6,7 @@ import {
   resolveIntentSeed,
   type ImageRenderIntent,
   type ImageRenderReferenceSpec,
+  type ImageRenderRefusal,
   type PlannedImageRender,
 } from "@vesper/image-core";
 import { adapterForImageModel } from "@vesper/image-models";
@@ -76,7 +77,14 @@ export type RunImageResult<Details = never> = {
   report: ImageRunReport;
   artifacts: readonly ImageArtifact[];
   details?: Details;
-} & ({ ok: true } | { ok: false; failure: ReturnType<typeof runDiagnostic> });
+} & ({
+  ok: true;
+} | {
+  ok: false;
+  failure: ReturnType<typeof runDiagnostic>;
+  /** Server-side planner context for host diagnostics. Serialize the report instead. */
+  planRefusal?: ImageRenderRefusal;
+});
 
 /** Configure server bindings once. Run plans and dispatches one approved endpoint with no retries. */
 export function createImageSystem<Details = never, Context = never>(options: ImageSystemOptions<Details, Context>) {
@@ -108,7 +116,11 @@ export function createImageSystem<Details = never, Context = never>(options: Ima
       diagnostics: [],
     };
 
-    function finish(result?: ImageProviderResult<Details>, code?: ImageRunDiagnosticCode): RunImageResult<Details> {
+    function finish(
+      result?: ImageProviderResult<Details>,
+      code?: ImageRunDiagnosticCode,
+      planRefusal?: ImageRenderRefusal,
+    ): RunImageResult<Details> {
       const failure = code && runDiagnostic(code);
       if (failure) report.diagnostics.push(failure);
       report.durationMs = Math.max(0, Date.now() - start);
@@ -117,7 +129,9 @@ export function createImageSystem<Details = never, Context = never>(options: Ima
         artifacts: failure ? [] : (result?.artifacts ?? []),
         ...(result?.details === undefined ? {} : { details: result.details }),
       };
-      return failure ? { ...common, ok: false, failure } : { ...common, ok: true };
+      return failure
+        ? { ...common, ok: false, failure, ...(planRefusal ? { planRefusal } : {}) }
+        : { ...common, ok: true };
     }
 
     if (!imageRunReportSchema.shape.runId.safeParse(runId).data) return finish(undefined, "image.run_id_invalid");
@@ -167,7 +181,7 @@ export function createImageSystem<Details = never, Context = never>(options: Ima
     } catch {
       return finish(undefined, "image.prepare_failed");
     }
-    if (!planned.ok) return finish(undefined, planned.refusal.code);
+    if (!planned.ok) return finish(undefined, planned.refusal.code, planned.refusal);
 
     const { plan } = planned;
     if (operation === "edit" && plan.references.length === 0 && plan.controlReferences.length === 0) {

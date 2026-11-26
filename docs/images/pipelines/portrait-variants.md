@@ -42,10 +42,11 @@ model's dialect; a binding keyed on the profile alone would hand one endpoint's 
 other four. The compiled prompt describes its references and picks its identity-lock wording by
 their count, so it cannot be built before the final send list is known.
 
-What reaches the provider is `characterPromptTransport(compiled)`: the compiled positive text —
-also the row's stored `prompt` — plus the compiled exclusions on the normalized
-`controls.negativePrompt`, so they reach a provider only through the version's own probed
-field. Profile, references, target, LoRA decisions and every other control are the lane's own.
+`characterPromptTransport(compiled)` supplies the compiled positive text, also the row's stored
+`prompt`, and puts the compiled exclusions on `controls.negativePrompt` for the version's probed
+field. The lane supplies the resolved profile, references, target and LoRA selection to the
+[shared execution path](../providers/render-intents.md). Each attempt uses its reserved image
+ID as the run ID. The portrait list and detail return the [owner-safe run report](avatars.md).
 
 A render with nothing to compile — demo mode, no resolved model, a cut that would not
 assemble, a failed bench route, a refused pack — compiles no program; each of those fails or
@@ -112,8 +113,8 @@ which is what prepares the pack
 So a promoted variant is visible everywhere the portrait is shown, while the
 face every identity-critical render receives is unchanged until it is accepted.
 
-Variants are single-reference edits only: re-roll from the accepted portrait rather than
-chaining edits, because drift compounds.
+Variant edits use the accepted portrait's identity pack as their source. Re-rolling from that
+pack avoids compounding identity drift across edits.
 
 ## Recovering a paid output
 

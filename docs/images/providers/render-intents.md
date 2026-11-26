@@ -19,9 +19,13 @@ The application half (`server/images/render-intent.ts`) resolves the LoRA bindin
 library, resolves the deployment facts the planner may not read — today just whether the
 provider's safety checker is bypassed — reports the diagnostics below, and calls the transport.
 
-The canonical avatar calls [the image-system API](../../../packages/image-system/README.md), which
-uses `planImageRender` and the same plan execution code as `renderImageIntent`. Other production
-lanes enter through `renderImageIntent`. The Advanced
+Canonical avatars, New Variant, and generated reference views call
+[the image-system API](../../../packages/image-system/README.md) through
+`server/images/portrait-image-system.ts`. Vesper supplies the resolved endpoint, compiled
+prompt, selected reference bytes and controls. Native Civitai downloads wait for acknowledgement
+of the private receipt on the pending image row. The façade plans the request and uses the same
+plan execution code as `renderImageIntent`. Other production lanes enter through
+`renderImageIntent`. The Advanced
 Image Lab is the one exception, because it needs the compiled prompt before it renders. The
 [Image Generator](../../image-generator/README.md) renders through `renderImageIntent` too, with
 a synthetic per-run profile and an explicit version pin — it is the consumer the `providerInputs`
@@ -118,7 +122,7 @@ declares one (no seeded profile does), and otherwise `REPLICATE_PREDICTION_TIMEO
 
 ## Seeds and the render record
 
-**Seeds are resolved app-side and recorded, never drawn in the pure planner.** An explicit
+**The execution entry point resolves and records seeds before calling the pure planner.** An explicit
 `controls.seed` always wins; otherwise a `random`-policy profile draws a uniform integer inside
 the active version's probed seed binding — only when that binding exists (an unseeded run stays
 honestly unseeded), and never on a render carrying an explicit version pin, whose schema the

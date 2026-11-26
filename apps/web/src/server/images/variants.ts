@@ -16,7 +16,7 @@ import { parseOr } from "@/lib/parse";
 import { characters, db, images } from "../db";
 import { isDemoMode, qualifiedImageModelIdentity } from "../ai";
 import { resolveImageProfileForTask } from "./model-profiles";
-import { renderAttemptMeta, renderImageIntent } from "./render-intent";
+import { portraitWithoutProviderMeta, runPortraitEdit } from "./portrait-image-system";
 import { logEvent } from "../events";
 import { log } from "@/server/log";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
@@ -305,8 +305,8 @@ function variantProgramPrecondition(
 
 /**
  * Portrait-variant pipeline (docs/images/pipelines/portrait-variants.md):
- * single-reference registry edit of the canonical avatar. Always re-rolls from
- * the canonical portrait — never chains edits (drift compounds).
+ * registry edit anchored to the accepted portrait's identity pack. Re-rolling
+ * from the same pack avoids compounding identity drift across edits.
  * Identity-critical, so the reference comes from the identity-pack service
  * (`identityPackRenderReferences`) — profile-aware eligibility, candidate
  * roles, owned byte reads, provenance on the row's meta — and an ineligible
@@ -420,6 +420,7 @@ export async function generateVariant(input: GenerateVariantInput): Promise<stri
   });
   const compiled = program?.kind === "compiled" ? program : null;
   const programPrecondition = program === null ? null : variantProgramPrecondition(program, input.characterId, input.sink);
+  const operation = resolved?.profile.operation ?? "edit";
   const monogramLabel = `${character?.name ?? ""} ${input.kind}`;
   const prompt = compiled?.prompt ?? (demo ? monogramLabel : "");
 
@@ -465,28 +466,37 @@ export async function generateVariant(input: GenerateVariantInput): Promise<stri
           ? "the variant's visual cut could not be assembled"
           : programPrecondition
       : `character ${input.characterId} not found`,
+    preconditionMeta: (asset) => portraitWithoutProviderMeta(asset.id, input.modelId, resolved, "refused", operation),
     produce: async (asset) => {
+      const withoutProvider = (outcome: "refused" | "skipped") =>
+        portraitWithoutProviderMeta(asset.id, input.modelId, resolved, outcome, operation);
       // Only reached once the character loaded, so the name fallback never fires.
-      if (demo) return { ok: true, image: monogramSvg(monogramLabel) };
+      if (demo) return { ok: true, image: monogramSvg(monogramLabel), meta: withoutProvider("skipped") };
       // Precondition this lane can't satisfy, not a generation that failed: no diagnostic.
-      if (!resolved) return { ok: false, error: "no image model is registered for portrait variants" };
+      if (!resolved) return { ok: false, error: "no image model is registered for portrait variants", meta: withoutProvider("refused") };
       // The bench kind IS its intimate route: a missing leg of the intimate-model
       // pairing fails the row with the reason rather than rendering the tame
       // picture the owner was testing against.
-      if (nsfwRoute && !nsfwRoute.ok) return { ok: false, error: nsfwRoute.error };
+      if (nsfwRoute && !nsfwRoute.ok) return { ok: false, error: nsfwRoute.error, meta: withoutProvider("refused") };
       // The pack refusal: an ineligible pack REFUSES the render — the
       // substitution the integration spec forbids. The evaluation already
       // pushed its diagnostic, and a character with no usable canonical
       // portrait settles here with the pack's own explanation.
       if (!packSelection) {
-        return { ok: false, error: packIdentity && !packIdentity.ok ? packIdentity.error : "identity references unavailable" };
+        return {
+          ok: false,
+          error: packIdentity && !packIdentity.ok ? packIdentity.error : "identity references unavailable",
+          meta: withoutProvider("refused"),
+        };
       }
       // Every other answer failed the row above, so a production render reaches
       // the provider only with a compiled program.
-      if (compiled === null) return { ok: false, error: "no compiled prompt program for this variant" };
-      const edit = await renderImageIntent(
+      if (compiled === null) return { ok: false, error: "no compiled prompt program for this variant", meta: withoutProvider("refused") };
+      const edit = await runPortraitEdit(
         {
+          runId: asset.id,
           profile: resolved,
+          requestedSelection: input.modelId,
           ...characterPromptTransport(compiled),
           // The identity the variant instruction modifies, which this lane
           // always re-rolls from rather than chaining edits: the pack's
@@ -500,18 +510,14 @@ export async function generateVariant(input: GenerateVariantInput): Promise<stri
         },
         input.sink,
       );
-      if (!edit.ok || !edit.image) {
-        const error = edit.error ?? `${resolved.model.slug} returned no image`;
+      if (!edit.ok) {
         input.sink?.push(
-          diag("warn", "images.variant.generate_failed", error.slice(0, 300), {
+          diag("warn", "images.variant.generate_failed", edit.error.slice(0, 300), {
             context: { characterId: input.characterId, imageId: asset.id },
           }),
         );
-        // Provenance rides the failure too — a failed prediction's id is what
-        // an operator traces at the provider.
-        return { ok: false, error, ...renderAttemptMeta(edit.attempt, edit.advisories) };
       }
-      return { ok: true, image: edit.image, ...renderAttemptMeta(edit.attempt, edit.advisories) };
+      return edit;
     },
     // Every branch past the character check logs — including the two failures,
     // which carry `durationMs` here where avatar/entity's thrown line does not.

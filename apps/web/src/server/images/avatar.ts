@@ -17,7 +17,7 @@ import {
 } from "@vesper/image-core";
 import { resolveImageProfileForTask } from "./model-profiles";
 import { renderAttemptMeta } from "./render-intent";
-import { avatarWithoutProviderMeta, runAvatarImage } from "./avatar-image-system";
+import { portraitWithoutProviderMeta, runAvatarImage } from "./portrait-image-system";
 import { characterProfileSchema, emptyCharacterProfile } from "@/contracts/world/profile";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { standaloneCharacterReadToken } from "@/contracts/images/subject-digest";
@@ -505,7 +505,7 @@ export async function generateAvatar(input: GenerateAvatarInput): Promise<Genera
         },
       },
       failedPrecondition,
-      preconditionMeta: (asset) => avatarWithoutProviderMeta(asset.id, input.modelId, resolved, "refused"),
+      preconditionMeta: (asset) => portraitWithoutProviderMeta(asset.id, input.modelId, resolved, "refused", "generate"),
       // Text-to-image at Vesper's 3:4, with no references — the simplest intent
       // there is. A failure still THROWS (this lane's ruled failure shape: the
       // shell's warn diagnostic plus the error-carrying event line), as an
@@ -517,7 +517,7 @@ export async function generateAvatar(input: GenerateAvatarInput): Promise<Genera
       // already landed at reserve time.
       produce: async (asset) => {
         if (demo || !resolved) {
-          return { ok: true, image: monogramSvg(monogramLabel), meta: avatarWithoutProviderMeta(asset.id, input.modelId, resolved, "skipped") };
+          return { ok: true, image: monogramSvg(monogramLabel), meta: portraitWithoutProviderMeta(asset.id, input.modelId, resolved, "skipped", "generate") };
         }
         // Every other answer failed the row above, so a production render reaches
         // the provider only with a compiled program.
