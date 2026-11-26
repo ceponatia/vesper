@@ -81,14 +81,19 @@ tied to an immutable head and is reported as `unverified`.
 
 ## Merge and concurrency
 
-The owner normally marks drafts ready and merges. Follow an explicit user
-instruction to do either action, including authorization already given earlier
-in the session. Before an authorized squash merge, require `wait-ci.sh` exit 0,
-no unresolved addressed threads, and a final stable/mergeable PR head. Use:
+Close out eligible Vesper PRs by default. Leave drafts and explicit holds in
+place unless the user lifts them. Before a squash merge, require `wait-ci.sh`
+exit 0, a stable mergeable head, required approvals and any pre-merge owner
+acceptance, and no unresolved actionable review findings. Use the verified
+full head, and do not combine branch deletion with the merge:
 
 ```bash
-gh pr merge <pr> --squash --delete-branch
+gh pr merge <pr> --squash --match-head-commit <verified-full-head>
 ```
+
+After GitHub confirms the merge, follow the Linear Git delivery reference to
+prove the work landed, clean up exactly the delivered task refs and worktree,
+and fast-forward the clean canonical local main. Do not deploy.
 
 When this session did not create the PR branch, fetch and compare before
 pushing. A non-fast-forward rejection indicates parallel work: preserve it on
