@@ -79,9 +79,9 @@ vi.mock("./character-prompt-program", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./character-prompt-program")>();
   return { ...actual, buildCharacterPromptProgram: vi.fn() };
 });
-vi.mock("./render-intent", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./render-intent")>();
-  return { ...actual, renderImageIntent: vi.fn() };
+vi.mock("./portrait-image-system", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./portrait-image-system")>();
+  return { ...actual, runPortraitEdit: vi.fn() };
 });
 vi.mock("./assets", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./assets")>();
@@ -130,7 +130,7 @@ import {
   readAcceptedPortraitSource,
   reserveReferenceView,
 } from "./reference-view-store";
-import { renderImageIntent } from "./render-intent";
+import { runPortraitEdit } from "./portrait-image-system";
 
 /**
  * **One admitted batch renders all at once.**
@@ -241,7 +241,7 @@ describe("runReferenceViewBuilds", () => {
 // ---------------------------------------------------------------------------
 
 const mockProgram = vi.mocked(buildCharacterPromptProgram);
-const mockIntent = vi.mocked(renderImageIntent);
+const mockIntent = vi.mocked(runPortraitEdit);
 const mockPipeline = vi.mocked(runImagePipeline);
 const mockReserve = vi.mocked(reserveReferenceView);
 const mockResolveProfile = vi.mocked(resolveImageProfileForTask);

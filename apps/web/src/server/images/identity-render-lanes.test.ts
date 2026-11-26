@@ -55,6 +55,10 @@ vi.mock("./render-intent", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./render-intent")>();
   return { ...actual, renderImageIntent: vi.fn() };
 });
+vi.mock("./portrait-image-system", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./portrait-image-system")>();
+  return { ...actual, runPortraitEdit: vi.fn() };
+});
 vi.mock("./identity-pack-consume", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./identity-pack-consume")>();
   return { ...actual, identityPackRenderReferences: vi.fn() };
@@ -78,6 +82,7 @@ import { ImageProduceError, runImagePipeline, type ImagePipelineOptions } from "
 import { identityPackRenderReferences, type IdentityPackRenderReferencesResult } from "./identity-pack-consume";
 import { resolveImageProfileForTask } from "./model-profiles";
 import { renderImageIntent } from "./render-intent";
+import { runPortraitEdit } from "./portrait-image-system";
 import { composeSceneSpec, renderResolvedScene, type RenderResolvedSceneInput } from "./scene";
 import {
   CHAT_LOOK_VISUAL_CUT_MISSING,
@@ -93,6 +98,7 @@ import { IMAGE_CHARACTER_PROMPT_NON_ADULT_EXPOSED } from "./character-prompt-pro
 
 const mockConsume = vi.mocked(identityPackRenderReferences);
 const mockIntent = vi.mocked(renderImageIntent);
+const mockPortraitEdit = vi.mocked(runPortraitEdit);
 const mockPipeline = vi.mocked(runImagePipeline);
 const mockResolve = vi.mocked(resolveImageProfileForTask);
 const mockLook = vi.mocked(latestChatLook);
@@ -164,6 +170,7 @@ beforeEach(() => {
     return { imageId: "imgnew", status: produced.ok ? "ready" : "failed" };
   });
   mockIntent.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
+  mockPortraitEdit.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
   mockScene.mockResolvedValue("imgscene");
   vi.mocked(composeSceneSpec).mockResolvedValue(emptySceneRenderPlan());
 });
@@ -200,7 +207,7 @@ describe("variant lane", () => {
     expect(mockConsume).toHaveBeenCalledWith(
       expect.objectContaining({ ownerId: "user1", characterId: "charaaaaaaaaaaaaaaaaaaaa" }),
     );
-    const intent = mockIntent.mock.calls[0]?.[0];
+    const intent = mockPortraitEdit.mock.calls[0]?.[0];
     expect(intent?.references.map((ref) => ref.buffer)).toEqual([packBuffer]);
     expect(intent?.references[0]?.sourceImageId).toBe("imgportrait");
     const asset = pipelineCalls[0]?.asset;
@@ -214,7 +221,7 @@ describe("variant lane", () => {
     mockConsume.mockResolvedValue(packRefused());
 
     await run();
-    expect(mockIntent).not.toHaveBeenCalled();
+    expect(mockPortraitEdit).not.toHaveBeenCalled();
     expect(vi.mocked(readImageBytes)).not.toHaveBeenCalled();
     expect(pipelineCalls).toHaveLength(1); // the refusal is on record as this lane's failed row
     expect(pipelineCalls[0]?.asset.meta && "identityReferences" in pipelineCalls[0].asset.meta).toBe(false);
@@ -234,7 +241,7 @@ describe("variant lane", () => {
     const sink = new DiagnosticCollector();
 
     await run(sink);
-    expect(mockIntent).not.toHaveBeenCalled();
+    expect(mockPortraitEdit).not.toHaveBeenCalled();
     expect(pipelineCalls[0]?.failedPrecondition).toContain("test-only/unbound-variant");
     expect(pipelineCalls[0]?.asset.prompt).toBe("");
     expectDiagnostic(sink, VARIANT_PROGRAM_UNBOUND);

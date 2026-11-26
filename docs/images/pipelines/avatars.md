@@ -214,17 +214,15 @@ staleness-bounded jobs check (`hasLiveCharacterJob`). The studio polls while eit
 row or the flag says work is in flight, showing a painting tile through the stretch before the
 pending row exists, the same shape as the conversation page's scene polling.
 
-The canonical avatar uses the [image-system package](../../../packages/image-system/README.md)
-with the reserved image ID as its run ID. The request ID, candidate group, job ID, and individual
-outcomes have distinct roles. A settled job can include failed rows. The portrait detail
+The canonical avatar uses the reserved image ID as its image-system run ID. The request ID,
+candidate group, job ID, and individual outcomes have distinct roles. A settled job can include
+failed rows. The portrait detail
 (`GET /api/characters/:id/portraits/:imageId`) and portrait list return the viewer-safe
-`meta.runReport` on each avatar candidate. Legacy rows can omit it.
+`meta.runReport` on generated avatars and variants. Legacy rows can omit it.
 
 Failed candidates remain in Portrait history with an owner-safe explanation. The host keeps the
 existing internal attempt record and recovery metadata. Portrait responses project recovery
 eligibility without exposing workflow and blob IDs, cleanup tokens, or provider error bodies.
-A canonical avatar on native Civitai waits for the pending-row receipt write before downloading
-the paid output. The owner can recover it through the existing image recovery action.
 
 **A paid output is recovered, never rendered again.** A failed avatar whose render was billed but
 whose output never arrived reads `recoverable: true` in `GET /api/characters/:id/portraits`, and

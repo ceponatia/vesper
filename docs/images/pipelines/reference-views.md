@@ -100,7 +100,10 @@ References are the character's identity pack (`identityPackRenderReferences`), s
 refuses the view rather than substituting another image, followed by the view's approved upstream
 view when it has one (§Build order), then the character's body images the view's wardrobe takes, as
 optional `body` references ([body-reference-images.md](body-reference-images.md) §Routing). The
-renderer receives exactly the send list the prompt program was compiled against. The output is a
+renderer receives exactly the send list the prompt program was compiled against, through the
+[shared execution path](../providers/render-intents.md). Each attempt stores its image-system
+report under `meta.runReport` on the reserved image row. The sheet exposes the slot's status,
+review state, and recovery eligibility. The output is a
 `reference_view` asset carrying the view, the generation version, the model, the LoRA when one was
 sent, a `bare` view's intimate-route record (`meta.intimateRoute`), the upstream view it was
 rendered from when one was sent (`meta.referenceView.upstream`), the body images it sent
@@ -114,7 +117,7 @@ independent guesses. The order is a pure function of the registries (`referenceV
 `contracts/images/reference-views.ts`), and the studio's controls and the server's queue both read
 it.
 
-- **The root is `front_full` / `clothed`.** It renders from the identity pack alone.
+- **The root is `front_full` / `clothed`.** It uses the identity pack and any eligible body images.
 - **Every other angle's `clothed` view builds from the root**, and **every `bare` view builds from
   its own angle's `clothed` view** — a wardrobe names the same-angle wardrobe it builds from
   (`buildsFrom`), so the body an undressed view shows is the body that angle already shows dressed.
