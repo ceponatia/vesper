@@ -187,7 +187,9 @@ export async function runImagePipeline(opts: ImagePipelineOptions): Promise<Imag
     const saved = await saveImageBuffer(asset.id, produced.image, opts.sink, produced.meta);
     const status: ImagePipelineStatus = saved?.status === "ready" ? "ready" : "failed";
     if (status === "ready") {
-      if (saved && imageMeta(saved.meta)[WIRO_OUTPUT_OFFER_KEY] === true) await cleanupImageProviderTasks(asset.id);
+      if (saved && asset.kind !== "reference_view" && imageMeta(saved.meta)[WIRO_OUTPUT_OFFER_KEY] === true) {
+        await cleanupImageProviderTasks(asset.id);
+      }
       await opts.onReady?.(asset);
     }
     opts.onSettled?.({ imageId: asset.id, status, startedMs });

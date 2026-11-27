@@ -26,7 +26,7 @@ import { diag, DiagnosticCollector, teeSink, type DiagnosticSink } from "@/contr
 import { parseOr } from "@/lib/parse";
 import { log, logDiagnostics } from "@/server/log";
 import { classifyImageFailureMessage, type ImageLoraRenderBinding } from "@vesper/image-system/server";
-import { IMAGE_TARGET_ASPECT } from "@vesper/image-system/catalog";
+import { IMAGE_TARGET_ASPECT, imageModelProvider } from "@vesper/image-system/catalog";
 import type { ImageRenderReference, ResolvedImageProfile } from "@vesper/image-system";
 import { characters, db } from "../db";
 import {
@@ -35,6 +35,7 @@ import {
   isDemoMode,
   qualifiedImageModelIdentity,
 } from "../ai";
+import { cleanupImageProviderTasks } from "./image-provider-tasks";
 import { runImagePipeline } from "./assets";
 import { deleteOwnedImage } from "./asset-deletion";
 import { loadDefaultWardrobeWithRevisions, type AvatarWardrobeLoad } from "./avatar";
@@ -803,6 +804,9 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
         error: error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300),
       });
     }
+  }
+  if (finalized !== "fenced" && resolved && imageModelProvider(resolved.model.slug) === "wiro") {
+    await cleanupImageProviderTasks(imageId);
   }
   return finalized === "ready";
 }

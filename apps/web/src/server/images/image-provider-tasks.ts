@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { log } from "@/server/log";
 import { deleteWiroTaskFiles, hasWiro, isWiroTaskTerminal, recoverWiroTaskImage } from "../ai/wiro";
 import { db, imageProviderTasks, images } from "../db";
@@ -54,14 +54,14 @@ export async function recoverPortraitWiroImage(imageId: string, ownerId: string)
     : { ok: false as const, permanent: true, error: "The original Wiro task is no longer available" };
 }
 
-/** Same transaction as switching the reference view to its newly imported asset. */
-export async function linkRecoveredProviderTask(tx: ImageRowExecutor, originalId: string, ownerId: string, importedId: string): Promise<void> {
+/** Same transaction as linking a finalized reference view to its imported asset. */
+export async function linkImportedProviderTask(tx: ImageRowExecutor, originalId: string, ownerId: string, importedId: string): Promise<void> {
   await tx.update(imageProviderTasks).set({ importedImageId: importedId, nextCleanupAt: new Date() })
     .where(and(eq(imageProviderTasks.imageId, originalId), eq(imageProviderTasks.ownerId, ownerId)));
 }
 
 async function readAsset(imageId: string, ownerId: string) {
-  const [row] = await db().select({ id: images.id, ownerId: images.ownerId, path: images.path, status: images.status, bytes: images.bytes })
+  const [row] = await db().select({ id: images.id, ownerId: images.ownerId, path: images.path, status: images.status, bytes: images.bytes, kind: images.kind })
     .from(images).where(and(eq(images.id, imageId), eq(images.ownerId, ownerId)));
   return row;
 }
@@ -73,6 +73,7 @@ async function cleanup(task: Task): Promise<void> {
   const row = await readAsset(installedId, task.ownerId);
   if (row) {
     // A pending or failed original retains its provider files for recovery.
+    if (row.kind === "reference_view" && task.importedImageId === null) return;
     if (row.status !== "ready" || row.bytes <= 0 || (await readImageBytes(row))?.length !== row.bytes) return;
   } else {
     // Local deletion/retention is the discard decision. Do not delete files
@@ -109,7 +110,8 @@ export async function cleanupImageProviderTasks(imageId?: string): Promise<void>
         eq(imageProviderTasks.provider, "wiro"),
         imageId !== undefined ? eq(imageProviderTasks.imageId, imageId) : and(
           lte(imageProviderTasks.nextCleanupAt, now),
-          or(isNull(images.id), eq(images.status, "ready"), isNotNull(imageProviderTasks.importedImageId)),
+          or(isNull(images.id), and(eq(images.status, "ready"), ne(images.kind, "reference_view")),
+            isNotNull(imageProviderTasks.importedImageId)),
         ),
       ))
       .orderBy(asc(imageProviderTasks.nextCleanupAt))

@@ -1,4 +1,4 @@
-import { linkRecoveredProviderTask } from "./image-provider-tasks";
+import { linkImportedProviderTask, WIRO_OUTPUT_OFFER_KEY } from "./image-provider-tasks";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { and, asc, desc, eq, gt, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
@@ -42,6 +42,8 @@ import { characterReferenceViews, characters, claimOwnerJobSlot, db, images, job
 import {
   createImageAsset,
   failImage,
+  failureStamp,
+  imageMeta,
   mergeMetaSql,
   READY_RETIRED_META_KEYS,
   readImageBytes,
@@ -248,11 +250,20 @@ async function reconcileReferenceViewLeasesInTransaction(
   const cleared: string[] = [];
   let linked = 0;
   for (const attemptId of orphaned) {
-    const render = renders.get(attemptId);
+    let render = renders.get(attemptId);
     // The render itself still beats its own lease: it is running, so the
     // attempt stays pending — building — until that lease lapses or the render
     // settles, exactly as the image sweep never fails a live render's row.
     if (render?.status === "pending") continue;
+    if (render?.status === "ready" && imageMeta(render.meta)[WIRO_OUTPUT_OFFER_KEY] === true) {
+      // The worker imported bytes but died before linking this slot. Wiro
+      // cleanup waits for that link, so offer recovery from the same task.
+      const [interrupted] = await tx.update(images)
+        .set({ status: "failed", meta: mergeMetaSql(failureStamp(REFERENCE_VIEW_RENDER_ABANDONED_ERROR, now)) })
+        .where(and(eq(images.id, render.id), eq(images.status, "ready")))
+        .returning({ id: images.id, status: images.status, meta: images.meta });
+      render = interrupted;
+    }
     if (render === undefined || paidOutputOffer(render).state !== "on_offer") {
       cleared.push(attemptId);
       continue;
@@ -269,7 +280,9 @@ async function reconcileReferenceViewLeasesInTransaction(
         imageId: render.id,
         ...(sentUpstream === undefined ? {} : { upstreamViewId: sentUpstream }),
         failureCode: REFERENCE_VIEW_LEASE_EXPIRED,
-        failureMessage: REFERENCE_VIEW_INTERRUPTED_PAID_MESSAGE,
+        failureMessage: imageMeta(render.meta)[WIRO_OUTPUT_OFFER_KEY] === true
+          ? "The previous build was interrupted. Recover the existing Wiro image without generating it again."
+          : REFERENCE_VIEW_INTERRUPTED_PAID_MESSAGE,
       })
       .where(and(eq(characterReferenceViews.id, attemptId), eq(characterReferenceViews.status, "pending")));
     linked += 1;
@@ -1533,6 +1546,7 @@ export async function finalizeReferenceView(input: FinalizeReferenceViewInput): 
       ))
       .returning({ id: characterReferenceViews.id });
     if (!updated) return "fenced";
+    if (input.method === "rendered") await linkImportedProviderTask(tx, input.imageId, input.ownerId, input.imageId);
     await releaseReferenceViewLease(tx, ownedLease.job, input.viewId);
     return stale ? "stale" : "ready";
   });
@@ -2077,7 +2091,7 @@ export async function installRecoveredReferenceView(input: InstallRecoveredRefer
         ),
       })
       .where(and(eq(images.id, input.copyId), eq(images.ownerId, ownerId), eq(images.kind, "reference_view")));
-    await linkRecoveredProviderTask(tx, input.failedImageId, ownerId, input.copyId);
+    await linkImportedProviderTask(tx, input.failedImageId, ownerId, input.copyId);
     await settleRecoveryClaim(tx, input.claimJobId, { recovered: true });
     return { status: "recovered", view: await slotSummaryInTransaction(tx, characterId, ownerId, view) };
   });

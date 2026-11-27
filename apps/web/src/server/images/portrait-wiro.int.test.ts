@@ -176,7 +176,8 @@ describe.runIf(ready)("Wiro portraits use the model catalog and private receipt 
       },
     });
     expect(reference.status).toBe("ready");
-    expect(cleaned).toBe(4);
+    await cleanupImageProviderTasks(reference.imageId);
+    expect(cleaned).toBe(3); // A stored view is not yet linked to the sheet.
 
     ambiguousSubmission = true;
     const ambiguous = await runImagePipeline({
@@ -195,6 +196,6 @@ describe.runIf(ready)("Wiro portraits use the model catalog and private receipt 
     expect(ambiguous.status).toBe("failed");
     expect((await recoverImageOutput({ imageId: ambiguous.imageId, ownerId })).status).toBe("ineligible");
     expect(submitted).toBe(4);
-    expect(cleaned).toBe(4);
+    expect(cleaned).toBe(3);
   });
 });

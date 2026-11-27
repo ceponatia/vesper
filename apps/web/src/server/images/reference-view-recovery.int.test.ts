@@ -198,7 +198,7 @@ async function storedImage(characterId: string, kind: "avatar" | "reference_view
 async function failedRender(
   slot: ReferenceView,
   render: Record<string, unknown> = undeliveredRender(),
-  options: { priorReady?: boolean; wiroTask?: { id: string; token: string } } = {},
+  options: { priorReady?: boolean; wiroTask?: { id: string; token: string }; interruptedAfterImport?: boolean } = {},
 ) {
   const [character] = await db().insert(characters).values({
     ownerId,
@@ -254,17 +254,22 @@ async function failedRender(
   const renderRow = await createImageAsset({
     ownerId, kind: "reference_view", entityKind: "character", entityId: characterId,
     prompt: "the compiled view prompt", sourceImageId: source.imageId,
-    meta: { referenceView: { angle: slot.angle, wardrobe: slot.wardrobe } },
+    meta: { referenceView: { angle: slot.angle, wardrobe: slot.wardrobe, attemptId: attempt.attemptId } },
   });
   if (options.wiroTask) {
     expect(await recordPortraitWiroTask(renderRow.id, ownerId, options.wiroTask.token, options.wiroTask.id)).toBe(true);
   }
-  await failImage(renderRow.id, UNDELIVERED, { render });
-  const failed = await failReferenceView({
-    jobId: attempt.jobId, viewId: attempt.attemptId, characterId, ownerId,
-    failureCode: "other", failureMessage: UNDELIVERED, imageId: renderRow.id, upstreamViewId,
-  });
-  if (failed !== "failed") throw new Error("the recovery attempt did not fail");
+  if (options.interruptedAfterImport) {
+    const imported = await saveImageBuffer(renderRow.id, await testPngBuffer());
+    expect(imported?.status).toBe("ready");
+  } else {
+    await failImage(renderRow.id, UNDELIVERED, { render });
+    const failed = await failReferenceView({
+      jobId: attempt.jobId, viewId: attempt.attemptId, characterId, ownerId,
+      failureCode: "other", failureMessage: UNDELIVERED, imageId: renderRow.id, upstreamViewId,
+    });
+    if (failed !== "failed") throw new Error("the recovery attempt did not fail");
+  }
   await settle(attempt.jobId);
   return {
     characterId,
@@ -317,9 +322,9 @@ function heldDownload() {
 }
 
 describe.skipIf(!ready)("a failed render's paid output", () => {
-  it("recovers a Wiro view onto a readable replacement before deleting the original task files", async () => {
+  it.each([false, true])("recovers a Wiro view before cleanup (interrupted after import: %s)", async (interruptedAfterImport) => {
     const task = { id: "64789234", token: "private-reference-recovery-token" };
-    const state = await failedRender(FRONT, {}, { wiroTask: task });
+    const state = await failedRender(FRONT, {}, { wiroTask: task, interruptedAfterImport });
     const outputUrl = "https://cdn.wiro.ai/synthetic-recovered-view.png";
     const png = await testPngBuffer();
     const calls: string[] = [];

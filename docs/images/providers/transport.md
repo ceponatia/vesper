@@ -117,7 +117,9 @@ Portrait and variant profiles share the same workflow and render planner as
 other providers. Wiro requires Vesper to save a private task receipt before
 polling or downloading. A failed import with a receipt can be recovered from the
 original task without a second generation. Vesper asks Wiro to remove task
-files only after it can read the committed local image, or after the local
-record was discarded and Wiro confirms the task is terminal. A failed cleanup
+files only after it can read the committed local image (and the sheet has
+linked it for a reference view), or after the local record was discarded and
+Wiro confirms the task is terminal. A reference view interrupted just before
+that link can still recover the existing task. A failed cleanup
 is retried by image maintenance. No receipt token, provider task ID or CDN URL
 is shown in Portrait Studio.
