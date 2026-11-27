@@ -254,8 +254,8 @@ export async function settleGeneratorRender(
   // The row's single-output columns — `result_image_id`, `prediction_id`,
   // `executed_version_id` — and the `attempt`/`result` records all describe THE
   // SAME output: the first image the run stored, the task that needs receipt
-  // reconciliation, or the first pass. A row whose Result showed image one while
-  // its Prediction named the fourth would be telling two stories about one render. Every other pass
+  // reconciliation, or the first pass. The representative image and prediction
+  // must describe the same render. Every other pass
   // is accounted for in `meta.outputs`, and on a one-image run the two are the
   // same pass, so nothing that reads this row today reads it differently.
   const representative = storedRender ?? receiptFailure?.render ?? firstRender;
