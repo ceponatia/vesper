@@ -6,8 +6,9 @@ character creation. Three agent legs run in parallel: the profile leg
 ([profile-leg.md](profile-leg.md)), the attribute leg, and the outfit leg.
 
 **New** creates a blank character (create-on-new: `POST /api/characters` with a randomized
-placeholder name) and opens its editing page. **Forge** does the same and opens the page with the
-creation-brief panel expanded (`?forge=1`). Save and autosave on the character page
+placeholder name) and opens its editing page. Manual New requests the
+[attribute prefill](../guide/creating-characters.md#manual-editing); **Forge** reserves a blank
+without the preset and opens the page with the creation-brief panel expanded (`?forge=1`). Save and autosave on the character page
 ([manual-editing.md](manual-editing.md)) are the only save paths; there is no separate creation
 draft.
 
@@ -42,8 +43,9 @@ Manual form placement, autosave and proposal acceptance belong to
 ## The first Forge applies directly
 
 - The server computes `initialPreview` for every `create` run: true only while the character
-  remains exactly as created — authoring revision 1, profile and tags equal to a freshly created
-  blank, compared without key-order sensitivity. The client never computes it. `initialPreview` is
+  remains exactly as created — authoring revision 1, profile and tags equal to an untouched
+  blank reservation or an untouched manual New with the preset, compared without key-order
+  sensitivity. The client never computes it. `initialPreview` is
   also false when the completed result is degraded — any forge leg failed or fell back to
   placeholder content — so a degraded first Forge arrives as an ordinary proposal for review
   instead of applying automatically.

@@ -48,7 +48,9 @@ export const GET = withUser(async (user, req: NextRequest) => {
 export const POST = withUser(async (user, req: NextRequest) => {
   const body = await readBody(req, characterCreateSchema);
   if (!body.ok) return body.response;
-  const outcome = await createOwnedCharacter(user.id, body.value);
+  const outcome = await createOwnedCharacter(user.id, body.value, {
+    prefillBlankProfile: req.nextUrl.searchParams.get("prefill") === "female-human",
+  });
   if (outcome.status === "create_failed") {
     return jsonError("create_failed", "character insert returned no row", 500);
   }

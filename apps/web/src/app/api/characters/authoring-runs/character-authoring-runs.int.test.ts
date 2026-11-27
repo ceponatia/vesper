@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { emptyCharacterProfile } from "@/contracts";
+import { characterProfileSchema, emptyCharacterProfile } from "@/contracts";
 import { emptyCharacterDraft } from "@/lib/client/api";
 import { characters, db, jobs } from "@/server/db";
 import { blankCreatedCharacterContent, characterCreateSchema, claimJobSlot, createOwnedCharacter, isCoalescedAuthoringRetry, resetRateLimits, startAuthoringRunSchema, startCharacterAuthoringRun, startJobAfterAdmission } from "@/server/api";
@@ -60,9 +60,9 @@ type CreateRun = {
   result: { proposed: { name: string; profile: { creationBrief: string } }; diagnostics: { code: string }[] } | null;
 };
 
-/** A character exactly as the library's New button creates it, placeholder name included. */
-async function blankCharacter(name = "Untitled character q7x2") {
-  const outcome = await createOwnedCharacter(authState.user.id, characterCreateSchema.parse({ name }));
+/** A blank reservation or untouched manual New, placeholder name included. */
+async function blankCharacter(name = "Untitled character q7x2", prefillBlankProfile = false) {
+  const outcome = await createOwnedCharacter(authState.user.id, characterCreateSchema.parse({ name }), { prefillBlankProfile });
   if (outcome.status !== "created") throw new Error("failed to create blank character fixture");
   return outcome.response.character;
 }
@@ -347,7 +347,8 @@ describe.skipIf(!ready)("server-authoritative character authoring runs", () => {
     await waitForJob(cloneRun.run.id);
 
     // The same content under the create-on-new placeholder still qualifies.
-    const placeholder = await blankCharacter("Untitled character");
+    const placeholder = await blankCharacter("Untitled character", true);
+    expect(characterProfileSchema.parse(placeholder.profile).attributes.some((row) => row.id === "face.shape")).toBe(true);
     const placeholderRun = await expectJson<{ run: CreateRun }>(await startCreate(placeholder, "A patient harbor master"), 202);
     expect(await storedCreationStart(placeholderRun.run.id)).toMatchObject({ initialPreview: true });
     await waitForJob(placeholderRun.run.id);
