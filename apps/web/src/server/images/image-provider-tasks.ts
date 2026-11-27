@@ -25,17 +25,24 @@ export async function claimWiroPortraitSubmission(imageId: string): Promise<stri
 
 /** Persist before polling. If the image was removed meanwhile, keep the receipt for terminal discard. */
 export async function recordPortraitWiroTask(imageId: string, ownerId: string, token: string, taskId: string): Promise<boolean> {
-  return db().transaction(async (tx) => {
-    const [recorded] = await tx.insert(imageProviderTasks)
-      .values({ imageId, ownerId, token, taskId, provider: "wiro", nextCleanupAt: new Date(Date.now() + CLEANUP_RETRY_MS) }).onConflictDoNothing()
-      .returning({ imageId: imageProviderTasks.imageId });
-    if (!recorded) return false;
-    const [row] = await tx.update(images).set({ meta: mergeMetaSql({ [WIRO_OUTPUT_OFFER_KEY]: true }) })
-      .where(and(eq(images.id, imageId), eq(images.ownerId, ownerId), eq(images.status, "pending"),
-        inArray(images.kind, [...PORTRAIT_KINDS])))
-      .returning({ id: images.id });
-    return row !== undefined;
-  });
+  try {
+    return await db().transaction(async (tx) => {
+      const [recorded] = await tx.insert(imageProviderTasks)
+        .values({ imageId, ownerId, token, taskId, provider: "wiro", nextCleanupAt: new Date(Date.now() + CLEANUP_RETRY_MS) }).onConflictDoNothing()
+        .returning({ imageId: imageProviderTasks.imageId });
+      if (!recorded) return false;
+      const [row] = await tx.update(images).set({ meta: mergeMetaSql({ [WIRO_OUTPUT_OFFER_KEY]: true }) })
+        .where(and(eq(images.id, imageId), eq(images.ownerId, ownerId), eq(images.status, "pending"),
+          inArray(images.kind, [...PORTRAIT_KINDS])))
+        .returning({ id: images.id });
+      return row !== undefined;
+    });
+  } catch {
+    // SQL errors can carry bound parameters, including the private Wiro token.
+    // Never propagate those errors to render diagnostics or poll without a receipt.
+    log.warn("images", "Could not record the private provider task receipt", { imageId });
+    return false;
+  }
 }
 
 export async function recoverPortraitWiroImage(imageId: string, ownerId: string) {
