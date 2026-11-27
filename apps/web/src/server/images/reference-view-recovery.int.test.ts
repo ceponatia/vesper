@@ -72,6 +72,7 @@ import {
   characters,
   db,
   images,
+  imageProviderTasks,
   jobs,
   JOB_STALE_MS,
   MAX_CONCURRENT_JOBS_PER_USER,
@@ -92,6 +93,7 @@ import {
   type TempDataRoot,
 } from "@/server/test-support";
 import { createImageAsset, failImage, imageMeta, mergeMetaSql, readImageBytes, saveImageBuffer } from "./asset-storage";
+import { recordPortraitWiroTask } from "./image-provider-tasks";
 import { listCharacterMediaJobs } from "./character-media-jobs";
 import { PAID_OUTPUT_UNAVAILABLE_KEY } from "./paid-output";
 import { imagesDirectoryPath } from "./paths";
@@ -196,7 +198,7 @@ async function storedImage(characterId: string, kind: "avatar" | "reference_view
 async function failedRender(
   slot: ReferenceView,
   render: Record<string, unknown> = undeliveredRender(),
-  options: { priorReady?: boolean } = {},
+  options: { priorReady?: boolean; wiroTask?: { id: string; token: string } } = {},
 ) {
   const [character] = await db().insert(characters).values({
     ownerId,
@@ -254,6 +256,9 @@ async function failedRender(
     prompt: "the compiled view prompt", sourceImageId: source.imageId,
     meta: { referenceView: { angle: slot.angle, wardrobe: slot.wardrobe } },
   });
+  if (options.wiroTask) {
+    expect(await recordPortraitWiroTask(renderRow.id, ownerId, options.wiroTask.token, options.wiroTask.id)).toBe(true);
+  }
   await failImage(renderRow.id, UNDELIVERED, { render });
   const failed = await failReferenceView({
     jobId: attempt.jobId, viewId: attempt.attemptId, characterId, ownerId,
@@ -312,6 +317,53 @@ function heldDownload() {
 }
 
 describe.skipIf(!ready)("a failed render's paid output", () => {
+  it("recovers a Wiro view onto a readable replacement before deleting the original task files", async () => {
+    const task = { id: "64789234", token: "private-reference-recovery-token" };
+    const state = await failedRender(FRONT, {}, { wiroTask: task });
+    const outputUrl = "https://cdn.wiro.ai/synthetic-recovered-view.png";
+    const png = await testPngBuffer();
+    const calls: string[] = [];
+    vi.stubEnv("WIRO_API_KEY", "synthetic-wiro-key");
+    vi.stubEnv("WIRO_SECRET", "synthetic-wiro-secret");
+    vi.stubGlobal("fetch", vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const address = String(url);
+      calls.push(address);
+      if (address === outputUrl) return new Response(new Uint8Array(png));
+      if (address === "https://api.wiro.ai/v1/Task/Detail") {
+        expect(JSON.parse(String(init?.body))).toEqual({ tasktoken: task.token });
+        return Response.json({ result: true, errors: [], tasklist: [{
+          id: task.id, status: "task_postprocess_end", pexit: 0, outputs: [{ url: outputUrl, contenttype: "image/png" }],
+        }] });
+      }
+      if (address === "https://api.wiro.ai/v1/Task/InputOutputDelete") {
+        expect(JSON.parse(String(init?.body))).toEqual({ tasktoken: task.token });
+        const replacementId = (await viewRow(state.attemptId)).imageId;
+        expect(replacementId).not.toBe(state.failedImageId);
+        const [receipt] = await db().select().from(imageProviderTasks).where(eq(imageProviderTasks.imageId, state.failedImageId));
+        expect(receipt?.importedImageId).toBe(replacementId);
+        const copy = replacementId === null ? undefined : await imageRow(replacementId);
+        expect(copy?.status).toBe("ready");
+        expect(copy && await readImageBytes(copy)).not.toBeNull();
+        return Response.json({ result: true, errors: [] });
+      }
+      throw new Error("Recovery must not submit another provider run");
+    }));
+    try {
+      const result = await recoverReferenceView(state.request);
+      expect(result).toMatchObject({ status: "recovered", view: { state: "unreviewed", consumable: false } });
+      expect(JSON.stringify(result)).not.toContain(task.token);
+      expect(JSON.stringify(result)).not.toContain(task.id);
+      expect(JSON.stringify(result)).not.toContain(outputUrl);
+      expect(calls).toEqual(["https://api.wiro.ai/v1/Task/Detail", outputUrl, "https://api.wiro.ai/v1/Task/InputOutputDelete"]);
+      expect(await db().select().from(imageProviderTasks).where(eq(imageProviderTasks.imageId, state.failedImageId))).toEqual([]);
+      expect(mockRecover).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      await db().delete(imageProviderTasks).where(eq(imageProviderTasks.imageId, state.failedImageId));
+    }
+  });
+
   it("keeps the failed render linked while the sheet draws nothing, and offers the output", async () => {
     const state = await failedRender(BACK);
 
