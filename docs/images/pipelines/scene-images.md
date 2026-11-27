@@ -234,8 +234,8 @@ prompt nothing was going to ask for is the one thing a failed render must not do
 
 The executor walks the chain with a **reason-keyed retry** over `classifyImageFailure`
 ([README.md](README.md) §Failure classification): a transient failure retries once on the same
-rung, a content rejection never retries and drops to the next rung, and a billing failure never
-retries at all.
+rung unless submission is unconfirmed. A content rejection or billing failure can move the
+chain to the next rung without repeating the same request.
 
 **The row describes the rung that is running.** The row is reserved against the primary rung and
 names it in `meta.renderAttempt`. Before a fallback rung runs, the row's prompt, model, identity
@@ -249,30 +249,19 @@ rung the ladder moved past never overwrites the running rung's. A process that d
 fallback rung's download therefore leaves a row whose recovery offer and provenance both name
 that rung.
 
-**A rung's own failure can end the ladder outright instead of falling to the next rung.** When a
-rung's final failure (after its own same-rung retry above) shows that THIS attempt's provider
-work was paid for and may still deliver, the chain stops rather than hands off to a different,
-reduced-reference request on a different model: that fallback would be a second paid render
-racing a workflow that may still be running or may still deliver (#685). The evidence is
-structured (`providerWorkSpent`, `@vesper/image-core`): the failure names the provider's workflow
-(`predictionId`) AND declares `retry=reconcile`, or it names `civitai_submit_unconfirmed`, a paid
-submit whose answer was lost and whose workflow id is unknown by definition. A `retry=reconcile`
-with no workflow id does not stop the ladder: the Civitai transport declares an HTTP 409
-`reconcile` at every stage, and a 409 from the LoRA read, the preflight or a submit Civitai
-rejected outright never created a workflow. Nor does a workflow id alone: any provider's failed
-prediction names one. `images.scene_render.paid_attempt_stop` (warn) names the rung that stopped
-and the provider's own workflow id when one is known, and the failed row's provenance (prompt,
-model, identity references, reference views, program meta) is corrected onto that rung, the same
-way a fallback rung that WINS already replaces the primary rung's reserve-time provenance. Every
-other failure keeps falling through the ladder exactly as before: a content rejection, an
-ordinary transient failure, and any `retry=deliberate` or `retry=never` answer. Neither of those
-dispositions leaves a workflow that may still deliver: the request never became a paid workflow
-(a refused preflight, an automatic preflight repeat already spent), or Civitai itself ended the
-workflow (failed, canceled, expired, no provider available), or the output can never be fetched.
-Vesper's own poll deadline running out on a submitted workflow is not such an answer: abandoning
-the poll neither cancels nor refunds the workflow, so it reports `civitai_async_timeout` at
-`workflow_status` with `retry=reconcile`, and the chain stops on it. Only a failure whose paid
-work may still deliver stops the ladder.
+**Provider work that may still deliver stops the ladder.** When Replicate explicitly reports
+that a prediction POST may have been accepted, the executor stops before a same-rung retry or a
+reduced-reference fallback and logs `images.scene_render.submit_unconfirmed`. The failed asset
+sets `meta.sceneSubmissionUnconfirmed`, so the selfie caller keeps the failed row and skips its
+separate automatic retry. Definite pre-submit failures and confirmed provider failures continue
+through the usual failure rules.
+
+Civitai stops the ladder on `civitai_submit_unconfirmed` or a workflow ID paired with
+`retry=reconcile`, including a poll deadline on a submitted workflow. A 409 with
+`retry=reconcile` and no workflow ID can fall through to the next rung. A confirmed failed
+prediction with only a workflow ID also follows the usual failure rules. The warning
+`images.scene_render.paid_attempt_stop` names the stopping rung and any known provider workflow
+ID. The failed row's provenance describes that rung.
 
 Every downgrade logs `images.scene_render.provider_fallback` (info, `{from,to,reason}`,
 including the upstream error message); a chain where every rung failed transiently logs

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
@@ -17,9 +17,9 @@ import {
 } from "@/server/test-support";
 import type { CharacterProfile } from "@/contracts/world/profile";
 import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
-import { recordPaidRenderOutput } from "../ai";
+import { hasImageProviderForModel, isDemoMode, recordPaidRenderOutput, replicateClient } from "../ai";
 import { checkStorageQuota } from "../api/quota";
-import { characters, db, images, items, JOB_STALE_MS, locations } from "../db";
+import { characterChats, characters, db, images, items, JOB_STALE_MS, locations } from "../db";
 import { absoluteImagePath, dataRoot } from "./paths";
 import {
   createImageAsset,
@@ -44,9 +44,20 @@ import { paidOutputOffer } from "./paid-output";
 import { cloneEntityImages } from "./asset-clone";
 import { monogramSvg } from "./monogram";
 import { generateAvatar, generateAvatarsBatch } from "./avatar";
+import { renderChatPlaceImage } from "./chat-look";
 import { generateEntityImage, generateEntityImagesBatch, missingEntityImageIds } from "./entity";
 import { uploadAvatar } from "./upload";
 import { generateVariant, promoteVariant } from "./variants";
+
+vi.mock("../ai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../ai")>();
+  return {
+    ...actual,
+    hasImageProviderForModel: vi.fn(actual.hasImageProviderForModel),
+    isDemoMode: vi.fn(actual.isDemoMode),
+    replicateClient: vi.fn(actual.replicateClient),
+  };
+});
 
 // Exercises the full row-before-file protocol and the demo-mode pipelines
 // against DATABASE_URL. Self-skips when the database is unreachable, except
@@ -582,31 +593,57 @@ describe.skipIf(!ready)("demo-mode pipelines (AI_FAKE=1)", () => {
     expect(after.length).toBe(before.length); // bailed before creating an asset
   });
 
-  it("generateEntityImage paints an item product image, sets imageId, and reclaims the old one on regenerate", async () => {
+  it("generateEntityImage sends an owned item render, installs the file, and reclaims the prior asset on regeneration", async () => {
     const [item] = await db()
       .insert(items)
       .values({ ownerId: userId, kind: "object", name: "Brass Compass", description: "a worn navigator's compass" })
       .returning();
     if (!item) throw new Error("failed to create item");
 
-    const firstId = await generateEntityImage({ entityKind: "item", entityId: item.id, userId });
+    const runModel = vi.fn<ReturnType<typeof replicateClient>["runRegistryImageModel"]>();
+    const client = replicateClient();
+    runModel.mockResolvedValue({ ok: true, image: await testPngBuffer(64, 64), predictionId: "item-prediction", sentReferenceCount: 0 });
+    const input = { entityKind: "item", entityId: item.id, userId } as const;
+    const generate = async () => {
+      vi.mocked(isDemoMode).mockReturnValueOnce(false);
+      vi.mocked(replicateClient).mockReturnValueOnce({ ...client, runRegistryImageModel: runModel });
+      return generateEntityImage(input);
+    };
+
+    const firstId = await generate();
     const [first] = await db().select().from(images).where(eq(images.id, firstId)).limit(1);
-    expect(first?.status).toBe("ready");
-    expect(first?.kind).toBe("entity");
-    expect(first?.entityKind).toBe("item");
+    expect(first).toMatchObject({ ownerId: userId, status: "ready", kind: "entity", entityKind: "item" });
+    if (!first) throw new Error("missing generated item asset");
+    expect(await readImageBytes(first)).toBeInstanceOf(Buffer);
+    expect(imageMeta(first.meta).render).toMatchObject({ predictionId: "item-prediction", sentReferenceRoles: [] });
+    expect(runModel).toHaveBeenCalledTimes(1);
+    const [endpoint, request] = runModel.mock.calls[0] ?? [];
+    expect(endpoint?.slug).toBe("qwen/qwen-image-2512");
+    expect(request).toMatchObject({ references: [], prompt: expect.stringMatching(/brass compass/i) });
+    expect(request).not.toHaveProperty("executionPolicy");
     const [afterFirst] = await db().select().from(items).where(eq(items.id, item.id)).limit(1);
     expect(afterFirst?.imageId).toBe(firstId);
 
+    const otherOwner = await sweepOwner("item-render-other");
+    const callsBeforeRefusal = vi.mocked(replicateClient).mock.calls.length;
+    vi.mocked(isDemoMode).mockReturnValueOnce(false);
+    const foreignId = await generateEntityImage({ ...input, userId: otherOwner });
+    expect(await imageRow(foreignId)).toMatchObject({ ownerId: otherOwner, status: "failed", prompt: "" });
+    expect(vi.mocked(replicateClient)).toHaveBeenCalledTimes(callsBeforeRefusal);
+
     // Regenerate: the new image becomes canonical; the old row+file are reclaimed.
-    const secondId = await generateEntityImage({ entityKind: "item", entityId: item.id, userId });
+    const secondId = await generate();
     expect(secondId).not.toBe(firstId);
     const [afterSecond] = await db().select().from(items).where(eq(items.id, item.id)).limit(1);
     expect(afterSecond?.imageId).toBe(secondId);
     const remaining = await db()
       .select({ id: images.id })
       .from(images)
-      .where(and(eq(images.entityKind, "item"), eq(images.entityId, item.id)));
-    expect(remaining.map((r) => r.id)).toEqual([secondId]); // single image per entity
+      .where(and(eq(images.ownerId, userId), eq(images.entityKind, "item"), eq(images.entityId, item.id)));
+    expect(remaining.map((r) => r.id)).toEqual([secondId]); // single image per owned entity
+    expect(await imageRow(foreignId)).toMatchObject({ ownerId: otherOwner, status: "failed" });
+    expect(await readImageBytes(first)).toBeNull();
+    expect(runModel).toHaveBeenCalledTimes(2);
   });
 
   it("generateEntityImage paints a location establishing image and sets imageId", async () => {
@@ -619,8 +656,45 @@ describe.skipIf(!ready)("demo-mode pipelines (AI_FAKE=1)", () => {
     const [img] = await db().select().from(images).where(eq(images.id, imageId)).limit(1);
     expect(img?.status).toBe("ready");
     expect(img?.entityKind).toBe("location");
+    expect(imageMeta(img?.meta).demo).toBe(true);
     const [row] = await db().select().from(locations).where(eq(locations.id, loc.id)).limit(1);
     expect(row?.imageId).toBe(imageId);
+  });
+
+  it("chat place saves a ready asset and returns null on a failed provider call", async () => {
+    const [chat] = await db().insert(characterChats).values({ ownerId: userId }).returning({ id: characterChats.id });
+    if (!chat) throw new Error("missing chat fixture");
+    const sink = new DiagnosticCollector();
+    const runModel = vi.fn<ReturnType<typeof replicateClient>["runRegistryImageModel"]>()
+      .mockResolvedValueOnce({ ok: true, image: await testPngBuffer(96, 64), predictionId: "place-prediction" })
+      .mockResolvedValueOnce({ ok: false, error: "place provider failed", predictionId: "place-failure" });
+    const client = { ...replicateClient(), runRegistryImageModel: runModel };
+    const place = { chatId: chat.id, userId, placeName: "The study", sketch: "A walnut desk beside a window.", sink };
+    const renderPlace = async () => {
+      vi.mocked(isDemoMode).mockReturnValueOnce(false);
+      vi.mocked(hasImageProviderForModel).mockReturnValueOnce(true);
+      vi.mocked(replicateClient).mockReturnValueOnce(client);
+      return renderChatPlaceImage(place);
+    };
+
+    const imageId = await renderPlace();
+    if (!imageId) throw new Error("chat place did not return a ready image");
+    const readyRow = await imageRow(imageId);
+    expect(readyRow).toMatchObject({ ownerId: userId, chatId: chat.id, kind: "chat_place", status: "ready" });
+    if (!readyRow) throw new Error("missing chat place image");
+    expect(await readImageBytes(readyRow)).toBeInstanceOf(Buffer);
+    expect(imageMeta(readyRow.meta).render).toMatchObject({ predictionId: "place-prediction", sentReferenceRoles: [] });
+    const [endpoint, request] = runModel.mock.calls[0] ?? [];
+    expect(endpoint?.slug).toBe("qwen/qwen-image-2512");
+    expect(request).toMatchObject({ references: [], prompt: expect.stringContaining(place.sketch) });
+
+    await expect(renderPlace()).resolves.toBeNull();
+    expect(runModel).toHaveBeenCalledTimes(2);
+    expect(sink.items.map(({ code }) => code)).toContain("images.chat_place.failed");
+    const [failed] = await db().select().from(images)
+      .where(and(eq(images.chatId, chat.id), eq(images.kind, "chat_place"), eq(images.status, "failed")));
+    expect(failed?.ownerId).toBe(userId);
+    expect(imageMeta(failed?.meta)).toMatchObject({ error: "place provider failed", render: { predictionId: "place-failure" } });
   });
 
   it("generateAvatarsBatch fills avatars for the given characters (new-world backfill)", async () => {

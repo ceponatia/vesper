@@ -27,9 +27,26 @@ of the private receipt on the pending image row. The façade plans the request a
 plan execution code as `renderImageIntent`. The
 [Image Generator](../../image-generator/README.md) uses the same public API to preview a
 synthetic bench profile at its resolved endpoint and to dispatch that prepared plan for each
-output. The Generator owns the saved preview, strict input gates and run lifecycle. Other
-production lanes enter through `renderImageIntent`. The Advanced Image Lab prepares its
-compiled prompt at its own bench seam.
+output. The Generator owns the saved preview, strict input gates and run lifecycle.
+
+Scenes and selfies, chat look and place anchors, and item and location images use
+`server/images/gameplay-image-system.ts` to dispatch one chosen attempt through the public API.
+The lane supplies the reserved asset ID, operation, resolved endpoint, prompt, and ordered
+references. A scene rung supplies its compiled program's send list. The gameplay binding
+resolves LoRA settings and executes the shared plan through the existing transport under the
+production budget. Scene fallback and retry stay with the scene executor.
+
+The scene lane supplies the rung's operation separately from the saved profile's operation.
+The saved settings govern profile eligibility and compilation, including when the app approves
+an alternate scene model for those settings. The image system checks the selected model's input
+capability and uses the rung's operation for edit reference checks and reporting.
+
+Gameplay stores the transport's existing attempt record on the asset and uses its failure
+details for the lane's established diagnostics. The image-system result stays on the server.
+Native Civitai gameplay renders use the pending-row recorder at the transport's existing
+checkpoint before output download. That recorder retains its bounded wait and uses a
+rung-specific write fence for scenes. The Advanced Image Lab prepares its compiled prompt at
+its own bench seam.
 
 ## Which references survive is the profile's policy
 

@@ -86,6 +86,7 @@ export interface ReplicateImageResult {
    * The provenance fields above describe the final attempt.
    */
   attempts?: ReplicatePredictionAttempt[];
+  /** Observed submission state. `unknown` means the prediction POST may have been accepted. */
   submission?: "not_sent" | "confirmed" | "unknown";
 }
 
@@ -292,13 +293,14 @@ async function attemptPrediction(
   // than from whenever a `Prefer: wait=60` create finally returns.
   const createdAtMs = Date.now();
   let prediction: ReplicatePrediction;
+  let submission: "not_sent" | "unknown" = "not_sent";
   try {
     // An explicit `versionId` pins the run outright. Otherwise a pinned
     // `owner/name:version` posts to the version-agnostic `/predictions`
     // endpoint carrying the version id, and a bare `owner/name` posts to the
     // model's own endpoint and takes whatever `latest_version` is.
     const target = replicatePredictionTarget(model, request.versionId);
-    const response = await http.apiFetch(target.path, {
+    const init: RequestInit = {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -313,21 +315,22 @@ async function attemptPrediction(
       },
       body: JSON.stringify(target.version ? { version: target.version, input } : { input }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    };
+    submission = "unknown";
+    const response = await http.apiFetch(target.path, init);
     if (!response.ok) {
+      if ([400, 401, 402, 403, 404, 422, 429].includes(response.status)) submission = "not_sent";
       return { result: {
         ok: false,
         error: await responseError(response),
-        ...(request.observeAttempts
-          ? { submission: [400, 401, 402, 403, 404, 422, 429].includes(response.status) ? "not_sent" : "unknown" }
-          : {}),
+        ...(request.observeAttempts ? { submission } : {}),
       } };
     }
     prediction = predictionSchema.parse(await response.json());
   } catch (err) {
-    // The response did not establish a prediction. The provider could still
-    // have accepted the submission, so there is no definitive count or id.
-    return { result: { ok: false, error: errorText(err), ...(request.observeAttempts ? { submission: "unknown" } : {}) } };
+    // Before the POST, local request construction can definitively fail.
+    // After it, a missing or unreadable acknowledgement can hide acceptance.
+    return { result: { ok: false, error: errorText(err), ...(request.observeAttempts ? { submission } : {}) } };
   }
 
   // When execution was first OBSERVED, on this process's clock. Null means the

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import {
@@ -11,6 +11,8 @@ import {
   type ResolvedImageProfile,
   type SceneVisualReference,
 } from "@vesper/image-core";
+import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
+import { createReplicateClient, DEFAULT_PREDICTION_TIMEOUT_MS } from "@vesper/image-replicate";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import { appearanceRevisionOf } from "@/contracts/images/appearance-revision";
 import {
@@ -43,7 +45,7 @@ import {
 
 vi.mock("../ai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../ai")>();
-  return { ...actual, isDemoMode: vi.fn(), classifyImageFailure: vi.fn() };
+  return { ...actual, isDemoMode: vi.fn(), replicateClient: vi.fn() };
 });
 vi.mock("../db", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../db")>();
@@ -53,24 +55,24 @@ vi.mock("./assets", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./assets")>();
   return { ...actual, runImagePipeline: vi.fn() };
 });
-vi.mock("./render-intent", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./render-intent")>();
-  return { ...actual, renderImageIntent: vi.fn() };
+vi.mock("./models", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./models")>();
+  return { ...actual, renderWithModel: vi.fn() };
 });
 vi.mock("@/server/log", () => ({
   log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   logDiagnostics: vi.fn(),
 }));
 
-import { classifyImageFailure, isDemoMode, recordPaidRenderOutput } from "../ai";
+import { CIVITAI_QWEN_IMAGE_21_VERSION_ID, isDemoMode, recordPaidRenderOutput, replicateClient } from "../ai";
 import { db } from "../db";
 import { runImagePipeline, type ImagePipelineOptions, type ImageProduceResult } from "./assets";
 import { RENDER_ATTEMPT_META_KEY, type ImageRow } from "./asset-storage";
-import { renderImageIntent } from "./render-intent";
+import { renderWithModel } from "./models";
 import { renderResolvedScene, type RenderResolvedSceneInput, type SceneRenderReferenceView } from "./scene";
 
 const mockPipeline = vi.mocked(runImagePipeline);
-const mockIntent = vi.mocked(renderImageIntent);
+const mockTransport = vi.mocked(renderWithModel);
 
 const pipelineCalls: ImagePipelineOptions[] = [];
 /** Each `db().select()...limit()` answers from here, in call order. */
@@ -115,6 +117,15 @@ function sceneProfile(maxReferences: number): ResolvedImageProfile {
 }
 
 const profile = sceneProfile(2);
+const civitaiProfile: ResolvedImageProfile = {
+  model: {
+    ...profile.model,
+    slug: CIVITAI_QWEN_IMAGE_21_SLUG,
+    probedVersionId: CIVITAI_QWEN_IMAGE_21_VERSION_ID,
+    canGenerate: true,
+  },
+  profile: { ...profile.profile, referencePolicy: imageReferencePolicySchema.parse({}) },
+};
 
 /** A third person's anchor — nobody in the cast, so it only ever competes for a slot. */
 const strangerRef = (imageId: string): SceneVisualReference => ({
@@ -161,7 +172,6 @@ beforeEach(() => {
   updateCalls.length = 0;
   whereCalls.length = 0;
   vi.mocked(isDemoMode).mockReturnValue(false);
-  vi.mocked(classifyImageFailure).mockReturnValue("other");
   vi.mocked(db).mockImplementation(() => {
     const chain = {
       select: () => chain,
@@ -195,6 +205,10 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe("renderResolvedScene identity provenance", () => {
   /**
    * The other half of the appearance-revision chain (issue #551): the caller
@@ -208,7 +222,7 @@ describe("renderResolvedScene identity provenance", () => {
    * passing on; how a dialect words it is the dialect suite's claim.
    */
   it("spends the caller's reference appearance revisions on the compiled program", async () => {
-    mockIntent.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
+    mockTransport.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
     const scene = laneProbeCastSceneRender();
     const focal = scene.cast.find((slice) => slice.subjectId === LANE_PROBE_SUBJECT_ID);
     if (focal === undefined) throw new Error("the probe cast lost its focal");
@@ -238,13 +252,13 @@ describe("renderResolvedScene identity provenance", () => {
         failedPrecondition: "identity references unavailable for Ilsa",
       }),
     );
-    expect(mockIntent).not.toHaveBeenCalled();
+    expect(mockTransport).not.toHaveBeenCalled();
     const meta = pipelineCalls[0]?.asset.meta;
     expect(meta && "identityReferences" in meta).toBe(false);
   });
 
   it("the primary attempt's send set is what persists — a capacity-trimmed anchor's provenance is dropped", async () => {
-    mockIntent.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
+    mockTransport.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
     await renderResolvedScene(
       baseInput({
         // Three anchors on a two-reference model: imgC never travels.
@@ -260,7 +274,7 @@ describe("renderResolvedScene identity provenance", () => {
   it("a fallback to the single-reference rung rewrites the row to what that rung actually sent", async () => {
     // multi_edit fails outright (non-transient), the edit rung succeeds sending
     // only the primary anchor — whose provenance is not pack-sourced here.
-    mockIntent
+    mockTransport
       .mockResolvedValueOnce({ ok: false, error: "multi boom" })
       .mockResolvedValueOnce({ ok: true, image: Buffer.from("rendered") });
     rowQueue.push([
@@ -277,6 +291,8 @@ describe("renderResolvedScene identity provenance", () => {
     expect(corrected).toBeDefined();
     const correctedMeta = corrected?.meta as Record<string, unknown>;
     expect("identityReferences" in correctedMeta).toBe(false);
+    expect(mockTransport.mock.calls.map(([request]) => request.model.slug)).toEqual([MODEL_SLUG, MODEL_SLUG]);
+    expect([sentReferenceBytes(0), sentReferenceBytes(1)]).toEqual([["nyx", "ilsa"], ["nyx"]]);
   });
 
   /**
@@ -293,7 +309,7 @@ describe("renderResolvedScene identity provenance", () => {
    */
   it("describes a fallback rung on the row, without the previous rung's paid-output ids, before that rung runs", async () => {
     const updatesAtRun: number[] = [];
-    mockIntent
+    mockTransport
       .mockImplementationOnce(async () => {
         updatesAtRun.push(updateCalls.length);
         return { ok: false, error: "Civitai output download failed (civitai_output_http_404; retry=deliberate)." };
@@ -331,20 +347,27 @@ describe("renderResolvedScene identity provenance", () => {
    * recorder, which names no rung, so nothing tells a late record apart.
    */
   it("records each rung's paid output under that rung's own attempt", async () => {
-    mockIntent
-      .mockImplementationOnce(async () => {
-        await recordPaidRenderOutput({ predictionId: "wf-multi", outputId: "blob-multi", modelSlug: MODEL_SLUG });
+    mockTransport
+      .mockImplementationOnce(async ({ model }) => {
+        await recordPaidRenderOutput({ predictionId: "wf-multi", outputId: "blob-multi", modelSlug: model.slug });
         return { ok: false, error: "Civitai output download failed (civitai_output_http_404; retry=deliberate)." };
       })
-      .mockImplementationOnce(async () => {
-        await recordPaidRenderOutput({ predictionId: "wf-edit", outputId: "blob-edit", modelSlug: MODEL_SLUG });
+      .mockImplementationOnce(async ({ model }) => {
+        await recordPaidRenderOutput({ predictionId: "wf-edit", outputId: "blob-edit", modelSlug: model.slug });
         return { ok: true, image: Buffer.from("rendered") };
       });
-    rowQueue.push([{ meta: { model: `replicate/${MODEL_SLUG}`, [RENDER_ATTEMPT_META_KEY]: "multi_edit" } }]);
+    rowQueue.push([{ meta: { model: CIVITAI_QWEN_IMAGE_21_SLUG, [RENDER_ATTEMPT_META_KEY]: "multi_edit" } }]);
 
-    await renderResolvedScene(baseInput({}));
+    await renderResolvedScene(baseInput({ profile: civitaiProfile }));
 
     expect(pipelineCalls[0]?.asset.meta?.[RENDER_ATTEMPT_META_KEY]).toBe("multi_edit");
+    expect(mockTransport.mock.calls.map(([request]) => request.model.slug)).toEqual([
+      CIVITAI_QWEN_IMAGE_21_SLUG,
+      CIVITAI_QWEN_IMAGE_21_SLUG,
+    ]);
+    for (const [request] of mockTransport.mock.calls) {
+      expect(request).not.toHaveProperty("recordPaidOutput");
+    }
     const dialect = new PgDialect();
     const params = whereCalls.map((condition) => dialect.sqlToQuery(condition as SQL).params);
     // In order: the primary rung's record, the fallback's correction, the fallback's record.
@@ -354,29 +377,83 @@ describe("renderResolvedScene identity provenance", () => {
     expect(params[2]).not.toContain("multi_edit");
   });
 
+  it.each([
+    { error: "Civitai submit failed (civitai_submit_unconfirmed; retry=deliberate)", submission: "unknown" },
+    {
+      error: "Civitai output download failed (civitai_output_undelivered; retry=reconcile)",
+      submission: "confirmed",
+      predictionId: "wf-paid",
+      undeliveredOutputId: "blob-paid",
+    },
+  ] as const)("stops after one Civitai dispatch with $submission submission", async (failure) => {
+    const sink = new DiagnosticCollector();
+    mockTransport.mockResolvedValueOnce({ ok: false, ...failure });
+    let produced: ImageProduceResult | undefined;
+    mockPipeline.mockImplementation(async (opts) => {
+      produced = await opts.produce({ id: "img1" } as unknown as ImageRow);
+      return { imageId: "img1", status: produced.ok ? "ready" : "failed" };
+    });
+
+    await renderResolvedScene(baseInput({ profile: civitaiProfile, sink }));
+
+    expect(mockTransport).toHaveBeenCalledTimes(1);
+    expect(mockTransport.mock.calls[0]?.[0].model.slug).toBe(CIVITAI_QWEN_IMAGE_21_SLUG);
+    expect(sink.items.map(({ code }) => code)).toContain("images.scene_render.paid_attempt_stop");
+    expect(sink.items.map(({ code }) => code)).not.toContain("images.scene_render.provider_fallback");
+    expect(produced).toMatchObject({ ok: false, error: expect.stringContaining(failure.error) });
+    if ("undeliveredOutputId" in failure) {
+      expect(produced?.meta?.render).toMatchObject({
+        predictionId: failure.predictionId,
+        undeliveredOutputId: failure.undeliveredOutputId,
+      });
+    }
+  });
+
+  it.each([
+    { acknowledgement: "a dropped connection", post: () => Promise.reject(new TypeError("fetch failed")) },
+    { acknowledgement: "HTTP 503", post: () => Promise.resolve(new Response("temporarily unavailable", { status: 503 })) },
+  ])("submits once and marks the scene failure after $acknowledgement", async ({ post }) => {
+    const sink = new DiagnosticCollector();
+    const actual = await vi.importActual<typeof import("./models")>("./models");
+    mockTransport.mockImplementation(actual.renderWithModel);
+    vi.mocked(replicateClient).mockReturnValue(createReplicateClient({
+      apiToken: "test-token",
+      safetyCheckerDisabled: true,
+      predictionTimeoutMs: DEFAULT_PREDICTION_TIMEOUT_MS,
+    }));
+    const fetch = vi.fn(post);
+    vi.stubGlobal("fetch", fetch);
+    let produced: ImageProduceResult | undefined;
+    mockPipeline.mockImplementation(async (opts) => {
+      pipelineCalls.push(opts);
+      produced = await opts.produce({ id: "img1" } as unknown as ImageRow);
+      return { imageId: "img1", status: produced.ok ? "ready" : "failed" };
+    });
+
+    await renderResolvedScene(baseInput({
+      profile: { ...profile, model: { ...profile.model, referenceTransport: "data_url" } },
+      sink,
+    }));
+
+    expect(pipelineCalls[0]?.asset.meta?.[RENDER_ATTEMPT_META_KEY]).toBe("multi_edit");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/predictions$/), expect.objectContaining({ method: "POST" }));
+    expect(sink.items.map(({ code }) => code)).toContain("images.scene_render.submit_unconfirmed");
+    expect(sink.items.map(({ code }) => code)).not.toContain("images.scene_render.retry");
+    expect(sink.items.map(({ code }) => code)).not.toContain("images.scene_render.provider_fallback");
+    expect(produced).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("Replicate did not confirm"),
+      meta: { sceneSubmissionUnconfirmed: true, render: { predictionId: null } },
+    });
+  });
+
   it("an exhausted chain still records the LAST rung's attempt on the failed row", async () => {
     // The failure the row's error text describes is the last rung's — its
     // prediction id is what an operator traces, so the failed row keeps it.
-    const attempt = (predictionId: string): ResolvedImageAttempt => ({
-      modelId: "mdl-2511",
-      modelSlug: MODEL_SLUG,
-      profileId: "prf",
-      task: "scene",
-      promptStrategy: "instruction_edit",
-      requestedVersionId: null,
-      seed: null,
-      appliedControls: {},
-      droppedControls: [],
-      sentReferenceRoles: ["identity"],
-      predictionId,
-      executedVersionId: null,
-      // The mocked transport returns no shape outcome, which `resolvedAttempt`
-      // records as `null` — a real render always carries one.
-      shape: null,
-    });
-    mockIntent
-      .mockResolvedValueOnce({ ok: false, error: "multi boom", attempt: attempt("pred-multi") })
-      .mockResolvedValueOnce({ ok: false, error: "edit boom", attempt: attempt("pred-edit") });
+    mockTransport
+      .mockResolvedValueOnce({ ok: false, error: "multi boom", predictionId: "pred-multi" })
+      .mockResolvedValueOnce({ ok: false, error: "edit boom", predictionId: "pred-edit" });
     // Capture what produce hands the pipeline — the failed row's meta channel.
     let produced: ImageProduceResult | undefined;
     mockPipeline.mockImplementation(async (opts) => {
@@ -387,7 +464,7 @@ describe("renderResolvedScene identity provenance", () => {
 
     await renderResolvedScene(baseInput({}));
     expect(produced?.ok).toBe(false);
-    expect(mockIntent).toHaveBeenCalledTimes(2);
+    expect(mockTransport).toHaveBeenCalledTimes(2);
     if (!produced || produced.ok) throw new Error("expected the exhausted scene chain to fail");
     expect(produced.error).toBe("every scene image provider failed: edit boom");
     // The deeper `edit` rung's attempt, not the primary `multi_edit` plan's.
@@ -413,7 +490,7 @@ describe("renderResolvedScene identity provenance", () => {
 
     await renderResolvedScene(baseInput({ profile: unboundProfile, sink }));
 
-    expect(mockIntent).not.toHaveBeenCalled();
+    expect(mockTransport).not.toHaveBeenCalled();
     expect(produced?.ok).toBe(false);
     if (!produced || produced.ok) throw new Error("expected the unbound scene chain to fail");
     expect(produced.error).toBe("the selected image model cannot render this scene");
@@ -440,7 +517,7 @@ describe("renderResolvedScene identity provenance", () => {
    * faces.
    */
   it("a fallback correction replaces the reserve-time program provenance with the winning rung's", async () => {
-    mockIntent
+    mockTransport
       .mockResolvedValueOnce({ ok: false, error: "multi boom" })
       .mockResolvedValueOnce({ ok: true, image: Buffer.from("rendered") });
     rowQueue.push([
@@ -481,7 +558,7 @@ describe("renderResolvedScene identity provenance", () => {
   });
 
   it("a pack-sourced PRIMARY anchor keeps its provenance across the same fallback", async () => {
-    mockIntent
+    mockTransport
       .mockResolvedValueOnce({ ok: false, error: "multi boom" })
       .mockResolvedValueOnce({ ok: true, image: Buffer.from("rendered") });
     rowQueue.push([{ meta: { model: `replicate/${MODEL_SLUG}` } }]);
@@ -501,7 +578,7 @@ describe("renderResolvedScene identity provenance", () => {
 
 /**
  * The one-reference-path invariant at the lane's transport seam: the references
- * a rung hands `renderImageIntent` are exactly the slots its compiled prompt
+ * a rung hands the render transport are exactly the slots its compiled prompt
  * numbers — the same images, in the prompt's order, and nothing the prompt does
  * not account for.
  *
@@ -515,8 +592,28 @@ describe("renderResolvedScene identity provenance", () => {
  * prompt rather than of that coincidence.
  */
 describe("renderResolvedScene reference payload", () => {
+  it("uses the selected model's bare render when the scene has no anchors", async () => {
+    const scene = laneProbeCastSceneRender();
+    mockTransport.mockResolvedValueOnce({ ok: true, image: Buffer.from("rendered") });
+
+    await renderResolvedScene(baseInput({
+      ...scene,
+      profile: civitaiProfile,
+      references: scene.references.map(({ imageId: _imageId, ...reference }) => reference),
+      referenceBuffers: new Map(),
+    }));
+
+    expect(mockTransport).toHaveBeenCalledTimes(1);
+    expect(mockTransport.mock.calls[0]?.[0]).toMatchObject({
+      model: { slug: CIVITAI_QWEN_IMAGE_21_SLUG },
+      references: [],
+    });
+    expect(pipelineCalls[0]?.asset.meta?.[RENDER_ATTEMPT_META_KEY]).toBe("generate");
+    expect(civitaiProfile.profile.operation).toBe("edit");
+  });
+
   it("sends the multi rung exactly the slots its prompt numbers, in the prompt's order", async () => {
-    mockIntent.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
+    mockTransport.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
     await renderResolvedScene(
       baseInput({
         // Capacity for all three, so only the policy can leave one out.
@@ -533,9 +630,13 @@ describe("renderResolvedScene reference payload", () => {
     const numbered = [...prompt.matchAll(/Image (\d+) shows /g)].map((match) => Number(match[1]));
     expect(numbered).toEqual([1, 2]);
 
-    const sent = mockIntent.mock.calls[0]?.[0].references ?? [];
-    expect(sent.map((reference) => reference.sourceImageId)).toEqual([LANE_PROBE_IMAGE_ID, LANE_PROBE_SECOND_IMAGE_ID]);
-    expect(sent.map((reference) => reference.role)).toEqual(["identity", "identity"]);
+    expect(mockTransport).toHaveBeenCalledTimes(1);
+    expect(mockTransport.mock.calls[0]?.[0]).toMatchObject({
+      model: { slug: MODEL_SLUG },
+      referenceRoles: ["identity", "identity"],
+    });
+    expect(sentReferenceBytes(0)).toEqual(["nyx", "ilsa"]);
+    expect(mockTransport.mock.calls[0]?.[0]).not.toHaveProperty("executionPolicy");
   });
 });
 
@@ -554,7 +655,7 @@ describe("renderResolvedScene reference payload", () => {
  */
 describe("renderResolvedScene intimate reveal", () => {
   it("states the exposed anatomy on a permitting rung and withholds a covered subject's skin", async () => {
-    mockIntent.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
+    mockTransport.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
     await renderResolvedScene(baseInput({ ...laneProbeCastSceneRender({ bareFocal: true }) }));
     const prompt = pipelineCalls[0]?.asset.prompt as string;
     // Attribution is the fixtures' disjointness, not the sentence's subject: the
@@ -573,7 +674,7 @@ describe("renderResolvedScene intimate reveal", () => {
   });
 
   it("compiles the cut alone on a rung whose anchors forbid intimate detail", async () => {
-    mockIntent.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
+    mockTransport.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
     const scene = laneProbeCastSceneRender({ bareFocal: true });
     await renderResolvedScene(
       baseInput({
@@ -608,7 +709,7 @@ describe("renderResolvedScene intimate reveal", () => {
    * render picked, one of these two prompts would be wrong.
    */
   it("decides the reveal per rung of ONE render — a moderated primary, a permitting fallback", async () => {
-    mockIntent
+    mockTransport
       .mockResolvedValueOnce({ ok: false, error: "multi boom" })
       .mockResolvedValueOnce({ ok: true, image: Buffer.from("rendered") });
     rowQueue.push([{ meta: { model: `replicate/${MODEL_SLUG}` } }]);
@@ -644,7 +745,7 @@ describe("renderResolvedScene intimate reveal", () => {
  */
 describe("renderResolvedScene apparent age", () => {
   it("states no cast member's apparent age on any rung of one render", async () => {
-    mockIntent
+    mockTransport
       .mockResolvedValueOnce({ ok: false, error: "multi boom" })
       .mockResolvedValueOnce({ ok: true, image: Buffer.from("rendered") });
     rowQueue.push([{ meta: { model: `replicate/${MODEL_SLUG}` } }]);
@@ -686,13 +787,13 @@ describe("renderResolvedScene apparent age", () => {
  */
 describe("renderResolvedScene cast integrity", () => {
   it("refuses a two-person render whose second member has no committed cut", async () => {
-    mockIntent.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
+    mockTransport.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
     const scene = laneProbeCastSceneRender();
     const sink = new DiagnosticCollector();
 
     await renderResolvedScene(baseInput({ ...scene, cast: scene.cast.slice(0, 1), sink }));
 
-    expect(mockIntent).not.toHaveBeenCalled();
+    expect(mockTransport).not.toHaveBeenCalled();
     expect(pipelineCalls[0]?.failedPrecondition).toContain(LANE_PROBE_SECOND_NAME);
     // The one-person prompt was never compiled, so the failed row carries none.
     expect(pipelineCalls[0]?.asset.prompt).toBe("");
@@ -709,7 +810,7 @@ describe("renderResolvedScene cast integrity", () => {
   });
 
   it("refuses a three-person render missing the MIDDLE member's cut, blaming only them", async () => {
-    mockIntent.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
+    mockTransport.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
     const scene = laneProbeCastSceneRender({ size: 3 });
     const sink = new DiagnosticCollector();
     // Nyx and Tobrek keep their cuts; Ilsa's is gone — a loss a check comparing
@@ -718,7 +819,7 @@ describe("renderResolvedScene cast integrity", () => {
 
     await renderResolvedScene(baseInput({ ...scene, cast, sink }));
 
-    expect(mockIntent).not.toHaveBeenCalled();
+    expect(mockTransport).not.toHaveBeenCalled();
     const precondition = pipelineCalls[0]?.failedPrecondition ?? "";
     expect(precondition).toContain(LANE_PROBE_SECOND_NAME);
     expect(precondition).not.toContain(LANE_PROBE_NAME);
@@ -736,7 +837,7 @@ describe("renderResolvedScene cast integrity", () => {
   });
 
   it("refuses a committed cut for a subject no reference draws", async () => {
-    mockIntent.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
+    mockTransport.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
     const scene = laneProbeCastSceneRender({ size: 3 });
     const sink = new DiagnosticCollector();
     // Three cuts, two references: the prompt would describe Tobrek and assert a
@@ -746,7 +847,7 @@ describe("renderResolvedScene cast integrity", () => {
 
     await renderResolvedScene(baseInput({ ...scene, references, sink }));
 
-    expect(mockIntent).not.toHaveBeenCalled();
+    expect(mockTransport).not.toHaveBeenCalled();
     expect(pipelineCalls[0]?.failedPrecondition).toContain(LANE_PROBE_THIRD_NAME);
     expect(pipelineCalls[0]?.asset.prompt).toBe("");
     const refused = sink.items.filter((entry) => entry.code === "images.scene_render.cast_mismatch");
@@ -761,7 +862,7 @@ describe("renderResolvedScene cast integrity", () => {
   });
 
   it("refuses a cast carrying two committed cuts for one person", async () => {
-    mockIntent.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
+    mockTransport.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
     const scene = laneProbeCastSceneRender();
     const sink = new DiagnosticCollector();
     // Ilsa twice. Every intended member has a cut and no cut is a stranger, so
@@ -771,7 +872,7 @@ describe("renderResolvedScene cast integrity", () => {
 
     await renderResolvedScene(baseInput({ ...scene, cast, sink }));
 
-    expect(mockIntent).not.toHaveBeenCalled();
+    expect(mockTransport).not.toHaveBeenCalled();
     expect(pipelineCalls[0]?.failedPrecondition).toContain(LANE_PROBE_SECOND_NAME);
     expect(pipelineCalls[0]?.asset.prompt).toBe("");
     const refused = sink.items.filter((entry) => entry.code === "images.scene_render.cast_mismatch");
@@ -818,10 +919,9 @@ function withReferenceView(view: SceneRenderReferenceView): Partial<RenderResolv
   };
 }
 
-/** The `sourceImageId` of every image one rung actually handed the provider, in send order. */
-function sentImageIds(call: number): (string | undefined)[] {
-  const intent = mockIntent.mock.calls[call]?.[0];
-  return (intent?.references ?? []).map((reference) => reference.sourceImageId);
+/** The probe's distinct byte markers in the order handed to the render transport. */
+function sentReferenceBytes(call: number): string[] {
+  return (mockTransport.mock.calls[call]?.[0].references ?? []).map((buffer) => buffer.toString());
 }
 
 /**
@@ -839,13 +939,13 @@ function sentImageIds(call: number): (string | undefined)[] {
  */
 describe("renderResolvedScene reference views", () => {
   it("sends the view BEHIND the identity anchors and records what it sent", async () => {
-    mockIntent.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
+    mockTransport.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
 
     await renderResolvedScene(baseInput({ profile: sceneProfile(3), ...withReferenceView(backView()) }));
 
     // Anchors first — identity is what the cast ruling protects — then the view,
     // which is a second image of somebody the anchors already carry.
-    expect(sentImageIds(0)).toEqual([LANE_PROBE_IMAGE_ID, LANE_PROBE_SECOND_IMAGE_ID, NYX_BACK_VIEW_ID]);
+    expect(sentReferenceBytes(0)).toEqual(["nyx", "ilsa", "back"]);
     expect(pipelineCalls[0]?.asset.meta?.referenceViews).toEqual([
       {
         characterId: LANE_PROBE_SUBJECT_ID,
@@ -868,11 +968,11 @@ describe("renderResolvedScene reference views", () => {
    * trimmed at capacity 1 sends `LANE_PROBE_IMAGE_ID` here, and records nothing.
    */
   it("a hidden-face view replaces the anchor when there is only one slot", async () => {
-    mockIntent.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
+    mockTransport.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
 
     await renderResolvedScene(baseInput({ profile: sceneProfile(1), ...withReferenceView(backView()) }));
 
-    expect(sentImageIds(0)).toEqual([NYX_BACK_VIEW_ID]);
+    expect(sentReferenceBytes(0)).toEqual(["back"]);
     expect(pipelineCalls[0]?.asset.meta?.referenceViews).toEqual([
       expect.objectContaining({ imageId: NYX_BACK_VIEW_ID, substitutedAnchor: true }),
     ]);
@@ -886,7 +986,7 @@ describe("renderResolvedScene reference views", () => {
    * a grade rather than merely misleading a reader.
    */
   it("a fallback rung that dropped the view removes it from the row", async () => {
-    mockIntent
+    mockTransport
       .mockResolvedValueOnce({ ok: false, error: "multi boom" })
       .mockResolvedValueOnce({ ok: true, image: Buffer.from("rendered") });
     rowQueue.push([{ meta: { model: `replicate/${MODEL_SLUG}` } }]);

@@ -21,7 +21,7 @@ import { identityPackRenderReferences } from "./identity-pack-consume";
 import { latestChatLook } from "./chat-look";
 import type { SceneComposerContext, ScenePresentCharacter } from "./prompts-scene-composer";
 import type { SceneRenderPlan } from "./prompts-scene-plan";
-import { composeSceneSpec, renderResolvedScene, type SceneRenderReferenceView } from "./scene";
+import { composeSceneSpec, renderResolvedScene, SCENE_SUBMISSION_UNCONFIRMED_META_KEY, type SceneRenderReferenceView } from "./scene";
 import { loadConsumableReferenceView } from "./reference-view-consume";
 import { imageAgeAllowsIntimate, referenceViewAngleById, selectReferenceView } from "@/contracts";
 import type { SceneLoweringViewer } from "./scene-lowering";
@@ -669,6 +669,14 @@ async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, si
 
   const firstFailure = await imageFailure(first);
   if (firstFailure === null) return first;
+  if (firstFailure.submissionUnconfirmed) {
+    sink.push(
+      diag("info", "images.selfie.retry_skipped", "Replicate did not confirm the first selfie generation request", {
+        context: { skipped: "submit_unconfirmed" },
+      }),
+    );
+    return first;
+  }
   const message = firstFailure.error || "render failed";
   const reason = classifyImageFailure(new Error(message));
   // A first attempt whose row still OFFERS a paid output was rendered and
@@ -753,20 +761,20 @@ function intimateContentWanted(
 }
 
 /**
- * A failed row's error text, and whether it still offers a paid output for
- * recovery (`paidOutputOffer`); null when the row did not fail.
+ * A failed row's error and retry evidence. Returns null for other statuses.
  */
-async function imageFailure(imageId: string): Promise<{ error: string; offersPaidOutput: boolean } | null> {
+async function imageFailure(imageId: string): Promise<{ error: string; offersPaidOutput: boolean; submissionUnconfirmed: boolean } | null> {
   const [row] = await db()
     .select({ id: images.id, status: images.status, meta: images.meta })
     .from(images)
     .where(eq(images.id, imageId))
     .limit(1);
   if (!row || row.status !== "failed") return null;
-  const error = imageMeta(row.meta).error;
+  const meta = imageMeta(row.meta);
   return {
-    error: typeof error === "string" ? error : "",
+    error: typeof meta.error === "string" ? meta.error : "",
     offersPaidOutput: paidOutputOffer(row).state === "on_offer",
+    submissionUnconfirmed: meta[SCENE_SUBMISSION_UNCONFIRMED_META_KEY] === true,
   };
 }
 

@@ -119,6 +119,7 @@ describe("Civitai error contract", () => {
     const insufficient = civitaiInsufficientBuzzFailure();
     expect(insufficient).toMatchObject({ code: "civitai_async_insufficient_buzz", retry: "never" });
     expect(insufficient.message).toContain("Insufficient yellow Buzz");
+    expect(isBillingFailureMessage(insufficient.message)).toBe(true);
     expect(civitaiAsyncFailure("failed", ["expired"])).toMatchObject({
       code: "civitai_async_timeout", retry: "deliberate",
     });
