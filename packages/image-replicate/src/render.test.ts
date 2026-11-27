@@ -543,6 +543,19 @@ describe("runRegistryImageModel", () => {
     expect(fetch.mock.calls.map(([url]) => String(url))).toEqual(["https://api.replicate.com/v1/files"]);
   });
 
+  it("reports no prediction when the target is invalid before the POST", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    vi.stubGlobal("fetch", fetch);
+
+    const result = await client().runRegistryImageModel(model({ slug: "invalid-model-slug" }), {
+      prompt: "portrait",
+      observeAttempts: true,
+    });
+
+    expect(result).toMatchObject({ ok: false, submission: "not_sent", error: expect.stringContaining("invalid Replicate model id") });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("uploads only as many references as the model accepts", async () => {
     // A single-reference model handed three used to receive all three and
     // silently ignore two; `fitReferences` trims before the upload cost.

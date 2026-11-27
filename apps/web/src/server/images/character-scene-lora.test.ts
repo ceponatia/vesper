@@ -553,6 +553,22 @@ describe("the content-rejection retry", () => {
  * set both separately to prove the two inputs are genuinely decoupled.
  */
 describe("the selfie retry's disposition guard", () => {
+  it("keeps the first row when its metadata records an unconfirmed generation submission", async () => {
+    const meta = { error: "fetch failed: ETIMEDOUT", sceneSubmissionUnconfirmed: true };
+    vi.mocked(imageMeta).mockReturnValue(meta);
+    vi.mocked(classifyImageFailure).mockReturnValue("transient");
+    stubDb([{ id: "img-first", status: "failed", meta }]);
+    mockRender.mockResolvedValueOnce("img-first");
+
+    const imageId = await render({ flavor: "selfie" });
+
+    expect(imageId).toBe("img-first");
+    expect(mockRender).toHaveBeenCalledTimes(1);
+    expect(deleteOwnedImage).not.toHaveBeenCalled();
+    expect(loggedCodes()).toContain("images.selfie.retry_skipped");
+    expect(loggedCodes()).not.toContain("images.selfie.retry");
+  });
+
   it("does not retry when the first failure declares a non-automatic retry disposition", async () => {
     const message = "Civitai submit failed (civitai_submit_unconfirmed; retry=deliberate). The submit's own answer was lost as civitai_http_504, and no workflow in the list carried this externalId after 2 lookup rounds.";
     vi.mocked(imageMeta).mockReturnValue({ error: message });

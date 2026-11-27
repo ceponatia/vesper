@@ -228,3 +228,32 @@ for (let index = 0; index < 2; index += 1) {
 }
 assert.equal(preparations, preparesBeforePreview + 1);
 assert.equal(edits, 3);
+
+const routedEndpoint = { ...endpoint, profile: { model: { ...model, canEdit: true, editKind: "none" }, profile } };
+const routedEdit = {
+  ...base,
+  endpoint: routedEndpoint,
+  operation: "edit",
+  references: [{ role: "identity", bytes: Uint8Array.of(7, 8) }],
+};
+const routing = createImageSystem({
+  providers: new Map([["offline", {
+    async execute({ operation }) {
+      assert.equal(operation, "edit");
+      return { artifacts: [{ kind: "image", bytes: Uint8Array.of(8, 7) }] };
+    },
+  }]]),
+  allowsOperationOverride: (candidate, operation) => candidate.profile.profile.id === profile.id && operation === "edit",
+});
+assert.equal((await untracked.previewImage(routedEdit)).failure.code, "image.operation_unsupported");
+const routedPreview = await routing.previewImage(routedEdit);
+assert.equal(routedPreview.ok, true);
+assert.equal(routedPreview.plan.dimensionFacts.operation, "generate");
+assert.deepEqual(routedPreview.plan.sentReferences.map(({ role }) => role), ["identity"]);
+const routed = await routing.runPreparedImage(routedPreview);
+assert.equal(routed.ok, true);
+assert.equal(routed.report.operation, "edit");
+assert.equal((await routing.previewImage({ ...routedEdit, references: [] })).failure.code, "image.reference_required");
+assert.equal((await routing.previewImage({ ...routedEdit, endpoint })).failure.code, "image.operation_unsupported");
+const ineligible = { ...routedEndpoint, profile: { ...routedEndpoint.profile, model: { ...routedEndpoint.profile.model, canGenerate: false } } };
+assert.equal((await routing.previewImage({ ...routedEdit, endpoint: ineligible })).failure.code, "image.operation_unsupported");

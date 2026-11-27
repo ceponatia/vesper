@@ -36,6 +36,7 @@ import {
   type SceneVisualReference,
   type SceneVisualReferenceKind,
 } from "@vesper/image-core";
+import { imageModelProvider } from "@vesper/image-models";
 import type { SceneGenState } from "@/contracts/state/scene-gen";
 import { imageMeta, RENDER_ATTEMPT_META_KEY, type ImageEntityKind } from "./asset-storage";
 import { paidOutputRecorderForRow, runImagePipeline } from "./assets";
@@ -61,6 +62,8 @@ import {
 } from "./prompts-scene-composer";
 import { heuristicFocalName, resolveScenePlan, type SceneRenderPlan } from "./prompts-scene-plan";
 import { lowerScenePlan, type SceneLoweringViewer } from "./scene-lowering";
+
+export const SCENE_SUBMISSION_UNCONFIRMED_META_KEY = "sceneSubmissionUnconfirmed";
 
 export type SceneComposeInput = SceneComposerContext & {
   sink?: DiagnosticSink;
@@ -1007,6 +1010,7 @@ export async function renderResolvedScene(input: RenderResolvedSceneInput): Prom
         // once, and only right before it returns null for that rung, never
         // on a fallback or an exhausted ladder.
         let paidStopRung: SceneAttemptId | null = null;
+        let submissionUnconfirmed = false;
         // The rung the row describes right now: the primary's reserve-time
         // provenance until a fallback rung is about to run. Before that rung
         // spends anything, the row is rewritten to describe it and loses any
@@ -1014,7 +1018,7 @@ export async function renderResolvedScene(input: RenderResolvedSceneInput): Prom
         // (`correctProviderMeta`'s `beforeRung`), so a process that dies during this
         // rung leaves a row whose offer and provenance are this rung's.
         let described: SceneAttemptId | undefined = primary;
-        const runRung = async (id: SceneAttemptId): Promise<ProviderRenderResult> => {
+        const runRung = async (id: SceneAttemptId): Promise<SceneProviderResult> => {
           if (id !== described) {
             await correctProviderMeta(
               asset.id,
@@ -1035,15 +1039,14 @@ export async function renderResolvedScene(input: RenderResolvedSceneInput): Prom
           // undelivered (the chain stops) or final (the chain moves on).
           return withPaidRenderOutputRecorder(paidOutputRecorderForRow(asset.id, id), () => runSceneProvider(asset.id, id, ctx));
         };
-        const outcome = await executeSceneChain(runnableChain, runRung, sink, (rung) => {
-          paidStopRung = rung;
+        const outcome = await executeSceneChain(runnableChain, runRung, sink, (rung, reason) => {
+          if (reason === "submit_unconfirmed") submissionUnconfirmed = true;
+          else paidStopRung = rung;
         });
         if (!outcome) {
-          // The whole chain exhausted. The failed row still records the LAST
-          // rung's attempt — the failure its error text describes — so a failed
-          // scene keeps its prediction id and provenance. Walked from the deep
-          // end because later rungs overwrite nothing: each rung keys its own
-          // attempt, and the deepest one recorded is the last that ran.
+          // The failed row keeps the last rung's prediction id and provenance.
+          // Each rung keys its own attempt, so the deepest one recorded is the
+          // last that ran.
           const lastEntry = [...runnableChain]
             .reverse()
             .map((id) => ctx.attempts.get(id))
@@ -1065,10 +1068,13 @@ export async function renderResolvedScene(input: RenderResolvedSceneInput): Prom
               compiledFor(paidStopRung)?.meta,
             );
           }
+          const attemptMeta = renderAttemptMeta(lastEntry?.attempt, lastEntry?.advisories);
           return {
             ok: false,
             error: sceneFailureMessage(collected.items),
-            ...renderAttemptMeta(lastEntry?.attempt, lastEntry?.advisories),
+            ...(submissionUnconfirmed
+              ? { meta: { ...attemptMeta.meta, [SCENE_SUBMISSION_UNCONFIRMED_META_KEY]: true } }
+              : attemptMeta),
           };
         }
         if (outcome.attemptId !== primary) {
@@ -1160,23 +1166,23 @@ export interface SceneRenderOutcome {
 
 const MAX_TRANSIENT_RETRIES = 1;
 
-/**
- * Reports the rung whose FINAL failure already spent provider work (#685),
- * right before {@link executeSceneChain} returns null for it — the one
- * piece of information a caller needs beyond "the chain produced no image"
- * to correct the failed row's provenance onto the rung that was actually
- * billed, the same way it already does for a fallback rung that WON. Never
- * called on any other failure path (a fallback, an exhausted ladder) and
- * never called more than once.
- */
-type PaidStopReporter = (rung: SceneAttemptId) => void;
+interface SceneProviderFailure extends ImageProviderFailure {
+  submissionUnconfirmed?: true;
+}
+
+interface SceneProviderResult extends ProviderRenderResult {
+  failure?: SceneProviderFailure;
+}
+
+/** Reports the rung that stopped the chain because its work can still deliver. */
+type SceneStopReporter = (rung: SceneAttemptId, reason: "paid_attempt" | "submit_unconfirmed") => void;
 
 /** Walk the ordered attempt chain with one same-attempt transient retry. */
 export async function executeSceneChain(
   chain: SceneAttemptId[],
-  run: (id: SceneAttemptId) => Promise<ProviderRenderResult>,
+  run: (id: SceneAttemptId) => Promise<SceneProviderResult>,
   sink?: DiagnosticSink,
-  onPaidStop?: PaidStopReporter,
+  onStop?: SceneStopReporter,
 ): Promise<SceneRenderOutcome | null> {
   let sawTransient = false;
   let sawNonTransient = false;
@@ -1184,11 +1190,19 @@ export async function executeSceneChain(
   for (let i = 0; i < chain.length; i++) {
     const id = chain[i];
     if (!id) continue;
-    let failure: ImageProviderFailure | undefined;
+    let failure: SceneProviderFailure | undefined;
     for (let attempt = 0; attempt <= MAX_TRANSIENT_RETRIES; attempt++) {
       const result = await run(id);
       if (result.ok && result.image) return { attemptId: id, image: result.image };
       failure = result.failure ?? { reason: "other", message: "provider returned no image" };
+      // Replicate may have accepted the POST before its acknowledgement was lost.
+      if (failure.submissionUnconfirmed) {
+        sink?.push(diag("warn", "images.scene_render.submit_unconfirmed", `Replicate did not confirm the scene generation request on ${id}`, {
+          context: { rung: id },
+        }));
+        onStop?.(id, "submit_unconfirmed");
+        return null;
+      }
       if (failure.reason === "transient" && attempt < MAX_TRANSIENT_RETRIES) {
         sink?.push(
           diag("info", "images.scene_render.retry", `${id} transient failure — retrying: ${failure.message.slice(0, 160)}`),
@@ -1222,7 +1236,7 @@ export async function executeSceneChain(
           { context: { rung: id, workflowId: failure.predictionId ?? null, message: failure.message.slice(0, 200) } },
         ),
       );
-      onPaidStop?.(id);
+      onStop?.(id, "paid_attempt");
       return null;
     }
     const next = chain[i + 1];
@@ -1258,7 +1272,7 @@ export async function executeSceneChain(
  * offered was already cut to the model's own capacity, and planning trimmed the
  * rest.
  */
-async function runSceneProvider(imageId: string, id: SceneAttemptId, ctx: SceneAttemptContext): Promise<ProviderRenderResult> {
+async function runSceneProvider(imageId: string, id: SceneAttemptId, ctx: SceneAttemptContext): Promise<SceneProviderResult> {
   if (id === "demo") return { ok: true, image: monogramSvg(ctx.focalName || "Scene") };
   if (!ctx.profile) return { ok: false, failure: { reason: "other", message: "no image model is registered" } };
 
@@ -1291,7 +1305,19 @@ async function runSceneProvider(imageId: string, id: SceneAttemptId, ctx: SceneA
   // failure (`RenderImageIntentResult.predictionId`) —
   // so a chain that stops on a paid failure (#685) can name the workflow
   // the diagnostic is about.
-  return { ok: false, failure: { reason: classifyImageFailure(message), message, predictionId: result.predictionId ?? null } };
+  return {
+    ok: false,
+    failure: {
+      reason: classifyImageFailure(message),
+      message,
+      predictionId: result.predictionId ?? null,
+      // This is the transport result. The image-system report can also infer
+      // "unknown" from missing evidence on an ordinary provider failure.
+      ...(imageModelProvider(ctx.profile.model.slug) === "replicate" && result.submission === "unknown"
+        ? { submissionUnconfirmed: true }
+        : {}),
+    },
+  };
 }
 
 async function recordImageReferences(
@@ -1378,9 +1404,8 @@ function sceneFailureMessage(items: readonly Diagnostic[]): string {
       diagnostic.code === "images.scene_render.all_failed" ||
       diagnostic.code === "images.scene_render.service_outage" ||
       diagnostic.code === "images.scene_render.no_attempt" ||
-      // The chain's paid-stop rule (#685) is also a terminal: it ends the
-      // render exactly as the other three do, and its message carries the
-      // stopped rung's own disposition text (`retry=reconcile` /
+      diagnostic.code === "images.scene_render.submit_unconfirmed" ||
+      // The paid stop's message carries the rung's disposition text (`retry=reconcile` /
       // `civitai_submit_unconfirmed`), which the character-chat selfie
       // retry's guard (`declaresNonAutomaticRetry` on this row's stored
       // error) must still see to keep refusing to re-render this row.

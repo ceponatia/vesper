@@ -38,6 +38,8 @@ export interface ImageProviderReceipt {
 
 export interface ImageProviderRequest {
   endpoint: ImageEndpointBinding;
+  /** The operation selected for this attempt. */
+  operation: RunImageRequest["operation"];
   intent: ImageRenderIntent;
   plan: PlannedImageRender;
   seed: number | null;
@@ -71,6 +73,8 @@ export interface ImageProviderBinding<Details, Context> {
 export interface ImageSystemOptions<Details, Context> {
   providers: ReadonlyMap<string, ImageProviderBinding<Details, Context>>;
   safetyCheckerDisabled?: () => boolean;
+  /** Allow a host-routed operation on an eligible profile when the model supports that input shape. */
+  allowsOperationOverride?: (endpoint: ImageEndpointBinding, operation: RunImageRequest["operation"]) => boolean;
   /** Read-only control resolution shared by preview and execution. */
   resolveLora?: (intent: ImageRenderIntent, context?: Context) => Promise<
     { ok: true; binding?: ImageRenderIntent["resolvedLora"] } | { ok: false; details?: Details }
@@ -176,9 +180,14 @@ export function createImageSystem<Details = never, Context = never>(options: Ima
     if (!imageRunReportSchema.shape.runId.safeParse(runId).data) return failRun(report, start, "image.run_id_invalid");
     const binding = options.providers.get(provider);
     if (!binding || binding.accepts?.(endpoint) === false) return failRun(report, start, "image.endpoint_unavailable");
-    if (operation !== profile.operation || !profile.enabled || profile.imageModelId !== model.id ||
-      !profileEligibility(profile, model).ok) {
+    if (!profile.enabled || profile.imageModelId !== model.id || !profileEligibility(profile, model).ok) {
       return failRun(report, start, "image.operation_unsupported");
+    }
+    if (operation !== profile.operation) {
+      const supported = (operation === "generate" && model.canGenerate) || (operation === "edit" && model.canEdit);
+      if (!supported || options.allowsOperationOverride?.(endpoint, operation) !== true) {
+        return failRun(report, start, "image.operation_unsupported");
+      }
     }
     const requiresReceipt = binding.requiresReceipt?.(endpoint) === true;
     if (mode === "run" && requiresReceipt && !options.recordReceipt) return failRun(report, start, "image.receipt_required");
@@ -241,7 +250,7 @@ export function createImageSystem<Details = never, Context = never>(options: Ima
     };
     if (plan.dropped.length) report.diagnostics.push(runDiagnostic("image.references_trimmed"));
     if (plan.referencesRenumbered) report.diagnostics.push(runDiagnostic("image.references_renumbered"));
-    return { ok: true, runId, render: { endpoint: plannedEndpoint, intent, plan, seed }, report, binding, requiresReceipt };
+    return { ok: true, runId, render: { endpoint: plannedEndpoint, operation, intent, plan, seed }, report, binding, requiresReceipt };
   }
 
   async function dispatchImage(

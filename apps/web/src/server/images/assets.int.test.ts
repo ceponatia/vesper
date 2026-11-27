@@ -639,8 +639,9 @@ describe.skipIf(!ready)("demo-mode pipelines (AI_FAKE=1)", () => {
     const remaining = await db()
       .select({ id: images.id })
       .from(images)
-      .where(and(eq(images.entityKind, "item"), eq(images.entityId, item.id)));
-    expect(remaining.map((r) => r.id)).toEqual([secondId]); // single image per entity
+      .where(and(eq(images.ownerId, userId), eq(images.entityKind, "item"), eq(images.entityId, item.id)));
+    expect(remaining.map((r) => r.id)).toEqual([secondId]); // single image per owned entity
+    expect(await imageRow(foreignId)).toMatchObject({ ownerId: otherOwner, status: "failed" });
     expect(await readImageBytes(first)).toBeNull();
     expect(runModel).toHaveBeenCalledTimes(2);
   });

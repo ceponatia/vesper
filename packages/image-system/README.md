@@ -24,6 +24,14 @@ transport can serve a generic endpoint without an adapter. The image system
 dispatches to one binding and leaves provider budgets and transport mechanics
 with that binding.
 
+By default the request operation must match the endpoint profile's operation.
+A host that routes individual attempts can configure `allowsOperationOverride`
+to approve a specific endpoint and requested operation. The profile must still
+be enabled, bound to the endpoint's model, and eligible for its saved operation.
+The model must support the requested input shape. The planner uses the saved
+profile. The provider binding, report, and edit reference check use the
+requested operation.
+
 `previewImage` uses the same planner as `runImage`. It reads configuration and
 can resolve a LoRA through the host's read-only resolver. It performs zero
 provider submissions and zero receipt writes. A failure returns the same

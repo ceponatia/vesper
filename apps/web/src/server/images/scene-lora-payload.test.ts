@@ -140,6 +140,22 @@ describe("a scene render carrying a resolved LoRA", () => {
     });
   });
 
+  it("sends the edit rung on an alternate model eligible for the saved generate profile", async () => {
+    const selected: ResolvedImageProfile = {
+      model: { ...intimateProfile.model, canGenerate: true, editKind: "none" },
+      profile: { ...intimateProfile.profile, operation: "generate" },
+    };
+    await renderResolvedScene(loraInput({ profile: selected }));
+
+    expect(mockTransport).toHaveBeenCalledTimes(1);
+    expect(mockTransport.mock.calls[0]?.[0]).toMatchObject({
+      model: selected.model,
+      referenceRoles: ["identity", "identity"],
+      dimensionFacts: { operation: "generate" },
+      controlInput: { lora_weights: binding.locator },
+    });
+  });
+
   it("keeps it on the fallback rung — the chain is one model's ladder", async () => {
     mockTransport
       .mockResolvedValueOnce({ ok: false, error: "multi boom" })

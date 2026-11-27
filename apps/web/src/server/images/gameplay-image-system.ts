@@ -62,6 +62,7 @@ const gameplayImageSystem = createImageSystem<GameplayDetails, GameplayContext>(
   // The existing registry transport still owns provider routing and refusals.
   providers: new Map(registryProviders.map((provider) => [provider, transport])),
   safetyCheckerDisabled: () => disableSafetyChecker(),
+  allowsOperationOverride: (endpoint) => endpoint.profile.profile.task === "scene",
   async resolveLora(intent, context) {
     try {
       const prepared = await prepareImageIntentLora(
@@ -89,9 +90,12 @@ export async function runGameplayImage(
     runId,
     endpoint: {
       provider,
-      // The operation comes from the lane. Scene settings can also be paired
-      // with an already approved model by the intimate route.
-      profile: { model, profile: { ...profile, operation, imageModelId: model.id } },
+      // The intimate route can approve a different model for the saved scene
+      // settings. Keep those settings' operation for eligibility and planning.
+      profile: {
+        model,
+        profile: { ...profile, imageModelId: model.id, operation: profile.task === "scene" ? profile.operation : operation },
+      },
       ...(provider === "civitai" && model.probedVersionId ? { revision: model.probedVersionId } : {}),
     },
     operation,

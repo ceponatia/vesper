@@ -51,10 +51,7 @@ vi.mock("./model-profiles", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./model-profiles")>();
   return { ...actual, resolveImageProfileForTask: vi.fn() };
 });
-vi.mock("./render-intent", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./render-intent")>();
-  return { ...actual, renderImageIntent: vi.fn() };
-});
+vi.mock("./gameplay-image-system", () => ({ runGameplayImage: vi.fn() }));
 vi.mock("./portrait-image-system", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./portrait-image-system")>();
   return { ...actual, runPortraitEdit: vi.fn() };
@@ -81,7 +78,7 @@ import { readImageBytes, type ImageRow } from "./asset-storage";
 import { ImageProduceError, runImagePipeline, type ImagePipelineOptions } from "./assets";
 import { identityPackRenderReferences, type IdentityPackRenderReferencesResult } from "./identity-pack-consume";
 import { resolveImageProfileForTask } from "./model-profiles";
-import { renderImageIntent } from "./render-intent";
+import { runGameplayImage } from "./gameplay-image-system";
 import { runPortraitEdit } from "./portrait-image-system";
 import { composeSceneSpec, renderResolvedScene, type RenderResolvedSceneInput } from "./scene";
 import {
@@ -97,7 +94,7 @@ import { renderCharacterSceneImage } from "./character-scene";
 import { IMAGE_CHARACTER_PROMPT_NON_ADULT_EXPOSED } from "./character-prompt-program";
 
 const mockConsume = vi.mocked(identityPackRenderReferences);
-const mockIntent = vi.mocked(renderImageIntent);
+const mockIntent = vi.mocked(runGameplayImage);
 const mockPortraitEdit = vi.mocked(runPortraitEdit);
 const mockPipeline = vi.mocked(runImagePipeline);
 const mockResolve = vi.mocked(resolveImageProfileForTask);
@@ -270,7 +267,7 @@ describe("chat_look lane", () => {
 
     expect(await run()).toBe("imgnew");
     expect(vi.mocked(db)).not.toHaveBeenCalled(); // no direct avatar row read
-    const intent = mockIntent.mock.calls[0]?.[0];
+    const intent = mockIntent.mock.calls[0]?.[1];
     expect(intent?.references.map((ref) => ref.buffer)).toEqual([packBuffer]);
     const meta = pipelineCalls[0]?.asset.meta;
     expect(meta?.lookKey).toBe("key1");
@@ -342,7 +339,7 @@ describe("chat_look lane", () => {
         ok: false,
         error: "Civitai output download failed (civitai_output_too_large; retry=never)",
         attempt,
-      } as unknown as Awaited<ReturnType<typeof renderImageIntent>>,
+      } as unknown as Awaited<ReturnType<typeof runGameplayImage>>,
     );
     let thrown: unknown;
     mockPipeline.mockImplementation(async (opts) => {
@@ -381,7 +378,7 @@ describe("chat_place lane", () => {
         ok: false,
         error: "Civitai output download failed (civitai_output_undelivered; retry=reconcile)",
         attempt,
-      } as unknown as Awaited<ReturnType<typeof renderImageIntent>>,
+      } as unknown as Awaited<ReturnType<typeof runGameplayImage>>,
     );
     let thrown: unknown;
     mockPipeline.mockImplementation(async (opts) => {

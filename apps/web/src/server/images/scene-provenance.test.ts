@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import {
@@ -12,6 +12,7 @@ import {
   type SceneVisualReference,
 } from "@vesper/image-core";
 import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
+import { createReplicateClient, DEFAULT_PREDICTION_TIMEOUT_MS } from "@vesper/image-replicate";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import { appearanceRevisionOf } from "@/contracts/images/appearance-revision";
 import {
@@ -44,7 +45,7 @@ import {
 
 vi.mock("../ai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../ai")>();
-  return { ...actual, isDemoMode: vi.fn() };
+  return { ...actual, isDemoMode: vi.fn(), replicateClient: vi.fn() };
 });
 vi.mock("../db", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../db")>();
@@ -63,7 +64,7 @@ vi.mock("@/server/log", () => ({
   logDiagnostics: vi.fn(),
 }));
 
-import { CIVITAI_QWEN_IMAGE_21_VERSION_ID, isDemoMode, recordPaidRenderOutput } from "../ai";
+import { CIVITAI_QWEN_IMAGE_21_VERSION_ID, isDemoMode, recordPaidRenderOutput, replicateClient } from "../ai";
 import { db } from "../db";
 import { runImagePipeline, type ImagePipelineOptions, type ImageProduceResult } from "./assets";
 import { RENDER_ATTEMPT_META_KEY, type ImageRow } from "./asset-storage";
@@ -202,6 +203,10 @@ beforeEach(() => {
     const produced = await opts.produce({ id: "img1" } as unknown as ImageRow);
     return { imageId: "img1", status: produced.ok ? "ready" : "failed" };
   });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("renderResolvedScene identity provenance", () => {
@@ -402,6 +407,45 @@ describe("renderResolvedScene identity provenance", () => {
         undeliveredOutputId: failure.undeliveredOutputId,
       });
     }
+  });
+
+  it.each([
+    { acknowledgement: "a dropped connection", post: () => Promise.reject(new TypeError("fetch failed")) },
+    { acknowledgement: "HTTP 503", post: () => Promise.resolve(new Response("temporarily unavailable", { status: 503 })) },
+  ])("submits once and marks the scene failure after $acknowledgement", async ({ post }) => {
+    const sink = new DiagnosticCollector();
+    const actual = await vi.importActual<typeof import("./models")>("./models");
+    mockTransport.mockImplementation(actual.renderWithModel);
+    vi.mocked(replicateClient).mockReturnValue(createReplicateClient({
+      apiToken: "test-token",
+      safetyCheckerDisabled: true,
+      predictionTimeoutMs: DEFAULT_PREDICTION_TIMEOUT_MS,
+    }));
+    const fetch = vi.fn(post);
+    vi.stubGlobal("fetch", fetch);
+    let produced: ImageProduceResult | undefined;
+    mockPipeline.mockImplementation(async (opts) => {
+      pipelineCalls.push(opts);
+      produced = await opts.produce({ id: "img1" } as unknown as ImageRow);
+      return { imageId: "img1", status: produced.ok ? "ready" : "failed" };
+    });
+
+    await renderResolvedScene(baseInput({
+      profile: { ...profile, model: { ...profile.model, referenceTransport: "data_url" } },
+      sink,
+    }));
+
+    expect(pipelineCalls[0]?.asset.meta?.[RENDER_ATTEMPT_META_KEY]).toBe("multi_edit");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/predictions$/), expect.objectContaining({ method: "POST" }));
+    expect(sink.items.map(({ code }) => code)).toContain("images.scene_render.submit_unconfirmed");
+    expect(sink.items.map(({ code }) => code)).not.toContain("images.scene_render.retry");
+    expect(sink.items.map(({ code }) => code)).not.toContain("images.scene_render.provider_fallback");
+    expect(produced).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("Replicate did not confirm"),
+      meta: { sceneSubmissionUnconfirmed: true, render: { predictionId: null } },
+    });
   });
 
   it("an exhausted chain still records the LAST rung's attempt on the failed row", async () => {

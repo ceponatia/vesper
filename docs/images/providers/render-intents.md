@@ -36,6 +36,11 @@ references. A scene rung supplies its compiled program's send list. The gameplay
 resolves LoRA settings and executes the shared plan through the existing transport under the
 production budget. Scene fallback and retry stay with the scene executor.
 
+The scene lane supplies the rung's operation separately from the saved profile's operation.
+The saved settings govern profile eligibility and compilation, including when the app approves
+an alternate scene model for those settings. The image system checks the selected model's input
+capability and uses the rung's operation for edit reference checks and reporting.
+
 Gameplay stores the transport's existing attempt record on the asset and uses its failure
 details for the lane's established diagnostics. The image-system result stays on the server.
 Native Civitai gameplay renders use the pending-row recorder at the transport's existing
