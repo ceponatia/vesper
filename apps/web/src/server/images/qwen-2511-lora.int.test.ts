@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { imageLoraSchema, imageModelSchema } from "@vesper/image-core";
+import { imageLoraSchema } from "@vesper/image-system/catalog";
+import { imageModelSchema } from "@vesper/image-system";
 import { endTestPool, probeIntegrationDb } from "@/server/test-support";
 import { db, imageLoras, imageModels } from "../db";
 

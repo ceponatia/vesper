@@ -1,4 +1,4 @@
-import { IMAGE_LORA_MAX_SCALE, IMAGE_LORA_MIN_SCALE } from "@vesper/image-core";
+import { IMAGE_LORA_MAX_SCALE, IMAGE_LORA_MIN_SCALE } from "@vesper/image-system/catalog";
 import { z } from "zod";
 import { sdRecipeIdSchema } from "../recipes/sd-recipes";
 
@@ -18,14 +18,14 @@ import { sdRecipeIdSchema } from "../recipes/sd-recipes";
  *
  * **The field names are snake_case on purpose.** They are the vocabulary
  * Vesper's existing Replicate capability probe already reads, so the deployment
- * registers as an ordinary `image_models` row and its inputs bind to image-core
+ * registers as an ordinary `image_models` row and its inputs bind to image-system
  * controls with no Stable Diffusion special case anywhere in the render path.
  * This is the one place in the package where an external naming convention wins
  * over the repository's.
  *
  * **This schema is a seam, not a transport.** It says what the model accepts;
  * it does not build a request, upload a file, or call anything. Transport stays
- * in the application and `@vesper/image-replicate`, which this package may not
+ * in the application and `the image-system Replicate transport`, which this package may not
  * import — the two are peers, and the application is where they meet.
  *
  * It is written down here, before the model exists, so Stage 2 has a target to
@@ -46,7 +46,7 @@ export const sdxlCharacterRenderInputSchema = z.object({
   negative_prompt: z.string().optional(),
   /** The identity anchor for PuLID-style conditioning (layer 3). */
   reference_image: referenceImage.optional(),
-  /** Structural control maps, in image-core's `pose`/`depth` reference roles. */
+  /** Structural control maps, in the shared `pose`/`depth` reference roles. */
   pose_image: referenceImage.optional(),
   depth_image: referenceImage.optional(),
   /** Inpainting inputs: repair, not the normal route for changing authored state. */

@@ -4,7 +4,7 @@ import type {
   ImageSourceRef,
   ImageWorldFact,
   SceneCaptureMode,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
 import type { VisualSceneLightingBand } from "@/contracts";
 import type { AttributeValue } from "@/contracts/attributes/value";
 import type { CharacterCameraAssemblyInput } from "@/contracts/images/character-digest";
@@ -53,7 +53,7 @@ import {
  *    `eye_level` is what "no evidence moved the camera" resolves to, so a shot
  *    that resolved it says nothing about where the lens is — exactly as the
  *    retired prose builder emitted no shot line for it. The suppression lives
- *    HERE and only here: `image-core` must never synthesize a camera from
+ *    HERE and only here: image-system must never synthesize a camera from
  *    absence, because a compiler-side default would silently assert a front-on
  *    waist-up frame on every scene the fiction never framed.
  * 2. **An absent capture decision means FIRST PERSON, not third.** In this lane

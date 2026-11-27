@@ -8,11 +8,10 @@ import {
   IDENTITY_PACK_DERIVATION_VERSION,
   IDENTITY_PACK_POLICY_VERSION,
   IDENTITY_PACK_SCHEMA_VERSION,
-  type IdentityFaceDetector,
   type ImageIdentityPackWarningCode,
   INTRINSIC_POLICY_V1,
-  setIdentityFaceDetectorForTesting,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
+import { type IdentityFaceDetector, setIdentityFaceDetectorForTesting } from "@vesper/image-system/server";
 import {
   endTestPool,
   probeIntegrationDb,

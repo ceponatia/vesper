@@ -7,7 +7,7 @@ import {
   parseImageNegativePackManifest,
   parseImagePositivePackManifest,
   registeredImagePromptBindings,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
 import { describe, expect, it } from "vitest";
 import {
   qwenImageEdit2511Bindings,

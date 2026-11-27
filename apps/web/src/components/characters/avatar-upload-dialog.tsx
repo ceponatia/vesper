@@ -12,7 +12,7 @@ import {
   MAX_ZOOM,
   MIN_ZOOM,
   type Offset,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Slider } from "@/components/ui/slider";

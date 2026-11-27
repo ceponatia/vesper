@@ -3,11 +3,13 @@ import {
   imageModelProfileSchema,
   imageModelSchema,
   imageReferencePolicySchema,
-  type EvaluateIdentityPackResult,
-  type IdentityReferenceCandidate,
-  type IdentityReferenceProvenance,
   type ResolvedImageProfile,
-} from "@vesper/image-core";
+} from "@vesper/image-system";
+import type {
+  EvaluateIdentityPackResult,
+  IdentityReferenceCandidate,
+  IdentityReferenceProvenance,
+} from "@vesper/image-system/identity";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import { identityCandidateFixture as candidate, identityProvenanceFixture as record } from "@/server/test-support";
 

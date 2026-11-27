@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
-import { imageModelSchema, type ImageModel } from "@vesper/image-core";
-import { CIVITAI_FLUX2_KLEIN4B_SLUG } from "@vesper/image-models";
-import type { ReplicateClient, ReplicateImageResult } from "@vesper/image-replicate";
+import { imageModelSchema, type ImageModel } from "@vesper/image-system";
+import { CIVITAI_FLUX2_KLEIN4B_SLUG } from "@vesper/image-system/catalog";
+import type { ReplicateClient, ReplicateImageResult } from "@vesper/image-system/server/replicate";
 
 /**
  * PROTECTS: the lab's "direct" probe (`runRealLabRender`, reached through

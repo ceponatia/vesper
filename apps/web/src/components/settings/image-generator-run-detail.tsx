@@ -2,12 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import { z } from "zod";
-import {
-  isUndisclosedProviderVersion,
-  providerVersionsDisagree,
-  type ImageModel,
-  type ImageRenderControls,
-} from "@vesper/image-core";
+import { isUndisclosedProviderVersion, providerVersionsDisagree } from "@vesper/image-system/catalog";
+import type { ImageModel, ImageRenderControls } from "@vesper/image-system";
 import type { ImageGeneratorRun } from "@/contracts/images/image-generator";
 import {
   type ImageGeneratorRunOutput,
@@ -48,7 +44,7 @@ import { imageModelLabelForSlug } from "@/lib/image-model-option-label";
  *
  * The final prompt is shown ONLY when it differs from the authored prompt: the
  * only layer allowed to rewrite it is the model family's own dialect, applied
- * by the adapter the render was compiled against (`@vesper/image-models`,
+ * by the adapter the render was compiled against (the image-system model registry,
  * injected app-side), so identical text is the common case and a second copy of
  * it would bury the one time the dialect actually changed something.
  *

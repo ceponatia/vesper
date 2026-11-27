@@ -1,15 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import {
-  controlReferenceTransport,
-  faceRepairInstruction,
-  parseImageWorldStateProvenance,
-  referenceCapacity,
-  type IdentityReferenceProvenance,
-  type IdentityReferenceStrategy,
-  type ImageModel,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
+import { controlReferenceTransport } from "@vesper/image-system/server";
+import { faceRepairInstruction, parseImageWorldStateProvenance } from "@vesper/image-system/authoring";
+import { referenceCapacity } from "@vesper/image-system/catalog";
+import type { IdentityReferenceProvenance, IdentityReferenceStrategy } from "@vesper/image-system/identity";
+import type { ImageModel, ResolvedImageProfile } from "@vesper/image-system";
 import type {
   FaceRepairMethod,
   FaceRepairSubjectCheck,
@@ -34,9 +29,9 @@ import { getIdentityPackForOwner } from "./identity-pack-read";
  * database connection.
  *
  * The repair instruction itself (`faceRepairInstruction`) is not authored
- * here: a numbered slot label like "Image 2" is `packages/image-core`'s to
+ * here: a numbered slot label like "Image 2" is `packages/image-system`'s to
  * write (`scripts/image-reference-numbering.test.ts`'s census forbids a new
- * one under `server/images`), so it is imported from `@vesper/image-core`,
+ * one under `server/images`), so it is imported from `@vesper/image-system`,
  * beside that package's other numbered-reference instruction compilers.
  *
  * The route (`apps/web/src/app/api/admin/self/face-repair/route.ts`) is the
@@ -227,7 +222,7 @@ export function planFaceRepair(input: PlanFaceRepairInput): PlanFaceRepairResult
  * **Why `render_contract` reads `meta.worldState.subjectRefs` rather than the
  * compiled prompt program's `operation.subject_count` claim.** The claim id
  * `operation.subject_count` is pushed onto every render's `positiveClaimIds`
- * UNCONDITIONALLY (`packages/image-core/src/prompt-program/positive-claims.ts`)
+ * UNCONDITIONALLY (`packages/image-system/src/core/prompt-program/positive-claims.ts`)
  * — its bare presence cannot distinguish a solo portrait from a two-person
  * scene, because the claim's VALUE (the actual count) is never persisted, only
  * its id. `meta.worldState.subjectRefs` is produced by the same digest compile
@@ -420,7 +415,7 @@ export interface BuildFaceRepairRunRequestInput {
  * (the picture to repair) as the first primary reference under the neutral
  * `reference` role, the identity references after it under the `identity`
  * role in plan order, `faceRepairInstruction`'s numbered instruction (imported
- * from `@vesper/image-core`, above) as the whole prompt, one image, and the
+ * from `@vesper/image-system`, above) as the whole prompt, one image, and the
  * `purpose` bag the run's meta persists for provenance and for the admin UI's
  * repair-run filter.
  */

@@ -10,16 +10,15 @@ import {
   type ImageIdentityPackTrialResult,
   imageIdentityPackTrialResultSchema,
   type ImageIdentityPackTrialRunSummary,
-  type ImageModelProfile,
-  pairTrialCells,
-  type ProfileRenderPlan,
   type TrialCellCounts,
   type TrialCellStatus,
   type TrialPairableCell,
   type TrialRenderedCombo,
   type TrialRunStatus,
   type TrialVerdict,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
+import type { ImageModelProfile } from "@vesper/image-system";
+import { pairTrialCells, type ProfileRenderPlan } from "@vesper/image-system/server";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import {
   db,
@@ -39,7 +38,7 @@ import { profileRenderControlsHash, sha256Hex } from "./render-fingerprint";
  * aggregate the grades, and record per-(profile, strategy) verdicts. Everything
  * pure — the cartesian planner, the pairing rule, the unblinding flip, the
  * aggregation math — lives in
- * `packages/image-core/src/identity/identity-pack-trial-planning.ts`; this service owns persistence, the
+ * `packages/image-system/src/core/identity/identity-pack-trial-planning.ts`; this service owns persistence, the
  * pack/profile resolution at planning time, and the provider call.
  *
  * This module is the service's leaf — keys and hashes, the row/refusal layer,

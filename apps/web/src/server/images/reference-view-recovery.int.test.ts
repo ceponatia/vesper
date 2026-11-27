@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
+import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
 import {
   emptyCharacterProfile,
   referenceViewUpstream,

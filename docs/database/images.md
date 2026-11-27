@@ -27,7 +27,7 @@ the two admin bench run records.
   featured — the authoritative, queryable record the Gallery reads, superseding
   `images.meta.references`. `SceneVisualReference` is the render-input superset and
   `SceneReference` the Gallery projection
-  (`packages/image-core/src/references/scene-reference.ts`).
+  (`packages/image-system/src/core/references/scene-reference.ts`).
 
 ## Model registry and profiles
 

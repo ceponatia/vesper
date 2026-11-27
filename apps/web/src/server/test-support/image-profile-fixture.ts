@@ -2,9 +2,9 @@ import {
   imageModelProfileSchema,
   imageModelSchema,
   type ImageProfileTask,
-  type ImagePromptStrategy,
   type ResolvedImageProfile,
-} from "@vesper/image-core";
+} from "@vesper/image-system";
+import type { ImagePromptStrategy } from "@vesper/image-system/catalog";
 
 /**
  * One resolved image profile for a lane test, pinned to exactly the

@@ -47,7 +47,7 @@ two ways, named by `evidence.basis`:
   (the pre-crop ratio the render expected) and `shape.crop.targetRatio` (the ratio the crop
   reached) — exact only when the provider actually returned the aspect it was expected to.
 
-`CROP_LOSS_ADVISORY_FRACTION = 0.15` (`packages/image-core/src/quality/render-advisories.ts`)
+`CROP_LOSS_ADVISORY_FRACTION = 0.15` (`packages/image-system/src/core/quality/render-advisories.ts`)
 applies to either basis. An 832×1216 model default trimmed to 3:4 removes ≈0.088 of the frame on
 either basis and does not trigger — an ordinary aspect-ratio correction, not a loss. A render whose
 real pre-crop pixels are square and gets trimmed to 3:4 removes exactly 0.25 and does trigger. The
@@ -79,7 +79,7 @@ buffer (the transport returned bytes `sharp` cannot read) reports the `images.ad
 diagnostic and attaches nothing — it never fails the render.
 
 Both signals are versioned together under `RENDER_ADVISORY_VERSION = 1`
-(`packages/image-core/src/quality/render-advisories.ts`); a threshold change bumps that constant.
+(`packages/image-system/src/core/quality/render-advisories.ts`); a threshold change bumps that constant.
 
 ## The deferred candidate: face count
 
@@ -87,7 +87,7 @@ Duplicated faces and extra people are the failure with the most recorded evidenc
 codebase — the `single_subject_integrity` negative block, the `character_duplicated` lab verdict,
 the identity pack's `ambiguous_faces` rule. Vesper measures no face-count signal for it: the
 production identity detector is a deliberate null seam
-(`packages/image-core/src/identity/identity-pack-detector.ts`, a privacy stance), and the only
+(`packages/image-system/src/core/identity/identity-pack-detector.ts`, a privacy stance), and the only
 image-understanding path in this codebase is an OpenRouter VLM call that sends the image
 off-machine and needs its own review before it can feed an advisory.
 

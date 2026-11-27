@@ -36,7 +36,7 @@ same twelve-member `aspect_ratio` enum, the same `output_format` / `output_quali
 `output_megapixels` trio, the same `seed`, the same `disable_safety_checker`, and the same
 array-of-URIs output.
 
-The `@vesper/image-models` adapter registry keys on the **exact base slug**, so nothing about
+The adapter registry keys on the **exact base slug**, so nothing about
 this endpoint is inherited from its siblings by prefix.
 
 ## Not the 9B siblings

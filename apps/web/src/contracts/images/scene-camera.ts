@@ -7,7 +7,7 @@ import {
   type SceneFaceVisibility,
   type SceneShotDistanceId,
   type SceneSubjectOrientationId,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
 
 /**
  * The **camera vocabulary** for scene images.
@@ -44,7 +44,7 @@ import {
  *
  * ## What this file no longer declares
  *
- * The three id unions and the shot triple they compose are `@vesper/image-core`'s, and they
+ * The three id unions and the shot triple they compose are `@vesper/image-system`'s, and they
  * are re-exported below under the names every call site already uses. A camera id is protocol
  * — the registry names a shot and the compiler reasons over it — so declaring it twice would
  * let the two sides disagree while both kept compiling. Everything a phrase, a hint or an

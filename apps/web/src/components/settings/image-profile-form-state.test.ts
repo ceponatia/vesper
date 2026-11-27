@@ -1,4 +1,4 @@
-import { imageControlDefaultsSchema, type ImageControlDefaults } from "@vesper/image-core";
+import { imageControlDefaultsSchema, type ImageControlDefaults } from "@vesper/image-system/catalog";
 import { describe, expect, it } from "vitest";
 import {
   imageProfileControlDefaults,

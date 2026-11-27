@@ -47,20 +47,8 @@ See [docs/getting-started.md](docs/getting-started.md) for the full prerequisite
 
 ## Repository layout
 
-- `apps/web`: the Next.js application: routes, UI, database, engine, and the Vesper-specific image layer.
-- `packages/contracts`: shared foundation, the diagnostic contract every workspace reports through, and the defensive parser trust boundaries read with.
-- `packages/image-core`: provider-neutral image engine: model capabilities, profiles, render intent, references, identity packs, lab recipes, failure classification.
-- `packages/image-models`: model-family adapters: the semantic feature vocabulary, the adapter composer, per-family prompt dialects and execution hints, and the adapter registry.
-- `packages/image-replicate`: server-only Replicate transport: predictions, file uploads, output download, schema probing.
-- `packages/image-sd`: Stable Diffusion implementation layer: versioned SD recipes, the Vesper-owned renderer input contract, training manifests, and evaluation fixtures.
-- `packages/simulation-core`: the simulation domain: event/command contracts, identity derivation, the deterministic scheduler, and the pure kernels every projector and store replays through.
-- `packages/text-models`: text-model adapters: the semantic sampling vocabulary, per-host wire dialects, the adapter composer, execution hints, and the adapter registry.
-- `scripts/`: database, migration, and seed scripts; evals; simulation errands; maintenance helpers.
-- `drizzle/`: generated SQL migrations (committed).
-- `docs/`: architecture, setup, and system reference documentation.
-- `docker/`: the local Postgres/pgvector image used by `docker compose up -d postgres`.
-- `tools/`: standalone development tools (e.g. the image lab).
-- `.agents/skills/` and `.codex/`: project skills, roles, and hooks. See [AGENTS.md](AGENTS.md).
+See the [workspace map](docs/architecture.md#directory-layout) for application,
+package, tooling, and deployment ownership.
 
 ## Development notes
 

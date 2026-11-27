@@ -1,12 +1,11 @@
 import { eq } from "drizzle-orm";
+import { aggregateTrialGrades, pairTrialCells, unblindTrialPairGrade } from "@vesper/image-system/server";
 import {
-  aggregateTrialGrades,
   IDENTITY_PACK_POLICY_VERSION,
   type IdentityReferenceStrategy,
   type ImageIdentityPackTrialGradeRequest,
   type ImageIdentityPackTrialReviewPairWire,
   type ImageIdentityPackTrialSummaryWire,
-  pairTrialCells,
   trialCellComboSchema,
   type TrialCellCounts,
   type TrialCellPair,
@@ -16,8 +15,7 @@ import {
   type TrialRunStatus,
   type TrialVerdict,
   type TrialVerdictValue,
-  unblindTrialPairGrade,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { newId } from "@/lib/ids";
 import { db, imageIdentityPackTrialGrades, imageIdentityPackTrialVerdicts } from "../db";

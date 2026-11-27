@@ -1,17 +1,17 @@
-import { imageIdentityPackQualitySchema, imageIdentityPackV1Schema } from "@vesper/image-core";
+import { imageIdentityPackQualitySchema, imageIdentityPackV1Schema } from "@vesper/image-system/identity";
 import { describe, expect, it } from "vitest";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import { parseOr } from "@/lib/parse";
 
 /**
- * Identity-pack schemas live in `@vesper/image-core`; `parseOr` and the
+ * Identity-pack schemas live in `@vesper/image-system`; `parseOr` and the
  * diagnostic collector are the shared foundation, reached through the
  * application's own barrels (docs/resilience.md §1). These cases sit on the seam
  * between them: a malformed jsonb column degrades to null with a diagnostic
  * instead of throwing into a render route.
  *
  * They are here rather than in a package because the trust boundary is the
- * APPLICATION's — this is a database column, and `image-core` deliberately owns
+ * APPLICATION's — this is a database column, and image-system deliberately owns
  * no boundary parsing.
  */
 

@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  IMAGE_PROMPT_PROGRAM_META_KEY,
-  IMAGE_WORLD_STATE_META_KEY,
-  pinnedImageModelVersion,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
+import { IMAGE_PROMPT_PROGRAM_META_KEY, IMAGE_WORLD_STATE_META_KEY } from "@vesper/image-system/authoring";
+import { pinnedImageModelVersion } from "@vesper/image-system/catalog";
+import type { ResolvedImageProfile } from "@vesper/image-system";
 import { FULLY_COVERED } from "@/contracts";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import type { CharacterProfile } from "@/contracts/world/profile";
@@ -296,7 +293,7 @@ describe("generateAvatar program wiring", () => {
     // The refused attempt still records WHICH visual moment it refused over.
     expect(opts?.asset.meta?.visualState).toMatchObject({ scopeKey: "standalone_character:chr-1" });
     expect(vi.mocked(executeImageRenderPlan)).not.toHaveBeenCalled();
-    // The compile's own refusal code (image-core `compile-program.ts`).
+    // The compile's own refusal code (image-system’s `compile-program.ts`).
     expectDiagnostic(sink, "image_prompt_program.missing_required_fact");
   });
 

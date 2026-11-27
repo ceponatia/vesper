@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import { AVATAR_HEIGHT, AVATAR_WIDTH } from "@vesper/image-core";
+import { AVATAR_HEIGHT, AVATAR_WIDTH } from "@vesper/image-system/identity";
 import type { BodyReferenceSlot, BodyReferenceTag } from "@/contracts";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { log } from "@/server/log";

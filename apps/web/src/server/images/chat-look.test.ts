@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  IMAGE_PROMPT_PROGRAM_META_KEY,
-  parseImagePromptProgramProvenance,
-  type ImageRenderReference,
-} from "@vesper/image-core";
+import { IMAGE_PROMPT_PROGRAM_META_KEY, parseImagePromptProgramProvenance } from "@vesper/image-system/authoring";
+import type { ImageRenderReference } from "@vesper/image-system";
 import {
   emptyGarmentCueState,
   visualStateGarmentFixture,

@@ -3,7 +3,7 @@ import {
   identityPackAdminOverrideRequestSchema,
   type IdentityPackAdminRevision,
   type IdentityPackNormalizedCropWire,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import { jsonError, readBody } from "@/server/api";
 import { saveManualIdentityCrop, type ManualIdentityCropInput } from "@/server/images";
 // The pack-write response vocabulary, imported rather than restated: a stale

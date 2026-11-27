@@ -4,7 +4,7 @@ import { classifyImageFailure, isBillingFailure } from "./image-providers";
 
 /**
  * The adapter's whole job is getting the REAL message out of a thrown value
- * before the pure classifier (`@vesper/image-core`) reads it — the case a plain
+ * before the pure classifier (`@vesper/image-system`) reads it — the case a plain
  * `error.message` loses. The classification rules themselves are covered in the
  * package (`provider-interface/failures.test.ts`); what is tested here is that a
  * thrown AI-SDK error still reaches them intact.

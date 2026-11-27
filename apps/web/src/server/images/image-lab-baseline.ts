@@ -1,11 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
-import {
-  IMAGE_TARGET_ASPECT,
-  type ImageProfileTask,
-  type ImageRenderIntent,
-  type ImageRenderReference,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
+import { IMAGE_TARGET_ASPECT } from "@vesper/image-system/catalog";
+import type { ImageProfileTask, ImageRenderReference, ResolvedImageProfile } from "@vesper/image-system";
+import type { ImageRenderIntent } from "@vesper/image-system/server";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { characterChats, characters, db, imageLabExperiments, images } from "../db";
 import { previewLabImage } from "./evaluation-image-system";

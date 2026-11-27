@@ -6,9 +6,9 @@ somebody wrote for it. It builds a **world digest**, compiles that digest into
 **positive claims** and **negative constraints**, reconciles the two, and lets the
 endpoint's **dialect** decide how each piece is said.
 
-The layer lives in `packages/image-core/src/prompt-program/`. The application
+The layer lives in `packages/image-system/src/core/prompt-program/`. The application
 owns projection — turning a Vesper item, location or character into digest facts —
-because only it knows what a garment or an ambient blob is. `@vesper/image-core`
+because only it knows what a garment or an ambient blob is. `@vesper/image-system`
 owns everything after that.
 
 A lane is on the prompt-program path when its resolved model and task have an
@@ -128,15 +128,14 @@ hair at all. It is not `identity`: hidden hair is not who the person is.
 
 A chat scene is planned in the application and compiled here, so the two need a
 vocabulary belonging to neither a registry nor a dialect.
-`packages/image-core/src/scene-ir/` is it: the closed staging, capture-mode,
+`packages/image-system/src/core/scene-ir/` is it: the closed staging, capture-mode,
 camera, viewer-part and exposure-region vocabularies, the provider-neutral
 staging semantics, and the carrier for the registry's measured wording.
 
-| Layer                 | Owns                                                                            |
-| --------------------- | ------------------------------------------------------------------------------- |
-| `apps/web`            | the registries, scene planning, evidence gating, measured wording, the lowering |
-| `image-core/scene-ir` | the compiler-input vocabulary: ids, staging semantics, the surface-form carrier |
-| `image-core`          | compilation, the concept program, dialect wording, its own coarsened bands      |
+- The app owns registries, scene planning, evidence gating, measured wording,
+  and lowering into the compiler input.
+- The image-system scene vocabulary defines staging semantics and the shape of
+  measured wording. Prompt programs compile concepts and apply dialect wording.
 
 The application does not own an id merely because it owns the registry that
 decides when the id applies: the compiler owns the opcode, the application owns

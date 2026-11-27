@@ -1,4 +1,4 @@
-import { imageModelProfileSchema, imageModelSchema, type ImageModel, type ImageModelProfile } from "@vesper/image-core";
+import { imageModelProfileSchema, imageModelSchema, type ImageModel, type ImageModelProfile } from "@vesper/image-system";
 import { describe, expect, it } from "vitest";
 import { filterModelCatalog, summarizeModelCatalog } from "./image-model-catalog";
 

@@ -5,10 +5,8 @@ import {
   type IdentityReferenceCandidate,
   type IdentityReferenceProvenance,
   type ImageIdentityPackFailureCode,
-  type ImageRenderReference,
-  type ResolvedImageProfile,
-  type SceneReferenceSource,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
+import type { ImageRenderReference, ResolvedImageProfile, SceneReferenceSource } from "@vesper/image-system";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { readAppearanceRevision } from "@/contracts/images/appearance-revision";
 import { db, images } from "../db";

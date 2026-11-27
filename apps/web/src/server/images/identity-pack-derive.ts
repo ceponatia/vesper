@@ -10,7 +10,6 @@ import {
   IDENTITY_PACK_DERIVATION_VERSION,
   identityBlurScore,
   identityCropOutputSide,
-  identityFaceDetector,
   type ImageIdentityCropMethod,
   type ImageIdentityPackFailureCode,
   type ImageIdentityPackQuality,
@@ -21,7 +20,8 @@ import {
   type SourceDimensions,
   type SourcePixelCrop,
   validateIdentityCrop,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
+import { identityFaceDetector } from "@vesper/image-system/server";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { log } from "@/server/log";
 import { createImageAsset, failImage, saveImageBuffer, SHARP_DECODE_LIMITS } from "./asset-storage";

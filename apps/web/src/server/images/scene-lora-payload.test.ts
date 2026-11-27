@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { imageModelProfileSchema, imageModelSchema, type ResolvedImageProfile } from "@vesper/image-core";
+import { imageModelProfileSchema, imageModelSchema, type ResolvedImageProfile } from "@vesper/image-system";
 import { laneProbeCastSceneRender } from "@/server/test-support";
 
 /**

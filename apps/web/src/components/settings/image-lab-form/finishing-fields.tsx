@@ -3,7 +3,8 @@
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
-import type { ImageLabExperiment, ImageLora } from "@vesper/image-core";
+import type { ImageLabExperiment } from "@vesper/image-system/lab";
+import type { ImageLora } from "@vesper/image-system/catalog";
 import { Input } from "@/components/ui/input";
 import { imageLabExperimentKindLabel } from "../image-lab-copy";
 

@@ -12,7 +12,7 @@ survive, in what order, and on which provider field (`planIntentReferences`).
 ## The workspace split
 
 The path is split across the workspace boundary at exactly that line. Planning and profile
-compilation are `@vesper/image-core` (`planImageRender`, `compileProfileRenderPlan`): no
+compilation are `@vesper/image-system` (`planImageRender`, `compileProfileRenderPlan`): no
 database, no provider, no environment.
 
 The application half (`server/images/render-intent.ts`) resolves the LoRA binding against the
@@ -196,7 +196,7 @@ arise on this lane — there is nothing to go missing.
 
 ## Selection stays fail-visible
 
-`routeSceneAttempts` (`packages/image-core/src/provider-interface/attempts.ts`) orders one model's
+`routeSceneAttempts` (`packages/image-system/src/core/provider-interface/attempts.ts`) orders one model's
 degradation ladder — multi-reference edit → single-reference edit, with a bare-prompt generate
 rung only when no usable reference exists **and** the model can generate.
 

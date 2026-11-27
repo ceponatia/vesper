@@ -8,7 +8,7 @@ import {
   type ImageNegativePackVersion,
   type ImagePositivePackVersion,
   type ImagePromptEvidence,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
 import type { CharacterAppearanceAspect } from "@/contracts/images/character-adapter";
 
 /**
@@ -19,7 +19,7 @@ import type { CharacterAppearanceAspect } from "@/contracts/images/character-ada
  * intimate-scene route arrives here under the key the picker resolved (issue
  * #457) — see {@link EDIT_LANES}.
  *
- * CODE-owned exactly like the `packs-qwen-2512` seed in `@vesper/image-core`:
+ * CODE-owned exactly like the `packs-qwen-2512` seed in `@vesper/image-system`:
  * a pack that lives in code is its own known active version, its content hash
  * is computed the same way a stored row's would be, and moving it into a table
  * later is a migration that must reproduce the same hash.
@@ -46,7 +46,7 @@ const DIALECT_ID = "qwen_2511_delta_edit" as const;
  * restate those facts in text. Hair, build, wardrobe and pose stay
  * text-authoritative — this dialect's own identity-lock preserve clauses
  * (`QWEN_2511_SINGLE_REFERENCE_IDENTITY_LOCK` and its grouped/multi siblings,
- * `@vesper/image-models`) never claim them, and dropping them would remove
+ * the image-system model adapters) never claim them, and dropping them would remove
  * instructions the render contract deliberately expects. Declared here,
  * beside this endpoint's other reviewed evidence, rather than in the seam that
  * applies it (`character-prompt-program.ts`) or in `ImageModelAdapter`, which

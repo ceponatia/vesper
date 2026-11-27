@@ -6,7 +6,7 @@ import {
   type ImageIdentityPackFailureCode,
   type ImageIdentityPackStatus,
   isAllowedIdentityPackTransition,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { characters, type Db, db, imageIdentityPacks } from "../db";
 import { deleteOwnedImage } from "./asset-deletion";

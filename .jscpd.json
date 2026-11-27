@@ -11,6 +11,9 @@
     "**/.next/**",
     "**/node_modules/**",
     "**/drizzle/**",
-    "**/coverage/**"
+    "**/coverage/**",
+    "packages/image-core/**",
+    "packages/image-models/**",
+    "packages/image-replicate/**"
   ]
 }

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ImageProfileTask, ResolvedImageProfile } from "@vesper/image-core";
+import type { ImageProfileTask, ResolvedImageProfile } from "@vesper/image-system";
 import { FULLY_COVERED } from "@/contracts";
 import { DiagnosticCollector, type DiagnosticSink } from "@/contracts/diagnostics";
 import {

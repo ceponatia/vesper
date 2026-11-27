@@ -5,7 +5,12 @@ import { createPortal } from "react-dom";
 import { Button } from "./button";
 import { imageAdvisoriesApi, imageUrl, type ClientRenderAdvisory, type ImageRecord } from "@/lib/client/api";
 import { renderAdvisoryCodeCopy, renderAdvisoryOfferCopy } from "@/components/images/advisory-copy";
-import { renderAdvisoryCodes, renderAdvisoryOffers, type RenderAdvisoryCode, type RenderAdvisoryOffer } from "@vesper/image-core";
+import {
+  renderAdvisoryCodes,
+  renderAdvisoryOffers,
+  type RenderAdvisoryCode,
+  type RenderAdvisoryOffer,
+} from "@vesper/image-system";
 import { useIsAdmin } from "@/components/hooks/use-is-admin";
 import type { MediaPreviewKind } from "@/lib/media-preview";
 import { cx } from "./cx";

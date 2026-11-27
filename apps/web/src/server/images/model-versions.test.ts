@@ -1,13 +1,7 @@
 import sharp from "sharp";
 import { describe, expect, it, vi } from "vitest";
-import {
-  emptyImageModelAdvancedCapabilities,
-  type ImageModel,
-  type ImageModelProfile,
-  imageModelProfileSchema,
-  imageModelSchema,
-} from "@vesper/image-core";
-import { FAL_QWEN3_TEXT_SLUG } from "@vesper/image-models";
+import { emptyImageModelAdvancedCapabilities, FAL_QWEN3_TEXT_SLUG } from "@vesper/image-system/catalog";
+import { type ImageModel, type ImageModelProfile, imageModelProfileSchema, imageModelSchema } from "@vesper/image-system";
 import {
   activateCandidateVersion,
   type ImageModelVersionDependencies,
@@ -28,7 +22,7 @@ function renderMock(
  * seams (the `identity-trial-model-versions.test.ts` idiom): which slug gets
  * probed, what refuses before anything is written, and exactly what the one
  * atomic activation update contains. The pure diff/validation tables live in
- * `@vesper/image-core`; live smoke tests are explicit admin actions and are
+ * `@vesper/image-system`; live smoke tests are explicit admin actions and are
  * never run here.
  */
 

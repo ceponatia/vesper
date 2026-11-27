@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { imageModelProfileSchema, imageModelSchema, type ResolvedImageProfile } from "@vesper/image-core";
+import { imageModelProfileSchema, imageModelSchema, type ResolvedImageProfile } from "@vesper/image-system";
 
 /**
  * Owns `avatarReplayMapForPortraits` (issue #248 correction round 2, finding

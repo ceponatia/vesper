@@ -1,8 +1,7 @@
 import { and, eq } from "drizzle-orm";
-import { imageFailureHealthOutcome } from "@vesper/image-core";
+import { imageFailureHealthOutcome, type PreparedImageRender } from "@vesper/image-system/server";
 import type { ImageRunReport } from "@vesper/image-system";
-import type { PreparedImageRender } from "@vesper/image-system/server";
-import { imageModelProvider } from "@vesper/image-models";
+import { imageModelProvider } from "@vesper/image-system/catalog";
 import { type ImageGeneratorFailureCode, imageGeneratorDiagnosticCode } from "@/contracts/images/image-generator";
 import type { ImageGeneratorRunOutput } from "@/contracts/images/image-generator-outputs";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";

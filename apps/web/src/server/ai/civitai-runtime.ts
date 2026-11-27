@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { declaresNonAutomaticRetry, type ImageModel } from "@vesper/image-core";
-import { CIVITAI_FLUX2_KLEIN4B_SLUG } from "@vesper/image-models";
-import type { RegistryModelRequest, ReplicateImageResult } from "@vesper/image-replicate";
+import { declaresNonAutomaticRetry } from "@vesper/image-system/server";
+import type { ImageModel } from "@vesper/image-system";
+import { CIVITAI_FLUX2_KLEIN4B_SLUG } from "@vesper/image-system/catalog";
+import type { RegistryModelRequest, ReplicateImageResult } from "@vesper/image-system/server/replicate";
 import { log } from "@/server/log";
 import { civitaiApiToken } from "../images/lora-credentials";
 import { recordPaidRenderOutput } from "./paid-render-output";
@@ -1214,7 +1215,7 @@ export async function runCivitaiLane(
       const submitted = await sendWorkflow(submitWorkflow, token, false);
       // Recorded BEFORE parsing (second correction round, #673), restoring
       // the pre-#673 contract (see `ReplicateImageResult.predictionId`,
-      // packages/image-replicate/src/prediction.ts): a 2xx body that carries
+      // packages/image-system/src/server/providers/replicate/prediction.ts): a 2xx body that carries
       // an id but fails to parse must keep that id even though `result` is
       // never assigned here — including if the lookup below then cannot
       // read the list and the render ends as civitai_submit_unconfirmed.

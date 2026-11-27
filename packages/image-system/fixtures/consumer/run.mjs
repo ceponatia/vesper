@@ -1,8 +1,22 @@
 import assert from "node:assert/strict";
 import { imageModelProfileSchema, imageModelSchema, listCapabilities } from "@vesper/image-system";
 import { createImageSystem } from "@vesper/image-system/server";
+import { createReplicateClient } from "@vesper/image-system/server/replicate";
 
 globalThis.fetch = async () => assert.fail("The offline consumer made a network request");
+
+const replicate = createReplicateClient({
+  apiToken: null,
+  safetyCheckerDisabled: false,
+  predictionTimeoutMs: 30_000,
+});
+assert.equal(replicate.configured, false);
+assert.deepEqual(await replicate.runReplicatePreprocessor({
+  slug: "test-company/pose",
+  versionId: "offline-pin",
+  image: Buffer.from([4, 2]),
+  imageField: "image",
+}), { ok: false, error: "REPLICATE_API_TOKEN not configured" });
 
 const model = imageModelSchema.parse({
   id: "postcard-model",

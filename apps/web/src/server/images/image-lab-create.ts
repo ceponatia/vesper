@@ -3,8 +3,8 @@ import {
   emptyImageLabSettings,
   type ImageLabCreateExperimentRequest,
   type ImageLabExperiment,
-} from "@vesper/image-core";
-import { REPLICATE_DEFAULT_EDIT_MODEL } from "@vesper/image-replicate";
+} from "@vesper/image-system/lab";
+import { REPLICATE_DEFAULT_EDIT_MODEL } from "@vesper/image-system/server/replicate";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { characterChats, characters, db, imageLabExperiments } from "../db";
 import {

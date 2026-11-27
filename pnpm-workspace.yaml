@@ -9,6 +9,10 @@ packages:
   - "."
   - "apps/*"
   - "packages/*"
+  # Retained source during the image-system cutover. CI uses the replacement.
+  - "!packages/image-core"
+  - "!packages/image-models"
+  - "!packages/image-replicate"
 
 allowBuilds:
   sharp: true

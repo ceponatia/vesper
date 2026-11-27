@@ -1,4 +1,5 @@
-import type { ImageLoraRenderBinding, ResolvedImageProfile } from "@vesper/image-core";
+import type { ImageLoraRenderBinding } from "@vesper/image-system/server";
+import type { ResolvedImageProfile } from "@vesper/image-system";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import {
   INTIMATE_SCENE_LORA_ID,

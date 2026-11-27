@@ -6,12 +6,10 @@ import {
   outfitItems,
   type SceneCameraSpec,
 } from "@/contracts";
-import {
-  IMAGE_TARGET_ASPECT,
-  type ImageLoraRenderBinding,
-  type ImageSourceRevision,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
+import { IMAGE_TARGET_ASPECT } from "@vesper/image-system/catalog";
+import type { ImageLoraRenderBinding } from "@vesper/image-system/server";
+import type { ImageSourceRevision } from "@vesper/image-system/authoring";
+import type { ResolvedImageProfile } from "@vesper/image-system";
 import { parseOr } from "@/lib/parse";
 import { characters, db, images } from "../db";
 import { isDemoMode, qualifiedImageModelIdentity } from "../ai";

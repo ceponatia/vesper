@@ -3,7 +3,7 @@ import type {
   EnsureIdentityPackResult,
   IdentityPackNormalizedCropWire,
   IdentityPackSummaryWire,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import { jsonError, jsonOk } from "@/server/api";
 import {
   getIdentityPackForOwner,

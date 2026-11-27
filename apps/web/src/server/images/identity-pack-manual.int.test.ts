@@ -2,11 +2,8 @@ import fs from "node:fs/promises";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
-import {
-  IDENTITY_CROP_POLICY_V1,
-  setIdentityFaceDetectorForTesting,
-  type DetectedFaceCandidate,
-} from "@vesper/image-core";
+import { IDENTITY_CROP_POLICY_V1, type DetectedFaceCandidate } from "@vesper/image-system/identity";
+import { setIdentityFaceDetectorForTesting } from "@vesper/image-system/server";
 import {
   endTestPool,
   probeIntegrationDb,

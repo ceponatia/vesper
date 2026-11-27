@@ -2,16 +2,18 @@ import { and, asc, eq, getTableColumns, ne } from "drizzle-orm";
 import {
   type ImageModel,
   type ImageModelProfile,
-  type ImageModelProfileCreateRequest,
-  type ImageModelProfileUpdateRequest,
   imageModelProfileSchema,
-  imageProfileCandidates,
   type ImageProfileTask,
   type ResolvedImageProfile,
+} from "@vesper/image-system";
+import {
+  type ImageModelProfileCreateRequest,
+  type ImageModelProfileUpdateRequest,
+  imageProfileCandidates,
   resolveImageProfile,
   validateImageProfileConfiguration,
   withReviewedProfileDefaults,
-} from "@vesper/image-core";
+} from "@vesper/image-system/catalog";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { newId } from "@/lib/ids";
 import { db, imageModelProfiles, imageModels } from "../db";

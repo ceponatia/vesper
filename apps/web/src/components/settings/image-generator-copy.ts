@@ -1,9 +1,5 @@
-import {
-  IMAGE_LORA_INCOMPATIBLE,
-  IMAGE_LORA_UNREACHABLE,
-  type ImageLoraRefusalCode,
-  type ImageReferenceRole,
-} from "@vesper/image-core";
+import { IMAGE_LORA_INCOMPATIBLE, IMAGE_LORA_UNREACHABLE, type ImageLoraRefusalCode } from "@vesper/image-system/catalog";
+import type { ImageReferenceRole } from "@vesper/image-system";
 import {
   type ImageGeneratorFailureCode,
   imageGeneratorDiagnosticCode,

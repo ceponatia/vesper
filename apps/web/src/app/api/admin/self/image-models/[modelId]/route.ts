@@ -5,8 +5,8 @@ import {
   imageEditKindSchema,
   imageIdentityPreservationSchema,
   imageReferenceTransportSchema,
-} from "@vesper/image-core";
-import { imageModelProvider } from "@vesper/image-models";
+  imageModelProvider,
+} from "@vesper/image-system/catalog";
 import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
 import { db, imageModels } from "@/server/db";
 import { replicateClient } from "@/server/ai";

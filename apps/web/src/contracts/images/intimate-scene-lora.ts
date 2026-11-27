@@ -1,4 +1,4 @@
-import { baseImageModelSlug } from "@vesper/image-core";
+import { baseImageModelSlug } from "@vesper/image-system/catalog";
 
 /**
  * Shared identifiers for the intimate-scene LoRA pairing, and the reviewed

@@ -1,6 +1,6 @@
 import { and, eq, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { WIRO_IMAGE_MODELS, imageModelProvider } from "@vesper/image-models";
+import { WIRO_IMAGE_MODELS, imageModelProvider } from "@vesper/image-system/catalog";
 import { imageGeneratorRunOutputs } from "@/contracts/images/image-generator-outputs";
 import { log } from "@/server/log";
 import { deleteWiroTaskFiles, isWiroTaskTerminal } from "../ai";

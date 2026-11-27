@@ -9,12 +9,12 @@
   // reaches it without naming the package.
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    // ES2022 + DOM, matching image-core: DOM is the only library declaring the
+    // ES2022 + DOM. DOM is the only library declaring the
     // web-standard globals a universal package may use. It is NOT permission to
     // touch `document`/`window` — `pnpm lint:package-boundaries` rejects
     // evaluating those along with the Node-only globals.
     "lib": ["ES2022", "DOM"],
-    // No ambient type packages at all. image-core carries `["node"]` because a
+    // No ambient type packages at all. image-system carries `["node"]` because a
     // provider seam names `Buffer` in a type position; nothing here names a
     // platform type, so the honest set is empty — and an empty set is what stops
     // the root install's `@types/*` from quietly establishing this package.

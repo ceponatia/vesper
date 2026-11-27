@@ -39,29 +39,32 @@ import type {
 import type { RelationshipLedgerPayload } from "@vesper/simulation-core/contracts/social";
 import {
   identityLoraBindingStates,
-  identityReferenceStrategies,
   imageAspectModes,
   imageEditKinds,
-  imageIdentityCropMethods,
-  imageIdentityPackStatuses,
   imageIdentityPreservationRatings,
-  imageLabControlKinds,
-  imageLabExperimentKinds,
-  imageLabExperimentStatuses,
-  imageLabModes,
-  imageLabVerdicts,
   imageLoraLocatorTypes,
   imageProfileOperations,
   imageProfileTasks,
   imagePromptStrategies,
   imageReferenceArities,
   imageReferenceTransports,
-  sceneReferenceSources,
-  sceneVisualReferenceKinds,
+} from "@vesper/image-system/catalog";
+import {
+  identityReferenceStrategies,
+  imageIdentityCropMethods,
+  imageIdentityPackStatuses,
   trialCellStatuses,
   trialRunStatuses,
   trialVerdicts,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
+import {
+  imageLabControlKinds,
+  imageLabExperimentKinds,
+  imageLabExperimentStatuses,
+  imageLabModes,
+  imageLabVerdicts,
+} from "@vesper/image-system/lab";
+import { sceneReferenceSources, sceneVisualReferenceKinds } from "@vesper/image-system";
 import { principalKinds } from "@vesper/simulation-core/contracts/envelopes";
 import { itemGoneBases } from "@vesper/simulation-core/contracts/materials";
 import { itemMaterialFeedEventKinds } from "@vesper/simulation-core/contracts/outbox";

@@ -16,27 +16,27 @@ import { logDiagnostics } from "@/server/log";
 import { diag, DiagnosticCollector, teeSink, type Diagnostic, type DiagnosticSink } from "@/contracts/diagnostics";
 import {
   attemptReferenceCount,
-  type IdentityReferenceProvenance,
   type ImageLoraRenderBinding,
-  IMAGE_TARGET_ASPECT,
   type ImageProviderFailure,
-  type ImageReferenceRole,
-  type ImageRenderReference,
   type ProviderRenderResult,
   providerWorkSpent,
-  referenceCapacity,
-  type RenderAdvisory,
   type ResolvedImageAttempt,
-  type ResolvedImageProfile,
   routeSceneAttempts,
   type SceneAttemptId,
-  type SceneFaceVisibility,
-  type SceneReferenceMode,
   type SceneRenderRequest,
-  type SceneVisualReference,
-  type SceneVisualReferenceKind,
-} from "@vesper/image-core";
-import { imageModelProvider } from "@vesper/image-models";
+} from "@vesper/image-system/server";
+import type { IdentityReferenceProvenance } from "@vesper/image-system/identity";
+import { IMAGE_TARGET_ASPECT, referenceCapacity, imageModelProvider } from "@vesper/image-system/catalog";
+import type {
+  ImageReferenceRole,
+  ImageRenderReference,
+  RenderAdvisory,
+  ResolvedImageProfile,
+  SceneReferenceMode,
+  SceneVisualReference,
+  SceneVisualReferenceKind,
+} from "@vesper/image-system";
+import type { SceneFaceVisibility } from "@vesper/image-system/authoring";
 import type { SceneGenState } from "@/contracts/state/scene-gen";
 import { imageMeta, RENDER_ATTEMPT_META_KEY, type ImageEntityKind } from "./asset-storage";
 import { paidOutputRecorderForRow, runImagePipeline } from "./assets";

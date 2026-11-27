@@ -35,7 +35,7 @@ trial, and license/terms review.
 
 ## Explicit native dimensions
 
-The provider defaults `width`/`height` to 1080×1080. The reviewed policy (`packages/image-core/src/models/reviewed-profile-controls.ts`) sends the same portrait bucket the reviewed set uses
+The provider defaults `width`/`height` to 1080×1080. The reviewed policy (`packages/image-system/src/core/models/reviewed-profile-controls.ts`) sends the same portrait bucket the reviewed set uses
 for [NSFW FLUX Dev](nsfw-flux-dev.md) and [SDXL PuLID](sdxl-pulid.md):
 
 ```json

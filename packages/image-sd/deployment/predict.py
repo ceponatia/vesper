@@ -8,7 +8,7 @@ and one retry — which is the whole point of owning the model.
 
 The input names are snake_case on purpose: they are the vocabulary Vesper's
 existing Replicate capability probe reads, so this model registers as an
-ordinary `image_models` row and its inputs bind to image-core controls with no
+ordinary `image_models` row and its inputs bind to image-system controls with no
 Stable Diffusion special case anywhere in the render path.
 
 Three responsibilities live here and nowhere else:
@@ -123,7 +123,7 @@ DEFAULT_WIDTH = 832
 DEFAULT_HEIGHT = 1216
 #: Wide enough to make a collision irrelevant, small enough to read in a log.
 MAX_SEED = 2**32 - 1
-#: Matches `@vesper/image-core`'s curated LoRA scale band.
+#: Matches the curated LoRA scale band from `@vesper/image-system/catalog`.
 MIN_LORA_SCALE = 0.0
 MAX_LORA_SCALE = 4.0
 #: SDXL's VAE works in 8-pixel blocks; the TypeScript contract says the same.

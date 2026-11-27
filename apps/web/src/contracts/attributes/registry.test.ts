@@ -429,7 +429,7 @@ describe("image appearance phrases", () => {
     expect(phrased.length).toBeGreaterThan(20);
   });
 
-  /** The vocabulary is `@vesper/image-core`'s; a group or role outside it has no grammar. */
+  /** The vocabulary is `@vesper/image-system`'s; a group or role outside it has no grammar. */
   it("uses only the engine's group and role vocabulary", () => {
     for (const def of phrased) {
       const phrase = def.imageAppearance?.phrase;

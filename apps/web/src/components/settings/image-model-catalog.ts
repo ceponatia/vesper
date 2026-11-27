@@ -1,4 +1,4 @@
-import { imageModelProvider, type ImageModelProvider } from "@vesper/image-models";
+import { imageModelProvider, type ImageModelProvider } from "@vesper/image-system/catalog";
 import type { ImageModel, ImageModelProfile, ImageProfileTask } from "@/lib/client/api";
 
 export type CatalogTask = "all" | ImageProfileTask;

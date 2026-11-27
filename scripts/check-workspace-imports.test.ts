@@ -466,6 +466,27 @@ export const bytes = Buffer.alloc(1);
     expect(rules(violations)).toEqual(["universal-runtime-dependency"]);
   });
 
+  it("keeps the server entry's implementation directory behind the browser condition", () => {
+    const files = {
+      ...coreManifest({ ".": "./src/index.ts", "./server": { browser: null, default: "./src/server/index.ts" } }),
+      "packages/core/src/server/index.ts": 'export { bytes } from "./provider";',
+      "packages/core/src/server/provider.ts": 'import { Buffer } from "node:buffer";\nexport const bytes = Buffer.alloc(1);',
+    };
+    expect(check(files)).toEqual([]);
+    expect(rules(check({
+      ...files,
+      "packages/core/src/thing.ts": 'export { bytes as thing } from "./server/provider";',
+    }))).toEqual(["universal-runtime-dependency"]);
+    expect(rules(check({
+      ...files,
+      ...coreManifest({
+        ".": "./src/index.ts",
+        "./server": { browser: null, default: "./src/server/index.ts" },
+        "./exposed": "./src/server/provider.ts",
+      }),
+    }))).toEqual(["universal-runtime-dependency"]);
+  });
+
   it("puts a subpath edge through the layer rules like any other package edge", () => {
     // The proof that a legal subpath import still RECORDS its package edge: the
     // checker used to bail out of this branch before the rank comparison, so a
@@ -639,10 +660,29 @@ describe("the shipped Vesper policy", () => {
     expect(Object.keys(VESPER_WORKSPACE_POLICY.runtimes).sort()).toEqual(Object.keys(VESPER_WORKSPACE_POLICY.layers).sort());
   });
 
-  it("keeps the image core below the provider transport and above the shared foundation", () => {
+  it("keeps image-system above shared contracts and below SD recipes", () => {
     const { layers } = VESPER_WORKSPACE_POLICY;
-    expect(layers["@vesper/contracts"]).toBeLessThan(layers["@vesper/image-core"] ?? 0);
-    expect(layers["@vesper/image-core"]).toBeLessThan(layers["@vesper/image-replicate"] ?? 0);
-    expect(VESPER_WORKSPACE_POLICY.applicationLayer).toBeGreaterThan(layers["@vesper/image-replicate"] ?? 0);
+    expect(layers["@vesper/contracts"]).toBeLessThan(layers["@vesper/image-system"] ?? 0);
+    expect(layers["@vesper/image-system"]).toBeLessThan(layers["@vesper/image-sd"] ?? 0);
+    expect(VESPER_WORKSPACE_POLICY.applicationLayer).toBeGreaterThan(layers["@vesper/image-sd"] ?? 0);
   });
+});
+
+it("keeps an excluded package off the workspace graph and rejects filesystem access to it", () => {
+  const files = {
+    "pnpm-workspace.yaml": 'packages:\n  - "."\n  - "packages/*"\n  - "!packages/retained"\n',
+    "packages/retained/package.json": json({ name: "@vesper/retained" }),
+    "packages/retained/src/main.ts": 'import { old } from "@vesper/obsolete";\nexport const retained = old;',
+  };
+  const root = tree(files);
+  expect(listWorkspacePackages(root, POLICY).map(({ name }) => name)).toEqual(["@vesper/core", "@vesper/foundation"]);
+  expect(checkWorkspaceImports(root, POLICY)).toEqual([]);
+  expect(rules(check({
+    ...files,
+    "src/app.ts": 'export { retained } from "../packages/retained/src/main";',
+  }))).toEqual(["cross-workspace-path"]);
+  expect(rules(check({
+    ...files,
+    "src/app.ts": 'export { retained } from "@vesper/retained";',
+  }))).toEqual(["unknown-workspace-package"]);
 });

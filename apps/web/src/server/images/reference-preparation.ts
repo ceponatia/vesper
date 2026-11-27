@@ -1,14 +1,14 @@
 import sharp from "sharp";
-import type { ImageModel } from "@vesper/image-core";
-import { imageModelProvider } from "@vesper/image-models";
-import type { PreparedReferenceBytes } from "@vesper/image-replicate";
+import type { ImageModel } from "@vesper/image-system";
+import { imageModelProvider } from "@vesper/image-system/catalog";
+import type { PreparedReferenceBytes } from "@vesper/image-system/server/replicate";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { SHARP_DECODE_LIMITS, WEBP_QUALITY } from "./asset-storage";
 
 /**
  * Reference preparation ahead of transport: the sharp pass every reference and
  * control image crosses in
- * `renderWithModel` before its bytes reach `@vesper/image-replicate`.
+ * `renderWithModel` before its bytes reach the image-system Replicate transport.
  *
  * It lives here rather than in a package because sharp execution is Node-only
  * application infrastructure (the `identity-pack-preparation.ts` precedent);

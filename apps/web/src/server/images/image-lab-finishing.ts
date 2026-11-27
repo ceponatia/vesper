@@ -1,5 +1,5 @@
+import { effectiveImageLoraSelection } from "@vesper/image-system/server";
 import {
-  effectiveImageLoraSelection,
   IMAGE_LAB_FINISHING_IDENTITY_STRATEGY,
   type ImageLabFailureCode,
   imageLabFinishingInstruction,
@@ -7,9 +7,8 @@ import {
   type ImageLabFinishingVariant,
   type ImageLabInputList,
   type ImageLabSettings,
-  type ImageModelProfile,
-  type ImageRenderReference,
-} from "@vesper/image-core";
+} from "@vesper/image-system/lab";
+import type { ImageModelProfile, ImageRenderReference } from "@vesper/image-system";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { evaluateIdentityPackForProfile } from "./identity-pack-references";
 import {

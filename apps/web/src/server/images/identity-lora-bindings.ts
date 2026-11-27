@@ -6,7 +6,7 @@ import {
   identityLoraBindingSchema,
   type IdentityLoraBindingState,
   type IdentityLoraBindingUsability,
-} from "@vesper/image-core";
+} from "@vesper/image-system/catalog";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { newId } from "@/lib/ids";
 import { db, imageIdentityLoraBindings, imageIdentityPacks } from "../db";
@@ -17,7 +17,7 @@ import { parseRegistryRows } from "./models";
  *
  * One job: say which trained character LoRA belongs to which identity pack
  * revision, and whether that claim is still true. The decision itself is pure and
- * lives in `@vesper/image-core`; this module supplies the rows.
+ * lives in `@vesper/image-system`; this module supplies the rows.
  *
  * **Written by operator tooling, not by a route.** Stage 4 trains LoRAs from a
  * hand-curated dataset through `scripts/train-sd-character-lora.ts`, and

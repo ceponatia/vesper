@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { imageResolutionTierSchema } from "@vesper/image-core";
+import { imageResolutionTierSchema } from "./core/models";
 
 // Report fields are deliberately closed. Provider payloads, messages and handles
 // stay on the execution side, even when a stored report is read back later.

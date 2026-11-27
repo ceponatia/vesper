@@ -1,17 +1,15 @@
 import { z } from "zod";
+import { identityReferenceProvenanceListSchema } from "@vesper/image-system/identity";
 import {
-  identityReferenceProvenanceListSchema,
   imageAspectModes,
   imageControlReferenceRoles,
   imageEditKinds,
   imageIdentityPreservationSchema,
   imageModelAdvancedCapabilitiesSchema,
   imageReferenceArities,
-  imageReferenceRoleSchema,
   imageReferenceTransports,
-  imageRenderControlsSchema,
-  type ImageRenderControls,
-} from "@vesper/image-core";
+} from "@vesper/image-system/catalog";
+import { imageReferenceRoleSchema, imageRenderControlsSchema, type ImageRenderControls } from "@vesper/image-system";
 
 /**
  * PURE. The Image Generator's run contracts.

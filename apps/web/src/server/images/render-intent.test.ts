@@ -1,19 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
-import {
-  type ImageLoraRenderBinding,
-  imageModelProfileSchema,
-  imageModelSchema,
-  type ImageRenderIntent,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
+import type { ImageLoraRenderBinding, ImageRenderIntent } from "@vesper/image-system/server";
+import { imageModelProfileSchema, imageModelSchema, type ResolvedImageProfile } from "@vesper/image-system";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 
 /**
  * The orchestration entry point's OWN decisions: seed resolution — the one
  * place randomness may enter a plan — and the attempt provenance it assembles
  * from the plan plus the provider's echo. The planning rules themselves live in
- * `@vesper/image-core` and are tested there; the transport is mocked here so
+ * `@vesper/image-system` and are tested there; the transport is mocked here so
  * these cases read exactly what would have been sent.
  */
 

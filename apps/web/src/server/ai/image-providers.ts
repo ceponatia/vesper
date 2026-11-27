@@ -2,7 +2,7 @@ import {
   classifyImageFailureMessage,
   type ImageFailureReason,
   isBillingFailureMessage,
-} from "@vesper/image-core";
+} from "@vesper/image-system/server";
 import { describeProviderError } from "./errors";
 
 /**
@@ -11,7 +11,7 @@ import { describeProviderError } from "./errors";
  *
  * The rules themselves — which words mean transient, which mean a content
  * rejection, which mean billing, and what each says about provider health —
- * moved to `@vesper/image-core` (`provider-interface/failures.ts`) along with
+ * moved to `@vesper/image-system` (`provider-interface/failures.ts`) along with
  * attempt routing and reference capacity. What stays here is the one thing that
  * genuinely knows a transport: extracting a message from an AI-SDK
  * `APICallError`, whose upstream moderation verdict hides in `responseBody`

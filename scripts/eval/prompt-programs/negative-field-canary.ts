@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { readFileSync } from "node:fs";
-import { emptyImageModelAdvancedCapabilities, type ImageModel } from "@vesper/image-core";
+import { emptyImageModelAdvancedCapabilities } from "@vesper/image-system/catalog";
+import type { ImageModel } from "@vesper/image-system";
 import { hasReplicate } from "@/server/ai";
 import {
   type NegativeBlockTrial,
@@ -75,7 +76,7 @@ import {
  * database, and each negative field name is the probed `negative_prompt` string
  * input recorded in `docs/image-models/models/<model>.md` § Inputs — the same
  * binding the probe derives (`stringBinding(properties, "negative_prompt")`,
- * `packages/image-replicate/src/probe.ts`). The negative rides `controlInput`
+ * `packages/image-system/src/server/providers/replicate/probe.ts`). The negative rides `controlInput`
  * directly (this is a lab), so the empty `advancedCapabilities` on every seeded
  * row gates nothing here.
  *

@@ -7,7 +7,7 @@ import {
   registerImagePromptBinding,
   type ImageNegativePackVersion,
   type ImagePositivePackVersion,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
 
 /**
  * The portrait extension of the `qwen/qwen-image-2512` seed — one shared

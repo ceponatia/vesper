@@ -1,21 +1,20 @@
 import { asc, eq } from "drizzle-orm";
+import { evaluateImageLoraForRender, type ImageLoraRenderBinding } from "@vesper/image-system/server";
 import {
-  evaluateImageLoraForRender,
   IMAGE_LORA_UNREACHABLE,
   type ImageExecutionContext,
   imageExecutionContextTask,
   type ImageLora,
   type ImageLoraCreateRequest,
   type ImageLoraRefusalCode,
-  type ImageLoraRenderBinding,
   imageLoraScalesOrdered,
   imageLoraSchema,
   type ImageLoraSelection,
   type ImageLoraUpdateRequest,
-  type ImageModel,
   isValidImageLoraLocator,
   redactImageLoraLocator,
-} from "@vesper/image-core";
+} from "@vesper/image-system/catalog";
+import type { ImageModel } from "@vesper/image-system";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { newId } from "@/lib/ids";
 import { db, imageLoras } from "../db";

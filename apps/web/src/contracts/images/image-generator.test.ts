@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ImageRenderControls } from "@vesper/image-core";
+import type { ImageRenderControls } from "@vesper/image-system";
 import {
   IMAGE_GENERATOR_MAX_PROVIDER_INPUTS,
   imageGeneratorControlsSchema,

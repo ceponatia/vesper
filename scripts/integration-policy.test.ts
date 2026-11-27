@@ -43,7 +43,7 @@ describe("integration inventory", () => {
       "apps/web/src/server/api/x.int.test.tsx",
       "apps/web/src/server/api/y.int.spec.ts",
       "apps/web/test/z.int.test.ts",
-      "packages/image-core/src/w.int.test.ts",
+      "packages/image-system/src/core/w.int.test.ts",
     ]).misplaced).toEqual(["apps/web/src/server/api/x.int.test.tsx", "apps/web/src/server/api/y.int.spec.ts", "apps/web/test/z.int.test.ts"]);
   });
 

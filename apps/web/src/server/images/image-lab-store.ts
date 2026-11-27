@@ -17,7 +17,7 @@ import {
   isImageLabFinishableKind,
   isImageLabVerdictForKind,
   isImageLabVerdictKind,
-} from "@vesper/image-core";
+} from "@vesper/image-system/lab";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import {
   characterProfileSchema,

@@ -1,7 +1,8 @@
 import fs from "node:fs/promises";
 import { afterAll, afterEach, beforeEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { resolveImageLoraArtifactLocator, type RenderAdvisory, type ResolvedImageAttempt } from "@vesper/image-core";
-import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
+import { resolveImageLoraArtifactLocator, type ResolvedImageAttempt } from "@vesper/image-system/server";
+import type { RenderAdvisory } from "@vesper/image-system";
+import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
 import { and, eq, inArray } from "drizzle-orm";
 import { POST as recoverOutputRoute } from "@/app/api/admin/self/image-generator/runs/[runId]/outputs/[index]/recover/route";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
@@ -2043,7 +2044,7 @@ describe.skipIf(!ready)("image generator over the seeded FLUX.2 klein 4B rows", 
         {
           // A second row, carrying a trigger word the existing fixture leaves
           // empty, so the prompt-addition mechanism
-          // (`applyImageLoraPromptAdditions`, packages/image-core/src/loras/image-loras.ts)
+          // (`applyImageLoraPromptAdditions`, packages/image-system/src/core/loras/image-loras.ts)
           // has something to weave. A synthetic HTTPS locator like its sibling.
           id: KLEIN_LORA_TRIGGER_ID,
           label: "Klein Base LoRA Trigger Fixture",
@@ -2155,7 +2156,7 @@ describe.skipIf(!ready)("image generator over the seeded FLUX.2 klein 4B rows", 
     // The #563 join: this version declares `lora_weights`/`lora_scales` as
     // LISTS, so the pair resolves with `arity: "array"` and the mapper wraps
     // each resolved value in a singleton. The literal wire shape is proven in
-    // packages/image-replicate/src/lora-final-wire.test.ts; what this asserts is
+    // packages/image-system/src/server/providers/replicate/lora-final-wire.test.ts; what this asserts is
     // that the seeded row's stored bindings are enough to resolve the LoRA at
     // all, on the one klein endpoint that has them.
     stubVersionEchoingRenderer();
@@ -2317,10 +2318,10 @@ describe.skipIf(!ready)("image generator over the seeded FLUX.2 klein 4B rows", 
     // (stubbed) render seam would have been handed regardless of adapter, so
     // what this proves is that nothing in the Generator's own request
     // construction rewrites it. The klein adapter composes no `preparePrompt`
-    // (packages/image-models/src/families/flux/klein.ts), so nothing deeper
+    // (packages/image-system/src/models/families/flux/klein.ts), so nothing deeper
     // has a hook to rewrite it either; the literal wire-level guarantee —
     // that the fully compiled prompt reaches the provider unchanged — is
-    // proven end to end in packages/image-replicate/src/render.test.ts,
+    // proven end to end in packages/image-system/src/server/providers/replicate/render.test.ts,
     // which runs the real transport against a stubbed `fetch` rather than a
     // stubbed renderer.
     stubVersionEchoingRenderer();
@@ -2369,7 +2370,7 @@ describe.skipIf(!ready)("image generator over the seeded FLUX.2 klein 4B rows", 
     // seam is ever reached — stubbing the renderer only replaces the provider
     // call, not the compile step. `finalPrompt` is therefore the real output
     // of `applyImageLoraPromptAdditions`
-    // (packages/image-core/src/loras/image-loras.ts), the library's existing
+    // (packages/image-system/src/core/loras/image-loras.ts), the library's existing
     // prompt-addition mechanism, not something this test recomputes.
     stubVersionEchoingRenderer();
     const prompt = "A lighthouse keeper's cottage on a wind-scoured cliff.";
@@ -2508,7 +2509,7 @@ describe.skipIf(!ready)("image generator over the seeded FLUX.1 Kontext Dev row"
     expect(run?.requestedVersionId).toBe(KONTEXT_VERSION);
     expect(captured[0]?.intent.references.map((reference) => reference.role)).toEqual(["reference"]);
     // No adapter execution hint exists for this family
-    // (packages/image-models/src/families/flux/kontext.ts), so the bench's own
+    // (packages/image-system/src/models/families/flux/kontext.ts), so the bench's own
     // numbers govern untouched.
     expect(captured[0]?.intent.executionPolicy).toEqual({
       startupBudgetMs: 8 * 60_000,
@@ -2616,10 +2617,10 @@ describe.skipIf(!ready)("image generator over the seeded FLUX.1 Kontext Dev row"
     const row = await storedRow(id);
     expect(row?.status).toBe("failed");
     // NOT the strict final gate (`providerInputViolations`,
-    // packages/image-replicate/src/strict-request.ts), which never sees this
+    // packages/image-system/src/server/providers/replicate/strict-request.ts), which never sees this
     // value at all: the `steps` CONTROL binds `num_inference_steps` with the
     // same declared minimum, and `mapImageRenderControls`
-    // (packages/image-core/src/capabilities/image-control-mapping.ts) drops an
+    // (packages/image-system/src/core/capabilities/image-control-mapping.ts) drops an
     // out-of-range control as `invalid` before the payload is even built — its
     // own "drops an out-of-range value instead of clamping it" case pins
     // exactly this. `refusedDroppedControl` (image-generator-request.ts) turns
@@ -2771,7 +2772,7 @@ describe.skipIf(!ready)("image generator over the seeded FLUX.1 Kontext Dev row"
 
   it("refuses a curated LoRA selection before spend, on a version with no LoRA input at all", async () => {
     // The adapter composes no `loraFeature`
-    // (packages/image-models/src/families/flux/kontext.ts), so this version
+    // (packages/image-system/src/models/families/flux/kontext.ts), so this version
     // binds neither a weights nor a scale field. Which layer settles the
     // refusal — the mechanical LoRA evaluator's own `image_lora.*`
     // vocabulary, ahead of the render, or a later `image_generator.*` gate —
@@ -2909,7 +2910,7 @@ describe.skipIf(!ready)("image generator over the seeded Civitai Qwen Image 2.1 
           // Same lane, same scale band — curated for a slug this row never
           // names, so the mechanical `compatibleModelSlugs` gate
           // (`evaluateImageLoraForRender`,
-          // packages/image-core/src/loras/image-loras.ts) is the only thing
+          // packages/image-system/src/core/loras/image-loras.ts) is the only thing
           // the refusal case below can be testing.
           id: CIVITAI_QWEN21_LORA_INCOMPATIBLE_ID,
           label: "Civitai Qwen 2.1 Fixture LoRA (wrong model)",
@@ -2951,7 +2952,7 @@ describe.skipIf(!ready)("image generator over the seeded Civitai Qwen Image 2.1 
     expect(payload.status).toBe("succeeded");
 
     // The exact address `compileProfileRenderPlan`
-    // (packages/image-core/src/render-kernel/compile-profile-plan.ts) copies
+    // (packages/image-system/src/core/render-kernel/compile-profile-plan.ts) copies
     // verbatim into `controlInput.civitai_lora_version` — the field this row's
     // `advancedCapabilities.controls.loraWeights` binds
     // (drizzle/0151_civitai-qwen-image-2-1.sql) — is exactly what
@@ -2969,7 +2970,7 @@ describe.skipIf(!ready)("image generator over the seeded Civitai Qwen Image 2.1 
     });
     expect(captured[0]?.intent.references).toHaveLength(2);
     // Raw, unrewritten: this family composes no `preparePrompt`
-    // (packages/image-models/src/families/qwen/image-2-1.ts).
+    // (packages/image-system/src/models/families/qwen/image-2-1.ts).
     expect(captured[0]?.intent.prompt).toBe(prompt);
 
     const run = await getImageGeneratorRunDetail(id, ownerId, sink);
@@ -2990,7 +2991,7 @@ describe.skipIf(!ready)("image generator over the seeded Civitai Qwen Image 2.1 
 
   it("refuses a curated LoRA whose library row does not name this slug, before spend (#660)", async () => {
     // The mechanical `compatibleModelSlugs` gate (`evaluateImageLoraForRender`,
-    // packages/image-core/src/loras/image-loras.ts) runs before any render —
+    // packages/image-system/src/core/loras/image-loras.ts) runs before any render —
     // a mis-curated row must never reach the renderer under a record naming a
     // LoRA that was never sent.
     stubCivitaiQwen21Renderer();
@@ -3396,7 +3397,7 @@ describe.skipIf(!ready)("recovering a paid Civitai bench output (#682/#686)", ()
  * The synthetic bench profile is now the ONLY way Vesper's reviewed corrections
  * for a known model reach a Generator run: the slug-keyed rewrite of the model
  * row's `extraInput` that used to run at the transport boundary is gone
- * (`packages/image-core` `withReviewedProfileDefaults` replaces it, seeded into
+ * (`packages/image-system` `withReviewedProfileDefaults` replaces it, seeded into
  * `imageGeneratorProfile`).
  *
  * Two defects live here and nowhere else, because both functions are private to

@@ -25,13 +25,9 @@ import { standaloneCharacterReadToken } from "@/contracts/images/subject-digest"
 import { diag, DiagnosticCollector, teeSink, type DiagnosticSink } from "@/contracts/diagnostics";
 import { parseOr } from "@/lib/parse";
 import { log, logDiagnostics } from "@/server/log";
-import {
-  classifyImageFailureMessage,
-  IMAGE_TARGET_ASPECT,
-  type ImageLoraRenderBinding,
-  type ImageRenderReference,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
+import { classifyImageFailureMessage, type ImageLoraRenderBinding } from "@vesper/image-system/server";
+import { IMAGE_TARGET_ASPECT } from "@vesper/image-system/catalog";
+import type { ImageRenderReference, ResolvedImageProfile } from "@vesper/image-system";
 import { characters, db } from "../db";
 import {
   hasAnyImageProvider,

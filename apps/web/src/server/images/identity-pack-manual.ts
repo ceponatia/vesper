@@ -16,7 +16,7 @@ import {
   type SourcePixelCrop,
   squareSourcePixelCrop,
   validateManualIdentityCrop,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { log } from "@/server/log";
 // Direct module path rather than the `@/server/engine` barrel, for the reason

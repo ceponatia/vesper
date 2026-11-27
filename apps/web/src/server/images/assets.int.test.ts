@@ -16,7 +16,7 @@ import {
   type TempDataRoot,
 } from "@/server/test-support";
 import type { CharacterProfile } from "@/contracts/world/profile";
-import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
+import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
 import { hasImageProviderForModel, isDemoMode, recordPaidRenderOutput, replicateClient } from "../ai";
 import { checkStorageQuota } from "../api/quota";
 import { characterChats, characters, db, images, items, JOB_STALE_MS, locations } from "../db";

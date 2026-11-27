@@ -41,7 +41,7 @@ payload has to get right:
   repainting driven by `prompt_strength`; this one is an instruction editor whose reference is
   required and whose prompt is the edit instruction. It also declares no `strength` of any kind.
 
-The `@vesper/image-models` adapter registry keys on the **exact base slug**, so nothing here is
+The adapter registry keys on the **exact base slug**, so nothing here is
 inherited by prefix from a neighbour or from the FLUX.2 klein rows.
 
 ## Licence and hosted use
@@ -88,7 +88,7 @@ fact and nothing more: it does not prove that every check upstream of it can be 
 that any particular output is permitted.
 
 Vesper sets the value from the deployment's own safety posture in
-`packages/image-replicate/src/payload.ts`, which overwrites whatever the row stores. **A row
+`packages/image-system/src/server/providers/replicate/payload.ts`, which overwrites whatever the row stores. **A row
 cannot switch enforcement per run**, and no per-run bypass exists. Nothing has been observed live
 here.
 
@@ -190,8 +190,8 @@ runs through the admin [Image Generator](../../image-generator/README.md), which
 capability-driven rather than profile-driven: it derives its controls from this row's probed
 capability record and pins `probed_version_id` for each run.
 
-The `@vesper/image-models` adapter for this slug is `fluxKontextDev`, in
-`packages/image-models/src/families/flux/kontext.ts`. It declares the family's semantic features
+The image-system adapter for this slug is `fluxKontextDev`, in
+`packages/image-system/src/models/families/flux/kontext.ts`. It declares the family's semantic features
 and nothing else: it composes **no prompt rewrite** and **no execution hint**, so the prompt the
 Generator compiles is the prompt that is sent.
 

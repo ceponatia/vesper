@@ -23,12 +23,9 @@ import {
 } from "@/server/visual-state";
 import { hasImageProviderForModel, isDemoMode, qualifiedImageModelIdentity } from "../ai";
 import { db, images } from "../db";
-import {
-  IMAGE_TARGET_ASPECT,
-  type IdentityReferenceProvenance,
-  type ImageRenderReference,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
+import { IMAGE_TARGET_ASPECT } from "@vesper/image-system/catalog";
+import type { IdentityReferenceProvenance } from "@vesper/image-system/identity";
+import type { ImageRenderReference, ResolvedImageProfile } from "@vesper/image-system";
 import { imageMeta, readImageBytes } from "./asset-storage";
 import { purgeImagesWhere } from "./asset-deletion";
 import { ImageProduceError, runImagePipeline } from "./assets";

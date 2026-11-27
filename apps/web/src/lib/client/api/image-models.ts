@@ -13,20 +13,22 @@ import {
   imageLoraLocatorTypes,
   imageLoraSchema,
   type ImageLoraUpdateRequest,
-  type ImageModel,
-  type ImageModelProfile,
   type ImageModelProfileCreateRequest,
   imageModelProfileFindingsSchema,
-  imageModelProfileSchema,
   type ImageModelProfileUpdateRequest,
-  imageModelSchema,
   type ImageModelSurface,
-  type ImageProfileTask,
   type ImageReferenceTransport,
   imageReferenceTransports,
   isValidImageLoraLocator,
   redactImageLoraLocator,
-} from "@vesper/image-core";
+} from "@vesper/image-system/catalog";
+import {
+  type ImageModel,
+  type ImageModelProfile,
+  imageModelProfileSchema,
+  imageModelSchema,
+  type ImageProfileTask,
+} from "@vesper/image-system";
 
 import { apiDelete, apiGet, apiPatch, apiPost } from "./http";
 import { arrayOf, listOf, textOr } from "./shared";
@@ -288,7 +290,7 @@ export const adminImageModelProfilesApi = {
 };
 
 // The curated LoRA library is data too, and its rules — the locator shapes, the
-// scale band, the redaction — are decided in `packages/image-core/src/loras/image-loras.ts`.
+// scale band, the redaction — are decided in `packages/image-system/src/core/loras/image-loras.ts`.
 // Re-exported here so the settings section reads the SAME rules the routes save
 // under, rather than a second, looser spelling of them in the UI.
 export {

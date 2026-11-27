@@ -1,27 +1,32 @@
 import { and, eq } from "drizzle-orm";
 import {
   chooseDimensions,
-  controlReferenceTransport,
-  effectiveImageLoraSelection,
   imageAspectInputField,
   imageModelEditSizesFromReference,
-  type ImageModel,
-  type ImageModelProfile,
   type ImageProviderInputDescriptor,
-  type ImageReferenceRole,
-  type ImageRenderControls,
-  type ImageRenderReference,
   parseAspectValue,
   pinnedImageModelVersion,
-  type PlannedImageRender,
   profileEligibility,
   providerDefaultDimensions,
   referenceCapacity,
   reviewedImageProfilePinnedFields,
+  withReviewedProfileDefaults,
+  imageModelProvider,
+} from "@vesper/image-system/catalog";
+import {
+  controlReferenceTransport,
+  effectiveImageLoraSelection,
+  type PlannedImageRender,
   MAX_TRIAL_PREDICTION_MS,
   TRIAL_FALLBACK_PREDICTION_MS,
-  withReviewedProfileDefaults,
-} from "@vesper/image-core";
+} from "@vesper/image-system/server";
+import type {
+  ImageModel,
+  ImageModelProfile,
+  ImageReferenceRole,
+  ImageRenderControls,
+  ImageRenderReference,
+} from "@vesper/image-system";
 import {
   IMAGE_GENERATOR_MAX_PRIMARY,
   imageGeneratorCapabilitySnapshotSchema,
@@ -34,7 +39,6 @@ import {
   imageGeneratorRunInputsSchema,
   type ImageGeneratorRunInputs,
 } from "@/contracts/images/image-generator";
-import { imageModelProvider } from "@vesper/image-models";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { parseOrNull } from "@/lib/parse";
 import { loadWiroGeneratorModels } from "../ai";

@@ -1,8 +1,8 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import type { ImageModel } from "@vesper/image-core";
-import type { RegistryModelRequest, ReplicateImageResult } from "@vesper/image-replicate";
+import type { ImageModel } from "@vesper/image-system";
+import type { RegistryModelRequest, ReplicateImageResult } from "@vesper/image-system/server/replicate";
 
 const API = "https://api.wiro.ai/v1";
 const REQUEST_MS = 30_000;

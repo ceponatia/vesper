@@ -9,12 +9,11 @@ import { parseOr } from "@/lib/parse";
 import { outfitItems, type SceneCameraSpec } from "@/contracts";
 import {
   IMAGE_PROMPT_PROGRAM_META_KEY,
-  IMAGE_TARGET_ASPECT,
   imagePromptProgramProvenanceSchema,
-  pinnedImageModelVersion,
   type ImageSourceRevision,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
+import { IMAGE_TARGET_ASPECT, pinnedImageModelVersion } from "@vesper/image-system/catalog";
+import type { ResolvedImageProfile } from "@vesper/image-system";
 import { resolveImageProfileForTask } from "./model-profiles";
 import { renderAttemptMeta } from "./render-intent";
 import { portraitWithoutProviderMeta, runAvatarImage } from "./portrait-image-system";

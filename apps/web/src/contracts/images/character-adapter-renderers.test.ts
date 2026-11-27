@@ -1,4 +1,4 @@
-import { imageAppearancePhrase, imageSubjectPronounSets } from "@vesper/image-core";
+import { imageAppearancePhrase, imageSubjectPronounSets } from "@vesper/image-system/authoring";
 import { describe, expect, it } from "vitest";
 import { attributeRegistry, type AttributeValue } from "../attributes";
 import { FULLY_COVERED } from "../items/visibility";
@@ -40,7 +40,7 @@ import {
  *
  * Deliberately NOT here: how a claim reaches a subject slice or a suppression
  * record (`subject-digest.test.ts` owns the projection), and how a dialect wraps
- * a value into a sentence (`@vesper/image-core` owns that). This file owns the
+ * a value into a sentence (`@vesper/image-system` owns that). This file owns the
  * WORDS one structured value compiles to.
  */
 

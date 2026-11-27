@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
-import type { ImageModel } from "@vesper/image-core";
-import type { PreparedReferenceBytes } from "@vesper/image-replicate";
+import type { ImageModel } from "@vesper/image-system";
+import type { PreparedReferenceBytes } from "@vesper/image-system/server/replicate";
 import { replicateClient } from "@/server/ai";
 import {
   negativeBlockDelta,

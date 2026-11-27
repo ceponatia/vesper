@@ -40,7 +40,7 @@ import {
 
 /**
  * Slice 8's digest realization: the flattened mandatory/optional facts a
- * render consumes, the segment-kind seam into `@vesper/image-core`, the three
+ * render consumes, the segment-kind seam into `@vesper/image-system`, the three
  * provenance fingerprints, and every fail-closed gate with its diagnostic
  * code.
  */

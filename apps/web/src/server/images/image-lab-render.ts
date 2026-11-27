@@ -1,28 +1,34 @@
 import { and, eq } from "drizzle-orm";
 import {
   baseImageModelSlug,
-  effectiveImageLoraSelection,
   IMAGE_TARGET_ASPECT,
+  pinnedImageModelVersion,
+  profileEligibility,
+} from "@vesper/image-system/catalog";
+import {
+  effectiveImageLoraSelection,
   imageFailureHealthOutcome,
+  type ImageLoraRenderBinding,
+  type ImageRenderIntent,
+  type PlannedImageRender,
+  type PreparedImageRender,
+} from "@vesper/image-system/server";
+import {
   imageLabControlMetaSchema,
   imageLabDiagnosticCode,
   type ImageLabFailureCode,
   type ImageLabInputList,
   type ImageLabOutcome,
   type ImageLabSettings,
-  type ImageLoraRenderBinding,
-  type ImageModel,
-  type ImageModelProfile,
-  type ImageReferenceRole,
-  type ImageRenderControls,
-  type ImageRenderIntent,
-  type ImageRenderReference,
   isImageLabControlRole,
-  pinnedImageModelVersion,
-  type PlannedImageRender,
-  profileEligibility,
-} from "@vesper/image-core";
-import type { PreparedImageRender } from "@vesper/image-system/server";
+} from "@vesper/image-system/lab";
+import type {
+  ImageModel,
+  ImageModelProfile,
+  ImageReferenceRole,
+  ImageRenderControls,
+  ImageRenderReference,
+} from "@vesper/image-system";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { parseOrNull } from "@/lib/parse";
 import { classifyImageFailure } from "../ai";

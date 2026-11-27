@@ -1,5 +1,6 @@
 import sharp from "sharp";
-import { chooseCropPlacement, type ImageProfileTask } from "@vesper/image-core";
+import { chooseCropPlacement } from "@vesper/image-system/catalog";
+import type { ImageProfileTask } from "@vesper/image-system";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { SHARP_DECODE_LIMITS } from "./asset-storage";
 import { cropToTargetAspect, type RenderCropOutcome } from "./models";

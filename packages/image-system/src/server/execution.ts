@@ -1,19 +1,18 @@
 import { Buffer } from "node:buffer";
+import { effectiveImageLoraSelection } from "../core/loras";
+import { pinnedImageModelVersion } from "../core/render-kernel";
 import {
-  effectiveImageLoraSelection,
-  pinnedImageModelVersion,
   planImageRender,
-  profileEligibility,
-  resolveIntentSeed,
-  type ImageModel,
   type ImageRenderIntent,
   type ImageRenderReferenceSpec,
   type ImageRenderRefusal,
   type PlannedImageRender,
-} from "@vesper/image-core";
-import { adapterForImageModel } from "@vesper/image-models";
-import type { ImageEndpointBinding } from "./capabilities";
-import { imageRunReportSchema, reportPlannedControlsSchema, runDiagnostic, type ImageRunDiagnosticCode, type ImageRunReport } from "./report";
+} from "../core/render-intent";
+import { profileEligibility, type ImageModel } from "../core/models";
+import { resolveIntentSeed } from "../core/render-intent/render-seed";
+import { preparePromptFor } from "../models/render-behavior";
+import type { ImageEndpointBinding } from "../capabilities";
+import { imageRunReportSchema, reportPlannedControlsSchema, runDiagnostic, type ImageRunDiagnosticCode, type ImageRunReport } from "../report";
 
 export interface ImageArtifact {
   kind: "image";
@@ -299,10 +298,9 @@ export function createImageSystem<Details = never, Context = never, PinnedPayloa
     const { intent, seed } = resolveIntentSeed(lora ? { ...initial, resolvedLora: lora } : initial, Math.random);
     let planned;
     try {
-      const preparePrompt = adapterForImageModel(model.slug)?.preparePrompt;
       planned = planImageRender(intent, {
         safetyCheckerDisabled: options.safetyCheckerDisabled?.() ?? false,
-        ...(preparePrompt ? { preparePrompt } : {}),
+        ...preparePromptFor(model),
       });
     } catch {
       return failRun(report, start, "image.prepare_failed");

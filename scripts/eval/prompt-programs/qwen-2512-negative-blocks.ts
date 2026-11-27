@@ -1,5 +1,6 @@
 import "dotenv/config";
-import { emptyImageModelAdvancedCapabilities, type ImageModel } from "@vesper/image-core";
+import { emptyImageModelAdvancedCapabilities } from "@vesper/image-system/catalog";
+import type { ImageModel } from "@vesper/image-system";
 import { hasReplicate } from "@/server/ai";
 import { type NegativeBlockTrial, type NegativeTrialProgram, reportTrials, runTrial } from "./negative-trial-harness";
 

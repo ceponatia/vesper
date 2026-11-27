@@ -21,7 +21,7 @@
  * which owns flags, credentials and lanes — decides, and this package stays a
  * description that can be read, tested and reviewed on its own.
  *
- * `@vesper/contracts` sits below it; `@vesper/image-core` and
+ * `@vesper/contracts` sits below it; `@vesper/image-system` and
  * `@vesper/simulation-core` are PEERS at the same rank and are never imported
  * from here. The application is the only workspace above all three, and it is
  * where an adapter's profile becomes a real call.

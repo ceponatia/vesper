@@ -12,7 +12,7 @@
     "start": "node scripts/web.mjs start -p 3200",
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
-    "lint:cycles": "madge --circular --extensions ts,tsx --ts-config tsconfig.json apps/web/src scripts packages",
+    "lint:cycles": "madge --circular --extensions ts,tsx --exclude \"image-(core|models|replicate)/\" --ts-config tsconfig.json apps/web/src scripts packages",
     "lint:authz": "tsx scripts/check-route-authz.ts",
     "lint:package-boundaries": "tsx scripts/check-workspace-imports.ts",
     "lint:package-resolution": "tsx scripts/check-package-resolution.ts",
@@ -50,8 +50,6 @@
     "probe:featherless-fields": "tsx scripts/eval/featherless-narrator/probe-fields.ts"
   },
   "dependencies": {
-    "@vesper/image-core": "workspace:*",
-    "@vesper/image-replicate": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "pg": "^8.21.0",
     "sharp": "^0.34.5",
@@ -62,7 +60,6 @@
     "@types/node": "^24.0.0",
     "@types/pg": "^8.20.0",
     "@vesper/contracts": "workspace:*",
-    "@vesper/image-models": "workspace:*",
     "@vesper/image-sd": "workspace:*",
     "@vesper/image-system": "workspace:*",
     "@vesper/simulation-core": "workspace:*",

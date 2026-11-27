@@ -2,7 +2,7 @@
 
 **A LoRA is a curated library row, never a raw locator on a request.**
 
-`image_loras` (contract `packages/image-core/src/loras/image-loras.ts`, admin CRUD under
+`image_loras` (contract `packages/image-system/src/core/loras/image-loras.ts`, admin CRUD under
 `/api/admin/self/image-loras`, managed from a section of `/settings/image-models`) carries a
 label, a locator — a Hugging Face `owner/repo` slug or a direct HTTPS weights URL, never a
 credential — compatible model slugs and optional exact version ids, a curated scale range
@@ -171,7 +171,7 @@ No placeholder or guessed URL is ever written to that field.
 
 A character LoRA additionally records which identity pack it was trained from.
 `image_identity_lora_bindings` (contract
-`packages/image-core/src/loras/identity-lora-bindings.ts`) points at an `image_identity_packs`
+`packages/image-system/src/core/loras/identity-lora-bindings.ts`) points at an `image_identity_packs`
 **revision** plus the `image_loras` row, and carries the training provenance: base checkpoint,
 dataset fingerprint and image count, training recipe id and revision, LoRA rank, and trigger
 token.

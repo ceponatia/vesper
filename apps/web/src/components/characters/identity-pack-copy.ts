@@ -10,7 +10,7 @@ import {
   type TrialGradeDimension,
   type TrialRunStatus,
   type TrialVerdictValue,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import type { TagTone } from "@/components/ui/tag";
 
 /**

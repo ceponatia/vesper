@@ -15,7 +15,7 @@ const PANTS: RegionExposure = { torso: "bare", pelvis: "covered", legs: "covered
 const SHEER: RegionExposure = { torso: "covered", pelvis: "sheer", legs: "sheer", feet: "covered" };
 
 // The possessive-binding and frame-geometry invariant belongs to the layer that
-// now writes those words: `packages/image-core`'s dialects, asserted over a
+// now writes those words: `packages/image-system`'s dialects, asserted over a
 // compiled prompt. This registry decides which parts a frame may hold.
 describe("the viewer-body registry", () => {
   it("gates anatomy and nothing else — a clothed torso or lap is a fine POV element", () => {

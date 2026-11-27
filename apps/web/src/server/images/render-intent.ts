@@ -4,17 +4,15 @@ import {
   effectiveImageLoraSelection,
   evaluateCropLoss,
   evaluateOutputPixels,
-  type ImageReferenceRole,
   type ImageRenderIntent,
-  type ImageRenderReferenceSpec,
-  pinnedImageModelVersion,
   planImageRender,
   resolveIntentSeed,
   type PlannedImageRender,
-  type RenderAdvisory,
   type ResolvedImageAttempt,
   type ResolvedImageAttemptShape,
-} from "@vesper/image-core";
+} from "@vesper/image-system/server";
+import type { ImageReferenceRole, ImageRenderReferenceSpec, RenderAdvisory } from "@vesper/image-system";
+import { pinnedImageModelVersion } from "@vesper/image-system/catalog";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { SHARP_DECODE_LIMITS } from "./asset-storage";
 import { resolveImageLoraForRender } from "./image-loras";
@@ -25,7 +23,7 @@ import { renderWithModel, type RenderWithModelInput, type RenderWithModelResult 
 /**
  * THE production render entry point — the IO half of the render path.
  *
- * The planning half is `planImageRender` in `@vesper/image-core`: pure,
+ * The planning half is `planImageRender` in `@vesper/image-system`: pure,
  * database-free, deployment-free. What is left here is everything that is not —
  * resolving the LoRA binding against the library, resolving the seed (the one
  * place randomness may enter a plan), resolving the deployment facts and the
@@ -169,7 +167,7 @@ function resolvedAttemptShape(plan: PlannedImageRender, result: RenderWithModelR
  *
  * Deliberately narrower than `pinnedImageModelVersion` (which also honours a
  * PROBED version): `replicatePredictionTarget`
- * (`packages/image-replicate/src/prediction.ts`) sends an explicit
+ * (`packages/image-system/src/server/providers/replicate/prediction.ts`) sends an explicit
  * `versionId` or a slug pin to `/predictions`, and otherwise reaches
  * `/models/<owner>/<name>/predictions` — the provider's floating latest,
  * ignoring the probed id entirely. Recording the probed id here as

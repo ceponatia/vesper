@@ -36,7 +36,7 @@ the single reference travels:
 - `https://api.replicate.com/v1/files/<id>.webp` — fails with `Invalid image format ''`.
 - `data:image/webp;base64,…` — accepted, and the edit comes back.
 
-The row therefore stores `reference_transport = 'data_url'` and `@vesper/image-replicate`
+The row therefore stores `reference_transport = 'data_url'` and the image-system Replicate transport
 inlines the bytes ([transport.md](../../images/providers/transport.md)). Prompt-only
 generation is unaffected either way — with no reference there is nothing to transport, which
 is why the row can look healthy while its entire edit path is dead.
@@ -89,7 +89,7 @@ generation is the optional `image` input on this slug. A higher-quality sibling,
 `qwen/qwen-image-2-pro`, exists on Replicate; Vesper registers no row for it, so it has no page
 here.
 
-The `@vesper/image-models` adapter registry keys on the **exact base slug**, so nothing about
+The adapter registry keys on the **exact base slug**, so nothing about
 this model is inherited from the neighbouring Qwen rows by prefix. It has no adapter at all —
 see Offered surfaces below.
 
@@ -177,7 +177,7 @@ profile-driven: it derives its controls from this row's probed capability record
 There is **no family adapter** for this slug. `adapterForImageModel("qwen/qwen-image-2")` returns
 `null` and the generic path runs it, which is the normal fallback rather than an error — Vesper
 has no family-specific behavior to encode for this endpoint
-([image-models README](../README.md) §Current package state).
+([image-models README](../README.md) §Adapter lookup).
 
 ## Inputs
 

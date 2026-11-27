@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { imageModelProfileUpdateRequestSchema } from "@vesper/image-core";
+import { imageModelProfileUpdateRequestSchema } from "@vesper/image-system/catalog";
 import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
 import { deleteImageModelProfile, updateImageModelProfile } from "@/server/images";
 

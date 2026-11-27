@@ -5,7 +5,7 @@ import {
   IDENTITY_PACK_SCHEMA_VERSION,
   type ImageIdentityPackFailureCode,
   type ImageIdentityPackWarningCode,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { runInBatches } from "@/lib/batches";
 import { newId } from "@/lib/ids";

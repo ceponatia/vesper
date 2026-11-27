@@ -53,7 +53,7 @@ Replicate Qwen 2.1 LoRA endpoint displays as `Qwen 2.1 Lora (Replicate)`.
 
 ## Capabilities are probed, not typed by hand
 
-`probeReplicateModel` (`packages/image-replicate/src/probe.ts`, reached through the configured
+`probeReplicateModel` (`packages/image-system/src/server/providers/replicate/probe.ts`, reached through the configured
 client) reads the model's published OpenAPI input schema on save and derives all of the above.
 `canGenerate` is false exactly when the reference field is in the schema's `required` list —
 which is what keeps `qwen/qwen-image-edit-2511` out of the new-portrait picker without anyone

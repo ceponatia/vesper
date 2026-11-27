@@ -3,7 +3,7 @@ import { db, images, items, locations } from "../db";
 import { isDemoMode, qualifiedImageModelIdentity } from "../ai";
 import { logEvent } from "../events";
 import { runInBatches } from "@/lib/batches";
-import { parseAspectValue } from "@vesper/image-core";
+import { parseAspectValue } from "@vesper/image-system/catalog";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { purgeImagesWhere } from "./asset-deletion";
 import { ImageProduceError, runImagePipeline } from "./assets";

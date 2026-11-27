@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { civitaiAsyncFailure } from "./civitai-errors";
-import { classifyImageFailureMessage, declaresNonAutomaticRetry, imageModelSchema, providerWorkSpent, type ImageModel } from "@vesper/image-core";
-import { CIVITAI_FLUX2_KLEIN4B_SLUG } from "@vesper/image-models";
+import { classifyImageFailureMessage, declaresNonAutomaticRetry, providerWorkSpent } from "@vesper/image-system/server";
+import { imageModelSchema, type ImageModel } from "@vesper/image-system";
+import { CIVITAI_FLUX2_KLEIN4B_SLUG } from "@vesper/image-system/catalog";
 
 vi.mock("../images/lora-credentials", () => ({
   civitaiApiToken: () => "civitai-test-token",

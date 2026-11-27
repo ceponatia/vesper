@@ -2,7 +2,7 @@ import {
   imageAppearanceIndefiniteArticle,
   imageAppearancePhraseGroupNoun,
   imageAppearancePhraseGroupTakesArticle,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
 import { z } from "zod";
 import {
   attributeIdPatternSchema,

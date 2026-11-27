@@ -3,11 +3,10 @@ import {
   type ImageLabControlKind,
   type ImageLabInput,
   imageLabTwoCharacterRecipeProfile,
-  type ImageRenderReference,
   isImageLabControlRole,
-  referenceCapacity,
-  withReviewedProfileDefaults,
-} from "@vesper/image-core";
+} from "@vesper/image-system/lab";
+import type { ImageRenderReference } from "@vesper/image-system";
+import { referenceCapacity, withReviewedProfileDefaults } from "@vesper/image-system/catalog";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { db, images } from "../db";
 import {

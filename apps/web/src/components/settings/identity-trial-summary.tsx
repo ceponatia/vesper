@@ -9,7 +9,7 @@ import {
   type TrialVerdict,
   trialVerdicts,
   type TrialVerdictValue,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import { adminIdentityPacksApi, identityPackTrialRefusal } from "@/lib/client/api";
 import {
   identityPackTrialRefusalCopy,

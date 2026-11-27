@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { imageLoraSchema, imageModelSchema, type ImageLora, type ImageModel } from "@vesper/image-core";
 import {
+  imageLoraSchema,
+  type ImageLora,
   CIVITAI_FLUX2_KLEIN4B_SLUG,
   FAL_QWEN3_EDIT_SLUG,
   FAL_QWEN3_TEXT_SLUG,
-} from "@vesper/image-models";
+} from "@vesper/image-system/catalog";
+import { imageModelSchema, type ImageModel } from "@vesper/image-system";
 import { imageLoraOptionLabel, imageModelLabelForSlug, imageModelOptionLabel } from "./image-model-option-label";
 
 /**

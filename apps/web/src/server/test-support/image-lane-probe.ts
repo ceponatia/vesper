@@ -2,7 +2,7 @@ import { affordancePerceptionView } from "@/contracts";
 import type { AttributeValue } from "@/contracts/attributes";
 import { exposedRegions, type RegionExposure } from "@/contracts/items/visibility";
 import type { CharacterProfile } from "@/contracts/world/profile";
-import type { SceneVisualReference } from "@vesper/image-core";
+import type { SceneVisualReference } from "@vesper/image-system";
 import {
   applySceneCastVisual,
   type AvatarWardrobeItem,

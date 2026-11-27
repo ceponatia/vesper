@@ -57,7 +57,7 @@ over with one shared mapping:
   have no aspect input whatsoever and are sized by `width`/`height` integers;
   the three of those six that are in the reviewed set carry reviewed dimensions
   from the reviewed policy
-  (`packages/image-core/src/models/reviewed-profile-controls.ts`), and every render is cropped to shape
+  (`packages/image-system/src/core/models/reviewed-profile-controls.ts`), and every render is cropped to shape
   after download regardless.
 - Output is an array of URIs on most models, including all three FLUX.2 klein 4B
   endpoints, and a bare URI string on four of them.
