@@ -50,8 +50,6 @@ const NAMING_CONVENTION = [
 export default defineConfig([
   globalIgnores([
     "**/.next/**", "**/node_modules/**", "drizzle/**", "coverage/**", "eslint.config.mjs", ".claude/**",
-    // Retained during the cutover. The copied sources take the normal lint rules.
-    "packages/image-core/**", "packages/image-models/**", "packages/image-replicate/**",
   ]),
   ...nextPlugin,
 

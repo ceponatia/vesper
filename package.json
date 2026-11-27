@@ -12,7 +12,7 @@
     "start": "node scripts/web.mjs start -p 3200",
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
-    "lint:cycles": "madge --circular --extensions ts,tsx --exclude \"(^|/)packages/image-(core|models|replicate)/\" --ts-config tsconfig.json apps/web/src scripts packages",
+    "lint:cycles": "madge --circular --extensions ts,tsx --ts-config tsconfig.json apps/web/src scripts packages",
     "lint:authz": "tsx scripts/check-route-authz.ts",
     "lint:package-boundaries": "tsx scripts/check-workspace-imports.ts",
     "lint:package-resolution": "tsx scripts/check-package-resolution.ts",

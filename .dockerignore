@@ -55,11 +55,6 @@ drizzle/meta/*_snapshot.json
 # snapshots into the Fly image, where nothing can run them.
 packages/image-sd/deployment/
 
-# Superseded image sources are retained in Git during the package cutover.
-packages/image-core/
-packages/image-models/
-packages/image-replicate/
-
 # Documentation is not needed on the web app, only the repo
 docs/
 
