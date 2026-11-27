@@ -36,8 +36,8 @@ the two admin bench run records.
 ## Model registry and profiles
 
 - **`image_models`** — `slug` **unique** (the Replicate model path, optionally
-  `owner/name:version`), `label`, `sort`, `builtin` (display provenance only — it does **not**
-  gate deletion).
+  `owner/name:version`), `label`, `sort`, `builtin` (display provenance), and `enabled`
+  (shared model availability, default true).
   - Probed from Replicate at save time: `can_generate`, `can_edit`, `reference_field`,
     `reference_arity`, `aspect_mode`, `supported_aspects` JSONB, `output_format?`, `extra_input`
     JSONB, `probed_version_id?` (the version those fields were read from).
@@ -52,8 +52,8 @@ the two admin bench run records.
     `knownInputFields` allowlist, written atomically beside `probed_version_id` at create and
     re-probe; a row probed before a derivation existed keeps empty defaults until it is re-probed.
 
-  Which models the app can run is **data, not a code union**, managed at `/settings/image-models`
-  and seeded by migration ([../images/providers/registry.md](../images/providers/registry.md)).
+  Source-managed Wiro endpoints store owner availability by their exact slug when toggled.
+  See the [image catalog](../images/providers/registry.md).
 - **`image_model_profiles`** — `image_model_id` (→ `image_models`, **FK-cascade**), `key`
   (**unique per model**), `label`, `task`
   (`portrait`/`variant`/`scene`/`item`/`location`/`chat_look`/`chat_place`/`text_repair`/`example_transform`/`image_set`),

@@ -1,10 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import {
   emptyImageLabSettings,
-  type ImageLabCreateExperimentRequest,
   type ImageLabExperiment,
 } from "@vesper/image-system/lab";
 import { REPLICATE_DEFAULT_EDIT_MODEL } from "@vesper/image-system/server/replicate";
+import type { ImageLabCreateRequest } from "@/contracts/images/image-lab-comparison";
+import { benchWorkflowProblem, loadImageCatalog } from "./image-model-catalog";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { characterChats, characters, db, imageLabExperiments } from "../db";
 import {
@@ -28,7 +29,7 @@ import {
 
 export interface CreateImageLabExperimentInput {
   ownerId: string;
-  request: ImageLabCreateExperimentRequest;
+  request: ImageLabCreateRequest;
   sink?: DiagnosticSink;
 }
 
@@ -123,6 +124,12 @@ export async function createImageLabExperiment(
     if (refusal) return { ok: false, refusal };
   }
 
+  if (request.comparisonModelSlug) {
+    const model = (await loadImageCatalog(sink)).find(({ slug }) => slug === request.comparisonModelSlug);
+    const problem = model ? benchWorkflowProblem(model, "labComparison") : "The comparison model is missing";
+    if (problem) return { ok: false, refusal: labRefusal("profile_unavailable", problem, sink, {}) };
+  }
+
   const [row] = await db()
     .insert(imageLabExperiments)
     .values({
@@ -137,7 +144,7 @@ export async function createImageLabExperiment(
       chatId: request.chatId ?? source?.chatId ?? null,
       // The model the plan is about. A named slug is how the fallback connector
       // gets probed if the first verdict reads `ignores_control`.
-      modelSlug: request.modelSlug ?? REPLICATE_DEFAULT_EDIT_MODEL,
+      modelSlug: request.comparisonModelSlug ?? request.modelSlug ?? REPLICATE_DEFAULT_EDIT_MODEL,
       instruction: request.instruction,
       inputs: request.inputs,
       controlImageId: request.controlImageId ?? null,
@@ -145,7 +152,7 @@ export async function createImageLabExperiment(
       settings: request.settings ?? emptyImageLabSettings(),
       // The create-time meta keys — a finishing pass's two (the run it refines
       // and the arm it runs) and a staged scene's one (the act it benches).
-      // Written here and preserved by every later write through `labMeta`.
+      // Preserved by the runner’s metadata merge.
       ...createMeta(request),
       status: "pending",
     })
@@ -175,11 +182,12 @@ export async function createImageLabExperiment(
  * `subject_invalid`, settled onto the row where an admin can read which id
  * nothing answered to, exactly as the control-fixture gates are the runner's.
  */
-function createMeta(request: ImageLabCreateExperimentRequest): { meta?: Record<string, unknown> } {
+function createMeta(request: ImageLabCreateRequest): { meta?: Record<string, unknown> } {
   const meta: Record<string, unknown> = {};
   if (request.sourceExperimentId !== undefined) meta.sourceExperimentId = request.sourceExperimentId;
   if (request.finishingVariant !== undefined) meta.finishingVariant = request.finishingVariant;
   if (request.staging !== undefined) meta.staging = request.staging;
+  if (request.comparisonModelSlug !== undefined) meta.comparisonModelSlug = request.comparisonModelSlug;
   return Object.keys(meta).length === 0 ? {} : { meta };
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
-import type { ImageProfileOption } from "@/lib/client/api";
+import { isDefaultImageProfileSelection } from "@/contracts/images/image-model-catalog";
+import type { ImageProfileOption, ImageProfileTask } from "@/lib/client/api";
 import { Select } from "@/components/ui/select";
 
 /**
@@ -9,14 +10,9 @@ import { Select } from "@/components/ui/select";
  * sections, the chat scene strip, the scenario modal — renders this, so they
  * agree on what an empty list and a still-loading list look like.
  *
- * The value is a PROFILE id; `""` means "whatever this task's default is",
- * which is what the server resolves when no id is sent — and it is a REAL
- * option ("Task default", always first), so a fresh chat's legacy sentinel
- * (`"reference"`) and a pick that is no longer offered display honestly
- * instead of rendering a blank control. The stored fields the value lands in
- * (`modelId`, `sceneModel`) are unchanged and may still hold legacy MODEL ids
- * — the resolver's step 2 keeps those working — so the picker maps a legacy
- * value onto that model's profile for display (see {@link displayedProfileId}).
+ * An empty selection and known scene default aliases display as Task default.
+ * A saved model ID or slug displays its offered profile, while an unavailable
+ * selection remains visible so the user can replace it.
  *
  * When several profiles use the same model they group under its label, and a
  * selected profile's operator warning renders beneath the control — visible
@@ -25,6 +21,7 @@ import { Select } from "@/components/ui/select";
  */
 export function ImageProfileSelect({
   id,
+  task,
   profiles,
   value,
   onChange,
@@ -34,6 +31,7 @@ export function ImageProfileSelect({
   emptyHint = "No image profile is offered for this.",
 }: {
   id?: string;
+  task: ImageProfileTask;
   /** Null while loading — the picker shows a single placeholder and stays usable. */
   profiles: ImageProfileOption[] | null;
   value: string;
@@ -43,20 +41,20 @@ export function ImageProfileSelect({
   className?: string;
   emptyHint?: string;
 }) {
-  if (profiles !== null && profiles.length === 0) {
+  if (profiles !== null && profiles.length === 0 && isDefaultImageProfileSelection(task, value)) {
     return <p className="text-xs text-paper-500">{emptyHint}</p>;
   }
 
-  const selection = resolveProfileSelection(value, profiles);
+  const selection = resolveProfileSelection(value, profiles, task);
   const displayed = selection.displayedId;
   const selected = selection.profile;
 
   // Group under each model's label, preserving the offered (sort) order.
-  const groups: { modelLabel: string; entries: ImageProfileOption[] }[] = [];
+  const groups: { modelId: string; modelLabel: string; entries: ImageProfileOption[] }[] = [];
   for (const profile of profiles ?? []) {
-    const group = groups.find((candidate) => candidate.modelLabel === profile.modelLabel);
+    const group = groups.find((candidate) => candidate.modelId === profile.modelId);
     if (group) group.entries.push(profile);
-    else groups.push({ modelLabel: profile.modelLabel, entries: [profile] });
+    else groups.push({ modelId: profile.modelId, modelLabel: profile.modelLabel, entries: [profile] });
   }
 
   return (
@@ -79,8 +77,9 @@ export function ImageProfileSelect({
                 ? `Task default — ${selection.defaultProfile.label} · ${selection.defaultProfile.modelLabel}`
                 : "Task default"}
             </option>
+            {selection.substituted ? <option value={value} disabled>Saved choice unavailable</option> : null}
             {groups.map((group) => (
-              <optgroup key={group.modelLabel} label={group.modelLabel}>
+              <optgroup key={group.modelId} label={group.modelLabel}>
                 {group.entries.map((profile) => (
                   <option key={profile.id} value={profile.id}>
                     {profile.label}
@@ -91,10 +90,11 @@ export function ImageProfileSelect({
           </>
         )}
       </Select>
+      {selection.substituted ? <p className="text-xs text-danger-300">Choose an available profile or Task default.</p> : null}
       {selected ? (
         <div className="flex flex-col gap-0.5 text-[11px] text-paper-500">
           <p>
-            {selection.substituted ? "Saved choice unavailable. Using " : "Using "}
+            {"Using "}
             <span className="text-paper-300">{selected.label}</span>{" "}
             on <span className="text-paper-300">{selected.modelLabel}</span> · {profileTierLabel(selected.tier)}
           </p>
@@ -109,12 +109,10 @@ export function ImageProfileSelect({
 /**
  * What the control SHOWS for a stored value: the profile itself when the value
  * names one, or — for a legacy stored MODEL id — that model's default-then-first
- * offered profile, mirroring the resolver's step 2 so the picker displays what
- * the server will actually run. Anything else falls back to `""`, which selects
- * the explicit "Task default" option — exactly what the server resolves for a
- * value it cannot honor.
+ * offered profile. An unavailable explicit choice stays selected and disabled until
+ * the user chooses an available profile or Task default.
  */
-export function resolveProfileSelection(value: string, profiles: ImageProfileOption[] | null): {
+export function resolveProfileSelection(value: string, profiles: ImageProfileOption[] | null, task: ImageProfileTask): {
   displayedId: string;
   profile: ImageProfileOption | null;
   defaultProfile: ImageProfileOption | null;
@@ -122,13 +120,15 @@ export function resolveProfileSelection(value: string, profiles: ImageProfileOpt
 } {
   if (!profiles) return { displayedId: value, profile: null, defaultProfile: null, substituted: false };
   const defaultProfile = profiles.find((profile) => profile.isDefault) ?? profiles[0] ?? null;
-  if (!value) return { displayedId: "", profile: defaultProfile, defaultProfile, substituted: false };
+  if (isDefaultImageProfileSelection(task, value)) {
+    return { displayedId: "", profile: defaultProfile, defaultProfile, substituted: false };
+  }
   const explicit = profiles.find((profile) => profile.id === value);
   if (explicit) return { displayedId: explicit.id, profile: explicit, defaultProfile, substituted: false };
-  const onModel = profiles.filter((profile) => profile.modelId === value);
+  const onModel = profiles.filter((profile) => profile.modelId === value || profile.modelSlug === value);
   const legacy = onModel.find((profile) => profile.isDefault) ?? onModel[0] ?? null;
   if (legacy) return { displayedId: legacy.id, profile: legacy, defaultProfile, substituted: false };
-  return { displayedId: "", profile: defaultProfile, defaultProfile, substituted: true };
+  return { displayedId: value, profile: null, defaultProfile, substituted: true };
 }
 
 function profileTierLabel(tier: ImageProfileOption["tier"]): string {

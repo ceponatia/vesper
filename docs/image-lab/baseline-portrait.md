@@ -20,7 +20,7 @@ The admin's instruction becomes the base prompt. The experiment records the prof
 
 ## The model is not selectable
 
-The New Experiment form shows no Model picker for this kind; the run resolves the production `variant` profile and records that profile's model (the rule is owned by [README.md](README.md) §Model/version behavior at a glance). A baseline portrait is therefore only appropriate when the production-profile result is the comparison target.
+The **Production baseline** choice resolves the production `variant` profile and records that profile’s model. See [model and version behavior](README.md#modelversion-behavior-at-a-glance).
 
 ## Version behavior
 
@@ -37,3 +37,23 @@ Baselines intentionally have no verdict. They are comparison arms, not a questio
 ## Best use
 
 Create a portrait baseline beside a controlled portrait when you want the same authored instruction compared between the normal production profile and the lab's production-shaped control recipe. Do not use it as a model smoke test.
+
+## Portrait comparison
+
+In **Image Lab → Baseline portrait**, select a model in the **Model** field to
+compare the accepted portrait and written instruction on that endpoint. **Production
+baseline** remains the default and resolves the variant profile. A comparison
+uses one owner-scoped accepted portrait, the selected endpoint's defaults, and the
+same hidden Lab output store. It records the exact endpoint with no revision pin.
+
+A Wiro comparison requires an enabled endpoint, a matching signed Tool Detail,
+reference editing, and default values for any required provider controls. Wiro
+does not expose an immutable revision, so it is unavailable for pinned Lab
+experiments and identity trials. Scene and Portrait Studio require task profiles
+and a render path with durable Wiro task tracking.
+
+Vesper saves the private Wiro receipt before polling. Upstream deletion follows a
+committed, readable canonical Lab output. If import fails, Vesper holds the
+receipt and upstream files for recovery and blocks deletion of that experiment.
+A delete request for a completed comparison retries any outstanding cleanup
+before removing the local output and experiment.

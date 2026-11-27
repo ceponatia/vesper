@@ -16,7 +16,7 @@ import {
   trialPromptFixtureById,
 } from "@vesper/image-system/identity";
 import type { ImageModel, ImageModelProfile } from "@vesper/image-system";
-import { imageProfileOffered, pinnedImageModelVersion, referenceCapacity } from "@vesper/image-system/catalog";
+import { pinnedImageModelVersion, referenceCapacity } from "@vesper/image-system/catalog";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { newId } from "@/lib/ids";
 import { disableSafetyChecker } from "../ai";
@@ -30,6 +30,7 @@ import {
   evaluateIdentityPackForProfile,
   identityRolePlan,
 } from "./identity-pack-references";
+import { profileWorkflowProblem } from "./image-model-catalog";
 import { loadImageModels } from "./models";
 import { loadImageModelProfiles } from "./model-profiles";
 import {
@@ -504,7 +505,7 @@ function degenerateArmRefusal(
  *   against a variant fixture produces an image, and grading it produces a
  *   number, but the number describes a combination the render path would never
  *   resolve — evidence for a render nobody can have.
- * - **Offerability**, through {@link imageProfileOffered} — the same predicate
+ * - **Offerability**, through the shared app catalog — the same predicate
  *   production selection reads, reused rather than restated. That single call
  *   carries the profile's `enabled` switch, the task's legacy model surface
  *   during the capabilities migration, operation-vs-model support, `edit_kind`,
@@ -585,12 +586,12 @@ async function resolveTrialCell(
     };
   }
 
-  const offered = imageProfileOffered(profile, model);
-  if (!offered.ok) {
+  const problem = profileWorkflowProblem(model, profile, "trialSetup");
+  if (problem) {
     return {
       status: "refused",
       code: "profile_ineligible",
-      message: `profile ${profile.key} is not offered on ${model.slug} (${offered.reason})`,
+      message: `profile ${profile.key} is not offered on ${model.slug} (${problem})`,
       spec: { ...planFields, ...profileFields },
     };
   }

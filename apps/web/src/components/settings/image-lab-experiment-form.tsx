@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { baseImageModelSlug, pinnedImageModelVersion } from "@vesper/image-system/catalog";
+import { baseImageModelSlug } from "@vesper/image-system/catalog";
 import {
   IMAGE_LAB_MAX_INPUTS,
   type ImageLabControl,
@@ -13,6 +13,8 @@ import {
   isImageLabControlledKind,
   isImageLabFinishableKind,
 } from "@vesper/image-system/lab";
+import { pinnedLabOperationProblem } from "@/contracts/images/pinned-lab-eligibility";
+import { imageModelOptionLabel } from "@/lib/image-model-option-label";
 import { INTIMATE_SCENE_LORA_ID } from "@/contracts/images/intimate-scene-lora";
 import { adminImageModelsApi, chatsApi, imageLabApi, imageLorasApi } from "@/lib/client/api";
 import { useAsyncData } from "@/components/hooks/use-async";
@@ -140,6 +142,7 @@ export function ImageLabExperimentForm({
   // the "Other" branch keeps free text. `modelSlug` stays a plain string with
   // the same meaning it always had — blank is the kind's default — so no submit
   // path had to learn about the control that now produces it.
+  const [comparisonModelSlug, setComparisonModelSlug] = useState("");
   const [modelChoice, setModelChoice] = useState<string>(DEFAULT_MODEL_CHOICE);
   const [customModelSlug, setCustomModelSlug] = useState("");
   const modelSlug = modelChoice === OTHER_MODEL_CHOICE ? customModelSlug : modelChoice;
@@ -163,9 +166,7 @@ export function ImageLabExperimentForm({
 
   const controlledKind: ImageLabControlledKind | null = isImageLabControlledKind(kind) ? kind : null;
   const isProbe = kind === "control_probe";
-  // The two kinds whose model is not this form's to pick: `runBaseline` resolves
-  // the active production profile and overwrites any requested slug, so the
-  // Model slot shows what happens instead of a select, and no slug is sent.
+  // Baselines use the production configuration unless portrait comparison is selected.
   const isBaseline = kind === "baseline_portrait" || kind === "baseline_scene";
   const isFinishing = kind === "finishing_pass";
   const isTwoCharacter = kind === "two_character_scene";
@@ -269,7 +270,13 @@ export function ImageLabExperimentForm({
   // form: Default and Other both still work, and Other never depended on the
   // list — which is what keeps a registry outage from closing the bench.
   const registeredModels = models.data?.models ?? [];
-  const labModels = registeredModels.filter((model) => model.forImageLab);
+  const control = controls.find((entry) => entry.imageId === controlImageId) ?? null;
+  const labOperation = { kind, controlKind: control?.meta.controlKind ?? null, loraOnly };
+  const labModels = registeredModels.filter((model) => model.workflows.pinnedLab === null &&
+    !pinnedLabOperationProblem(model, labOperation));
+  const comparisonModels = registeredModels.filter((model) => model.workflows.labComparison === null);
+  const comparison = kind === "baseline_portrait" ? comparisonModelSlug : "";
+  const selectedComparison = comparisonModels.find(({ slug }) => slug === comparison);
   // The registry row a run would actually resolve, by the runner's own rule:
   // exact slug first, then the pinned and unpinned spellings of one slug
   // (`resolvePinnedLabModel`). Asking it here means what the form says about a model
@@ -281,24 +288,14 @@ export function ImageLabExperimentForm({
   // resolved row; it never changes which weights the typed path identifies.
   const resolvedModel =
     exactModel ??
-    registeredModels.find(
-      (model) => baseImageModelSlug(model.slug) === baseImageModelSlug(effectiveModelSlug),
-    ) ??
+    (!effectiveModelSlug.includes(":") ? registeredModels.find(
+      (model) => baseImageModelSlug(model.slug) === effectiveModelSlug,
+    ) : undefined) ??
     null;
-  const modelHint = ((): string => {
-    const base = isStaged
-      ? `Default runs the production intimate-scene model (${STAGED_DEFAULT_MODEL_SLUG}) with the same LoRA the chat lane sends.`
-      : `Default runs the plan's model (${DEFAULT_MODEL_SLUG}).`;
-    if (models.error !== null) {
-      return `${base} The registered list could not be loaded — name a model with Other to run one.`;
-    }
-    // The unrunnable-row sentence appears only when there IS such a row. A
-    // standing explanation of a condition nobody can see reads as a warning
-    // about the model in the box.
-    return labModels.some((model) => pinnedImageModelVersion(model) === null)
-      ? `${base} A row with no pinned version cannot run here — the lab pins an exact version before it spends.`
-      : base;
-  })();
+  const modelProblem = resolvedModel === null ? "No registered model matches this selection" :
+    resolvedModel.workflows.pinnedLab ?? pinnedLabOperationProblem(resolvedModel, labOperation);
+  const defaultModel = registeredModels.find((model) => model.slug === blankModelDefault);
+  const modelHint = "Pinned experiments require reference editing and an immutable provider revision.";
   // Whether the chosen weights can reach that model at all. The library compares
   // BASE slugs (a version suffix is not a different model), so this asks the same
   // question the same way, and a mismatch is the run's only possible outcome:
@@ -396,7 +393,6 @@ export function ImageLabExperimentForm({
     setExtraImageId(null);
   }
 
-  const control = controls.find((entry) => entry.imageId === controlImageId) ?? null;
 
   // The render the chosen fixture was extracted from, when it has one (a
   // hand-authored skeleton names none). Sending it in ANY slot hands the model
@@ -468,7 +464,7 @@ export function ImageLabExperimentForm({
   const ready =
     kindReady &&
     (isBaseline || modelChoice !== OTHER_MODEL_CHOICE || customModelSlug.trim() !== "") &&
-    (isBaseline || resolvedModel?.forImageLab !== false);
+    (isBaseline ? !comparison || (selectedComparison !== undefined && instruction.trim().length > 0) : modelProblem === null);
 
   const describeInput = (input: ImageLabInput): string => {
     if (control !== null && input.imageId === control.imageId) {
@@ -489,7 +485,7 @@ export function ImageLabExperimentForm({
   const submit = async () => {
     if (!ready) return;
     setSubmitting(true);
-    const result = await imageLabApi.experiments.create(body);
+    const result = await imageLabApi.experiments.create({ ...body, ...(comparison ? { comparisonModelSlug: comparison } : {}) });
     setSubmitting(false);
     if (!result.ok) {
       toast.push({
@@ -577,18 +573,26 @@ export function ImageLabExperimentForm({
             )}
           </Field>
           {isBaseline ? (
-            /* No select: `runBaseline` resolves the production profile for the
-               kind when the run starts and overwrites any requested slug, so a
-               picker here was a control whose value was discarded. The slot
-               states what actually decides the model instead. */
-            <Field
-              label="Model"
-              hint="A baseline re-runs the production lane as it stands, so there is no model to choose here."
-            >
-              <p className="text-sm text-paper-300">
-                Resolved from the active production profile when the run starts.
-              </p>
-            </Field>
+            kind === "baseline_portrait" ? (
+              <Field label="Model" hint="Use the production baseline or compare the accepted portrait with a current endpoint.">
+                {(id) => (
+                  <>
+                    <Select id={id} value={comparisonModelSlug} onChange={(e) => setComparisonModelSlug(e.target.value)}>
+                      <option value="">Production baseline</option>
+                      {comparison && !selectedComparison ? <option value={comparison} disabled>Saved choice unavailable</option> : null}
+                      {comparisonModels.map((model) => (
+                        <option key={model.id} value={model.slug}>{imageModelOptionLabel(model)}</option>
+                      ))}
+                    </Select>
+                    {selectedComparison?.operatorWarning ? <p className="text-xs text-paper-500">{selectedComparison.operatorWarning}</p> : null}
+                  </>
+                )}
+              </Field>
+            ) : (
+              <Field label="Model">
+                <p className="text-sm text-paper-300">Uses the conversation&apos;s production scene profile.</p>
+              </Field>
+            )
           ) : (
             <Field label="Model" hint={modelHint}>
               {(id) => (
@@ -597,19 +601,14 @@ export function ImageLabExperimentForm({
                     {/* Flat options, no optgroup: the shared Select styles direct-child
                         options only (`[&>option]:bg-ink-850`), and a nested group would
                         render its rows unstyled. */}
-                    <option value={DEFAULT_MODEL_CHOICE}>{`Default — ${blankModelDefault}`}</option>
-                    {labModels.map((model) => {
-                      // A row with no exact version to pin is refused by the runner
-                      // before it spends (`resolvePinnedLabModel`), so it is offered
-                      // as what it is — visible, named, and unselectable — rather
-                      // than silently absent or, worse, a click that buys a refusal.
-                      const runnable = pinnedImageModelVersion(model) !== null;
-                      return (
-                        <option key={model.id} value={model.slug} disabled={!runnable}>
-                          {`${model.label} — ${baseImageModelSlug(model.slug)}${runnable ? "" : " · no pinned version"}`}
-                        </option>
-                      );
-                    })}
+                    <option value={DEFAULT_MODEL_CHOICE}>
+                      Default — {defaultModel ? imageModelOptionLabel(defaultModel) : "Lab profile"}
+                    </option>
+                    {modelChoice && modelChoice !== OTHER_MODEL_CHOICE && !labModels.some(({ slug }) => slug === modelChoice)
+                      ? <option value={modelChoice} disabled>Selected model unavailable</option> : null}
+                    {labModels.map((model) => (
+                      <option key={model.id} value={model.slug}>{imageModelOptionLabel(model)}</option>
+                    ))}
                     <option value={OTHER_MODEL_CHOICE}>Other — name a model by path</option>
                   </Select>
                   {/* What the runner knows about the model now standing in the box —
@@ -625,10 +624,8 @@ export function ImageLabExperimentForm({
                       <p className="text-xs text-danger-300" role="alert">
                         {`No registered model matches ${effectiveModelSlug} — the run is refused before it spends.`}
                       </p>
-                    ) : !resolvedModel.forImageLab ? (
-                      <p className="text-xs text-danger-300" role="alert">
-                        {`${resolvedModel.slug} is disabled for Image Lab — choose an enabled model to run.`}
-                      </p>
+                    ) : modelProblem ? (
+                      <p className="text-xs text-danger-300" role="alert">{modelProblem}</p>
                     ) : resolvedModel.operatorWarning ? (
                       <p className="text-xs text-paper-500" title={resolvedModel.operatorWarning}>
                         {resolvedModel.operatorWarning}

@@ -52,6 +52,7 @@ export const PATCH = withOwnerAdmin<Params>(async (user, req: NextRequest, ctx) 
 export const DELETE = withOwnerAdmin<Params>(async (user, _req, ctx) => {
   const { experimentId } = await ctx.params;
   const result = await deleteImageLabExperiment(experimentId, user.id);
+  if (result.held) return jsonError("image_lab.cleanup_held", "The Wiro comparison has a running task or files retained for recovery.", 409);
   if (!result.deleted) return jsonError("not_found", "experiment not found", 404);
   return jsonOk({ ok: true });
 });

@@ -584,6 +584,7 @@ export function PortraitStudio({
             {(id) => (
               <ImageProfileSelect
                 id={id}
+                task="portrait"
                 profiles={portraitProfiles.data}
                 value={avatarProfileId}
                 onChange={setAvatarProfileId}
@@ -694,6 +695,7 @@ export function PortraitStudio({
               {(id) => (
                 <ImageProfileSelect
                   id={id}
+                  task="variant"
                   profiles={variantProfiles.data}
                   value={variantProfileId}
                   onChange={setVariantProfileId}

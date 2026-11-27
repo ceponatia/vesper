@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { and, asc, eq, notInArray } from "drizzle-orm";
 import sharp from "sharp";
 import type { output as ZodOutput, ZodType } from "zod";
@@ -97,11 +98,16 @@ export function activeImageModelCondition() {
 }
 
 /** Every active registered model, sort-ordered. Rows are parsed at the trust boundary. */
-export async function loadImageModels(sink?: DiagnosticSink): Promise<ImageModel[]> {
+const storedImageModelSchema = imageModelSchema.extend({ enabled: z.boolean().default(true) });
+export type StoredImageModel = z.infer<typeof storedImageModelSchema>;
+
+// Real rows always carry the parsed flag. Loaders used as test seams can also
+// return the portable model shape, where an omitted flag is treated as enabled.
+export async function loadImageModels(sink?: DiagnosticSink): Promise<Array<ImageModel & { enabled?: boolean }>> {
   const rows = await db().select().from(imageModels).where(activeImageModelCondition()).orderBy(asc(imageModels.sort));
   return parseRegistryRows(
     rows,
-    imageModelSchema,
+    storedImageModelSchema,
     {
       code: "image_model.row_invalid",
       message: "an image_models row failed to parse and was skipped",
@@ -112,14 +118,14 @@ export async function loadImageModels(sink?: DiagnosticSink): Promise<ImageModel
 }
 
 /** One active model by id, with unparseable rows treated as missing. */
-export async function loadImageModel(id: string): Promise<ImageModel | null> {
+export async function loadImageModel(id: string): Promise<StoredImageModel | null> {
   const [row] = await db()
     .select()
     .from(imageModels)
     .where(and(eq(imageModels.id, id), activeImageModelCondition()))
     .limit(1);
   if (!row) return null;
-  const parsed = imageModelSchema.safeParse(row);
+  const parsed = storedImageModelSchema.safeParse(row);
   return parsed.success ? parsed.data : null;
 }
 

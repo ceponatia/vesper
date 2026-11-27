@@ -1,8 +1,8 @@
 "use client";
 
+import type { AppImageLabExperiment } from "@/contracts/images/image-lab-comparison";
 import { useState, type ReactNode } from "react";
 import {
-  type ImageLabExperiment,
   type ImageLabVerdict,
   imageLabVerdictOptions,
   isImageLabControlledKind,
@@ -207,7 +207,7 @@ export function ImageLabExperimentDetail({
   const [deleting, setDeleting] = useState(false);
   const [enlarged, setEnlarged] = useState<string | null>(null);
 
-  const experiment: ImageLabExperiment | null = detail.data?.experiment ?? null;
+  const experiment: AppImageLabExperiment | null = detail.data?.experiment ?? null;
   const live = experiment !== null && (experiment.status === "pending" || experiment.status === "running");
   usePollWhile(live, () => detail.reload({ silent: true }), POLL_MS);
 
@@ -390,7 +390,7 @@ export function ImageLabExperimentDetail({
 
       <header className="mb-5">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="prose-display text-xl">{imageLabExperimentKindLabel(experiment.kind)}</h1>
+          <h1 className="prose-display text-xl">{experiment.comparisonModelSlug ? "Portrait comparison" : imageLabExperimentKindLabel(experiment.kind)}</h1>
           <Tag tone={chip.tone}>{chip.label}</Tag>
           {experiment.controlKind !== null ? (
             <Tag tone="accent">{imageLabControlKindLabel(experiment.controlKind)}</Tag>

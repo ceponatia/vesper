@@ -1,14 +1,7 @@
-import { imageModelProvider, type ImageModelProvider } from "@vesper/image-system/catalog";
+import { catalogDescription, catalogProviderName } from "@/contracts/images/image-model-catalog";
 import type { ImageModel, ImageModelProfile, ImageProfileTask } from "@/lib/client/api";
 
 export type CatalogTask = "all" | ImageProfileTask;
-
-const PROVIDER_LABELS: Record<ImageModelProvider, string> = {
-  civitai: "Civitai",
-  fal: "Fal.ai",
-  replicate: "Replicate",
-  wiro: "Wiro",
-};
 
 export interface ModelCatalogSummary {
   provider: string;
@@ -40,25 +33,25 @@ export function summarizeModelCatalog(
           : "No detected image capability";
 
   return {
-    provider: PROVIDER_LABELS[imageModelProvider(model.slug)],
+    provider: catalogProviderName(model.slug),
     enabledProfiles,
     defaultTasks,
     capability,
   };
 }
 
-export function filterModelCatalog(
-  models: readonly ImageModel[],
+export function filterModelCatalog<T extends ImageModel>(
+  models: readonly T[],
   profilesByModel: ReadonlyMap<string, readonly ImageModelProfile[]>,
   search: string,
   task: CatalogTask,
-): ImageModel[] {
+): T[] {
   const query = search.trim().toLocaleLowerCase();
   return models.filter((model) => {
-    const provider = PROVIDER_LABELS[imageModelProvider(model.slug)].toLocaleLowerCase();
+    const provider = catalogProviderName(model.slug).toLocaleLowerCase();
     const searchMatches =
       query.length === 0 ||
-      model.label.toLocaleLowerCase().includes(query) ||
+      catalogDescription(model).toLocaleLowerCase().includes(query) ||
       model.slug.toLocaleLowerCase().includes(query) ||
       provider.includes(query);
     if (!searchMatches) return false;

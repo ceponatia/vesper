@@ -30,12 +30,11 @@ import { IMAGE_GENERATOR_LAYERIZE_MODEL, imageGeneratorLayerizeRunSchema } from 
 import { imageModelProvider } from "@vesper/image-system/catalog";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { parseOr, parseOrNull } from "@/lib/parse";
-import { loadWiroGeneratorModels } from "../ai";
+import { benchWorkflowProblem, loadImageCatalog } from "./image-model-catalog";
 import { db, imageGeneratorRuns, images } from "../db";
 import { deleteOwnedImages, purgeImagesWhere } from "./asset-deletion";
 import { imageMeta } from "./asset-storage";
 import { generatorRunDeletable, isWiroGeneratorRun, wiroCleanupSummary } from "./image-generator-wiro-cleanup";
-import { loadImageModel } from "./models";
 import { undeliveredRenderOutput } from "./paid-output";
 
 /**
@@ -396,9 +395,8 @@ export async function createImageGeneratorRun(
   if (request.modelId === IMAGE_GENERATOR_LAYERIZE_MODEL) {
     return { ok: false, refusal: { code: "model_disabled", message: "Use Split into layers to run Layerize." } };
   }
-  const model = imageModelProvider(request.modelId) === "wiro"
-    ? (await loadWiroGeneratorModels()).find(({ id }) => id === request.modelId)
-    : await loadImageModel(request.modelId);
+  const catalog = await loadImageCatalog(sink, imageModelProvider(request.modelId) === "wiro");
+  const model = catalog.find(({ id }) => id === request.modelId);
   if (!model) {
     sink?.push(
       diag("warn", "image_generator.model_missing", "no registered image model matches the requested id", {
@@ -407,7 +405,8 @@ export async function createImageGeneratorRun(
     );
     return { ok: false, refusal: { code: "model_missing", message: "no registered image model matches that id" } };
   }
-  if (!model.forImageGenerator) {
+  const unavailable = benchWorkflowProblem(model, "generator", { deferGeneratorPin: true });
+  if (unavailable) {
     sink?.push(
       diag("warn", "image_generator.model_disabled", "the requested image model is disabled for Image Generator", {
         context: { modelId: request.modelId, modelSlug: model.slug },
@@ -415,7 +414,7 @@ export async function createImageGeneratorRun(
     );
     return {
       ok: false,
-      refusal: { code: "model_disabled", message: `${model.slug} is disabled for Image Generator` },
+      refusal: { code: "model_disabled", message: unavailable === "Disabled for Image Generator" ? `${model.slug} is disabled for Image Generator` : `${model.slug} is unavailable for Image Generator. ${unavailable}` },
     };
   }
 

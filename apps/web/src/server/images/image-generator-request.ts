@@ -41,7 +41,7 @@ import {
 } from "@/contracts/images/image-generator";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { parseOrNull } from "@/lib/parse";
-import { loadWiroGeneratorModels } from "../ai";
+import { benchWorkflowProblem, loadImageCatalog } from "./image-model-catalog";
 import { db, imageGeneratorRuns } from "../db";
 import { imageMeta } from "./asset-storage";
 import {
@@ -55,7 +55,6 @@ import {
   storedVersionRequest,
 } from "./image-generator-store";
 import { adapterRequestRefusals, benchExecutionPolicy } from "./model-adapters";
-import { loadImageModels } from "./models";
 import { readOwnedImageBytes } from "./owned-image-reads";
 import { capabilitySnapshotOf, effectiveRequestRecord, type PlannedShape } from "./image-generator-provenance";
 import { previewGeneratorImage, previewGeneratorProviderRequest } from "./image-generator-render";
@@ -176,9 +175,7 @@ export async function prepareGeneratorRequest(
   // accepts the base-slug spelling for typed input; a Generator row snapshots
   // the registry's own spelling at create, so anything but an exact hit means
   // the registration is gone.
-  const models = imageModelProvider(row.modelSlug) === "wiro"
-    ? await loadWiroGeneratorModels()
-    : await loadImageModels(sink);
+  const models = await loadImageCatalog(sink, imageModelProvider(row.modelSlug) === "wiro");
   const registered = models.find((candidate) => candidate.slug === row.modelSlug);
   if (!registered) {
     return await refuse(
@@ -188,11 +185,12 @@ export async function prepareGeneratorRequest(
       sink,
     );
   }
-  if (!registered.forImageGenerator) {
+  const unavailable = benchWorkflowProblem(registered, "generator", { deferGeneratorPin: true });
+  if (unavailable) {
     return await refuse(
       row,
       imageGeneratorDiagnosticCode("model_disabled"),
-      `${registered.slug} is disabled for Image Generator`,
+      `${registered.slug} is unavailable for Image Generator. ${unavailable}`,
       sink,
     );
   }

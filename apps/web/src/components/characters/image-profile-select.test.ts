@@ -20,23 +20,33 @@ describe("image profile selection disclosure", () => {
   const profiles = [option(), option({ id: "profile-fast", label: "Portrait Fast", isDefault: false, tier: "fast" })];
 
   it("resolves Task default to the actual profile and model", () => {
-    expect(resolveProfileSelection("", profiles)).toMatchObject({
+    expect(resolveProfileSelection("", profiles, "portrait")).toMatchObject({
       displayedId: "",
       profile: { id: "profile-default", modelId: "model-default" },
       substituted: false,
     });
   });
 
-  it("shows an unavailable saved pick as an honest default substitution", () => {
-    expect(resolveProfileSelection("deleted-profile", profiles)).toMatchObject({
-      displayedId: "",
-      profile: { id: "profile-default" },
+  it("keeps an unavailable saved pick selected without substituting a default", () => {
+    expect(resolveProfileSelection("deleted-profile", profiles, "portrait")).toMatchObject({
+      displayedId: "deleted-profile",
+      profile: null,
       substituted: true,
     });
   });
 
+  it.each(["reference", "venice-hidream"])("shows the legacy scene choice %s as Task default", (stored) => {
+    const sceneProfiles = [option({ task: "scene" })];
+    expect(resolveProfileSelection(stored, sceneProfiles, "scene")).toMatchObject({
+      displayedId: "",
+      profile: { id: "profile-default" },
+      substituted: false,
+    });
+    expect(resolveProfileSelection(stored, profiles, "portrait").substituted).toBe(true);
+  });
+
   it("maps a legacy model id to that model's offered profile", () => {
-    expect(resolveProfileSelection("model-default", profiles)).toMatchObject({
+    expect(resolveProfileSelection("model-default", profiles, "portrait")).toMatchObject({
       displayedId: "profile-default",
       profile: { id: "profile-default" },
       substituted: false,

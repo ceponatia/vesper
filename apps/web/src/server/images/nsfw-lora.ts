@@ -16,6 +16,7 @@ import {
 } from "@/contracts/images/intimate-scene-lora";
 import { resolveImageLoraForRender } from "./image-loras";
 import { civitaiApiToken, loraLocatorNeedsCivitaiToken } from "./lora-credentials";
+import { modelAvailabilityProblem } from "./image-model-catalog";
 import { loadImageModels } from "./models";
 
 /**
@@ -131,7 +132,7 @@ export async function pairProfileWithNsfwLora(
   profile: ResolvedImageProfile,
   sink?: DiagnosticSink,
 ): Promise<NsfwLoraPairing> {
-  const models = await loadImageModels(sink);
+  const models = (await loadImageModels(sink)).filter((model) => !modelAvailabilityProblem(model));
   // Exact spelling first, base slug only as a fallback — the same two steps
   // `resolveLabModel` takes. Registry uniqueness is on the FULL slug and the
   // sort is an admin-editable field, so a pinned `…-2511:<version>` row sitting

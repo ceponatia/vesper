@@ -1,7 +1,8 @@
 import type { NextRequest } from "next/server";
-import { imageProfileDisclosure, imageProfileTaskSchema, resolveImageProfile } from "@vesper/image-system/catalog";
+import { imageProfileDisclosure, imageProfileTaskSchema } from "@vesper/image-system/catalog";
+import { imageModelOptionLabel } from "@/lib/image-model-option-label";
 import { jsonError, jsonOk, withUser } from "@/server/api";
-import { loadImageModelProfilesForTask } from "@/server/images";
+import { loadImageModelProfilesForTask, selectCatalogProfile } from "@/server/images";
 
 /**
  * The profile list the player-facing pickers read. Ordinary users, not admins:
@@ -20,20 +21,20 @@ import { loadImageModelProfilesForTask } from "@/server/images";
  * and the model's operator warning, which a player sees BEFORE choosing rather
  * than after a refused render. Model internals stay off this surface.
  */
-export const GET = withUser(async (_user, req: NextRequest) => {
+export const GET = withUser(async (user, req: NextRequest) => {
   const search = new URL(req.url).searchParams;
   const requested = imageProfileTaskSchema.safeParse(search.get("task"));
   if (!requested.success) {
     return jsonError("image_profile.unknown_task", "pass ?task=<image profile task>", 400);
   }
-  const offered = await loadImageModelProfilesForTask(requested.data);
+  const repair = search.get("workflow") === "faceRepair";
+  if (repair && user.role !== "admin") return jsonError("not_found", "not found", 404);
+  if (repair && requested.data !== "variant") {
+    return jsonError("image_profile.unknown_task", "Face repair requires a variant profile", 400);
+  }
+  const offered = await loadImageModelProfilesForTask(requested.data, undefined, repair ? "faceRepair" : undefined);
   const stored = search.get("stored") || null;
-  const resolved = resolveImageProfile(
-    offered.map(({ profile }) => profile),
-    offered.map(({ model }) => model),
-    requested.data,
-    stored,
-  );
+  const resolved = selectCatalogProfile(offered, requested.data, stored);
   return jsonOk({
     profiles: offered.map(({ profile, model }) => {
       const disclosure = imageProfileDisclosure(profile, model);
@@ -43,7 +44,8 @@ export const GET = withUser(async (_user, req: NextRequest) => {
         task: profile.task,
         isDefault: profile.isDefault,
         modelId: model.id,
-        modelLabel: model.label,
+        modelLabel: imageModelOptionLabel(model),
+        modelSlug: model.slug,
         operatorWarning: model.operatorWarning,
         ...disclosure,
       };
@@ -54,11 +56,8 @@ export const GET = withUser(async (_user, req: NextRequest) => {
           profileId: resolved.profile.id,
           profileLabel: resolved.profile.label,
           modelId: resolved.model.id,
-          modelLabel: resolved.model.label,
-          substituted: stored !== null
-            && stored !== resolved.profile.id
-            && stored !== resolved.model.id
-            && stored !== resolved.model.slug,
+          modelLabel: imageModelOptionLabel(resolved.model),
+          substituted: false,
           ...imageProfileDisclosure(resolved.profile, resolved.model),
         }
       : null,

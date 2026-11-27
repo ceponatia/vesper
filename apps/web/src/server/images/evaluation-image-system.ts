@@ -16,7 +16,7 @@ import { prepareRenderReferences, referencePreparationTarget } from "./reference
 import { executeImageRenderPlan, prepareImageIntentLora } from "./render-intent";
 
 type EvaluationDetails = { render: RenderWithModelResult } | { thrown: unknown };
-type EvaluationContext = Pick<ImageRenderIntent, "resolvedLora"> & { sink?: DiagnosticSink };
+type EvaluationContext = Pick<ImageRenderIntent, "resolvedLora"> & { sink?: DiagnosticSink; recordWiroTask?: (token: string) => Promise<boolean> };
 type PinnedPayload =
   | { mode: "direct"; prompt: string; references: Buffer[]; controlInput: Record<string, unknown>; aspect: string | null }
   | ({ mode: "trial" } & Pick<RenderWithModelInput,
@@ -79,13 +79,19 @@ function executePinned(
 const registryProviders: ImageModelProvider[] = ["replicate", "civitai", "fal", "wiro"];
 
 const profiledTransport: ImageProviderBinding<EvaluationDetails, EvaluationContext> = {
-  execute: ({ endpoint, intent, plan, seed }, context) =>
-    captureRender(endpoint.provider, plan.model.slug, () => executeImageRenderPlan(intent, plan, seed, context?.sink)),
+  execute: ({ endpoint, intent, plan, seed }, context) => {
+    if (endpoint.provider === "wiro" && !context?.recordWiroTask) {
+      return Promise.resolve({ artifacts: [], submission: "not_sent", failureCode: "image.receipt_required" });
+    }
+    return captureRender(endpoint.provider, plan.model.slug, () => executeImageRenderPlan(intent, plan, seed, context?.sink, {
+      recordWiroTask: context?.recordWiroTask,
+    }));
+  },
 };
 
 const evaluationImageSystem = createImageSystem<EvaluationDetails, EvaluationContext, PinnedPayload>({
   providers: new Map(registryProviders.map((provider) => [provider, profiledTransport])),
-  pinnedProviders: new Map(registryProviders.map((provider) => [provider, executePinned])),
+  pinnedProviders: new Map(registryProviders.filter((provider) => provider !== "wiro").map((provider) => [provider, executePinned])),
   safetyCheckerDisabled: () => disableSafetyChecker(),
   async resolveLora(intent, context) {
     try {
@@ -133,8 +139,12 @@ export async function previewLabImage(runId: string, intent: ImageRenderIntent, 
   return { ...preview, render: renderResult(preview.details) };
 }
 
-export async function runPreparedLabImage(prepared: PreparedImageRender, sink?: DiagnosticSink): Promise<RenderWithModelResult> {
-  return dispatchedRender(await evaluationImageSystem.runPreparedImage(prepared, { sink }));
+export async function runPreparedLabImage(
+  prepared: PreparedImageRender,
+  sink?: DiagnosticSink,
+  recordWiroTask?: EvaluationContext["recordWiroTask"],
+): Promise<RenderWithModelResult> {
+  return dispatchedRender(await evaluationImageSystem.runPreparedImage(prepared, { sink, recordWiroTask }));
 }
 
 export async function runPinnedEvaluationImage(

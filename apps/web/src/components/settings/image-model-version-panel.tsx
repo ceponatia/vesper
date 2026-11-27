@@ -1,7 +1,8 @@
 "use client";
 
+import { catalogDescription } from "@/contracts/images/image-model-catalog";
 import { useState } from "react";
-import { pinnedImageModelVersion, imageModelProvider } from "@vesper/image-system/catalog";
+import { pinnedImageModelVersion, imageModelProvider, profileEligibility } from "@vesper/image-system/catalog";
 import {
   adminImageModelsApi,
   imageVersionBlockedBodySchema,
@@ -73,7 +74,7 @@ export function ImageModelVersionPanel({
   onPatch,
   onChanged,
 }: {
-  model: ImageModel;
+  model: ImageModel & { enabled?: boolean; workflows?: Record<string, string | null> };
   /** This model's profiles — the smoke test runs through one of them. */
   profiles: ImageModelProfile[];
   /** Registry update state, including a current-schema refresh. */
@@ -97,7 +98,7 @@ export function ImageModelVersionPanel({
   const pinned = pinnedImageModelVersion(model);
   const isPinnedSlug = model.slug.includes(":");
   const candidateVersion = probe?.candidate.versionId ?? null;
-  const enabledProfiles = profiles.filter((profile) => profile.enabled);
+  const enabledProfiles = profiles.filter((profile) => profile.enabled && model.enabled !== false && !model.workflows?.versionSmoke && profileEligibility(profile, model).ok);
 
   if (imageModelProvider(model.slug) !== "replicate") {
     return (
@@ -159,7 +160,7 @@ export function ImageModelVersionPanel({
     }
     setBlocked(null);
     setProbe(null);
-    toast.push({ title: `Pinned ${model.label} to ${shortVersion(candidateVersion)}`, tone: "success" });
+    toast.push({ title: `Pinned ${catalogDescription(model)} to ${shortVersion(candidateVersion)}`, tone: "success" });
     onChanged();
   };
 
@@ -322,7 +323,7 @@ export function ImageModelVersionPanel({
         open={activateOpen}
         onClose={() => setActivateOpen(false)}
         onConfirm={() => void activate()}
-        title={`Pin ${model.label} to the candidate?`}
+        title={`Pin ${catalogDescription(model)} to the candidate?`}
         confirmLabel="Activate"
         tone="primary"
         busy={activating}

@@ -339,54 +339,66 @@ describe.skipIf(!ready)("seeded image model profiles", () => {
     expect(sink.items).toEqual([]);
   });
 
-  it("degrades a dead stored pick to the task default AND records image_profile.pick_unavailable", async () => {
-    // A pre-registry Venice key: the exact value owner ruling 5 says existing chats
-    // still carry, because they were never migrated.
+  it("keeps the legacy reference sentinel on the task default", async () => {
+    const resolved = await resolveImageProfileForTask("scene", "reference");
+    expect(resolved?.profile.id).toBe("imgprfcivqwen21sceneaaaa");
+  });
+
+  it("keeps the pre-registry Venice scene choice on the task default with its legacy warning", async () => {
     const sink = new DiagnosticCollector();
-    const resolved = await resolveImageProfileForTask("scene", "venice-hidream", sink);
+    const stored = "venice-hidream";
+    const resolved = await resolveImageProfileForTask("scene", stored, sink);
 
     expect(resolved?.model.slug).toBe(QWEN_21);
     expect(resolved?.profile.id).toBe("imgprfcivqwen21sceneaaaa");
-    const warned = sink.items.filter((d) => d.code === "image_profile.pick_unavailable");
-    expect(warned).toHaveLength(1);
-    expect(warned[0]?.severity).toBe("warn");
-    expect(warned[0]?.context).toMatchObject({ task: "scene", stored: "venice-hidream" });
+    expect(sink.items).toEqual([expect.objectContaining({
+      code: "image_profile.pick_unavailable",
+      severity: "warn",
+      context: expect.objectContaining({ task: "scene", stored }),
+    })]);
   });
 
   it.each([
-    ["portrait profile", "portrait", "imgprfqwen3portraitaaaaaa", QWEN_GENERATE],
-    ["portrait model id", "portrait", "imgmdlqwenimage3aaaaaaa", QWEN_GENERATE],
-    ["portrait model slug", "portrait", QWEN_3_TEXT, QWEN_GENERATE],
-    ["variant profile", "variant", "imgprfqwen3provariantaaaa", QWEN_21],
-    ["scene profile", "scene", "imgprfqwen3prosceneaaaaaa", QWEN_21],
-    ["edit model slug", "scene", QWEN_3_EDIT, QWEN_21],
-  ] as const)(
-    "degrades a retired Fal %s stored pick to its active task default",
-    async (_label, task, stored, expectedSlug) => {
-      const sink = new DiagnosticCollector();
-      const resolved = await resolveImageProfileForTask(task, stored, sink);
-
-      expect(resolved?.model.slug).toBe(expectedSlug);
-      expect(resolved?.profile.isDefault).toBe(true);
-      expect(sink.items).toContainEqual(
-        expect.objectContaining({
-          code: "image_profile.pick_unavailable",
-          severity: "warn",
-          context: expect.objectContaining({ task, stored }),
-        }),
-      );
-    },
-  );
-
-  it("degrades a real profile id belonging to another task, rather than honoring it", async () => {
-    // The portrait profile is a live row, so this is not a "row is gone" case: it is
-    // simply not among the scene candidates, and step 1 of the resolver must skip it.
+    ["scene", "unregistered-scene-model"],
+    ["portrait", "imgprfqwen3portraitaaaaaa"],
+    ["portrait", "imgmdlqwenimage3aaaaaaa"],
+    ["portrait", QWEN_3_TEXT],
+    ["variant", "imgprfqwen3provariantaaaa"],
+    ["scene", "imgprfqwen3prosceneaaaaaa"],
+    ["scene", QWEN_3_EDIT],
+    ["scene", "imgprf2512portraitaaaaaa"],
+  ] as const)("refuses an unavailable explicit %s pick %s", async (task, stored) => {
     const sink = new DiagnosticCollector();
-    const resolved = await resolveImageProfileForTask("scene", "imgprf2512portraitaaaaaa", sink);
+    expect(await resolveImageProfileForTask(task, stored, sink)).toBeNull();
+    expect(sink.items).toContainEqual(expect.objectContaining({
+      code: "image_profile.pick_unavailable",
+      context: expect.objectContaining({ task, stored }),
+    }));
+  });
 
-    expect(resolved?.profile.task).toBe("scene");
-    expect(resolved?.model.slug).toBe(QWEN_21);
-    expect(sink.items.map((d) => d.code)).toContain("image_profile.pick_unavailable");
+  it("applies one model switch to scene and variant while preserving profile rows and task defaults", async () => {
+    const id = "imgmdlseedream5liteaaaaa";
+    const before = await loadImageModelProfiles();
+    const defaultScene = await resolveImageProfileForTask("scene", null);
+    await db().update(imageModels).set({ enabled: false }).where(eq(imageModels.id, id));
+    try {
+      for (const task of ["scene", "variant"] as const) {
+        expect((await loadImageModelProfilesForTask(task)).some(({ model }) => model.id === id)).toBe(false);
+        const sink = new DiagnosticCollector();
+        expect(await resolveImageProfileForTask(task, id, sink)).toBeNull();
+        expect(sink.items).toContainEqual(expect.objectContaining({
+          code: "image_profile.pick_unavailable",
+          context: expect.objectContaining({ task, stored: id }),
+        }));
+      }
+      expect((await resolveImageProfileForTask("scene", "reference"))?.profile.id).toBe(defaultScene?.profile.id);
+      expect(await loadImageModelProfiles()).toEqual(before);
+    } finally {
+      await db().update(imageModels).set({ enabled: true }).where(eq(imageModels.id, id));
+    }
+    for (const task of ["scene", "variant"] as const) {
+      expect((await resolveImageProfileForTask(task, id))?.model.id).toBe(id);
+    }
   });
 
   it("returns null AND records image_profile.none_offered for a task nothing is seeded for", async () => {

@@ -1,8 +1,8 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { portraitVariantKindSchema } from "@/contracts";
-import { generateVariant } from "@/server/images";
-import { imageRenderRejection, jobCapRejection, jsonOk, readBody, startJob, withAuthorizedResource } from "@/server/api";
+import { generateVariant, resolveImageProfileForTask } from "@/server/images";
+import { imageRenderRejection, jobCapRejection, jsonError, jsonOk, readBody, startJob, withAuthorizedResource } from "@/server/api";
 import { hasLiveCharacterJob } from "@/server/db";
 import { findOwnedCharacter } from "../owned";
 import { avatarReplayMapForPortraits, listOwnedPortraits } from "./owned";
@@ -13,7 +13,7 @@ type Params = { id: string };
 const portraitBodySchema = z.object({
   kind: portraitVariantKindSchema,
   instruction: z.string().trim().min(1).max(1000),
-  /** Registry model id from the New Variant picker; unknown ids fall back downstream. */
+  /** Profile or legacy model ID from the New Variant picker. */
   modelId: z.string().trim().max(64).optional(),
 });
 
@@ -75,6 +75,9 @@ export const POST = withAuthorizedResource<Params, OwnedCharacter>(
     const { id } = await ctx.params;
     const body = await readBody(req, portraitBodySchema);
     if (!body.ok) return body.response;
+    if (body.value.modelId && !(await resolveImageProfileForTask("variant", body.value.modelId))) {
+      return jsonError("image_profile.pick_unavailable", "The selected image model is unavailable. Choose an enabled profile.", 400);
+    }
 
     const blocked = await imageRenderRejection(user, req);
     if (blocked) return blocked;

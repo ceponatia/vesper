@@ -1,20 +1,10 @@
 import {
   baseImageModelSlug,
   type ImageLora,
-  FAL_QWEN3_EDIT_SLUG,
-  FAL_QWEN3_TEXT_SLUG,
-  imageModelProvider,
-  WIRO_IMAGE_MODELS,
-  type ImageModelProvider,
 } from "@vesper/image-system/catalog";
 import type { ImageModel } from "@vesper/image-system";
 
-const PROVIDER_LABELS: Record<ImageModelProvider, string> = {
-  civitai: "Civitai",
-  fal: "Fal.ai",
-  replicate: "Replicate",
-  wiro: "Wiro",
-};
+import { catalogDescription, catalogProviderName, unnamedModelDescription } from "@/contracts/images/image-model-catalog";
 
 /**
  * The registry label owns the model's name. Remove only presentation suffixes
@@ -32,38 +22,18 @@ export function imageModelOptionName(model: ImageModel): string {
 }
 
 /** The compact, user-facing model name used anywhere an Image Generator model is named. */
-export function imageModelOptionLabel(model: ImageModel): string {
-  const baseSlug = baseImageModelSlug(model.slug);
-  const name = imageModelOptionName(model);
-  const displayName =
-    baseSlug === "replicate/qwen-image-2.1-lora" || name === model.slug || name === baseSlug
-      ? imageModelNameFromSlug(baseSlug)
-      : name;
-  const provider = imageModelProvider(baseSlug);
-  return provider === "wiro" ? displayName : `${displayName} (${PROVIDER_LABELS[provider]})`;
-}
-
-function imageModelNameFromSlug(slug: string): string {
-  const baseSlug = baseImageModelSlug(slug);
-  if (baseSlug === "replicate/qwen-image-2.1-lora") return "Qwen 2.1 Lora";
-  if (baseSlug === FAL_QWEN3_TEXT_SLUG) return "Qwen Image 3 Text to Image";
-  if (baseSlug === FAL_QWEN3_EDIT_SLUG) return "Qwen Image 3 Edit";
-  const endpoint = baseSlug.split("/").at(-1) ?? baseSlug;
-  return endpoint
-    .split(/[-_]+/)
-    .filter((part) => part.length > 0)
-    .map((part) => (/^\d+(?:\.\d+)*$/.test(part) ? part : `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`))
-    .join(" ");
+export function imageModelOptionLabel(model: ImageModel & { description?: string }): string {
+  const name = catalogDescription(model);
+  const provider = catalogProviderName(model.slug);
+  return name.endsWith(` (${provider})`) ? name : `${name} (${provider})`;
 }
 
 /** Resolve stored model slugs through the live registry with a readable legacy fallback. */
 export function imageModelLabelForSlug(slug: string, models: readonly ImageModel[]): string {
   const baseSlug = baseImageModelSlug(slug);
-  const model = models.find((candidate) => baseImageModelSlug(candidate.slug) === baseSlug);
+  const model = models.find((candidate) => candidate.slug === slug);
   if (model !== undefined) return imageModelOptionLabel(model);
-  const wiro = WIRO_IMAGE_MODELS.find((entry) => entry.slug === baseSlug);
-  if (wiro) return wiro.label;
-  return `${imageModelNameFromSlug(baseSlug)} (${PROVIDER_LABELS[imageModelProvider(baseSlug)]})`;
+  return `${unnamedModelDescription(baseSlug)} (${catalogProviderName(baseSlug)})`;
 }
 
 /**

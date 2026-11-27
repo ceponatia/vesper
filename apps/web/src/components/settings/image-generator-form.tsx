@@ -153,8 +153,11 @@ export function ImageGeneratorForm({
 
   const [submitting, setSubmitting] = useState(false);
 
-  const registeredModels = models.data?.models ?? [];
-  const generatorModels = registeredModels.filter((model) => model.forImageGenerator);
+  const registeredModels = (models.data?.models ?? []).map((model) => ({
+    ...model,
+    forImageGenerator: model.enabled && model.forImageGenerator && model.unavailable === null,
+  }));
+  const generatorModels = registeredModels.filter((model) => model.workflows.generator === null);
 
   // The model-change reset's latch, declared before the prefill adoption below
   // so the adoption can advance it in the same pass and keep its seeded values.
@@ -464,7 +467,7 @@ export function ImageGeneratorForm({
     const base =
       "Required — the registered row that actually runs, pinned to an exact provider version before any spend.";
     if (models.error !== null) return `${base} The registered list could not be loaded — retry below.`;
-    return generatorModels.some((model) => imageModelProvider(model.slug) !== "wiro" && pinnedImageModelVersion(model) === null)
+    return registeredModels.some((model) => model.forImageGenerator && imageModelProvider(model.slug) !== "wiro" && pinnedImageModelVersion(model) === null)
       ? `${base} A row with no pinned version cannot run here.`
       : base;
   })();
@@ -529,14 +532,9 @@ export function ImageGeneratorForm({
               <>
                 <Select id={id} value={modelId} onChange={(e) => setModelId(e.target.value)}>
                   <option value="">— Choose a model —</option>
-                  {generatorModels.map((model) => {
-                    const runnable = imageModelProvider(model.slug) === "wiro" || pinnedImageModelVersion(model) !== null;
-                    return (
-                      <option key={model.id} value={model.id} disabled={!runnable}>
-                        {imageModelOptionLabel(model)}
-                      </option>
-                    );
-                  })}
+                  {generatorModels.map((model) => (
+                    <option key={model.id} value={model.id}>{imageModelOptionLabel(model)}</option>
+                  ))}
                 </Select>
                 {selectedModel?.operatorWarning ? (
                   <p className="text-xs text-paper-500">{selectedModel.operatorWarning}</p>

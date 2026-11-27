@@ -7,6 +7,7 @@ import {
   imageReferenceTransportSchema,
   imageModelProvider,
 } from "@vesper/image-system/catalog";
+import { wiroCatalog } from "@/contracts/images/image-model-catalog";
 import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
 import { db, imageModels } from "@/server/db";
 import { replicateClient } from "@/server/ai";
@@ -24,12 +25,12 @@ type Params = { modelId: string };
  * the single source of truth, so there is no privileged second list hiding in
  * the code).
  *
- * Deleting a model in use is deliberately allowed: stored picks are plain ids,
- * and `resolveImageProfile` degrades an unknown one to the task's default at
- * render time. Its profiles go with it on the row's delete cascade.
+ * Stored selections retain their IDs when a model is removed. Its profiles go
+ * with it on the row's delete cascade.
  */
 
 const patchSchema = z.object({
+  enabled: z.boolean().optional(),
   label: z.string().trim().min(1).max(120).optional(),
   maxReferences: z.number().int().min(0).max(64).optional(),
   /**
@@ -96,12 +97,21 @@ const patchSchema = z.object({
 
 export const PATCH = withOwnerAdmin<Params>(async (_user, req: NextRequest, ctx) => {
   const { modelId } = await ctx.params;
-  const existing = await loadImageModel(modelId);
-  if (!existing) return jsonError("not_found", "image model not found", 404);
-
   const body = await readBody(req, patchSchema);
   if (!body.ok) return body.response;
   const { reprobe, ...fields } = body.value;
+  const wiro = wiroCatalog.find(({ slug }) => slug === modelId);
+  if (wiro) {
+    if (reprobe || Object.keys(fields).length !== 1 || fields.enabled === undefined) {
+      return jsonError("image_model.edit_unsupported", "Only availability can be changed for this source-managed endpoint", 400);
+    }
+    const [model] = await db().insert(imageModels).values({
+      id: wiro.slug, slug: wiro.slug, label: wiro.description, enabled: fields.enabled,
+    }).onConflictDoUpdate({ target: imageModels.slug, set: { enabled: fields.enabled } }).returning();
+    return jsonOk({ model });
+  }
+  const existing = await loadImageModel(modelId);
+  if (!existing) return jsonError("not_found", "image model not found", 404);
 
   // Re-probing refreshes what the model CAN do; the surface toggles, the hand-set
   // reference cap, the curated `supportedAspects` list, and the three reviewed
@@ -138,6 +148,7 @@ export const PATCH = withOwnerAdmin<Params>(async (_user, req: NextRequest, ctx)
 
 export const DELETE = withOwnerAdmin<Params>(async (_user, _req, ctx) => {
   const { modelId } = await ctx.params;
+  if (wiroCatalog.some(({ slug }) => slug === modelId)) return jsonError("image_model.edit_unsupported", "Disable this endpoint to remove it from pickers", 400);
   const existing = await loadImageModel(modelId);
   if (!existing) return jsonError("not_found", "image model not found", 404);
   await db().delete(imageModels).where(eq(imageModels.id, modelId));
