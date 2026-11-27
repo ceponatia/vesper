@@ -1,6 +1,5 @@
 import { and, asc, eq, getTableColumns, ne } from "drizzle-orm";
 import {
-  type ImageModel,
   type ImageModelProfile,
   imageModelProfileSchema,
   type ImageProfileTask,
@@ -79,7 +78,7 @@ export async function loadImageModelProfiles(sink?: DiagnosticSink): Promise<Ima
  */
 async function loadProfileRegistry(
   sink?: DiagnosticSink,
-): Promise<{ profiles: ImageModelProfile[]; models: ImageModel[] }> {
+): Promise<{ profiles: ImageModelProfile[]; models: Awaited<ReturnType<typeof loadImageModels>> }> {
   const [models, profiles] = await Promise.all([loadImageModels(sink), loadImageModelProfiles(sink)]);
   return { profiles, models };
 }

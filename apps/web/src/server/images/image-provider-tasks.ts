@@ -27,7 +27,7 @@ export async function claimWiroPortraitSubmission(imageId: string): Promise<stri
 export async function recordPortraitWiroTask(imageId: string, ownerId: string, token: string, taskId: string): Promise<boolean> {
   return db().transaction(async (tx) => {
     const [recorded] = await tx.insert(imageProviderTasks)
-      .values({ imageId, ownerId, token, taskId, provider: "wiro" }).onConflictDoNothing()
+      .values({ imageId, ownerId, token, taskId, provider: "wiro", nextCleanupAt: new Date(Date.now() + CLEANUP_RETRY_MS) }).onConflictDoNothing()
       .returning({ imageId: imageProviderTasks.imageId });
     if (!recorded) return false;
     const [row] = await tx.update(images).set({ meta: mergeMetaSql({ [WIRO_OUTPUT_OFFER_KEY]: true }) })

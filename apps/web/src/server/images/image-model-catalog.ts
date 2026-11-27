@@ -140,6 +140,9 @@ export async function loadImageCatalog(sink?: DiagnosticSink, checkWiro = true):
     models.push({
       ...model,
       id: configured?.id ?? model.id,
+      ...(detected && reviewedWiroPortraitEndpoints.has(entry.slug) ? {
+        operatorWarning: "Wiro has no fixed model revision. Reference-edit quality can vary by endpoint.",
+      } : {}),
       forPortrait: configured?.forPortrait ?? false,
       forVariant: configured?.forVariant ?? false,
       description: entry.description,

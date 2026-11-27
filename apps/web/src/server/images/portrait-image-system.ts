@@ -90,6 +90,14 @@ async function executeWiroPortraitPlan(
   request: ImageProviderRequest,
   context?: PortraitExecutionContext,
 ): Promise<ImageProviderResult<PortraitExecutionDetails>> {
+  if (request.operation === "edit" && request.plan.sentReferences.length === 0) {
+    return {
+      details: { ok: false, error: "Wiro portrait edits require an identity reference" },
+      artifacts: [],
+      submission: "not_sent",
+      failureCode: "image.endpoint_rejected",
+    };
+  }
   const runId = context?.runId;
   const ownerId = runId ? await claimWiroPortraitSubmission(runId) : undefined;
   if (!runId || !ownerId) {

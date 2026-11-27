@@ -1,5 +1,5 @@
 import { and, desc, eq } from "drizzle-orm";
-import { IMAGE_TARGET_ASPECT } from "@vesper/image-system/catalog";
+import { IMAGE_TARGET_ASPECT, imageModelProvider } from "@vesper/image-system/catalog";
 import type { ImageProfileTask, ImageRenderReference, ResolvedImageProfile } from "@vesper/image-system";
 import type { ImageRenderIntent } from "@vesper/image-system/server";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
@@ -21,7 +21,7 @@ import {
   primaryChatCharacterId,
   ownedExperiment,
 } from "./image-lab-store";
-import { benchWorkflowProblem, loadImageCatalog } from "./image-model-catalog";
+import { benchWorkflowProblem, loadImageCatalog, profileWorkflowProblem } from "./image-model-catalog";
 import { cleanImportedLabWiroTask, labComparisonProfile, labComparisonSlug, recordLabWiroTask } from "./image-lab-wiro";
 import { resolveImageProfileForTask } from "./model-profiles";
 
@@ -171,6 +171,10 @@ async function resolveBaselineSubject(
   const profile = await resolveImageProfileForTask(task, stored, sink);
   if (!profile) {
     return { ok: false, code: LAB_PROFILE_UNAVAILABLE, message: `no image model profile is offered for ${task} renders` };
+  }
+  if (imageModelProvider(profile.model.slug) === "wiro") {
+    const problem = profileWorkflowProblem(profile.model, profile.profile, "labBaseline");
+    if (problem) return { ok: false, code: LAB_PROFILE_UNAVAILABLE, message: problem };
   }
   return { ok: true, subject: { profile, references } };
 }
