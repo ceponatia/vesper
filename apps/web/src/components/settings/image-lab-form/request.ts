@@ -1,5 +1,5 @@
+import { compileReferenceRolePrompt } from "@vesper/image-system/authoring";
 import {
-  compileReferenceRolePrompt,
   type ImageLabControl,
   imageLabControlRole,
   type ImageLabCreateExperimentRequest,
@@ -7,9 +7,9 @@ import {
   imageLabFinishingInstruction,
   type ImageLabInput,
   imageLabProbeInstruction,
-  type ImageReferenceRole,
   isImageLabControlledKind,
-} from "@vesper/image-core";
+} from "@vesper/image-system/lab";
+import type { ImageReferenceRole } from "@vesper/image-system";
 import { INTIMATE_SCENE_LORA_MODEL_SLUG } from "@/contracts/images/intimate-scene-lora";
 
 /** What the runner uses when the form names no model. Shown, never sent. */

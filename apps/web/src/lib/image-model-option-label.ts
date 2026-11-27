@@ -1,11 +1,13 @@
-import { baseImageModelSlug, type ImageLora, type ImageModel } from "@vesper/image-core";
 import {
+  baseImageModelSlug,
+  type ImageLora,
   FAL_QWEN3_EDIT_SLUG,
   FAL_QWEN3_TEXT_SLUG,
   imageModelProvider,
   WIRO_IMAGE_MODELS,
   type ImageModelProvider,
-} from "@vesper/image-models";
+} from "@vesper/image-system/catalog";
+import type { ImageModel } from "@vesper/image-system";
 
 const PROVIDER_LABELS: Record<ImageModelProvider, string> = {
   civitai: "Civitai",

@@ -1,9 +1,9 @@
-import { sceneReferenceModeSchema } from "@vesper/image-core";
+import { sceneReferenceModeSchema } from "@vesper/image-system";
 import { z } from "zod";
 
 /**
  * This module is also the designated browser-safety fixture for
- * `@vesper/image-core`: it is client-importable, so the production build
+ * `@vesper/image-system`: it is client-importable, so the production build
  * compiles the package's public graph into a client bundle here. Keep the
  * runtime import above — `scene-gen.test.ts` pins it, and it is what makes a
  * Node-only dependency entering the package fail the build instead of shipping.

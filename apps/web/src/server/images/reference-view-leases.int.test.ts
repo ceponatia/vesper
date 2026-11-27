@@ -8,7 +8,7 @@ import {
   VISUAL_IMAGE_AGE_ATTRIBUTE_ID,
   type ReferenceView,
 } from "@/contracts";
-import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
+import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
 import { readDailyUsage } from "@/server/api";
 import { characterReferenceViews, characters, db, images, JOB_STALE_MS, jobs } from "@/server/db";
 import {

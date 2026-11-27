@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
-import { type ImageModel, type ImageModelProfile, pinnedImageModelVersion } from "@vesper/image-core";
-import type { ProbeResult } from "@vesper/image-replicate";
+import type { ImageModel, ImageModelProfile } from "@vesper/image-system";
+import { pinnedImageModelVersion } from "@vesper/image-system/catalog";
+import type { ProbeResult } from "@vesper/image-system/server/replicate";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { replicateClient } from "../ai";
 import { db, imageModels } from "../db";

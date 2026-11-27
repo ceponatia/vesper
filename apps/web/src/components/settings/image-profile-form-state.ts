@@ -1,4 +1,5 @@
-import type { ImageControlDefaults, ImageResolutionTier, ImageSeedPolicy } from "@vesper/image-core";
+import type { ImageControlDefaults, ImageSeedPolicy } from "@vesper/image-system/catalog";
+import type { ImageResolutionTier } from "@vesper/image-system";
 
 /**
  * The profile editor's control fields, in both directions — the row's

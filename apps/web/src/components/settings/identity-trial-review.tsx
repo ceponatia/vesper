@@ -3,11 +3,11 @@
 import { useState } from "react";
 import {
   type ImageIdentityPackTrialReviewPairWire,
-  perTrialGradeDimension,
   trialGradeDimensions,
   type TrialPairGrades,
   trialPromptFixtureById,
-} from "@vesper/image-core";
+  perTrialGradeDimension,
+} from "@vesper/image-system/identity";
 import { adminIdentityPacksApi, identityPackTrialRefusal, imageUrl } from "@/lib/client/api";
 import {
   identityPackTrialRefusalCopy,

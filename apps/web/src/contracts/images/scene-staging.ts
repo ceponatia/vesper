@@ -7,7 +7,7 @@ import {
   type SceneStagingSurfaceFormTable,
   type SceneStagingSurfaceForms,
   type SceneStagingTable,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
 
 /**
  * The **staging catalog** — one entry per stageable intimate configuration.
@@ -47,7 +47,7 @@ import {
  * ## What this file no longer declares
  *
  * The id union and the facts behind each id — the camera, the viewer parts, the bare regions,
- * the intimate flag, the face override, the cast — are `@vesper/image-core`'s
+ * the intimate flag, the face override, the cast — are `@vesper/image-system`'s
  * {@link SceneStagingSemantics}, because both sides of the render seam reason over them and a
  * second declaration here would let them drift while both kept compiling. The table below
  * satisfies the shared shape rather than restating it, so a new arrangement in the shared

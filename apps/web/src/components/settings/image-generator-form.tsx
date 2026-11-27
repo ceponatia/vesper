@@ -1,6 +1,11 @@
 "use client";
 
-import { imageModelProvider } from "@vesper/image-models";
+import {
+  imageModelProvider,
+  baseImageModelSlug,
+  pinnedImageModelVersion,
+  resolveImageLoraBindingPair,
+} from "@vesper/image-system/catalog";
 import { generatorModelView } from "./image-generator-form/model";
 import { GeneratorReferences, toPurposeOption, type PrimaryRow } from "./image-generator-form/references";
 import { GeneratorControls, AdvancedInputField } from "./image-generator-form/controls";
@@ -15,12 +20,7 @@ import {
   type ImageGeneratorPrefill,
 } from "./image-generator-form/prefill";
 import { useState } from "react";
-import {
-  baseImageModelSlug,
-  pinnedImageModelVersion,
-  resolveImageLoraBindingPair,
-  type ImageResolutionTier,
-} from "@vesper/image-core";
+import type { ImageResolutionTier } from "@vesper/image-system";
 import { imageModelLabelForSlug, imageModelOptionLabel } from "@/lib/image-model-option-label";
 import {
   IMAGE_GENERATOR_MAX_IMAGE_COUNT,

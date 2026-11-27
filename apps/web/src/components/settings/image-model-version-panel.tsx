@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { pinnedImageModelVersion } from "@vesper/image-core";
-import { imageModelProvider } from "@vesper/image-models";
+import { pinnedImageModelVersion, imageModelProvider } from "@vesper/image-system/catalog";
 import {
   adminImageModelsApi,
   imageVersionBlockedBodySchema,

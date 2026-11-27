@@ -1,4 +1,4 @@
-import { profileEligibility, referenceCapacity, type ResolvedImageProfile } from "@vesper/image-core";
+import { profileEligibility, referenceCapacity, type ResolvedImageProfile } from "./core/models";
 
 /** An entry in a catalog already curated by the host. Provider is a host binding key. */
 export interface ImageEndpointBinding {

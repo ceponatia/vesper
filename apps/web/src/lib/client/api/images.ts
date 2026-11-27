@@ -5,8 +5,7 @@ import {
   portraitVariantKinds,
   type PortraitVariantKind,
 } from "@/contracts";
-import { sceneReferenceSchema } from "@vesper/image-core";
-import { imageRunReportSchema } from "@vesper/image-system";
+import { sceneReferenceSchema, imageRunReportSchema } from "@vesper/image-system";
 
 import { apiDelete, apiGet, apiPatch, apiPost, withQuery } from "./http";
 import {
@@ -35,7 +34,7 @@ const renderAdvisoryReviewSchema = z.object({
  * as `render`/`visualState` above: every field degrades independently rather
  * than failing the whole entry, so a version bump, a renamed field, or a
  * code this deployment does not recognize costs that field alone. Not built
- * on the producer-side `renderAdvisorySchema` (`@vesper/image-core`) on
+ * on the producer-side `renderAdvisorySchema` (`@vesper/image-system`) on
  * purpose — that schema pins `version` to a literal and `code`/`level`/
  * `offers` to enums, which is exactly the shape that made a stored
  * advisory unparsable the moment `RENDER_ADVISORY_VERSION` moved, or the

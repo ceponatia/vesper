@@ -17,7 +17,7 @@ How the application uses both: [docs/resilience.md](../../docs/resilience.md).
 `Diagnostic` is not a game concept and not an image concept. Every layer that
 degrades instead of failing reports through it, so a second declaration of it is
 a boundary the type system can only check by accident — which is exactly what the
-first image-core extraction had to do temporarily. One definition removes the
+first image package extraction had to do temporarily. One definition removes the
 question.
 
 `diag` is the other half of that: a transport or planner that builds a
@@ -53,7 +53,7 @@ only when the package itself owns the trust boundary.
 
 The rules are the workspace's, not this package's — see
 [docs/architecture.md](../../docs/architecture.md)
-and `packages/image-core/README.md` §Boundary for the full statement. In short:
+for the workspace boundary.
 
 - one public code import path, `@vesper/contracts`, whose root barrel lists every
   public name explicitly (`export *` is rejected there);

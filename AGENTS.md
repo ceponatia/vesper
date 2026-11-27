@@ -18,7 +18,8 @@
 - `apps/web` is the Next.js app; `packages` contains reusable workspaces; the
   root owns tooling, migrations, and deploy configuration. Run pnpm from the
   root. Follow [architecture](docs/architecture.md) for imports, exports, and
-  ownership; packages never import the app.
+  ownership; packages never import the app. Image work starts at the
+  [image-system package](packages/image-system/AGENTS.md).
 - Read [the docs index](docs/README.md) and the owning reference before editing
   docs. Implement trust boundaries and degraded behavior as described in
   [resilience](docs/resilience.md); extend existing UI patterns and registries.

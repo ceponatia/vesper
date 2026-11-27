@@ -6,9 +6,8 @@ import {
   type ImageLabVerdict,
   imageLabVerdictOptions,
   isImageLabControlledKind,
-  isUndisclosedProviderVersion,
-  providerVersionsDisagree,
-} from "@vesper/image-core";
+} from "@vesper/image-system/lab";
+import { isUndisclosedProviderVersion, providerVersionsDisagree } from "@vesper/image-system/catalog";
 import { imageLabApi, imageUrl } from "@/lib/client/api";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { usePollWhile } from "@/components/hooks/use-poll-while";

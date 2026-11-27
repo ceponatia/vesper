@@ -1,10 +1,6 @@
 import {
   effectiveImageLoraSelection,
-  type ImageLoraRefusalCode,
   type ImageRenderIntent,
-} from "@vesper/image-core";
-import type { ImageRunDiagnosticCode } from "@vesper/image-system";
-import {
   createImageSystem,
   type ImageProviderBinding,
   type ImageProviderRequest,
@@ -12,7 +8,9 @@ import {
   type PreparedImageRender,
   type RunImageRequest,
 } from "@vesper/image-system/server";
-import { providerInputViolations } from "@vesper/image-replicate";
+import type { ImageLoraRefusalCode } from "@vesper/image-system/catalog";
+import type { ImageRunDiagnosticCode } from "@vesper/image-system";
+import { providerInputViolations } from "@vesper/image-system/server/replicate";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import {
   describeProviderError,

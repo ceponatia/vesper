@@ -3,7 +3,7 @@ import {
   IDENTITY_PACK_DERIVATION_VERSION,
   IDENTITY_PACK_POLICY_VERSION,
   IDENTITY_PACK_SCHEMA_VERSION,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import { REFERENCE_VIEW_GENERATION_VERSION } from "@/contracts";
 import { characterReferenceViews, characters, db, imageIdentityPacks, images, jobs } from "@/server/db";
 import {

@@ -1,21 +1,17 @@
 import { and, eq } from "drizzle-orm";
+import { compileProfileRenderPlan, type ImageRenderDimensionFacts } from "@vesper/image-system/server";
+import { IMAGE_TARGET_ASPECT, pinnedImageModelVersion, providerVersionsDisagree } from "@vesper/image-system/catalog";
 import {
-  compileProfileRenderPlan,
-  IMAGE_TARGET_ASPECT,
   type ImageIdentityPackTrialCellSpec,
   imageIdentityPackTrialCellSpecSchema,
   imageIdentityPackTrialDiagnosticCode,
   type ImageIdentityPackTrialRefusalCode,
   type ImageIdentityPackTrialResult,
   type ImageIdentityPackV1,
-  type ImageModel,
-  type ImageModelProfile,
-  type ImageRenderDimensionFacts,
-  pinnedImageModelVersion,
-  providerVersionsDisagree,
   type TrialCellStatus,
   trialPromptFixtureById,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
+import type { ImageModel, ImageModelProfile } from "@vesper/image-system";
 import { diag, DiagnosticCollector, type DiagnosticSink, teeSink } from "@/contracts/diagnostics";
 import { classifyImageFailure, disableSafetyChecker } from "../ai";
 import { db, imageIdentityPackTrialCells, images } from "../db";

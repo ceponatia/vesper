@@ -7,7 +7,7 @@ import type {
   ImageSubjectDigest,
   ImageWorldFact,
   ImageWorldSuppression,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
 import { visualStateLocusKey } from "../visual-state";
 import { entityReadToken } from "./entity-digest";
 import type { VisualImageDigest, VisualImageFact } from "./visual-digest";
@@ -38,7 +38,7 @@ import type { VisualImageDigest, VisualImageFact } from "./visual-digest";
  * through unchanged, which is what keeps "no reformatting, no duplication"
  * checkable rather than aspirational.
  *
- * The one thing it ADDS is morphology protection tags. `@vesper/image-core` must
+ * The one thing it ADDS is morphology protection tags. `@vesper/image-system` must
  * not learn what a species feature group is, and visual state must not learn what
  * `extra_appendages` means to a Qwen negative block, so the handshake happens
  * here: a non-baseline feature group is tagged, and the tag is what stops the
@@ -338,7 +338,7 @@ export function projectSubjectDigests(input: SubjectDigestProjectionInput): Subj
  * The digest's camera reads, in the prompt program's own band vocabulary.
  *
  * The two vocabularies are member-for-member identical today, which makes this
- * look like a cast — and it is on purpose. `@vesper/image-core` keeps its own
+ * look like a cast — and it is on purpose. `@vesper/image-system` keeps its own
  * copy so a game-side band change surfaces here, in an adapter somebody has to
  * think about, rather than reaching a negative guard as a string it does not
  * recognize.

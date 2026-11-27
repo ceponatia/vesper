@@ -55,7 +55,7 @@ borrowing a sibling profile's pack pins.
 What reaches the provider is `characterPromptTransport(compiled)`: the compiled positive text,
 which is also the row's stored `prompt`, plus the compiled exclusions on the normalized
 `controls.negativePrompt` when the program compiled any. Prompt length is the binding's own
-prompt budget (`imagePromptBudgetFromBinding`, `@vesper/image-core`), applied inside the
+prompt budget (`imagePromptBudgetFromBinding`, `@vesper/image-system`), applied inside the
 compile; the fitter protects the mandatory floor.
 
 The seam's three answers, none of which is a second prompt:

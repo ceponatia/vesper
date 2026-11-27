@@ -5,11 +5,11 @@ import {
   type ImageIdentityPackTrialRunDetail,
   type ImageIdentityPackTrialRunSummary,
   type ImageIdentityPackTrialSummaryWire,
-  perTrialGradeDimension,
   type TrialCellCounts,
   type TrialRunStatus,
   type TrialVerdict,
-} from "@vesper/image-core";
+  perTrialGradeDimension,
+} from "@vesper/image-system/identity";
 import { characters, db, imageModelProfiles, imageModels } from "@/server/db";
 
 const authState = vi.hoisted(() => ({

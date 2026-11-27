@@ -10,16 +10,18 @@ import {
   type CropRect,
   type ImageFocalBox,
   type ImageFocalSource,
-  type ImageModel,
-  imageModelSchema,
-  type ImageProfileTask,
-  type ImageRenderDimensionFacts,
-  type ImageRenderPolicy,
-  type PlannedControlReference,
   providerDefaultDimensions,
-  type ProviderExecutionPolicy,
-} from "@vesper/image-core";
-import { FAL_QWEN3_EDIT_SLUG, FAL_QWEN3_TEXT_SLUG, imageModelProvider } from "@vesper/image-models";
+  FAL_QWEN3_EDIT_SLUG,
+  FAL_QWEN3_TEXT_SLUG,
+  imageModelProvider,
+} from "@vesper/image-system/catalog";
+import { type ImageModel, imageModelSchema, type ImageProfileTask } from "@vesper/image-system";
+import type {
+  ImageRenderDimensionFacts,
+  ImageRenderPolicy,
+  PlannedControlReference,
+  ProviderExecutionPolicy,
+} from "@vesper/image-system/server";
 import type {
   ProviderInputViolation,
   RegistryModelRequest,
@@ -27,7 +29,7 @@ import type {
   ReplicateImageResult,
   ReplicatePredictionAttempt,
   UnsentReferenceReport,
-} from "@vesper/image-replicate";
+} from "@vesper/image-system/server/replicate";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { db, imageModels } from "../db";
 import { imageModelSentShape, replicateClient, runWiroImageModel } from "../ai";
@@ -360,7 +362,7 @@ export interface RenderShapeOutcome {
  * a version pin nor a forced budget. Only the identity trial pins.
  *
  * The prompt crosses the model family's own dialect step here
- * (`prepareModelPrompt` → the `@vesper/image-models` adapter) even when the
+ * (`prepareModelPrompt` → the model-family adapter) even when the
  * caller already compiled it. That is safe because a preparer is contractually
  * IDEMPOTENT, so a pre-compiled prompt arrives at the provider exactly as it
  * was hashed. No seeded family declares a preparer today — the Qwen editors'

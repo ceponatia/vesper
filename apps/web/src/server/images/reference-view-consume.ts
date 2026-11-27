@@ -6,7 +6,7 @@ import {
   type ReferenceView,
   type ReferenceViewState,
 } from "@/contracts";
-import type { SceneFaceVisibility } from "@vesper/image-core";
+import type { SceneFaceVisibility } from "@vesper/image-system/authoring";
 import { failLostReferenceViewAsset, withLockedReferenceViewSet } from "./reference-view-store";
 
 /**

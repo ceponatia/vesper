@@ -10,12 +10,14 @@ import {
   type ImageIdentityPackTrialCreateRequest,
   type ImageIdentityPackTrialResult,
   imageIdentityPackTrialResultSchema,
-  perTrialGradeDimension,
-  REPLICATE_VERSION_UNDISCLOSED,
-  TRIAL_FALLBACK_PREDICTION_MS,
   type TrialPairGrades,
   trialPromptFixtureById,
-} from "@vesper/image-core";
+  perTrialGradeDimension,
+} from "@vesper/image-system/identity";
+import {
+  TRIAL_FALLBACK_PREDICTION_MS,
+} from "@vesper/image-system/server";
+import { REPLICATE_VERSION_UNDISCLOSED } from "@vesper/image-system/catalog";
 import {
   endTestPool,
   probeIntegrationDb,

@@ -8,8 +8,8 @@ import {
   type ImageIdentityPackV1,
   INTRINSIC_POLICY_V1,
   PROFILE_POLICY_DEFAULTS_V1,
-  setIdentityFaceDetectorForTesting,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
+import { setIdentityFaceDetectorForTesting } from "@vesper/image-system/server";
 import {
   apiRequest,
   bindAuthUser,

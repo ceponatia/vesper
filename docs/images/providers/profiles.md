@@ -2,7 +2,7 @@
 
 Beneath a model sit task profiles — "how to use this model for one job."
 `image_model_profiles` (contract
-`packages/image-core/src/models/image-model-profiles.ts`) is the extension point one permanent
+`packages/image-system/src/core/models/image-model-profiles.ts`) is the extension point one permanent
 `extraInput` bag could never be: the same Seedream row is an everyday 2K scene model in one place
 and a slow 4K location model in another.
 
@@ -46,7 +46,7 @@ Vesper's reviewed corrections for a known model — Qwen Edit's speed preset off
 to `fidelity` at full identity strength, the 832×1216 portrait pair on the community wrappers, the
 Pony wrapper's hidden `nsfw, naked` negative cleared — are **profile settings**. They live in
 `control_defaults` and `provider_overrides` on the rows themselves;
-`packages/image-core/src/models/reviewed-profile-controls.ts` states the policy once, and
+`packages/image-system/src/core/models/reviewed-profile-controls.ts` states the policy once, and
 migrations 0110 and 0122 wrote it onto the built-in rows. Nothing rewrites a model row by slug on
 the way to a provider, so a reviewed value reaches the payload through the version's own probed
 binding — and is recorded as a drop, with a reason, when the version cannot carry it — exactly like

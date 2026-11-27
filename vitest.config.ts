@@ -37,8 +37,7 @@ import { APPLICATION_INTEGRATION_INCLUDE } from "./scripts/integration-policy.mj
  * survive in each package's own config: no setup file and no `@/` alias, so a
  * package test proves something about the package rather than about Vesper's
  * configuration, and workspace dependencies resolve through the installed
- * workspace link rather than an alias pointing at source
- * (monorepo-image-core.spec.guardrails.md).
+ * workspace link rather than an alias pointing at source.
  *
  * `app` and `app-int` are the same application suite split by cost: integration
  * tests need Postgres, unit tests do not. The split is expressed HERE rather

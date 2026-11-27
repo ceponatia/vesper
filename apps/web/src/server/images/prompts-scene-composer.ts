@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { SceneCaptureMode } from "@vesper/image-core";
+import type { SceneCaptureMode } from "@vesper/image-system/authoring";
 import { sceneCameraHeights, sceneShotDistances, sceneSubjectOrientationIds } from "@/contracts/images/scene-camera";
 import { describeCommittedFacts, type CommittedSceneFacts } from "@/contracts/images/scene-committed";
 import { sceneStagingList } from "@/contracts/images/scene-staging";

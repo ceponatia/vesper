@@ -50,8 +50,6 @@
     "probe:featherless-fields": "tsx scripts/eval/featherless-narrator/probe-fields.ts"
   },
   "dependencies": {
-    "@vesper/image-core": "workspace:*",
-    "@vesper/image-replicate": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "pg": "^8.21.0",
     "sharp": "^0.34.5",
@@ -62,7 +60,6 @@
     "@types/node": "^24.0.0",
     "@types/pg": "^8.20.0",
     "@vesper/contracts": "workspace:*",
-    "@vesper/image-models": "workspace:*",
     "@vesper/image-sd": "workspace:*",
     "@vesper/image-system": "workspace:*",
     "@vesper/simulation-core": "workspace:*",

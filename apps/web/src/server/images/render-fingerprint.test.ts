@@ -2,14 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   compileProfileRenderPlan,
   type CompileProfileRenderPlanInput,
-  type ImageModel,
-  type ImageModelProfile,
-  imageModelProfileSchema,
-  imageModelSchema,
   MAX_TRIAL_PREDICTION_MS,
   type ProfileRenderPlan,
-} from "@vesper/image-core";
-import { OUTPUT_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "@vesper/image-replicate";
+} from "@vesper/image-system/server";
+import { type ImageModel, type ImageModelProfile, imageModelProfileSchema, imageModelSchema } from "@vesper/image-system";
+import { OUTPUT_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "@vesper/image-system/server/replicate";
 import { STALE_CLAIM_MS } from "./identity-pack-trial-execute";
 import { profileRenderControlsHash, sha256Hex } from "./render-fingerprint";
 
@@ -17,7 +14,7 @@ import { profileRenderControlsHash, sha256Hex } from "./render-fingerprint";
  * THE golden fingerprint suite.
  *
  * Every value below was captured from the code as it stood BEFORE the render
- * kernel moved into `@vesper/image-core`, and none of them may be regenerated
+ * kernel moved into `@vesper/image-system`, and none of them may be regenerated
  * because a file moved. They are what every stored `resolved_controls_hash`
  * compares against: a trial cell pins one at planning time and re-checks it at
  * execution, so a hash that shifted during the extraction would turn every

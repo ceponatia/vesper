@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { imageLabRecordVerdictRequestSchema } from "@vesper/image-core";
+import { imageLabRecordVerdictRequestSchema } from "@vesper/image-system/lab";
 import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
 import {
   deleteImageLabExperiment,

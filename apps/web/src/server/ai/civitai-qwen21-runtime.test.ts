@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { imageModelSchema, type ImageModel } from "@vesper/image-core";
-import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
+import { imageModelSchema, type ImageModel } from "@vesper/image-system";
+import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
 
 vi.mock("../images/lora-credentials", () => ({
   civitaiApiToken: () => "civitai-test-token",

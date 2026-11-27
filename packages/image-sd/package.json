@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@vesper/contracts": "workspace:*",
-    "@vesper/image-core": "workspace:*",
+    "@vesper/image-system": "workspace:*",
     "zod": "^4.4.3"
   },
   "devDependencies": {

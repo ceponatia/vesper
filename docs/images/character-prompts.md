@@ -166,7 +166,7 @@ form. Both paths into a subject's appearance facts — the visual-state resolver
 for a selected fact and the registry projection this adapter runs — emit the same
 record, so one attribute reads the same however it arrived. The registry owns the
 wording and the dialect owns the grammar: no attribute id reaches
-`@vesper/image-core`.
+`@vesper/image-system`.
 
 A committed hairstyle carries a phrase too. It replaces the sheet's own
 `hair.arrangement` and `hair.style`, so the adapter words it as the hair trailer
@@ -458,7 +458,7 @@ assert which binding a render chose
 ([../image-models/models/qwen-image-edit-2511.md](../image-models/models/qwen-image-edit-2511.md)
 §Numbered-reference instruction policy). Several images of one person cannot be
 asked for "exactly as shown", so the grouped clause asks for consistency ACROSS
-them. No adapter in `@vesper/image-models` touches prompt text, so a prompt
+them. Prompt-program dialects own the wording, so a prompt
 reaches the provider exactly as it was compiled and hashed.
 
 **`civitai/qwen-image-2.1`'s dialect locks the same way, with a narrower

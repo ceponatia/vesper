@@ -5,7 +5,7 @@ import type {
   ImageSourceRef,
   ImageSourceRevision,
   ImageWorldFact,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
 import { fnv1aHex } from "@/lib/hash";
 import { IMAGE_ITEM_PROJECTION_OWNER, IMAGE_LOCATION_PROJECTION_OWNER } from "./world-projection";
 

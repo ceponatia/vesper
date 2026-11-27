@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { baseImageModelSlug, pinnedImageModelVersion } from "@vesper/image-system/catalog";
 import {
-  baseImageModelSlug,
   IMAGE_LAB_MAX_INPUTS,
   type ImageLabControl,
   type ImageLabControlledKind,
@@ -12,8 +12,7 @@ import {
   type ImageLabInput,
   isImageLabControlledKind,
   isImageLabFinishableKind,
-  pinnedImageModelVersion,
-} from "@vesper/image-core";
+} from "@vesper/image-system/lab";
 import { INTIMATE_SCENE_LORA_ID } from "@/contracts/images/intimate-scene-lora";
 import { adminImageModelsApi, chatsApi, imageLabApi, imageLorasApi } from "@/lib/client/api";
 import { useAsyncData } from "@/components/hooks/use-async";

@@ -4,7 +4,7 @@ import { useState } from "react";
 import {
   type ImageIdentityPackTrialCellWire,
   imageIdentityPackTrialRefusalCodeSchema,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import { adminIdentityPacksApi, identityPackTrialRefusal } from "@/lib/client/api";
 import {
   identityPackTrialRefusalCopy,

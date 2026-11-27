@@ -1,4 +1,4 @@
-import { imageAngleBands, type ImageWorldFact } from "@vesper/image-core";
+import { imageAngleBands, type ImageWorldFact } from "@vesper/image-system/authoring";
 import { describe, expect, it } from "vitest";
 import { attributeRegistry, type AttributeValue } from "../attributes";
 import type { RegionExposure } from "../items/visibility";

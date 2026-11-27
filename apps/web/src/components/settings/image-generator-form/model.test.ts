@@ -1,4 +1,4 @@
-import { imageModelSchema, imageResolutionTiers, type ImageModel } from "@vesper/image-core";
+import { imageModelSchema, imageResolutionTiers, type ImageModel } from "@vesper/image-system";
 import { describe, expect, it } from "vitest";
 import { controlDefaultFacts, generatorControlLabels, offeredResolutionTiers, reservedFieldHint } from "./model";
 
@@ -194,7 +194,7 @@ describe("controlDefaultFacts", () => {
 
   describe("a reviewed policy's own default", () => {
     // `qwen/qwen-image-edit-2511` is a REAL row in the reviewed table
-    // (`packages/image-core/src/models/reviewed-profile-controls.ts`):
+    // (`packages/image-system/src/core/models/reviewed-profile-controls.ts`):
     // production runs it with `fastMode: false` because its provider default
     // optimizes speed on a surface where fidelity matters. This is the exact
     // P2-1 defect a reviewer caught: the row's probed `go_fast` descriptor

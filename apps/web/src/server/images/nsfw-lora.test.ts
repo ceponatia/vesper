@@ -1,15 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { evaluateImageLoraForRender, type ImageLoraRenderBinding } from "@vesper/image-system/server";
 import {
-  evaluateImageLoraForRender,
-  type ImageLoraRenderBinding,
   type ImageModel,
-  imageLoraSchema,
   imageModelProfileSchema,
   imageModelSchema,
-  pinnedImageModelVersion,
   type ResolvedImageProfile,
-} from "@vesper/image-core";
-import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
+} from "@vesper/image-system";
+import { imageLoraSchema, pinnedImageModelVersion, CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 
 /**

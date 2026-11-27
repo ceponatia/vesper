@@ -1,6 +1,5 @@
-import type { ImageRenderIntent } from "@vesper/image-core";
-import { imageModelProvider, type ImageModelProvider } from "@vesper/image-models";
 import {
+  type ImageRenderIntent,
   createImageSystem,
   type ImageProviderBinding,
   type ImageProviderResult,
@@ -8,6 +7,7 @@ import {
   type PreparedImageRender,
   type RunImageResult,
 } from "@vesper/image-system/server";
+import { imageModelProvider, type ImageModelProvider } from "@vesper/image-system/catalog";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { disableSafetyChecker, replicateClient } from "../ai";
 import { benchExecutionPolicy } from "./model-adapters";

@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { jsonOk, withUser } from "@/server/api";
 import { characters, db, images, items, locations } from "@/server/db";
 import { loadSceneReferences } from "@/server/images";
-import type { SceneReference } from "@vesper/image-core";
+import type { SceneReference } from "@vesper/image-system";
 
 /** Default page size; `limit` is clamped to [1, 500] (the old single-payload cap). */
 const GALLERY_PAGE = 100;

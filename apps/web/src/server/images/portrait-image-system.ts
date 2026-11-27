@@ -2,19 +2,21 @@ import {
   classifyImageFailureMessage,
   isBillingFailureMessage,
   type ImageRenderIntent,
-  type ImageRenderReference,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
-import {
   createImageSystem,
   type ImageProviderBinding,
   type ImageProviderRequest,
   type ImageProviderResult,
   type RunImageRequest,
 } from "@vesper/image-system/server";
-import { imageRunReportSchema, type ImageEndpointBinding, type ImageRunDiagnosticCode } from "@vesper/image-system";
+import {
+  type ImageRenderReference,
+  type ResolvedImageProfile,
+  imageRunReportSchema,
+  type ImageEndpointBinding,
+  type ImageRunDiagnosticCode,
+} from "@vesper/image-system";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
-import { imageModelProvider } from "@vesper/image-models";
+import { imageModelProvider } from "@vesper/image-system/catalog";
 import { civitaiLaneFor, describeProviderError, disableSafetyChecker, PAID_RENDER_OUTPUT_RECORD_WAIT_MS } from "../ai";
 import { recordPendingRenderOutput } from "./asset-storage";
 import { ImageProduceError, type ImageProduceResult } from "./assets";

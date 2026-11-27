@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { identityReferenceProvenanceListSchema } from "@vesper/image-system/identity";
 import {
-  identityReferenceProvenanceListSchema,
   imageModelProfileSchema,
   imageModelSchema,
   type ImageModel,
   type ImageModelProfile,
   type ResolvedImageProfile,
-} from "@vesper/image-core";
+} from "@vesper/image-system";
 import {
   buildFaceRepairRunRequest,
   type FaceRepairSourceRow,

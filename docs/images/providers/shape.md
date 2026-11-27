@@ -4,7 +4,7 @@
 
 ## Resolution order
 
-`resolveRenderTarget` (`packages/image-core/src/render-intent/render-target.ts`) is the ONE seam
+`resolveRenderTarget` (`packages/image-system/src/core/render-intent/render-target.ts`) is the ONE seam
 every render's target ratio comes from — `planImageRender` calls it and records both the ratio and
 its source on the plan. Precedence, highest first:
 
@@ -59,7 +59,7 @@ from a requested size, and refuses an explicit one instead of ignoring it — to
 Qwen Image 2.1 ([civitai-qwen-image-2-1.md](../../image-models/models/civitai-qwen-image-2-1.md)
 §Sizing). `chooseDimensions` reads the request's `referenceCount` fact alongside the model
 (`imageModelEditSizesFromReference`,
-`packages/image-core/src/models/image-models.ts`): whenever it is at least one on such a model, the
+`packages/image-system/src/core/models/image-models.ts`): whenever it is at least one on such a model, the
 answer is the SAME empty, native `expectedAspect: null` choice a caller asking for no shape at all
 gets — no `aspect_ratio`/`size` key is written, so the lane's own refusal is never reached. The
 target ratio is not abandoned, though: `expectedAspect: null` paired with a non-null target is
@@ -71,7 +71,7 @@ an exact requested size, as the table above describes.
 ## Crop placement
 
 `renderWithModel` crops whenever the expected shape misses the target. Where the crop window lands
-is `chooseCropPlacement`'s decision (`packages/image-core/src/models/crop-placement.ts`), pure and
+is `chooseCropPlacement`'s decision (`packages/image-system/src/core/models/crop-placement.ts`), pure and
 separate from `cropToTargetAspect`, which only extracts the rect it is handed:
 
 - **A focal box is known.** The crop window slides along the axis actually being trimmed to

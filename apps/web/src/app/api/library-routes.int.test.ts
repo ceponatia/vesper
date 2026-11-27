@@ -1,7 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { pinnedImageModelVersion } from "@vesper/image-core";
-import { createReplicateClient } from "@vesper/image-replicate";
-import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
+import { pinnedImageModelVersion, CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
+import { createReplicateClient } from "@vesper/image-system/server/replicate";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { characterChats, characterReferenceViews, characters, db, imageGeneratorRuns, images, items, jobs, locations } from "@/server/db";

@@ -6,7 +6,7 @@ import type {
   ImageIdentityPackFailureCode,
   ImageIdentityPackV1,
   SourceDimensions,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { characters, db, images } from "../db";
 import { log } from "@/server/log";

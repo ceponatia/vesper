@@ -1,11 +1,6 @@
-import {
-  controlReferenceTransport,
-  type DimensionChoice,
-  type ImageModel,
-  type ImageRenderIntent,
-  type ImageRenderReference,
-  type PlannedImageRender,
-} from "@vesper/image-core";
+import { controlReferenceTransport, type ImageRenderIntent, type PlannedImageRender } from "@vesper/image-system/server";
+import type { DimensionChoice } from "@vesper/image-system/catalog";
+import type { ImageModel, ImageRenderReference } from "@vesper/image-system";
 import type {
   ImageGeneratorCapabilitySnapshot,
   ImageGeneratorRunInputs,

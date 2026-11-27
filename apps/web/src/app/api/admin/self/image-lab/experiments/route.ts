@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { imageLabCreateExperimentRequestSchema } from "@vesper/image-core";
+import { imageLabCreateExperimentRequestSchema } from "@vesper/image-system/lab";
 import {
   imageRenderRejection,
   jobCapRejection,

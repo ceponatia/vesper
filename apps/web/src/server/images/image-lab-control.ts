@@ -2,15 +2,14 @@ import { and, eq } from "drizzle-orm";
 import {
   baseImageModelSlug,
   chooseAspect,
-  type ImageLabControlledKind,
-  imageLabRecipeProfile,
   imageModelEditSizesFromReference,
-  type ImageRenderReference,
-  mapImageRenderControls,
   referenceCapacity,
   reviewedImageProfileControls,
   withReviewedProfileDefaults,
-} from "@vesper/image-core";
+} from "@vesper/image-system/catalog";
+import { type ImageLabControlledKind, imageLabRecipeProfile } from "@vesper/image-system/lab";
+import type { ImageRenderReference } from "@vesper/image-system";
+import { mapImageRenderControls } from "@vesper/image-system/server";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { db, imageLabExperiments } from "../db";
 import {

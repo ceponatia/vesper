@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { ImageModel } from "@vesper/image-core";
-import { CIVITAI_FLUX2_KLEIN4B_SLUG } from "@vesper/image-models";
-import type { RegistryModelRequest, ReplicateImageResult } from "@vesper/image-replicate";
+import type { ImageModel } from "@vesper/image-system";
+import { CIVITAI_FLUX2_KLEIN4B_SLUG } from "@vesper/image-system/catalog";
+import type { RegistryModelRequest, ReplicateImageResult } from "@vesper/image-system/server/replicate";
 import { civitaiApiToken } from "../images/lora-credentials";
 
 /**

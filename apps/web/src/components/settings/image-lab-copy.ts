@@ -1,6 +1,5 @@
+import { IMAGE_LORA_INCOMPATIBLE, IMAGE_LORA_UNREACHABLE, type ImageLoraRefusalCode } from "@vesper/image-system/catalog";
 import {
-  IMAGE_LORA_INCOMPATIBLE,
-  IMAGE_LORA_UNREACHABLE,
   type ImageLabControlGenerator,
   type ImageLabControlKind,
   type ImageLabExperimentKind,
@@ -10,9 +9,8 @@ import {
   type ImageLabMode,
   type ImageLabOutcomeDrop,
   type ImageLabVerdict,
-  type ImageLoraRefusalCode,
-  type ImageReferenceRole,
-} from "@vesper/image-core";
+} from "@vesper/image-system/lab";
+import type { ImageReferenceRole } from "@vesper/image-system";
 import type { SceneCameraSpec } from "@/contracts/images/scene-camera";
 import type { SceneStaging } from "@/contracts/images/scene-staging";
 import type { TagTone } from "@/components/ui/tag";

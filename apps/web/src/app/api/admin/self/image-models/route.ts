@@ -1,8 +1,7 @@
 import type { NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { imageModelSurfaces } from "@vesper/image-core";
-import { imageModelProvider } from "@vesper/image-models";
+import { imageModelSurfaces, imageModelProvider } from "@vesper/image-system/catalog";
 import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
 import { db, imageModels } from "@/server/db";
 import { loadWiroGeneratorModels, replicateClient } from "@/server/ai";

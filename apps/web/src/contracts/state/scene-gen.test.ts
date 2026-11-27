@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { sceneGenStateSchema } from "@/contracts/state/scene-gen";
 
 /**
- * The browser-safety regression check for `@vesper/image-core` — runtime targets
+ * The browser-safety regression check for `@vesper/image-system` — runtime targets
  * are part of the package contract.
  *
  * `src/contracts` is client-importable, so this module is the designated fixture
@@ -21,12 +21,12 @@ import { sceneGenStateSchema } from "@/contracts/state/scene-gen";
 
 const SCENE_GEN_SOURCE = join(process.cwd(), "apps/web/src/contracts/state/scene-gen.ts");
 
-describe("scene-gen as the image-core portability fixture", () => {
+describe("scene-gen as the image-system portability fixture", () => {
   it("imports a runtime symbol from the package, not just a type", () => {
     const source = readFileSync(SCENE_GEN_SOURCE, "utf8");
-    const runtimeImport = /^import\s+\{[^}]*\}\s+from\s+"@vesper\/image-core";$/m;
+    const runtimeImport = /^import\s+\{[^}]*\}\s+from\s+"@vesper\/image-system";$/m;
     expect(source).toMatch(runtimeImport);
-    expect(source).not.toMatch(/^import\s+type\s+\{[^}]*\}\s+from\s+"@vesper\/image-core";$/m);
+    expect(source).not.toMatch(/^import\s+type\s+\{[^}]*\}\s+from\s+"@vesper\/image-system";$/m);
   });
 
   it("runs the package's runtime schema from a client-importable module", () => {

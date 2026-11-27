@@ -1,7 +1,7 @@
 # Prompt-program eval
 
 Paid, manually run trials for the prompt-program layer
-(`packages/image-core/src/prompt-program/`). Not a `pnpm test` gate — every
+(`packages/image-system/src/core/prompt-program/`). Not a `pnpm test` gate — every
 question here is answered by looking at a picture.
 
 The endpoint-neutral machinery — trial/arm/fixture contracts, the paired-seed

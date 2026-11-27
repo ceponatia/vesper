@@ -1,76 +1,14 @@
+import type { ImageModel } from "@vesper/image-system";
 import {
-  type ImageModel,
-  type ImagePromptPreparer,
-  type ImageRenderRuntimeFacts,
+  imageModelExecutionHints,
   MAX_TRIAL_PREDICTION_MS,
+  preparePromptFor,
+  type ImageRenderRuntimeFacts,
   type ProviderExecutionPolicy,
-} from "@vesper/image-core";
-import { adapterForImageModel, type ImageModelRequestFacts } from "@vesper/image-models";
+} from "@vesper/image-system/server";
 import { disableSafetyChecker } from "../ai";
 
-/**
- * WHERE the application joins a model family's adapter to the render path.
- *
- * `@vesper/image-models` knows how a family behaves and `@vesper/image-core`
- * runs the render; neither may import the other, so somebody has to hold both
- * and hand one to the other. That somebody is this module, and it is one module
- * rather than a lookup repeated at each call site for a specific reason: a
- * render that compiles its prompt under one dialect and SENDS it under another
- * produces a prediction whose recorded text is not the text the provider read.
- * `compileProfileRenderPlan` hashes the compiled prompt and `renderWithModel`
- * prepares again on the way out, so the two must resolve the same preparer for
- * the same model or every identity-trial cell refuses against its own hash.
- *
- * Nothing here decides anything. It looks a model up, spreads what the adapter
- * had to say, and leaves absence — the ordinary answer for every unmigrated
- * family — meaning exactly what it always meant.
- */
-
-/**
- * The model-boundary prompt step for this model's family, or nothing.
- *
- * Spread rather than returned bare (`{ ...preparePromptFor(model) }`) so an
- * unmigrated model contributes no key at all, and the kernel's own default —
- * the identity preparer — applies without a caller having to name it.
- */
-export function preparePromptFor(model: ImageModel): { preparePrompt?: ImagePromptPreparer } {
-  const preparePrompt = adapterForImageModel(model.slug)?.preparePrompt;
-  return preparePrompt ? { preparePrompt } : {};
-}
-
-/**
- * Apply this model's dialect to a prompt directly, for the one caller that has
- * a finished prompt rather than a plan to compile (`renderWithModel`).
- *
- * Safe on an already-prepared prompt because {@link ImagePromptPreparer} makes
- * idempotence a contract: a prompt the compile step already rewrote passes
- * through untouched here, which is what lets the transport wrapper prepare
- * unconditionally without ever contradicting a compiled fingerprint.
- */
-export function prepareModelPrompt(model: ImageModel, prompt: string, referenceCount: number): string {
-  const preparePrompt = adapterForImageModel(model.slug)?.preparePrompt;
-  return preparePrompt ? preparePrompt(model, prompt, referenceCount) : prompt;
-}
-
-/**
- * The family adapter's own objections to a request, or none.
- *
- * The one seam where an adapter's composed `validateRequest` actually runs
- * (owner ruling 2026-08-24: wired, not descriptive scaffolding — a feature
- * author who writes a validator must be writing an enforcement). Consumed by
- * the Generator runner pre-spend, where the facts are FINAL before planning:
- * the bench refuses rather than trims, so its reference count and LoRA choice
- * are exactly what will be sent. Production lanes are deliberately not wired
- * yet — their `allow_trim` policy means the pre-plan count is not the sent
- * count, and a validator judging the un-trimmed number would refuse renders
- * the planner would have legally trimmed (a deferred follow-up).
- *
- * An unmigrated family answers nothing, exactly like every other hook here.
- */
-export function adapterRequestRefusals(model: ImageModel, facts: ImageModelRequestFacts): readonly string[] {
-  const validate = adapterForImageModel(model.slug)?.validateRequest;
-  return validate ? validate(model, facts) : [];
-}
+export { adapterRequestRefusals, prepareModelPrompt, preparePromptFor } from "@vesper/image-system/server";
 
 /**
  * The deployment facts a plan needs, with this model's dialect joined to them.
@@ -127,7 +65,7 @@ const BENCH_MAX_STARTUP_RETRIES = 1;
  * a better outcome than a render this function refused to describe.
  */
 export function benchExecutionPolicy(model: ImageModel): ProviderExecutionPolicy {
-  const hints = adapterForImageModel(model.slug)?.executionHints;
+  const hints = imageModelExecutionHints(model);
   const renderBudgetMs = Math.min(hints?.renderBudgetMs ?? BENCH_RENDER_BUDGET_MS, MAX_TRIAL_PREDICTION_MS);
   const startupBudgetMs = Math.min(
     hints?.startupBudgetMs ?? BENCH_STARTUP_BUDGET_MS,

@@ -5,10 +5,12 @@ import {
   MIN_PREDICTION_TIMEOUT_MS,
   type ReplicateClient,
   type ReplicateConfig,
+  type ReplicatePreprocessorRequest,
   previewRegistryModelInput,
-} from "@vesper/image-replicate";
-import { imageAspectInputField, type ImageModel, type ImageRenderPolicy } from "@vesper/image-core";
-import { imageModelProvider } from "@vesper/image-models";
+} from "@vesper/image-system/server/replicate";
+import { imageAspectInputField, imageModelProvider } from "@vesper/image-system/catalog";
+import type { ImageModel } from "@vesper/image-system";
+import type { ImageRenderPolicy } from "@vesper/image-system/server";
 import { hasWiro, previewWiroInput } from "./wiro";
 import { hasCivitai } from "./civitai-runtime";
 import {
@@ -23,8 +25,7 @@ import {
  * Replicate remains the default transport and owns preprocessors/schema probes.
  * Civitai registry identities are intercepted at the registry render seam, so
  * callers continue to use one `runRegistryImageModel` method and provider-specific
- * credentials/HTTP contracts stay here at the application boundary rather than
- * leaking into `@vesper/image-core`. Retired Fal identities fail closed here to
+ * credentials stay at the application boundary. Retired Fal identities fail closed here to
  * preserve their recorded provider provenance without permitting new renders.
  *
  * That single snapshot is what makes the Replicate safety posture single-source.
@@ -105,6 +106,11 @@ export function replicateClient(): ReplicateClient {
 export function hasReplicate(): boolean {
   client ??= createReplicateClient(resolveReplicateConfig());
   return client.configured;
+}
+
+/** Run the Lab's separately pinned pose or depth extraction. */
+export function runPinnedImageControlPreprocessor(request: ReplicatePreprocessorRequest) {
+  return replicateClient().runReplicatePreprocessor(request);
 }
 
 /** Whether the credential for this model's actual provider is configured. */

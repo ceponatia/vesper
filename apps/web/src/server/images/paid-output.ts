@@ -1,8 +1,8 @@
 import sharp from "sharp";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { imageProfileTaskSchema, type ImageProfileTask } from "@vesper/image-core";
-import { imageModelProvider } from "@vesper/image-models";
+import { imageProfileTaskSchema, imageModelProvider } from "@vesper/image-system/catalog";
+import type { ImageProfileTask } from "@vesper/image-system";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { parseOr, parseOrNull } from "@/lib/parse";
 import { recoverCivitaiOutput } from "../ai";

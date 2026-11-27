@@ -1,6 +1,6 @@
 # Transport and send strictness
 
-`@vesper/image-replicate` is the wire half: the model prediction endpoint
+The image-system Replicate transport owns the model prediction endpoint
 (`POST /models/{owner}/{name}/predictions`) with `Prefer: wait=60`, then poll — or
 `POST /predictions` carrying a version id when the slug is pinned `owner/name:version`.
 
@@ -77,7 +77,7 @@ A caller may instead ask for:
   declared default applies.
 
 Both refusals name what was wrong and create nothing, so the caller settles them as unspent rather
-than as provider failures. The rules live in `packages/image-replicate/src/strict-request.ts`,
+than as provider failures. The rules live in `packages/image-system/src/server/providers/replicate/strict-request.ts`,
 beside the payload builder they judge; the admin [Image
 Generator](../../image-generator/README.md) is the only caller asking for them.
 
@@ -101,7 +101,7 @@ and send another.
 
 The vocabulary and the rules — transient / content rejection / other, and what each says about
 provider health — are provider-neutral and live in
-`packages/image-core/src/provider-interface/failures.ts`, taking a plain message.
+`packages/image-system/src/core/provider-interface/failures.ts`, taking a plain message.
 `apps/web/src/server/ai/image-providers.ts` is the four-line adapter that turns a *thrown* value
 into that message, which is the one part that has to know the AI SDK: an upstream moderation
 verdict arrives buried in `APICallError.responseBody`, not in `error.message`. A second image

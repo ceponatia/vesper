@@ -1,4 +1,4 @@
-import type { ImageCameraFact, ImageWorldFact } from "@vesper/image-core";
+import type { ImageCameraFact, ImageWorldFact } from "@vesper/image-system/authoring";
 import { AFFORDANCE_UNIT_ONE } from "../affordances/core";
 import {
   attributeRegistry,

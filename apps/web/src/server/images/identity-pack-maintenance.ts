@@ -1,5 +1,5 @@
 import { and, count, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
-import type { ImageIdentityPackStatus } from "@vesper/image-core";
+import type { ImageIdentityPackStatus } from "@vesper/image-system/identity";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { characters, db, imageIdentityPacks, images, JOB_STALE_MS } from "../db";
 import { log } from "@/server/log";

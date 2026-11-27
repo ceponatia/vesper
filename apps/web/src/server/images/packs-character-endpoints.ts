@@ -10,8 +10,8 @@ import {
   type ImagePromptDialectId,
   type ImagePromptEvidence,
   type ImagePromptProfileBinding,
-  type ImagePromptStrategy,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
+import type { ImagePromptStrategy } from "@vesper/image-system/catalog";
 
 /**
  * The seeded packs and bindings for every character-image endpoint OUTSIDE the

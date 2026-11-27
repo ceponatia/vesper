@@ -5,19 +5,21 @@ import {
   imageProfileOperations,
   imageProfileTasks,
   imagePromptStrategies,
-  imageReferencePolicySchema,
-  imageResolutionTiers,
   imageSeedPolicies,
   parseAspectValue,
   type ImageControlDefaults,
   type ImageModelProfileCreateRequest,
+  type ImagePromptStrategy,
+  type ImageSeedPolicy,
+} from "@vesper/image-system/catalog";
+import {
+  imageReferencePolicySchema,
+  imageResolutionTiers,
   type ImageProfileOperation,
   type ImageProfileTask,
-  type ImagePromptStrategy,
   type ImageReferencePolicy,
   type ImageResolutionTier,
-  type ImageSeedPolicy,
-} from "@vesper/image-core";
+} from "@vesper/image-system";
 import {
   adminImageModelProfilesApi,
   imageLorasApi,

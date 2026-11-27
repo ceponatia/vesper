@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { imageModelSchema } from "@vesper/image-core";
-import { CIVITAI_FLUX2_KLEIN4B_SLUG, CIVITAI_QWEN_IMAGE_21_SLUG, FAL_QWEN3_EDIT_SLUG } from "@vesper/image-models";
+import { imageModelSchema } from "@vesper/image-system";
+import {
+  CIVITAI_FLUX2_KLEIN4B_SLUG,
+  CIVITAI_QWEN_IMAGE_21_SLUG,
+  FAL_QWEN3_EDIT_SLUG,
+} from "@vesper/image-system/catalog";
 import {
   DEFAULT_PREDICTION_TIMEOUT_MS,
   MAX_PREDICTION_TIMEOUT_MS,
   providerInputViolations,
-} from "@vesper/image-replicate";
+} from "@vesper/image-system/server/replicate";
 import { CIVITAI_KLEIN_LEGACY_VERSION_ID } from "./civitai-legacy-runtime";
 import {
   CIVITAI_QWEN21_SAMPLERS,

@@ -1,6 +1,5 @@
 import {
   activeImagePromptBinding,
-  baseImageModelSlug,
   buildImageWorldDigest,
   compileImagePromptProgram,
   currentLookLockCoversSubject,
@@ -12,21 +11,20 @@ import {
   planIntentReferences,
   IMAGE_PROMPT_PROGRAM_META_KEY,
   IMAGE_WORLD_STATE_META_KEY,
-  type DroppedImageReference,
   type ImageConceptId,
   type ImageDialectReference,
   type ImageOperationContract,
   type ImagePromptProfileBinding,
   type ImagePromptRegister,
-  type ImagePromptStrategy,
   type ImageLocationDigest,
   type ImageReferenceFact,
-  type ImageRenderReference,
   type ImageSubjectDigest,
   type ImageWorldFact,
   type ImageWorldSuppression,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
+import { baseImageModelSlug, type ImagePromptStrategy } from "@vesper/image-system/catalog";
+import type { DroppedImageReference } from "@vesper/image-system/server";
+import type { ImageRenderReference, ResolvedImageProfile } from "@vesper/image-system";
 import type { AttributeValue, HairOcclusion, RealizedBody, RegionExposure, VisualImageDigest } from "@/contracts";
 import {
   mergeVisualImageCastDigests,
@@ -1119,7 +1117,7 @@ export function buildCharacterPromptProgram(input: CharacterPromptProgramInput):
   // is NOT that subject's own verdict alone (issue #551 Codex finding): the
   // 2511 lock is one clause for the whole bound cast, and it widens to cover
   // hair and build only when EVERY anchored subject's reference is `matches`
-  // (`currentLookLockScope`, `@vesper/image-core`) — a mixed cast keeps the
+  // (`currentLookLockScope`, `@vesper/image-system`) — a mixed cast keeps the
   // ordinary lock for everyone, so a subject whose own reference is current
   // still needs their hair and build stated in text when a castmate's is stale
   // or unknown. `currentLookLockCoversSubject` is the exact predicate the

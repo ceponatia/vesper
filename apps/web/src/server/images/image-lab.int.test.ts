@@ -10,10 +10,9 @@ import {
   imageLabDiagnosticCode,
   type ImageLabInput,
   type ImageLabStaging,
-  registerImagePromptBinding,
-  REPLICATE_VERSION_UNDISCLOSED,
-} from "@vesper/image-core";
-import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
+} from "@vesper/image-system/lab";
+import { registerImagePromptBinding } from "@vesper/image-system/authoring";
+import { REPLICATE_VERSION_UNDISCLOSED, CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
 import { sceneStagingById, type SceneStaging } from "@/contracts/images/scene-staging";
 import type { CharacterProfile } from "@/contracts/world/profile";
 import {

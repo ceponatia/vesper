@@ -1,4 +1,4 @@
-import { IMAGE_TARGET_ASPECT } from "@vesper/image-core";
+import { IMAGE_TARGET_ASPECT } from "@vesper/image-system/catalog";
 import type { ReferenceView } from "@/contracts";
 import { diag, DiagnosticCollector, teeSink, type DiagnosticSink } from "@/contracts/diagnostics";
 import { log, logDiagnostics } from "@/server/log";

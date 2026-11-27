@@ -23,7 +23,7 @@ had already separated in practice — the pure half in `contracts/simulation` an
 `lib/simulation`, the durable half in `server/engine/simulation`. The package
 makes that seam a boundary a tool can check rather than a habit.
 
-Its layer rank is **equal to `@vesper/image-core`**, which is the architectural
+Its layer rank is **equal to `@vesper/image-system`**, which is the architectural
 statement: neither may import the other. A render must not reach into world
 state, and the simulation must not learn what a provider can draw. The
 application sits above both and is the only place they meet.
@@ -64,7 +64,7 @@ Two rules the whole domain rests on:
 
 The rules are the workspace's, not this package's — see
 [docs/architecture.md](../../docs/architecture.md)
-and `packages/image-core/README.md` §Boundary for the full statement. In short:
+for the workspace boundary.
 
 - no `@/` imports and no relative path climbing out of this package; consumers
   likewise may not reach in by filesystem path or undeclared subpath;

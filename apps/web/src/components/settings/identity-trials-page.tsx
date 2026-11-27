@@ -5,9 +5,9 @@ import {
   IDENTITY_PACK_TRIAL_PROMPT_FIXTURES,
   identityReferenceStrategies,
   type IdentityReferenceStrategy,
-  trialPackVariantKey,
   type TrialPackVariantSelector,
-} from "@vesper/image-core";
+  trialPackVariantKey,
+} from "@vesper/image-system/identity";
 import { adminIdentityPacksApi, identityPackTrialRefusal, meApi } from "@/lib/client/api";
 import {
   identityPackTrialRefusalCopy,

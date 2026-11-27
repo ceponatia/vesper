@@ -1,11 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  emptyImageModelAdvancedCapabilities,
-  type ImageModel,
-  type ImageModelProfile,
-  imageModelProfileSchema,
-  imageModelSchema,
-} from "@vesper/image-core";
+import { emptyImageModelAdvancedCapabilities } from "@vesper/image-system/catalog";
+import { type ImageModel, type ImageModelProfile, imageModelProfileSchema, imageModelSchema } from "@vesper/image-system";
 import {
   ensureIdentityTrialModelVersions,
   identityTrialModelsNeedingProbe,

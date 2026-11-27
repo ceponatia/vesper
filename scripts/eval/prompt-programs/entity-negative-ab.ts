@@ -4,16 +4,14 @@ import path from "node:path";
 import {
   activeImagePromptBinding,
   buildImageWorldDigest,
-  chooseAspect,
   compileImagePromptProgram,
-  emptyImageModelAdvancedCapabilities,
   imageNegativePack,
   imagePositivePack,
   imagePromptBudgetFromBinding,
-  parseAspectValue,
-  type ImageModel,
   type ImageWorldDigest,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
+import { chooseAspect, emptyImageModelAdvancedCapabilities, parseAspectValue } from "@vesper/image-system/catalog";
+import type { ImageModel } from "@vesper/image-system";
 import { hasReplicate, replicateClient } from "@/server/ai";
 import {
   entityReadToken,

@@ -7,7 +7,7 @@ import {
   type ImageLabExtractControlsRequest,
   type ImageLabRecordVerdictRequest,
   type ImageLabUploadControlRequest,
-} from "@vesper/image-core";
+} from "@vesper/image-system/lab";
 
 import { apiDelete, apiGet, apiPatch, apiPost } from "./http";
 import { listOf } from "./shared";

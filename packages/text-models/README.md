@@ -124,22 +124,11 @@ reach, and it does not need it.
 
 **May never import:** the web application (no `@/` at all, and no relative path
 that climbs out of this package), Next.js, anything database-shaped, the `ai`
-SDK, a provider client — and its peers, `@vesper/image-core` and
+SDK, a provider client — and its peers, `@vesper/image-system` and
 `@vesper/simulation-core`.
 
-```text
-                    @vesper/contracts
-              ▲            ▲            ▲
- @vesper/text-models  @vesper/image-core  @vesper/simulation-core
-              ▲            ▲            ▲
-              └────────────┼────────────┘
-                     @vesper/web
-```
 
-Equal rank means no peer may import another. This package says how a model is
-asked, the image engine says what a render should be, the simulation owns world
-state; the application holds the credentials, resolves the model, and puts them
-together.
+See the [workspace layer rules](../../docs/architecture.md).
 
 The `ai` SDK's call-setting names are stated here as a small string union rather
 than imported, on purpose: a provider-neutral description of a model must not

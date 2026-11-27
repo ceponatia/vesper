@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { imageRenderControlsSchema } from "@vesper/image-core";
+import { imageRenderControlsSchema } from "@vesper/image-system";
 import { describe, expect, it } from "vitest";
 import { repoRelative, stripComments } from "@/server/test-support";
 
@@ -23,7 +23,7 @@ import { repoRelative, stripComments } from "@/server/test-support";
  * by the probe, and was missing from BOTH `compileProfileRenderPlan`'s merge
  * and this list — so a run configured with it rendered under a value nothing
  * recorded and the detail panel could not have shown it either. The merge is
- * pinned in `@vesper/image-core`'s `compile-profile-plan.test.ts`; this is the
+ * pinned in `@vesper/image-system`'s `compile-profile-plan.test.ts`; this is the
  * same alarm for the read-back.
  *
  * Derived from the schema rather than from a copied name list, so the next

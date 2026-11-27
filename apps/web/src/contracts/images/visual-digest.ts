@@ -1,4 +1,4 @@
-import { imagePromptSegmentKinds, type ImagePromptSegmentKind } from "@vesper/image-core";
+import { imagePromptSegmentKinds, type ImagePromptSegmentKind } from "@vesper/image-system/authoring";
 import { z } from "zod";
 import { parseOrNull } from "@/lib/parse";
 import {
@@ -63,7 +63,7 @@ import type { SceneCameraSpec, SceneShotDistanceId, SceneSubjectOrientationId } 
  * The import direction slices 1 and 4 reserved — recognition consumes the
  * projection, never the reverse — puts the selection downstream of
  * `visual-state`, and this digest is downstream of the selection. It also
- * speaks `@vesper/image-core`'s segment vocabulary, which is an image-seam
+ * speaks `@vesper/image-system`'s segment vocabulary, which is an image-seam
  * concern the projection has no business knowing. So it sits beside the camera
  * vocabulary, at the seam the spec names ("image realization belongs at the
  * shared render intent seam").
@@ -126,7 +126,7 @@ export const VISUAL_DIGEST_SELECTION_MISMATCH = "visual_state.digest.selection_m
 /**
  * The attribute whose adapted feature is the apparent-age anchor
  * (`identity.apparent_age` in the attribute registry). The age anchor is an
- * owner ruling, not a preference, and `@vesper/image-core` promotes an `age`
+ * owner ruling, not a preference, and `@vesper/image-system` promotes an `age`
  * segment to mandatory regardless of what a lane says — this classification is
  * what routes the fact into that protected kind. No appearance recognition
  * catalog entry projects it today, so the mapping is forward-looking: until an
@@ -161,7 +161,7 @@ function isAgeAttributeSource(sourceRef: VisualStateSourceRef): boolean {
 
 /**
  * Which prompt-segment kind one fact's prose belongs to — the typed bridge
- * between the projection's layers and `@vesper/image-core`'s closed segment
+ * between the projection's layers and `@vesper/image-system`'s closed segment
  * vocabulary. This classifies WHERE a fact is said, never whether it is
  * protected: required/optional stays a separate flag, and an optional identity
  * detail folding into a (mandatory) identity segment is coherent because

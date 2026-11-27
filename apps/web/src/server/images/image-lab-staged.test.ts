@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { imageLabStagedSceneRecipeProfile, type ImageLabStaging } from "@vesper/image-system/lab";
 import {
-  imageLabStagedSceneRecipeProfile,
   imageModelProfileSchema,
   imageModelSchema,
   imageReferencePolicySchema,
-  type ImageLabStaging,
   type ImageRenderReference,
   type ResolvedImageProfile,
-} from "@vesper/image-core";
+} from "@vesper/image-system";
 import { characterSceneImageOperation } from "@/contracts/images/character-digest";
 import { sceneStagingById, sceneStagingList, type SceneStaging } from "@/contracts/images/scene-staging";
 import { exposedRegions, type RegionExposure } from "@/contracts/items/visibility";

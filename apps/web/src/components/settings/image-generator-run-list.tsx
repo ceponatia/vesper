@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { ImageModel } from "@vesper/image-core";
+import type { ImageModel } from "@vesper/image-system";
 import type { ImageGeneratorRun } from "@/contracts/images/image-generator";
 import {
   imageGeneratorRunOutputImageIds,

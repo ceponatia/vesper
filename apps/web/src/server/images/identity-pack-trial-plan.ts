@@ -1,6 +1,5 @@
+import { buildTrialCellPlans, compileProfileRenderPlan } from "@vesper/image-system/server";
 import {
-  buildTrialCellPlans,
-  compileProfileRenderPlan,
   type EnsureIdentityPackResult,
   type EvaluateIdentityPackResult,
   type IdentityPackTrialPromptFixture,
@@ -12,15 +11,12 @@ import {
   imageIdentityPackTrialDiagnosticCode,
   type ImageIdentityPackTrialRefusalCode,
   type ImageIdentityPackV1,
-  type ImageModel,
-  type ImageModelProfile,
-  imageProfileOffered,
-  pinnedImageModelVersion,
-  referenceCapacity,
   type TrialCellCounts,
   type TrialCellPlan,
   trialPromptFixtureById,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
+import type { ImageModel, ImageModelProfile } from "@vesper/image-system";
+import { imageProfileOffered, pinnedImageModelVersion, referenceCapacity } from "@vesper/image-system/catalog";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { newId } from "@/lib/ids";
 import { disableSafetyChecker } from "../ai";

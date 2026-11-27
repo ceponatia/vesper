@@ -7,48 +7,16 @@ trained and whether its dataset is still the one it was trained on, and what a
 comparison between two workflow revisions holds fixed. Nothing here knows that
 Vesper has characters, chats, a database, or a Next.js application.
 
-**It is not an alternative to `@vesper/image-core`.** The core stays the
-provider-neutral image engine: model capabilities, profiles, reference roles,
-normalized render intent, reference ordering, prompt fitting, LoRA control
-contracts, render planning and provenance, failure vocabulary. This package sits
-above it and adds one family's specifics. A Stable Diffusion profile is an
-ordinary image profile, a Stable Diffusion render goes through
-`renderImageIntent` like every other, and turning every SD profile off restores
-current Vesper behavior with no code change. Stable Diffusion enters Vesper as an
-optional model-family capability, never as a second image system.
-
-How the application uses the image system: [docs/images/](../../docs/images/README.md).
+The [image-system package](../image-system/README.md) supplies the shared
+reference and LoRA contracts. An SD profile participates in standard image
+profile selection and execution. See the [image system overview](../../docs/images/README.md).
 
 ## Boundary
 
-**May import:** `@vesper/image-core` and `@vesper/contracts`, each by package
-name and each declared in this package's manifest.
-
-**May never import:** the web application (no `@/` at all, and no relative path
-that climbs out of this package), Next.js, anything database-shaped, Vesper's
-character or chat contracts, ambient environment variables — and
-`@vesper/image-replicate`.
-
-That last one is the interesting exclusion, because it is not a layering
-mistake, it is a peer. The transport package and this one hold the **same layer
-rank** above `@vesper/image-core`, and equal-rank packages never import one
-another:
-
-```text
-                    @vesper/contracts
-                           ▲
-                  @vesper/image-core
-                    ▲             ▲
-          @vesper/image-sd   @vesper/image-replicate
-                    ▲             ▲
-                    └──────┬──────┘
-                       @vesper/web
-```
-
-The application is where they meet. This package says what the renderer accepts;
-the transport package knows how to reach `api.replicate.com`; the application
-holds the credential, resolves the state, and puts the two together. There is
-deliberately **no Stable Diffusion API client in here**.
+The TypeScript package imports browser-safe image contracts and
+`@vesper/contracts` by their declared entry points. It owns SD recipes and
+renderer input contracts. The application combines these with its configured
+image-system transport.
 
 **Universal runtime.** This package is browser/server portable, so its runtime
 source evaluates no `process`, `Buffer`, `window` or `document`, imports no Node
@@ -121,10 +89,6 @@ The web application continues to own everything Vesper-specific about an image:
 - authorization, ownership, and all database persistence;
 - Replicate credentials and every provider call;
 - profile selection, the admin screens, and all UI state.
-
-`@vesper/image-core` continues to own the provider-neutral image engine, and
-`@vesper/image-replicate` continues to own Replicate access, probing, file
-transport, prediction execution and response normalization.
 
 ## Working in here
 

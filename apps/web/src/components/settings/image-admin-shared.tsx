@@ -1,6 +1,7 @@
 "use client";
 
-import type { ImageModelSurface, ImageProfileTask } from "@vesper/image-core";
+import type { ImageModelSurface } from "@vesper/image-system/catalog";
+import type { ImageProfileTask } from "@vesper/image-system";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 

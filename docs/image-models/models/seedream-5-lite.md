@@ -105,7 +105,7 @@ first entry.
 ## Family adapter
 
 This endpoint resolves through the shared Seedream family in
-`@vesper/image-models`. It composes `prompt`, `multiReference`, `aspectRatio`,
+the image-system model adapters. It composes `prompt`, `multiReference`, `aspectRatio`,
 and `outputFormat`; it omits `safetyToggle` because the endpoint has no such input.
 The multi-reference validator uses the active row's normalized reference
 capacity. The adapter does not rewrite prompts or change the provider

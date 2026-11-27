@@ -2,9 +2,13 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { type ImageExecutionContext, MAX_TRIAL_PREDICTION_MS } from "@vesper/image-core";
-import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
-import { createReplicateClient, DEFAULT_PREDICTION_TIMEOUT_MS, type ProbeResult } from "@vesper/image-replicate";
+import { type ImageExecutionContext, CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
+import { MAX_TRIAL_PREDICTION_MS } from "@vesper/image-system/server";
+import {
+  createReplicateClient,
+  DEFAULT_PREDICTION_TIMEOUT_MS,
+  type ProbeResult,
+} from "@vesper/image-system/server/replicate";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import { endTestPool, probeIntegrationDb } from "@/server/test-support";
 import {
@@ -84,7 +88,7 @@ interface KleinEndpoint {
  * The three endpoints' Input schemas, from `GET /v1/models/<slug>` on
  * 2026-09-12 (issue #566, evidence state `documented`). Built from shared
  * property constants here rather than transcribed verbatim: the verbatim
- * transcription lives in `packages/image-replicate/src/probe.test.ts`, where the
+ * transcription lives in `packages/image-system/src/server/providers/replicate/probe.test.ts`, where the
  * derivation is pinned field by field, and a byte-for-byte second copy in this
  * file would be a clone that drifts silently. What this file needs from the
  * capture is the DERIVED record, so it reconstructs the same schema and reads
@@ -800,7 +804,7 @@ async function seededLoraIntact(): Promise<boolean> {
  * render actually calls.
  *
  * `resolveImageLoraForRender` rather than the pure evaluator on purpose. The pure
- * decision table is already pinned in `packages/image-core/src/loras/image-loras.test.ts`
+ * decision table is already pinned in `packages/image-system/src/core/loras/image-loras.test.ts`
  * against a synthetic locator and hand-written bindings, and it would answer the
  * same way whatever the migration wrote. What is unproven until a migrated
  * database exists is whether the two SEEDED ROWS agree: whether the version id in
@@ -1302,7 +1306,7 @@ const KONTEXT_NEIGHBOURS = [
  * on 2026-09-13 (evidence state `documented`). Rebuilt through the shared
  * shapes rather than transcribed verbatim, for the same reason the klein
  * fixtures above are: the verbatim transcription lives in
- * `packages/image-replicate/src/probe.test.ts`, and a byte-for-byte second copy
+ * `packages/image-system/src/server/providers/replicate/probe.test.ts`, and a byte-for-byte second copy
  * here would be a clone that drifts silently.
  *
  * The enum is this endpoint's OWN, not the klein one: both offer eleven ratios
@@ -1796,7 +1800,7 @@ async function profileConfigurations(
  * `fastMode` control the vocabulary now has for it (issue #244).
  *
  * The defect a migrated database is the only witness to: the reviewed table in
- * `packages/image-core` and the seeded rows saying two different things. The
+ * `packages/image-system` and the seeded rows saying two different things. The
  * table's own suites prove the table; only this one can say the rows followed.
  */
 describe.skipIf(!ready)("migration 0140 — the Qwen 2511 fast-mode control", () => {

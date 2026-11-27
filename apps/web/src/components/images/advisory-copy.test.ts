@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderAdvisoryCodes, renderAdvisoryOffers } from "@vesper/image-core";
+import { renderAdvisoryCodes, renderAdvisoryOffers } from "@vesper/image-system";
 import { renderAdvisoryCodeCopy, renderAdvisoryOfferCopy } from "./advisory-copy";
 
 /**

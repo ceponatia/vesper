@@ -1,4 +1,5 @@
-import { IMAGE_LORA_MAX_SCALE, IMAGE_LORA_MIN_SCALE, type ImageReferenceRole } from "@vesper/image-core";
+import { IMAGE_LORA_MAX_SCALE, IMAGE_LORA_MIN_SCALE } from "@vesper/image-system/catalog";
+import type { ImageReferenceRole } from "@vesper/image-system";
 import { z } from "zod";
 
 /**
@@ -27,7 +28,7 @@ import { z } from "zod";
  *    references; the recipe decides only how the sampler behaves.
  * 2. **A recipe is not a ComfyUI schema.** Checkpoint-specific knobs live
  *    here or in a profile's `providerOverrides`, and are promoted into
- *    `@vesper/image-core`'s normalized vocabulary only when a second model
+ *    `@vesper/image-system`'s normalized vocabulary only when a second model
  *    family needs the same concept or Vesper must vary it per render.
  *
  * Pure data. Nothing in this module reads a row, calls a provider, or knows
@@ -70,11 +71,11 @@ export type SdScheduler = (typeof sdSchedulers)[number];
 
 /**
  * The ControlNet keys a recipe may configure, tied to the reference-role
- * vocabulary `@vesper/image-core` already publishes — use those roles rather
+ * vocabulary `@vesper/image-system` already publishes — use those roles rather
  * than creating Stable Diffusion-specific reference types.
  *
  * `Extract` rather than a fresh union so the tie is checked by the compiler: if
- * image-core ever renames or drops one of these roles, the `satisfies` below
+ * image-system ever renames or drops one of these roles, the `satisfies` below
  * stops compiling instead of leaving this package quietly describing a control
  * image the render path can no longer produce.
  */
@@ -157,14 +158,14 @@ const sdRecipeShape = {
    * Strength of the single character LoRA — Vesper keeps its one-LoRA-per-render
    * limitation for the first slice.
    *
-   * Bounded by `@vesper/image-core`'s curated LoRA scale band rather than a
+   * Bounded by `@vesper/image-system`'s curated LoRA scale band rather than a
    * number spelled again here — the library row, the provider binding and this
    * recipe must agree on what an out-of-range scale is, and a second spelling
    * of "0 to 4" is how they stop agreeing.
    */
   loraScale: z.number().min(IMAGE_LORA_MIN_SCALE).max(IMAGE_LORA_MAX_SCALE).optional(),
   /**
-   * Structural conditioning, keyed by image-core reference role. Absent means
+   * Structural conditioning, keyed by shared image reference role. Absent means
    * the recipe uses none — the initial priority is depth first, pose second,
    * edge only if trials prove it useful.
    */

@@ -7,7 +7,7 @@ import {
   imageIdentityPreservationRatings,
   type ImageEditKind,
   type ImageIdentityPreservation,
-} from "@vesper/image-core";
+} from "@vesper/image-system/catalog";
 import {
   imageReferenceTransports,
   type adminImageModelsApi,

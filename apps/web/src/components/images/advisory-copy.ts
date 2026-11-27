@@ -1,4 +1,4 @@
-import type { RenderAdvisoryCode, RenderAdvisoryOffer } from "@vesper/image-core";
+import type { RenderAdvisoryCode, RenderAdvisoryOffer } from "@vesper/image-system";
 
 /**
  * The render-advisory vocabulary in English (issue #249).

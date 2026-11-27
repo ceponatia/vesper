@@ -26,7 +26,7 @@ import {
   type ImageGeneratorUpload,
   imageGeneratorUploadSourceSchema,
 } from "@/contracts/images/image-generator-upload";
-import { imageModelProvider } from "@vesper/image-models";
+import { imageModelProvider } from "@vesper/image-system/catalog";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { parseOr, parseOrNull } from "@/lib/parse";
 import { loadWiroGeneratorModels } from "../ai";

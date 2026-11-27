@@ -1,4 +1,4 @@
-import type { ImageConceptId, ImageProjectionDisposition } from "@vesper/image-core";
+import type { ImageConceptId, ImageProjectionDisposition } from "@vesper/image-system/authoring";
 
 /**
  * What every image-eligible source field means to an image, decided once — "all

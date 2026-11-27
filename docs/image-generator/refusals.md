@@ -23,7 +23,7 @@ So a Generator run travels under the strict arm of the shared render policy
   read are refused unless a typed transport owns them, so an admin API caller cannot reach a URI
   input by typing a string — the owner-scoped picker is the only path to an image.
 
-Both checks live in `@vesper/image-replicate` beside the payload rules they enforce; the Generator
+Both checks live in the image-system Replicate transport beside the payload rules they enforce; the Generator
 asks for the policy and never restates the rules.
 
 ## Fail closed before spend

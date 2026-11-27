@@ -2,12 +2,8 @@
 
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
-import type {
-  ImageLabControl,
-  ImageLabControlledKind,
-  ImageLabExperimentKind,
-  ImageReferenceRole,
-} from "@vesper/image-core";
+import type { ImageLabControl, ImageLabControlledKind, ImageLabExperimentKind } from "@vesper/image-system/lab";
+import type { ImageReferenceRole } from "@vesper/image-system";
 import type { ImageRecord } from "@/lib/client/api";
 import type { AsyncState } from "@/components/hooks/use-async";
 import { ImageChoiceGrid, LabRenderPicker } from "../image-lab-pickers";

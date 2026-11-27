@@ -1,19 +1,17 @@
 import sharp from "sharp";
 import { and, desc, eq } from "drizzle-orm";
+import { imageFailureHealthOutcome, type ImageFailureReason } from "@vesper/image-system/server";
 import {
-  imageFailureHealthOutcome,
-  type ImageFailureReason,
   type ImageLabControl,
   type ImageLabControlGenerator,
   type ImageLabControlKind,
   type ImageLabControlMeta,
   imageLabControlMetaSchema,
   imageLabDiagnosticCode,
-} from "@vesper/image-core";
+} from "@vesper/image-system/lab";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { parseOrNull } from "@/lib/parse";
-import type { ReplicateImageResult, ReplicatePreprocessorRequest } from "@vesper/image-replicate";
-import { classifyImageFailure, replicateClient } from "../ai";
+import { classifyImageFailure, runPinnedImageControlPreprocessor } from "../ai";
 import { db, images } from "../db";
 import { createImageAsset, imageMeta, readImageBytes, SHARP_DECODE_LIMITS } from "./asset-storage";
 import { deleteOwnedImage } from "./asset-deletion";
@@ -163,16 +161,16 @@ const CONTROL_LIST_LIMIT = 200;
  * the same reason: the integration suite must be able to drive every extraction
  * outcome, undecodable output included, without a provider call.
  */
-let injectedPreprocessor: ((request: ReplicatePreprocessorRequest) => Promise<ReplicateImageResult>) | null = null;
+let injectedPreprocessor: typeof runPinnedImageControlPreprocessor | null = null;
 
 export function setImageLabPreprocessorForTesting(
-  preprocessor: ((request: ReplicatePreprocessorRequest) => Promise<ReplicateImageResult>) | null,
+  preprocessor: typeof runPinnedImageControlPreprocessor | null,
 ): void {
   injectedPreprocessor = preprocessor;
 }
 
-function preprocessor(): (request: ReplicatePreprocessorRequest) => Promise<ReplicateImageResult> {
-  return injectedPreprocessor ?? ((request) => replicateClient().runReplicatePreprocessor(request));
+function preprocessor(): typeof runPinnedImageControlPreprocessor {
+  return injectedPreprocessor ?? runPinnedImageControlPreprocessor;
 }
 
 /**

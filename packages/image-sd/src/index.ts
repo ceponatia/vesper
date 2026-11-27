@@ -7,12 +7,8 @@
  * whether its dataset is still the one it was trained on, and what a comparison
  * between two workflow revisions holds fixed.
  *
- * It is **not** an alternative to `@vesper/image-core`. The core still owns
- * model capabilities, profiles, reference roles, render intent and planning,
- * prompt fitting, LoRA control contracts and failure vocabulary; this package
- * sits beside `@vesper/image-replicate` above it, and the two never import each
- * other. Nothing here knows that Vesper has characters, chats, identity packs,
- * a database, or a Next.js application — see README.md §Boundary.
+ * Shared reference and LoRA contracts come from the browser-safe image-system
+ * API. The application uses the SD input contract with its configured transport.
  *
  * **This list is the package's entire public API, and it is deliberately
  * explicit.** Internal folder barrels may still use `export *` — they are

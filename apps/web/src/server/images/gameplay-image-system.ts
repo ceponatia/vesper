@@ -1,13 +1,15 @@
-import { classifyImageFailureMessage, isBillingFailureMessage, type ImageRenderIntent } from "@vesper/image-core";
-import { imageModelProvider, type ImageModelProvider } from "@vesper/image-models";
-import type { ImageRunDiagnosticCode } from "@vesper/image-system";
 import {
+  classifyImageFailureMessage,
+  isBillingFailureMessage,
+  type ImageRenderIntent,
   createImageSystem,
   type ImageProviderBinding,
   type ImageProviderRequest,
   type ImageProviderResult,
   type RunImageRequest,
 } from "@vesper/image-system/server";
+import { imageModelProvider, type ImageModelProvider } from "@vesper/image-system/catalog";
+import type { ImageRunDiagnosticCode } from "@vesper/image-system";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { disableSafetyChecker } from "../ai";
 import { executeImageRenderPlan, prepareImageIntentLora, type RenderImageIntentResult } from "./render-intent";

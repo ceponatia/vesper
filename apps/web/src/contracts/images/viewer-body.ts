@@ -1,4 +1,4 @@
-import type { SceneExposureRegionId, SceneViewerBodyPartId } from "@vesper/image-core";
+import type { SceneExposureRegionId, SceneViewerBodyPartId } from "@vesper/image-system/authoring";
 import type { RegionExposure } from "../items/visibility";
 
 /**
@@ -22,7 +22,7 @@ import type { RegionExposure } from "../items/visibility";
  *    the cast. That wording is the ENDPOINT DIALECT's, exactly as a camera band's phrasing
  *    is: this registry decides which parts a frame may hold and
  *    `contracts/images/viewer-digest.ts` states them as typed claims, while
- *    `image-core`'s dialects decide how each endpoint says "foreshortened". A phrase here
+ *    image-system’s dialects decide how each endpoint says "foreshortened". A phrase here
  *    would be a second, unread copy of words the prompt takes from somewhere else.
  * 2. **Anatomy through clothing.** `requiresBare` is the gate, and it is deliberately
  *    *coverage*, not judgment — see `resolveViewerParts`.
@@ -34,7 +34,7 @@ import type { RegionExposure } from "../items/visibility";
 /**
  * The closed part vocabulary, **shared with the image compiler rather than declared twice**.
  *
- * Which parts exist is protocol: this registry plans with them and `@vesper/image-core`
+ * Which parts exist is protocol: this registry plans with them and `@vesper/image-system`
  * reasons over them, so a second declaration here would let the two sides drift while both
  * kept compiling. The local names are kept so every call site still reads in the app's own
  * vocabulary — what moved is where the union is defined, not what it means.
@@ -42,7 +42,7 @@ import type { RegionExposure } from "../items/visibility";
  * Everything below stays: an intimate flag, a coverage gate and an attribute list are
  * planning, which no compiler has any business owning.
  */
-export { sceneViewerBodyPartIds as viewerBodyPartIds } from "@vesper/image-core";
+export { sceneViewerBodyPartIds as viewerBodyPartIds } from "@vesper/image-system/authoring";
 
 export type ViewerBodyPartId = SceneViewerBodyPartId;
 

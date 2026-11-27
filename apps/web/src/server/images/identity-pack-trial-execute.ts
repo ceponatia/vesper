@@ -1,12 +1,11 @@
 import { and, asc, count, eq, inArray, lt } from "drizzle-orm";
+import { compareTrialCellKeys, MAX_TRIAL_PREDICTION_MS } from "@vesper/image-system/server";
 import {
-  compareTrialCellKeys,
   type ImageIdentityPackTrialCellSpec,
   imageIdentityPackTrialDiagnosticCode,
-  MAX_TRIAL_PREDICTION_MS,
   type TrialRunStatus,
-} from "@vesper/image-core";
-import { OUTPUT_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "@vesper/image-replicate";
+} from "@vesper/image-system/identity";
+import { OUTPUT_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "@vesper/image-system/server/replicate";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { newId } from "@/lib/ids";
 import { db, imageIdentityPackTrialCells } from "../db";

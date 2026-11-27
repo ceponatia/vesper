@@ -12,7 +12,7 @@ import {
   type ImageIdentityPackWarningCode,
   type PixelSize,
   PROFILE_POLICY_DEFAULTS_V1,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { ensureIdentityPack } from "./identity-pack-ensure";
 import { projectIdentityPackPolicy } from "./identity-pack-store";

@@ -1,6 +1,6 @@
 "use client";
 
-import { imageProfileTasks } from "@vesper/image-core";
+import { imageProfileTasks } from "@vesper/image-system/catalog";
 import { useRef, useState } from "react";
 import {
   adminImageModelsApi,

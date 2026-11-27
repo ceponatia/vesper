@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { imageProfileDisclosure, imageProfileTaskSchema, resolveImageProfile } from "@vesper/image-core";
+import { imageProfileDisclosure, imageProfileTaskSchema, resolveImageProfile } from "@vesper/image-system/catalog";
 import { jsonError, jsonOk, withUser } from "@/server/api";
 import { loadImageModelProfilesForTask } from "@/server/images";
 

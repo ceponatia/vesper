@@ -1,4 +1,5 @@
-import { baseImageModelSlug, type ImageModel, type ImageLora } from "@vesper/image-core";
+import { baseImageModelSlug, type ImageLora } from "@vesper/image-system/catalog";
+import type { ImageModel } from "@vesper/image-system";
 import type { ImageGeneratorControls, ImageGeneratorProviderInputs, ImageGeneratorRunInputs, ImageGeneratorVersionPolicy } from "@/contracts/images/image-generator";
 import { INTIMATE_SCENE_LORA_ID, INTIMATE_SCENE_LORA_PREFILL_SLUG } from "@/contracts/images/intimate-scene-lora";
 import { imageGeneratorRoleLabel } from "../image-generator-copy";

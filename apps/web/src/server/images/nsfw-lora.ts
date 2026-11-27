@@ -1,12 +1,11 @@
 import {
   baseImageModelSlug,
-  type ImageLoraRenderBinding,
-  type ImageModel,
   pinnedImageModelVersion,
   profileEligibility,
   redactImageLoraLocator,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
+} from "@vesper/image-system/catalog";
+import type { ImageLoraRenderBinding } from "@vesper/image-system/server";
+import type { ImageModel, ResolvedImageProfile } from "@vesper/image-system";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import {
   INTIMATE_SCENE_LORA_ID,

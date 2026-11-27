@@ -3,7 +3,7 @@
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import type { ReactNode } from "react";
-import type { ImageLabExperimentKind } from "@vesper/image-core";
+import type { ImageLabExperimentKind } from "@vesper/image-system/lab";
 import type { CharacterSummary, ChatSummary } from "@/lib/client/api";
 import type { AsyncState } from "@/components/hooks/use-async";
 import { LabCharacterSelect } from "../image-lab-pickers";

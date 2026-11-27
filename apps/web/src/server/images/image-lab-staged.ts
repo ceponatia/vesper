@@ -3,13 +3,10 @@ import {
   type ImageLabInput,
   imageLabStagedSceneRecipeProfile,
   type ImageLabStaging,
-  type ImageModel,
-  type ImageRenderReference,
-  type ResolvedImageProfile,
   isImageLabControlRole,
-  referenceCapacity,
-  withReviewedProfileDefaults,
-} from "@vesper/image-core";
+} from "@vesper/image-system/lab";
+import type { ImageModel, ImageRenderReference, ResolvedImageProfile } from "@vesper/image-system";
+import { referenceCapacity, withReviewedProfileDefaults } from "@vesper/image-system/catalog";
 import { imageAgeAllowsIntimate } from "@/contracts";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { characterSceneImageOperation, type CharacterWorldReadInput } from "@/contracts/images/character-digest";

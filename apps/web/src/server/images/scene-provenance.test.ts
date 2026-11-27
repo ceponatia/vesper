@@ -5,14 +5,13 @@ import {
   imageModelProfileSchema,
   imageModelSchema,
   imageReferencePolicySchema,
-  parseImagePromptProgramProvenance,
-  IMAGE_PROMPT_PROGRAM_META_KEY,
-  type ResolvedImageAttempt,
   type ResolvedImageProfile,
   type SceneVisualReference,
-} from "@vesper/image-core";
-import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
-import { createReplicateClient, DEFAULT_PREDICTION_TIMEOUT_MS } from "@vesper/image-replicate";
+} from "@vesper/image-system";
+import { parseImagePromptProgramProvenance, IMAGE_PROMPT_PROGRAM_META_KEY } from "@vesper/image-system/authoring";
+import type { ResolvedImageAttempt } from "@vesper/image-system/server";
+import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
+import { createReplicateClient, DEFAULT_PREDICTION_TIMEOUT_MS } from "@vesper/image-system/server/replicate";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import { appearanceRevisionOf } from "@/contracts/images/appearance-revision";
 import {

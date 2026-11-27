@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { eq } from "drizzle-orm";
-import { sceneReferenceListSchema } from "@vesper/image-core";
+import { sceneReferenceListSchema } from "@vesper/image-system";
 import { parseOr } from "@/lib/parse";
 import { db, imageReferences, images } from "@/server/db";
 

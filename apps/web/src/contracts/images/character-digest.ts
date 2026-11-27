@@ -5,7 +5,6 @@ import type {
   ImageItemDigest,
   ImageLocationDigest,
   ImageOperationContract,
-  ImageProfileOperation,
   ImageReferenceFact,
   ImageSourceRevision,
   ImageStyleIntent,
@@ -15,7 +14,8 @@ import type {
   ImageWorldFact,
   ImageWorldRead,
   ImageWorldRelation,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
+import type { ImageProfileOperation } from "@vesper/image-system";
 import { AFFORDANCE_UNIT_ONE } from "../affordances/core/fixed-point";
 import {
   projectCharacterWorldSlices,

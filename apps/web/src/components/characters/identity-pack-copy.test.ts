@@ -4,7 +4,7 @@ import {
   identityPackSummaryStatuses,
   imageIdentityPackFailureCodes,
   imageIdentityPackWarningCodes,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import {
   identityCropTooSmallCopy,
   identityManualCropEnlargementNotice,

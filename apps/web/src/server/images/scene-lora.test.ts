@@ -3,15 +3,17 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   emptyImageModelAdvancedCapabilities,
-  evaluateImageLoraForRender,
   type ImageLora,
-  type ImageModel,
   imageLoraSchema,
+  CIVITAI_QWEN_IMAGE_21_SLUG,
+} from "@vesper/image-system/catalog";
+import { evaluateImageLoraForRender } from "@vesper/image-system/server";
+import {
+  type ImageModel,
   imageModelProfileSchema,
   imageModelSchema,
   type ResolvedImageProfile,
-} from "@vesper/image-core";
-import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
+} from "@vesper/image-system";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import { sceneStagingById } from "@/contracts/images/scene-staging";
 
@@ -27,7 +29,7 @@ import { sceneStagingById } from "@/contracts/images/scene-staging";
  * It deliberately does NOT own two neighbouring facts, and must not grow them
  * back. Which strengths, models and tasks a library row may reach — and the
  * diagnostic each refusal carries — belongs to `evaluateImageLoraForRender`'s
- * own matrix in `@vesper/image-core`. What the MIGRATED row holds after the
+ * own matrix in `@vesper/image-system`. What the MIGRATED row holds after the
  * whole 0108 → 0114 → 0118 → 0120 chain belongs to `qwen-2511-lora.int.test.ts`,
  * which reads a real database. A fixture here can only restate one migration's
  * text, so a containment claim asserted against it proves the fixture, not

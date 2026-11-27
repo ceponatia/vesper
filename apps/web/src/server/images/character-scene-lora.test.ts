@@ -4,8 +4,8 @@ import {
   imageModelProfileSchema,
   imageModelSchema,
   type ResolvedImageProfile,
-} from "@vesper/image-core";
-import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
+} from "@vesper/image-system";
+import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
 import { sceneStagingById } from "@/contracts/images/scene-staging";
 import { type CharacterProfile, emptyCharacterProfile } from "@/contracts/world/profile";
 

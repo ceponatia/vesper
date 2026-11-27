@@ -1,5 +1,5 @@
-import { imageModelProvider } from "@vesper/image-models";
-import type { ImageModel, ImageResolutionTier, ImageLora } from "@vesper/image-core";
+import { imageModelProvider, type ImageLora } from "@vesper/image-system/catalog";
+import type { ImageModel, ImageResolutionTier } from "@vesper/image-system";
 import {
   IMAGE_GENERATOR_MAX_IMAGE_COUNT,
   type ImageGeneratorControls,

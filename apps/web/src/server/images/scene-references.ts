@@ -1,6 +1,6 @@
 import { inArray } from "drizzle-orm";
 import { db, imageReferences } from "@/server/db";
-import type { SceneReference } from "@vesper/image-core";
+import type { SceneReference } from "@vesper/image-system";
 
 /**
  * The Gallery-relevant references — character/location refs with a library
