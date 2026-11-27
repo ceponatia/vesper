@@ -1,6 +1,8 @@
 import { imageModelProfileSchema, imageModelSchema, type ImageModel, type ImageModelProfile } from "@vesper/image-system";
 import { describe, expect, it } from "vitest";
-import { filterModelCatalog, summarizeModelCatalog } from "./image-model-catalog";
+import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
+import { imageCatalogModelSchema } from "@/contracts/images/image-model-catalog";
+import { filterModelCatalog, sortModelCatalog, summarizeModelCatalog } from "./image-model-catalog";
 
 /**
  * The defect this file kills: a disabled profile was counted as an available
@@ -67,5 +69,29 @@ describe("the image model catalog", () => {
     expect(filterModelCatalog([row], profiles, "REPLICATE", "all")).toEqual([row]);
     expect(filterModelCatalog([row], profiles, "", "portrait")).toEqual([row]);
     expect(filterModelCatalog([row], profiles, "", "scene")).toEqual([]);
+  });
+
+  it("puts enabled rows first and sorts visible names, or provider then name, without mutating the registry", () => {
+    const make = (id: string, description: string, slug: string, enabled = true) =>
+      imageCatalogModelSchema.parse({ ...model({ id, slug }), description, enabled });
+    const rows = [
+      make("off-wiro", "Apple", "wiro/bytedance/seedream-5-5", false),
+      make("civitai", "Zulu", CIVITAI_QWEN_IMAGE_21_SLUG),
+      make("beta-b", "beta", "test/b"),
+      make("wiro", "alfa", "wiro/qwen/qwen-image-2-1"),
+      make("beta-a", "Beta", "test/a"),
+      make("off-replicate", "Cedar", "test/disabled", false),
+      make("replicate-top", "Amber", "test/top"),
+    ];
+
+    expect(sortModelCatalog(rows, "alphabetical").map((row) => row.id)).toEqual([
+      "wiro", "replicate-top", "beta-a", "beta-b", "civitai", "off-wiro", "off-replicate",
+    ]);
+    expect(sortModelCatalog(rows, "provider").map((row) => row.id)).toEqual([
+      "civitai", "replicate-top", "beta-a", "beta-b", "wiro", "off-replicate", "off-wiro",
+    ]);
+    expect(rows.map((row) => row.id)).toEqual([
+      "off-wiro", "civitai", "beta-b", "wiro", "beta-a", "off-replicate", "replicate-top",
+    ]);
   });
 });

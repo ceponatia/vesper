@@ -24,7 +24,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { MODEL_SURFACES, TASK_LABELS } from "./image-admin-shared";
-import { filterModelCatalog, summarizeModelCatalog, type CatalogTask } from "./image-model-catalog";
+import { filterModelCatalog, sortModelCatalog, summarizeModelCatalog, type CatalogSort, type CatalogTask } from "./image-model-catalog";
 import { ImageLoraLibrary } from "./image-lora-library";
 import { ModelRow, type ImageModelPatchBody } from "./image-model-row";
 
@@ -48,6 +48,7 @@ export function ImageModelsPage() {
   const [catalogTab, setCatalogTab] = useState<CatalogTab>("models");
   const [search, setSearch] = useState("");
   const [taskFilter, setTaskFilter] = useState<CatalogTask>("all");
+  const [sort, setSort] = useState<CatalogSort>("alphabetical");
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
   const [createdModel, setCreatedModel] = useState<ImageCatalogModel | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -73,7 +74,7 @@ export function ImageModelsPage() {
       ? undefined
       : (models.find((model) => model.id === selectedModelId) ??
         (createdModel?.id === selectedModelId ? createdModel : undefined));
-  const filteredModels = filterModelCatalog(models, profilesByModel, search, taskFilter);
+  const visibleModels = sortModelCatalog(filterModelCatalog(models, profilesByModel, search, taskFilter), sort);
 
   const profilesFor = (model: ImageModel): ImageModelProfile[] => profilesByModel.get(model.id) ?? [];
   const restoreFocus = (element: HTMLElement | null) => {
@@ -142,7 +143,16 @@ export function ImageModelsPage() {
       toast.push({ title: "Update failed", description: result.error.message, tone: "error" });
       return;
     }
-    registry.reload({ silent: true });
+    const enabled = body.enabled;
+    registry.reload({
+      silent: true,
+      ...(enabled === undefined ? {} : {
+        reconcile: (current) => ({
+          ...current,
+          models: current.models.map((entry) => entry.id === model.id ? { ...entry, enabled } : entry),
+        }),
+      }),
+    });
   };
 
   const confirmDelete = async () => {
@@ -205,7 +215,7 @@ export function ImageModelsPage() {
       >
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex min-w-0 flex-1 flex-wrap gap-3">
-              <Field label="Search models" className="min-w-56 flex-1">
+              <Field label="Search models" className="min-w-0 flex-[1_1_14rem]">
                 {(id) => (
                   <Input
                     id={id}
@@ -215,7 +225,7 @@ export function ImageModelsPage() {
                   />
                 )}
               </Field>
-              <Field label="Task" className="w-44">
+              <Field label="Task" className="w-44 max-w-full">
                 {(id) => (
                   <Select id={id} value={taskFilter} onChange={(event) => setTaskFilter(event.target.value as CatalogTask)}>
                     <option value="all">All tasks</option>
@@ -227,9 +237,23 @@ export function ImageModelsPage() {
                   </Select>
                 )}
               </Field>
+              <Field label="Sort by" className="w-36 max-w-full">
+                {(id) => (
+                  <Select
+                    id={id}
+                    value={sort}
+                    onChange={(event) => setSort(event.target.value === "provider" ? "provider" : "alphabetical")}
+                  >
+                    <option value="alphabetical">Alphabetical</option>
+                    <option value="provider">Provider</option>
+                  </Select>
+                )}
+              </Field>
             </div>
             <Button
               variant="primary"
+              aria-label="Add Replicate model"
+              aria-haspopup="dialog"
               onClick={(event) => {
                 catalogScrollTop.current = window.scrollY;
                 addTriggerRef.current = event.currentTarget;
@@ -237,7 +261,7 @@ export function ImageModelsPage() {
                 setAddOpen(true);
               }}
             >
-              Add Replicate model
+              Add
             </Button>
           </div>
 
@@ -245,7 +269,7 @@ export function ImageModelsPage() {
           {registry.loading && !registry.data ? <Skeleton className="mt-4 h-24 w-full" /> : null}
 
           <div className="mt-4 divide-y divide-ink-700 rounded-card border border-ink-600 bg-ink-850">
-            {filteredModels.map((model) => {
+            {visibleModels.map((model) => {
               const summary = summarizeModelCatalog(model, profilesFor(model));
               return (
                 <button
@@ -285,7 +309,7 @@ export function ImageModelsPage() {
                 </button>
               );
             })}
-            {registry.data !== null && filteredModels.length === 0 ? (
+            {registry.data !== null && visibleModels.length === 0 ? (
               <p className="px-4 py-6 text-sm text-paper-500">
                 {models.length === 0 ? "No models registered. Add a Replicate model to begin." : "No models match this search and task filter."}
               </p>
