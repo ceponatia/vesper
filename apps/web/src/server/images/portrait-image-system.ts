@@ -18,7 +18,7 @@ import {
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { imageModelProvider } from "@vesper/image-system/catalog";
 import { civitaiLaneFor, describeProviderError, disableSafetyChecker, PAID_RENDER_OUTPUT_RECORD_WAIT_MS } from "../ai";
-import { portraitTaskOwner, recordPortraitWiroTask } from "./image-provider-tasks";
+import { claimWiroPortraitSubmission, recordPortraitWiroTask } from "./image-provider-tasks";
 import { recordPendingRenderOutput } from "./asset-storage";
 import { ImageProduceError, type ImageProduceResult } from "./assets";
 import { executeImageRenderPlan, prepareImageIntentLora, renderAttemptMeta, type RenderImageIntentResult } from "./render-intent";
@@ -91,7 +91,7 @@ async function executeWiroPortraitPlan(
   context?: PortraitExecutionContext,
 ): Promise<ImageProviderResult<PortraitExecutionDetails>> {
   const runId = context?.runId;
-  const ownerId = runId ? await portraitTaskOwner(runId) : undefined;
+  const ownerId = runId ? await claimWiroPortraitSubmission(runId) : undefined;
   if (!runId || !ownerId) {
     return {
       details: { ok: false, error: "Portrait task tracking is unavailable" },

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { log } from "@/server/log";
 import { deleteWiroTaskFiles, hasWiro, isWiroTaskTerminal, recoverWiroTaskImage } from "../ai/wiro";
 import { db, imageProviderTasks, images } from "../db";
@@ -6,12 +6,20 @@ import { mergeMetaSql, readImageBytes, type ImageRowExecutor } from "./asset-sto
 
 /** Public-safe offer marker: only the private ledger contains provider task identifiers. */
 export const WIRO_OUTPUT_OFFER_KEY = "wiroOutputOffered";
+const WIRO_SUBMISSION_STARTED = "wiroSubmissionStarted";
 const CLEANUP_RETRY_MS = 15 * 60_000;
 const PORTRAIT_KINDS = ["avatar", "portrait_variant", "reference_view"] as const;
 
-export async function portraitTaskOwner(imageId: string): Promise<string | undefined> {
-  const [row] = await db().select({ ownerId: images.ownerId }).from(images)
-    .where(and(eq(images.id, imageId), eq(images.status, "pending"), inArray(images.kind, [...PORTRAIT_KINDS])));
+/** In-place retries cannot submit another task for the same asset, even after an ambiguous HTTP response. */
+export async function claimWiroPortraitSubmission(imageId: string): Promise<string | undefined> {
+  const [row] = await db().update(images).set({ meta: mergeMetaSql({ [WIRO_SUBMISSION_STARTED]: true }) })
+    .where(and(
+      eq(images.id, imageId),
+      eq(images.status, "pending"),
+      inArray(images.kind, [...PORTRAIT_KINDS]),
+      sql`(${images.meta} -> ${WIRO_SUBMISSION_STARTED}::text) IS DISTINCT FROM 'true'::jsonb`,
+    ))
+    .returning({ ownerId: images.ownerId });
   return row?.ownerId;
 }
 
@@ -70,12 +78,17 @@ async function cleanup(task: Task): Promise<void> {
     if (!current || current.importedImageId !== task.importedImageId || await readAsset(installedId, task.ownerId)) return;
   }
   if (!(await deleteWiroTaskFiles(task.token))) return;
-  await db().delete(imageProviderTasks).where(and(
-    eq(imageProviderTasks.imageId, task.imageId),
-    eq(imageProviderTasks.ownerId, task.ownerId),
-    eq(imageProviderTasks.taskId, task.taskId),
-    task.importedImageId === null ? isNull(imageProviderTasks.importedImageId) : eq(imageProviderTasks.importedImageId, task.importedImageId),
-  ));
+  await db().transaction(async (tx) => {
+    const [removed] = await tx.delete(imageProviderTasks).where(and(
+      eq(imageProviderTasks.imageId, task.imageId),
+      eq(imageProviderTasks.ownerId, task.ownerId),
+      eq(imageProviderTasks.taskId, task.taskId),
+      task.importedImageId === null ? isNull(imageProviderTasks.importedImageId) : eq(imageProviderTasks.importedImageId, task.importedImageId),
+    )).returning({ imageId: imageProviderTasks.imageId });
+    if (!removed) return;
+    await tx.update(images).set({ meta: mergeMetaSql({}, [WIRO_OUTPUT_OFFER_KEY]) })
+      .where(and(eq(images.id, task.imageId), eq(images.ownerId, task.ownerId)));
+  });
 }
 
 /** Non-fatal after import, with a bounded maintenance retry for abandoned or failed cleanup. */

@@ -44,6 +44,7 @@ describe.runIf(ready)("Wiro portraits use the model catalog and private receipt 
     const png = await testPngBuffer(48, 64);
     let downloadFails = false;
     let cleanupFails = true;
+    let ambiguousSubmission = false;
     let submitted = 0;
     let cleaned = 0;
     let currentId: string | undefined;
@@ -72,6 +73,7 @@ describe.runIf(ready)("Wiro portraits use the model catalog and private receipt 
           expect(init?.body).toBeInstanceOf(FormData);
           if (init?.body instanceof FormData) expect(init.body.getAll("inputImage")).toHaveLength(1);
         }
+        if (ambiguousSubmission) return new Response(null, { status: 503 });
         return Response.json({ result: true, errors: [], taskid: taskId, socketaccesstoken: taskToken });
       }
       if (url.endsWith("/Task/Detail") || url.endsWith("/Task/InputOutputDelete")) {
@@ -162,5 +164,37 @@ describe.runIf(ready)("Wiro portraits use the model catalog and private receipt 
     expect((await recoverImageOutput({ imageId: failed.imageId, ownerId })).status).toBe("recovered");
     expect(submitted).toBe(2);
     expect(cleaned).toBe(3);
+
+    const reference = await runImagePipeline({
+      asset: { kind: "reference_view", ownerId, prompt: "Turn the synthetic subject" },
+      produce: ({ id }) => {
+        currentId = id;
+        return runPortraitEdit({
+          runId: id, prompt: "Turn the synthetic subject", profile: variant,
+          references: [{ role: "identity", required: true, buffer: png }],
+        });
+      },
+    });
+    expect(reference.status).toBe("ready");
+    expect(cleaned).toBe(4);
+
+    ambiguousSubmission = true;
+    const ambiguous = await runImagePipeline({
+      asset: { kind: "portrait_variant", ownerId, prompt: "Turn the synthetic subject" },
+      produce: async ({ id }) => {
+        const request = {
+          runId: id, prompt: "Turn the synthetic subject", profile: variant,
+          references: [{ role: "identity" as const, required: true, buffer: png }],
+        };
+        const first = await runPortraitEdit(request);
+        expect(first).toMatchObject({ ok: false, meta: { runReport: { submission: { state: "unknown" } } } });
+        expect(await runPortraitEdit(request)).toMatchObject({ ok: false });
+        return first;
+      },
+    });
+    expect(ambiguous.status).toBe("failed");
+    expect((await recoverImageOutput({ imageId: ambiguous.imageId, ownerId })).status).toBe("ineligible");
+    expect(submitted).toBe(4);
+    expect(cleaned).toBe(4);
   });
 });
