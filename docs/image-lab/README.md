@@ -37,6 +37,8 @@ See [Generating and reviewing control fixtures](generating-control-fixtures.md) 
 2. A background job starts the kind-specific runner.
 3. The runner re-validates the stored row. Lab evidence is refused before provider spend when required inputs, fixture provenance, subject bindings, capacity, or an exact model version cannot be established.
 4. The runner records the exact prompt and, for pinned kinds, the requested provider version before rendering.
+   Profiled experiments record the prompt and reference outcome from the same prepared image-system plan
+   they dispatch. The prepared plan carries any resolved seed and the bench execution budget.
 5. The result is saved as a hidden `lab_output` image and the experiment settles `succeeded` or `failed`.
 6. Experiment kinds with a defined visual question can receive a verdict and required note. Baselines intentionally have no verdict vocabulary.
 

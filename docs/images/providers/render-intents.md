@@ -45,8 +45,12 @@ Gameplay stores the transport's existing attempt record on the asset and uses it
 details for the lane's established diagnostics. The image-system result stays on the server.
 Native Civitai gameplay renders use the pending-row recorder at the transport's existing
 checkpoint before output download. That recorder retains its bounded wait and uses a
-rung-specific write fence for scenes. The Advanced Image Lab prepares its compiled prompt at
-its own bench seam.
+rung-specific write fence for scenes. The evaluation binding in
+`server/images/evaluation-image-system.ts` executes both
+[Image Lab](../../image-lab/README.md) renders and
+[identity-pack trials](../identity-packs.md#the-fixed-trial-harness). It uses
+the prepared-plan API for profiled Lab renders and the pinned API for
+host-compiled requests.
 
 ## Which references survive is the profile's policy
 

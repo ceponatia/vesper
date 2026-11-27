@@ -14,7 +14,7 @@ The client sends no ordered lab inputs for this kind. The baseline runner resolv
 
 ## What actually runs
 
-The runner resolves the production `variant` image profile, loads the character's canonical avatar, constructs an ordinary `ImageRenderIntent`, and executes it through `renderImageIntent`.
+The runner resolves the production `variant` image profile, loads the character's canonical avatar, and dispatches a prepared image-system plan with that reference.
 
 The admin's instruction becomes the base prompt. The experiment records the profile selected by production and the reference-planning outcome.
 
@@ -32,7 +32,7 @@ Baselines intentionally have no verdict. They are comparison arms, not a questio
 
 ## Execution path
 
-`apps/web/src/server/images/image-lab-baseline.ts` → `runBaseline(..., "variant")` → production profile resolution → `renderImageIntent`.
+`apps/web/src/server/images/image-lab-baseline.ts` → `runBaseline(..., "variant")` → production profile resolution → prepared image-system dispatch.
 
 ## Best use
 

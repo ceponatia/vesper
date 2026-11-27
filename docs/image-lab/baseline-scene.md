@@ -34,4 +34,4 @@ Baselines have no verdict vocabulary. They exist to provide a visual comparison 
 
 ## Execution path
 
-`apps/web/src/server/images/image-lab-baseline.ts` → `runBaseline(..., "scene")` → production profile resolution/reference lookup → `renderImageIntent`.
+`apps/web/src/server/images/image-lab-baseline.ts` → `runBaseline(..., "scene")` → production profile resolution/reference lookup → prepared image-system dispatch.

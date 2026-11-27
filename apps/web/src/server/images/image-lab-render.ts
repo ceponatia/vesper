@@ -19,22 +19,21 @@ import {
   type ImageRenderReference,
   isImageLabControlRole,
   pinnedImageModelVersion,
-  planImageRender,
   type PlannedImageRender,
   profileEligibility,
 } from "@vesper/image-core";
+import type { PreparedImageRender } from "@vesper/image-system/server";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { parseOrNull } from "@/lib/parse";
-import { classifyImageFailure, replicateClient } from "../ai";
+import { classifyImageFailure } from "../ai";
 import { db, imageLabExperiments } from "../db";
 import { createImageAsset, saveImageBuffer } from "./asset-storage";
 import { deleteOwnedImage } from "./asset-deletion";
 import { ownedImageRow } from "./owned-image-reads";
 import { resolveImageLoraForRender } from "./image-loras";
-import { benchExecutionPolicy, imageRenderRuntimeFacts } from "./model-adapters";
+import { previewLabImage, runPinnedEvaluationImage, runPreparedLabImage } from "./evaluation-image-system";
+import { benchExecutionPolicy } from "./model-adapters";
 import { loadImageModels, type RenderWithModelResult } from "./models";
-import { prepareRenderReferences, referencePreparationTarget } from "./reference-preparation";
-import { renderImageIntent } from "./render-intent";
 import {
   type ImageLabExperimentRow,
   type ImageLabProviderOutcome,
@@ -51,13 +50,7 @@ import {
  * Everything here is shared by two or more experiment kinds — that is the
  * admission rule. A helper only one lane uses lives with that lane.
  *
- * The lab plans directly rather than through `renderImageIntent` — it needs the
- * compiled prompt BEFORE it renders, so the experiment row records what actually
- * ran — which means it also owns resolving the deployment facts a pure planner
- * may not read. It reaches for the SHARED resolver (`imageRenderRuntimeFacts`)
- * rather than one of its own, so a lab render can never compile under a
- * different safety setting or a different model dialect than the lane it is
- * imitating.
+ * Profiled runs record the public preview and dispatch that same prepared plan.
  */
 
 // ---------------------------------------------------------------------------
@@ -78,6 +71,7 @@ import {
 export type ImageLabRenderRequest =
   | {
       mode: "direct";
+      runId: string;
       /** The row as stored — what the provider really sees; a probe sends no profile. */
       model: ImageModel;
       prompt: string;
@@ -86,7 +80,7 @@ export type ImageLabRenderRequest =
       aspect: string | null;
       versionId: string;
     }
-  | { mode: "intent"; intent: ImageRenderIntent };
+  | { mode: "intent"; prepared: PreparedImageRender };
 
 export type ImageLabRenderer = (request: ImageLabRenderRequest, sink?: DiagnosticSink) => Promise<RenderWithModelResult>;
 
@@ -101,42 +95,12 @@ export function setImageLabRendererForTesting(renderer: ImageLabRenderer | null)
   injectedRenderer = renderer;
 }
 
-/**
- * The real renderer maps each mode straight onto its transport, field for field.
- * That is deliberate: the moment this seam starts deciding anything, what a test
- * captures stops being evidence of what the provider was sent.
- *
- * Reference bytes cross `prepareRenderReferences` on the direct arm because
- * preparation is part of the transport contract now, not a decision: every
- * production render's references arrive prepared (`renderWithModel`), so a
- * probe that skipped it would render from bytes no production request sends.
- */
-async function runRealLabRender(request: ImageLabRenderRequest, sink?: DiagnosticSink): Promise<RenderWithModelResult> {
-  switch (request.mode) {
-    case "direct":
-      return replicateClient().runRegistryImageModel(
-        request.model,
-        {
-          prompt: request.prompt,
-          references: await prepareRenderReferences(
-            request.references.map((buffer) => ({ buffer, role: "reference" })),
-            referencePreparationTarget(request.model),
-            sink,
-          ),
-          aspect: request.aspect,
-          controlInput: request.controlInput,
-          versionId: request.versionId,
-          // The probe is a bench render like every other lab run, so it gets the
-          // same two-phase budget. It is set here rather than by the probe's
-          // caller because `direct` is the one arm that reaches the transport
-          // without an intent to carry it.
-          executionPolicy: benchExecutionPolicy(request.model),
-        },
-        sink,
-      );
-    case "intent":
-      return renderImageIntent(request.intent, sink);
-  }
+/** Execute one approved lab request through the matching image-system path. */
+function runRealLabRender(request: ImageLabRenderRequest, sink?: DiagnosticSink): Promise<RenderWithModelResult> {
+  if (request.mode === "intent") return runPreparedLabImage(request.prepared, sink);
+
+  const { runId, model, versionId, ...payload } = request;
+  return runPinnedEvaluationImage({ runId, model, versionId, operation: "edit", payload }, sink);
 }
 
 export function labRenderer(): ImageLabRenderer {
@@ -437,21 +401,23 @@ export async function runRecipeIntent(row: ImageLabExperimentRow, input: RecipeI
     // test. Production lanes deliberately carry none.
     executionPolicy: benchExecutionPolicy(model),
   };
-  const planned = planImageRender(intent, imageRenderRuntimeFacts(model));
-  if (!planned.ok) {
-    return await settleFailed(row, planned.refusal.code, planned.refusal.message, sink, { columns });
+  const prepared = await previewLabImage(row.id, intent, sink);
+  if (!prepared.ok) {
+    if (prepared.render) return await storeLabRender(row, prepared.render, { finalPrompt: input.prompt, columns, sink });
+    const refusal = prepared.planRefusal ?? prepared.failure;
+    return await settleFailed(row, refusal.code, refusal.message, sink, { columns });
   }
 
-  const outcome = planOutcome(planned.plan, recipeProfile.key);
-  const finalPrompt = planned.plan.prompt;
+  const outcome = planOutcome(prepared.plan, recipeProfile.key);
+  const finalPrompt = prepared.plan.prompt;
   const columnsWithPrompt = { ...columns, finalPrompt };
   await db()
     .update(imageLabExperiments)
     .set(columnsWithPrompt)
     .where(and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId)));
 
-  const rendered = await labRenderer()({ mode: "intent", intent }, sink);
-  const provenance = planned.plan.sentReferences.find((reference) => reference.role === input.provenanceRole);
+  const rendered = await labRenderer()({ mode: "intent", prepared }, sink);
+  const provenance = prepared.plan.sentReferences.find((reference) => reference.role === input.provenanceRole);
   return await storeLabRender(row, rendered, {
     finalPrompt,
     sourceImageId: provenance?.sourceImageId ?? input.fallbackSourceImageId,

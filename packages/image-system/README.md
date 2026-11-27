@@ -48,6 +48,15 @@ Every call initiates a separate execution. The host owns authorization,
 duplicate-request handling, and the decision to reuse a plan for multiple
 outputs.
 
+Hosts that compile a request under separate evaluation rules can opt into
+`pinnedProviders` and call `runPinnedImage(request, context?)`. The model's
+catalog pin must match the explicit version, and only the exact provider's
+pinned binding can execute. The host owns operation eligibility and the
+compiled payload. The binding receives that payload unchanged and owns
+preparation and any receipt checkpoint required by its transport. The report
+keeps the resolved model, revision and submission evidence. The host's
+payload stays private and the profiled `planned` field is null.
+
 A result contains an artifact list and a report, including on failure. The
 report separates planned values, evidence of submission, and observed provider
 results. An unconfirmed submission has an unknown count. Missing usage and
@@ -67,5 +76,7 @@ Vesper's canonical avatar, New Variant, generated reference views, and
 admin Image Generator use this API for provider execution. The gameplay
 binding serves scenes, selfies, chat look and place anchors, and item and
 location images. The Generator also uses prepared previews for its
-pre-submission checks and run history. Each flow owns its authorization,
+pre-submission checks and run history. Image Lab baselines and recipes record
+and dispatch the same prepared plan. Raw Lab probes and fingerprinted
+identity-trial requests use pinned bindings. Each flow owns its authorization,
 prompt and reference selection, and persistence lifecycle.
