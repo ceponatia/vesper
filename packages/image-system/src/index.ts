@@ -41,4 +41,4 @@ export type {
   SceneVisualReference,
   SceneVisualReferenceKind,
 } from "./core/references";
-export type { ImageRenderReference, ImageRenderReferenceSpec } from "./core/render-intent";
+export type { ImageRenderReference, ImageRenderReferenceSpec, ImageRenderTarget } from "./core/render-intent";
