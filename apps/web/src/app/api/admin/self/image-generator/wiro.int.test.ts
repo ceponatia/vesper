@@ -11,7 +11,6 @@ import { GET as file } from "@/app/api/images/[id]/file/route";
 import { imageGeneratorApi } from "@/lib/client/api/image-generator";
 import { db, imageGeneratorRuns, images } from "@/server/db";
 import { absoluteImagePath, createImageAsset, imageMeta, saveOwnedImageBuffer } from "@/server/images";
-import { recordWiroTask } from "@/server/images/image-generator-wiro-cleanup";
 import {
   apiRequest,
   bindAuthUser,
@@ -35,9 +34,17 @@ const authState = vi.hoisted(() => ({
   user: { id: "", email: "", name: "Wiro integration", role: "admin" as const },
 }));
 vi.mock("@/server/auth", async () => (await import("@/server/test-support")).routeAuthModule(authState));
+const receiptWrite = vi.hoisted(() => ({ failNext: false }));
 vi.mock("@/server/images/image-generator-wiro-cleanup", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/images/image-generator-wiro-cleanup")>();
-  return { ...actual, recordWiroTask: vi.fn(actual.recordWiroTask) };
+  return {
+    ...actual,
+    async recordWiroTask(...args: Parameters<typeof actual.recordWiroTask>) {
+      if (!receiptWrite.failNext) return actual.recordWiroTask(...args);
+      receiptWrite.failNext = false;
+      return false;
+    },
+  };
 });
 
 const ready = await probeIntegrationDb("Wiro Image Generator routes", "image_generator_runs");
@@ -69,6 +76,7 @@ beforeAll(async () => {
 });
 
 afterEach(() => {
+  receiptWrite.failNext = false;
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -204,7 +212,7 @@ async function readLocalImage(id: string): Promise<ArrayBuffer> {
 describe.skipIf(!ready)("Wiro through the Image Generator API", () => {
   it("keeps the receipt failure and reconciliation guidance when Wiro already created the task", async () => {
     const provider = fakeWiro(await testPngBuffer());
-    vi.mocked(recordWiroTask).mockResolvedValueOnce(false);
+    receiptWrite.failNext = true;
 
     const id = await startRun(2);
     await vi.waitFor(async () => {

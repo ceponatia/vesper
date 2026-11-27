@@ -2983,7 +2983,8 @@ describe.skipIf(!ready)("image generator over the seeded Civitai Qwen Image 2.1 
       prompt, operation: "editImage", images: "[2 images]", currencies: ["yellow"], upgradeMode: "manual",
     });
     expect(effectiveRequest?.providerRequest).not.toHaveProperty("externalId");
-    expect(effectiveRequest?.providerRequest).not.toHaveProperty("steps");
+    // Keep the numeric model setting, not the private workflow's array of steps.
+    expect(effectiveRequest?.providerRequest).toHaveProperty("steps", 40);
     expect(effectiveRequest?.providerRequest).not.toHaveProperty("loraAirResolution");
   });
 
