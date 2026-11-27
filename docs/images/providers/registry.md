@@ -5,9 +5,10 @@ The Vesper image catalog joins registered `image_models` rows with source-manage
 ## Browse and configure models
 
 The admin [Image models page](../../ui/pages.md) opens to a searchable catalog. The task filter
-uses enabled profiles. The list shows the provider, exact endpoint, availability, compatible workflows, and task defaults. Open an endpoint for workflow-specific availability reasons, **Profiles**, and **Version** where supported. The **LoRA Library** is a tab on the same page.
+uses enabled profiles. Enabled models are always listed before disabled models. **Sort by**
+orders each group by display name (the default) or by provider, then display name. The list shows the provider, exact endpoint, availability, compatible workflows, and task defaults. Open an endpoint for workflow-specific availability reasons, **Profiles**, and **Version** where supported. The **LoRA Library** is a tab on the same page.
 
-Use **Add Replicate model** to register an endpoint, then add a task profile from its model
+Use **Add** to register a Replicate endpoint, then add a task profile from its model
 detail. In **Version**, refreshing the current schema reads the registered endpoint and pin.
 Comparing the latest published version opens the candidate review and activation workflow.
 

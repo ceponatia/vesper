@@ -3,12 +3,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError, ApiResult } from "@/lib/client/api";
 
+interface ReloadOptions<T> {
+  silent?: boolean;
+  /** Reconcile an already confirmed write before refreshing the server snapshot. */
+  reconcile?: (current: T) => T;
+}
+
 export interface AsyncState<T> {
   data: T | null;
   error: ApiError | null;
   loading: boolean;
   /** Refetch (shows the loading state again only when `silent` is false). */
-  reload: (opts?: { silent?: boolean }) => void;
+  reload: (opts?: ReloadOptions<T>) => void;
 }
 
 function sameDeps(a: readonly unknown[], b: readonly unknown[]): boolean {
@@ -54,8 +60,10 @@ export function useAsyncData<T>(fetcher: () => Promise<ApiResult<T>>, deps: read
     // eslint-disable-next-line react-hooks/exhaustive-deps -- caller-owned dep list
   }, deps);
 
-  const reload = useCallback((opts?: { silent?: boolean }) => {
+  const reload = useCallback((opts?: ReloadOptions<T>) => {
     const gen = ++generation.current;
+    const reconcile = opts?.reconcile;
+    if (reconcile) setData((current) => current === null ? null : reconcile(current));
     if (!opts?.silent) {
       setLoading(true);
       setError(null);

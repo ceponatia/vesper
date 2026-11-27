@@ -1,7 +1,26 @@
-import { catalogDescription, catalogProviderName } from "@/contracts/images/image-model-catalog";
+import { catalogDescription, catalogProviderName, type ImageCatalogModel } from "@/contracts/images/image-model-catalog";
 import type { ImageModel, ImageModelProfile, ImageProfileTask } from "@/lib/client/api";
 
 export type CatalogTask = "all" | ImageProfileTask;
+export type CatalogSort = "alphabetical" | "provider";
+
+const catalogCollator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+
+/** Order only the Settings list; never mutate the registry shared with other consumers. */
+export function sortModelCatalog<T extends ImageCatalogModel>(
+  models: readonly T[],
+  sort: CatalogSort,
+): T[] {
+  return [...models].sort((a, b) => {
+    if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
+    if (sort === "provider") {
+      const providerOrder = catalogCollator.compare(catalogProviderName(a.slug), catalogProviderName(b.slug));
+      if (providerOrder !== 0) return providerOrder;
+    }
+    return catalogCollator.compare(catalogDescription(a), catalogDescription(b)) ||
+      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  });
+}
 
 export interface ModelCatalogSummary {
   provider: string;
