@@ -164,7 +164,18 @@ export function storedRunProviderInputs(
  * fact. Absent stays a quiet null; unparseable costs the field, never the row.
  */
 function storedRunAttempt(row: ImageGeneratorRunRow, sink?: DiagnosticSink): Record<string, unknown> | null {
-  return storedMetaRecord(row, "attempt", sink);
+  const attempt = storedMetaRecord(row, "attempt", sink);
+  if (!attempt) return null;
+  const visible = { ...attempt };
+  delete visible["undeliveredOutputId"];
+  const submission = imageMeta(imageMeta(row.meta)["result"])["submission"];
+  if (submission === "not_sent" || submission === "unknown") {
+    delete visible["sentReferenceRoles"];
+    if (attempt["shape"] !== null && typeof attempt["shape"] === "object") {
+      visible["shape"] = { ...imageMeta(attempt["shape"]), sentField: null, sentValue: null };
+    }
+  }
+  return visible;
 }
 
 /**
@@ -198,7 +209,16 @@ function storedRunResult(row: ImageGeneratorRunRow, sink?: DiagnosticSink): Reco
   const result = storedMetaRecord(row, "result", sink);
   const outputs = imageGeneratorRunOutputs(imageMeta(row.meta)["outputs"]);
   if (outputs.length === 0) return result;
-  const projected = outputs.map((output) => ({ ...output, recoverable: imageGeneratorOutputRecoverable(row, output) }));
+  const projected = outputs.map((output) => ({
+    index: output.index,
+    imageId: output.imageId,
+    failureCode: output.failureCode,
+    predictionId: output.predictionId,
+    submission: output.submission,
+    recoveryUnavailableAt: output.recoveryUnavailableAt,
+    recoveredAt: output.recoveredAt,
+    recoverable: imageGeneratorOutputRecoverable(row, output),
+  }));
   return { ...result, outputs: projected };
 }
 

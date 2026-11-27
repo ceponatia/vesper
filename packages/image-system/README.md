@@ -10,9 +10,10 @@ An application starts with two imports from this package.
   leave unlisted controls unknown. Capability reads are offline.
 - `@vesper/image-system/server` provides `createImageSystem(options)`. Configure
   provider bindings, runtime settings, and any required receipt recorder once
-  on the server. The returned `runImage(request)` takes a resolved endpoint,
-  a host-minted candidate ID, an operation, a prompt, and optional reference
-  bytes, controls, shape and revision. See the [standalone consumer](fixtures/consumer/run.mjs)
+  on the server. `runImage(request, context?)` and `previewImage(request, context?)`
+  take a resolved endpoint, a host-minted candidate ID, an operation, a prompt,
+  and optional reference bytes, controls, shape, revision, render policy, and
+  execution policy. See the [standalone consumer](fixtures/consumer/run.mjs)
   for a complete offline example with a single package dependency.
 
 The host owns catalog eligibility, deliberate selection fallback, authoring,
@@ -22,6 +23,22 @@ adapter where available, and compiles with `@vesper/image-core`. A registered
 transport can serve a generic endpoint without an adapter. The image system
 dispatches to one binding and leaves provider budgets and transport mechanics
 with that binding.
+
+`previewImage` uses the same planner as `runImage`. It reads configuration and
+can resolve a LoRA through the host's read-only resolver. It performs zero
+provider submissions and zero receipt writes. A failure returns the same
+report and diagnostic shape as `runImage`. A success returns an in-memory
+`PreparedImageRender` with the intent, plan, and resolved seed for trusted
+server use. The plan can contain prompts, reference bytes, and LoRA locators.
+Keep the handle on the server and treat its plan, intent, and bytes as read-only.
+The host owns any public projection of the plan.
+
+`runPreparedImage(preview, context?)` dispatches the saved plan through the
+same image-system instance. The operation reuses the seed, control values,
+and reference order from preview. Receipt prerequisites apply before dispatch.
+Every call initiates a separate execution. The host owns authorization,
+duplicate-request handling, and the decision to reuse a plan for multiple
+outputs.
 
 A result contains an artifact list and a report, including on failure. The
 report separates planned values, evidence of submission, and observed provider
@@ -38,6 +55,8 @@ where the upstream receipt becomes available. It can then continue to the
 applicable poll or download. The receipt travels separately from the report
 and from output storage.
 
-Vesper's canonical avatar, New Variant, and generated reference views use
-this API for provider execution. Each flow owns its authorization, prompt
-and reference selection, and persistence lifecycle.
+Vesper's canonical avatar, New Variant, generated reference views, and
+admin Image Generator use this API for provider execution. The Generator
+also uses prepared previews for its pre-submission checks and run history.
+Each flow owns its authorization, prompt and reference selection, and
+persistence lifecycle.

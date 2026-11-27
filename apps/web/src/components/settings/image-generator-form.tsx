@@ -720,8 +720,8 @@ export function ImageGeneratorForm({
               </li>
               <li>
                 <span className="text-paper-500">Provider version —</span>{" "}
-                {pinnedVersion !== null ? (
-                  <code className="break-all">{pinnedVersion}</code>
+                {effectiveVersionId !== null ? (
+                  <code className="break-all">{effectiveVersionId}</code>
                 ) : (
                   imageModelProvider(selectedModel.slug) === "wiro"
                     ? <span>Current Wiro endpoint</span>
@@ -731,7 +731,7 @@ export function ImageGeneratorForm({
               <li>
                 <span className="text-paper-500">Operation —</span>{" "}
                 {operation === "generate"
-                  ? "prompt-only (text to image)"
+                  ? filledDedicated.length > 0 ? "generation with structural inputs" : "prompt-only (text to image)"
                   : `edit, ${String(primaryCount)} of ${String(capacity ?? 0)} primary reference slot(s)`}
                 {!operationSupported ? (
                   <span className="text-danger-300">

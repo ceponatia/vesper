@@ -1,14 +1,16 @@
 import { createHmac } from "node:crypto";
-import { eq } from "drizzle-orm";
+import fs from "node:fs/promises";
+import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { WIRO_IMAGE_MODELS } from "@vesper/image-models";
 import type { ImageModel } from "@vesper/image-core";
-import type { ImageGeneratorRun } from "@/contracts/images/image-generator";
+import { imageGeneratorDiagnosticCode, type ImageGeneratorRun } from "@/contracts/images/image-generator";
+import { imageGeneratorRunOutputsOf } from "@/contracts/images/image-generator-outputs";
 import { GET as catalog } from "@/app/api/admin/self/image-models/route";
 import { GET as file } from "@/app/api/images/[id]/file/route";
 import { imageGeneratorApi } from "@/lib/client/api/image-generator";
-import { db, imageGeneratorRuns } from "@/server/db";
-import { createImageAsset, saveOwnedImageBuffer } from "@/server/images";
+import { db, imageGeneratorRuns, images } from "@/server/db";
+import { absoluteImagePath, createImageAsset, imageMeta, saveOwnedImageBuffer } from "@/server/images";
 import {
   apiRequest,
   bindAuthUser,
@@ -38,6 +40,7 @@ const RUNS = "/api/admin/self/image-generator/runs";
 const CATALOG = "/api/admin/self/image-models";
 const OUTPUT_URL = "https://cdn1.wiro.ai/synthetic/output.png";
 const TOKEN = "synthetic-task-token";
+const TASK_ID = "123";
 const KEY = "synthetic-api-key";
 const SECRET = "synthetic-secret";
 const MODEL = WIRO_IMAGE_MODELS[0];
@@ -76,14 +79,17 @@ const accepted = { result: true, errors: [] };
 function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good") {
   vi.stubEnv("WIRO_API_KEY", KEY);
   vi.stubEnv("WIRO_SECRET", SECRET);
-  const calls = { submissions: 0, polls: 0, deletions: 0 };
+  const calls = { submissions: 0, polls: 0, downloads: 0, deletions: 0 };
   const nonces = new Set<string>();
   let acknowledge = false;
+  let submittedRunId: string | undefined;
+  const receiptBeforePoll: boolean[] = [];
   const readableBeforeDeletion: boolean[] = [];
 
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(input);
     if (url.href === OUTPUT_URL) {
+      calls.downloads += 1;
       return new Response(output === "invalid" ? "not an image" : new Uint8Array(png));
     }
     expect(url.origin).toBe("https://api.wiro.ai");
@@ -118,16 +124,22 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good")
       expect(init.body.get("height")).toBe("1024");
       expect(init.body.getAll("inputImage")).toHaveLength(1);
       expect(init.body.get("inputImage")).toBeInstanceOf(Blob);
-      return Response.json({ ...accepted, taskid: "123", socketaccesstoken: TOKEN });
+      return Response.json({ ...accepted, taskid: TASK_ID, socketaccesstoken: TOKEN });
     }
     expect(init?.body).toBe(JSON.stringify({ tasktoken: TOKEN }));
     if (url.pathname === "/v1/Task/Detail") {
       calls.polls += 1;
+      const [running] = await db().select().from(imageGeneratorRuns).where(and(
+        eq(imageGeneratorRuns.ownerId, ownerId),
+        eq(imageGeneratorRuns.status, "running"),
+      )).limit(1);
+      submittedRunId ??= running?.id;
+      receiptBeforePoll.push(imageMeta(imageMeta(running?.meta).wiroTasks)["1"] === TOKEN);
       const image = { url: OUTPUT_URL, contenttype: "image/png" };
       return Response.json({
         ...accepted,
         tasklist: [{
-          id: "123", status: "task_postprocess_end", pexit: "0",
+          id: TASK_ID, status: "task_postprocess_end", pexit: "0",
           outputs: output === "multiple"
             ? [image, { ...image, url: "https://cdn1.wiro.ai/synthetic/second.png" }]
             : [image],
@@ -135,10 +147,10 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good")
       });
     }
     expect(url.pathname).toBe("/v1/Task/InputOutputDelete");
-    const [settled] = await db().select().from(imageGeneratorRuns).where(eq(imageGeneratorRuns.ownerId, ownerId)).limit(1);
+    const settled = submittedRunId === undefined ? undefined : await storedRun(submittedRunId);
     const imageId = settled?.resultImageId;
     const readable = settled?.status === "succeeded" && typeof imageId === "string"
-      ? (await file(apiRequest(`/api/images/${imageId}/file`), routeCtx({ id: imageId }))).ok
+      ? (await viewImage(imageId)).ok
       : false;
     readableBeforeDeletion.push(readable);
     calls.deletions += 1;
@@ -146,7 +158,7 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good")
     return Response.json(accepted);
   }));
 
-  return { calls, readableBeforeDeletion, allowDeletion: () => { acknowledge = true; } };
+  return { calls, receiptBeforePoll, readableBeforeDeletion, allowDeletion: () => { acknowledge = true; } };
 }
 
 async function startRun(): Promise<string> {
@@ -166,16 +178,27 @@ async function detail(runId: string): Promise<ImageGeneratorRun> {
   )).run;
 }
 
+async function storedRun(runId: string) {
+  const [row] = await db().select().from(imageGeneratorRuns).where(eq(imageGeneratorRuns.id, runId)).limit(1);
+  return row;
+}
+
+function viewImage(id: string): Promise<Response> {
+  return file(apiRequest(`/api/images/${id}/file`), routeCtx({ id }));
+}
+
 async function readLocalImage(id: string): Promise<ArrayBuffer> {
-  const response = await file(apiRequest(`/api/images/${id}/file`), routeCtx({ id }));
+  const response = await viewImage(id);
   expect(response.status).toBe(200);
   expect(response.headers.get("content-type")).toBe("image/webp");
+  expect(response.headers.get("cache-control")).toMatch(/^private,/);
   return response.arrayBuffer();
 }
 
 describe.skipIf(!ready)("Wiro through the Image Generator API", () => {
   it("offers the four models only in the bench and retries deletion without losing saved pixels", async () => {
-    const provider = fakeWiro(await testPngBuffer());
+    const dimensions = { width: 16, height: 12 };
+    const provider = fakeWiro(await testPngBuffer(dimensions.width, dimensions.height));
     const ordinary = await expectJson<{ models: ImageModel[] }>(await catalog(apiRequest(CATALOG), routeCtx()), 200);
     expect(ordinary.models.every(({ slug }) => !slug.startsWith("wiro/"))).toBe(true);
     const bench = await expectJson<{ models: ImageModel[] }>(
@@ -189,35 +212,78 @@ describe.skipIf(!ready)("Wiro through the Image Generator API", () => {
     const pending = await detail(id);
     expect(pending.status).toBe("succeeded");
     expect(pending.wiroCleanup).toEqual({ pending: 1, held: 0 });
+    expect(provider.receiptBeforePoll).toEqual([true]);
+    expect(imageMeta((await storedRun(id))?.meta).wiroTasks).toEqual({ "1": TOKEN });
     expect(JSON.stringify(pending)).not.toContain(TOKEN);
     expect(JSON.stringify(pending)).not.toContain("cdn1.wiro.ai");
     const imageId = pending.resultImageId;
     if (!imageId) throw new Error("The run did not commit a local output");
+    expect(pending.result).toMatchObject({ outputDimensions: dimensions, submission: "confirmed" });
+    expect(imageGeneratorRunOutputsOf(pending)).toMatchObject([
+      { index: 1, imageId, predictionId: TASK_ID, failureCode: null, recoverable: false, submission: "confirmed" },
+    ]);
     const before = await readLocalImage(imageId);
+    expect(before.byteLength).toBeGreaterThan(0);
 
-    const request = () => apiRequest(`${RUNS}/${id}/wiro-cleanup`, { method: "POST" });
-    expect((await withAuthUser(authState, { id: otherId }, () => retryCleanup(request(), routeCtx({ runId: id })))).status).toBe(404);
+    const retry = () => retryCleanup(
+      apiRequest(`${RUNS}/${id}/wiro-cleanup`, { method: "POST" }),
+      routeCtx({ runId: id }),
+    );
+    const foreign = await withAuthUser(authState, { id: otherId }, () => Promise.all([
+      getRun(apiRequest(`${RUNS}/${id}`), routeCtx({ runId: id })),
+      viewImage(imageId),
+      retry(),
+    ]));
+    expect(foreign.map(({ status }) => status)).toEqual([404, 404, 404]);
     expect(provider.calls.deletions).toBe(1);
+
     provider.allowDeletion();
-    const after = await expectJson<{ run: ImageGeneratorRun }>(await retryCleanup(request(), routeCtx({ runId: id })), 200);
+    const [output] = await db().select().from(images).where(eq(images.id, imageId)).limit(1);
+    if (!output) throw new Error("The run's local output row is missing");
+    expect(output).toMatchObject({ ownerId, kind: "generator_output", status: "ready" });
+    const outputPath = absoluteImagePath(output);
+    const renamedPath = `${outputPath}.held`;
+    await fs.rename(outputPath, renamedPath);
+    try {
+      expect((await viewImage(imageId)).status).toBe(404);
+      const unreadable = await expectJson<{ run: ImageGeneratorRun }>(await retry(), 200);
+      expect(unreadable.run.wiroCleanup).toEqual({ pending: 1, held: 0 });
+      expect(imageMeta((await storedRun(id))?.meta).wiroTasks).toEqual({ "1": TOKEN });
+      expect(provider.calls.deletions).toBe(1);
+    } finally {
+      await fs.rename(renamedPath, outputPath);
+    }
+
+    const after = await expectJson<{ run: ImageGeneratorRun }>(await retry(), 200);
     expect(after.run.wiroCleanup).toEqual({ pending: 0, held: 0 });
+    expect(JSON.stringify((await storedRun(id))?.meta)).not.toContain(TOKEN);
     expect(await readLocalImage(imageId)).toEqual(before);
-    expect(provider.calls).toEqual({ submissions: 1, polls: 1, deletions: 2 });
+    expect(provider.calls).toEqual({ submissions: 1, polls: 1, downloads: 1, deletions: 2 });
     expect(provider.readableBeforeDeletion).toEqual([true, true]);
   }, 20_000);
 
   it.each(["invalid", "multiple"] as const)("retains Wiro files when the task's output is %s", async (output) => {
     const provider = fakeWiro(await testPngBuffer(), output);
     const id = await startRun();
+    const code = imageGeneratorDiagnosticCode(output === "invalid" ? "output_store_failed" : "render_failed");
     await vi.waitFor(async () => {
       const failed = await detail(id);
       expect(failed.status).toBe("failed");
       expect(failed.resultImageId).toBeNull();
       expect(failed.wiroCleanup).toEqual({ pending: 0, held: 1 });
+      expect(failed.failureCode).toBe(code);
+      expect(imageGeneratorRunOutputsOf(failed)).toMatchObject([
+        { index: 1, imageId: null, predictionId: TASK_ID, failureCode: code, submission: "confirmed" },
+      ]);
+      expect(JSON.stringify(failed)).not.toContain(TOKEN);
+      expect(JSON.stringify(failed)).not.toContain(OUTPUT_URL);
     }, { timeout: 10_000 });
     const request = apiRequest(`${RUNS}/${id}/wiro-cleanup`, { method: "POST" });
-    expect((await retryCleanup(request, routeCtx({ runId: id }))).status).toBe(200);
-    expect(provider.calls).toEqual({ submissions: 1, polls: 1, deletions: 0 });
+    const retry = await expectJson<{ run: ImageGeneratorRun }>(await retryCleanup(request, routeCtx({ runId: id })), 200);
+    expect(retry.run.wiroCleanup).toEqual({ pending: 0, held: 1 });
+    expect(imageMeta((await storedRun(id))?.meta).wiroTasks).toEqual({ "1": TOKEN });
+    expect(provider.receiptBeforePoll).toEqual([true]);
+    expect(provider.calls).toEqual({ submissions: 1, polls: 1, downloads: output === "invalid" ? 1 : 0, deletions: 0 });
   }, 20_000);
 
   it("requires owner confirmation and all Wiro acknowledgements before discarding history", async () => {
@@ -274,6 +340,7 @@ describe.skipIf(!ready)("Wiro through the Image Generator API", () => {
 
     expect(await discard()).toMatchObject({ ok: false, error: { code: "wiro_discard_unconfirmed" } });
     expect(deletions.splice(0)).toEqual([TOKEN]);
+    expect(imageMeta((await storedRun(run.id))?.meta).wiroTasks).toEqual({ "1": TOKEN, "2": secondToken });
 
     second = "denied";
     const denied = await discard();
@@ -281,6 +348,7 @@ describe.skipIf(!ready)("Wiro through the Image Generator API", () => {
     expect(JSON.stringify(denied)).not.toContain(secondToken);
     expect(deletions.splice(0).sort()).toEqual([TOKEN, secondToken].sort());
     expect((await detail(run.id)).wiroCleanup).toEqual({ pending: 0, held: 2 });
+    expect(imageMeta((await storedRun(run.id))?.meta).wiroTasks).toEqual({ "1": TOKEN, "2": secondToken });
 
     second = "accepted";
     expect(await discard()).toEqual({ ok: true, data: { ok: true } });

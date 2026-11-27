@@ -1,5 +1,7 @@
 import { and, eq } from "drizzle-orm";
-import { imageFailureHealthOutcome, type ImageRenderIntent } from "@vesper/image-core";
+import { imageFailureHealthOutcome } from "@vesper/image-core";
+import type { ImageRunReport } from "@vesper/image-system";
+import type { PreparedImageRender } from "@vesper/image-system/server";
 import { imageModelProvider } from "@vesper/image-models";
 import { type ImageGeneratorFailureCode, imageGeneratorDiagnosticCode } from "@/contracts/images/image-generator";
 import type { ImageGeneratorRunOutput } from "@/contracts/images/image-generator-outputs";
@@ -8,7 +10,7 @@ import { classifyImageFailure } from "../ai";
 import { db, imageGeneratorRuns } from "../db";
 import { createImageAsset, saveImageBuffer } from "./asset-storage";
 import { deleteOwnedImage, deleteOwnedImages } from "./asset-deletion";
-import { generatorRenderer } from "./image-generator-render";
+import { runGeneratorImage } from "./image-generator-render";
 import { recordWiroTask, retryWiroGeneratorCleanup } from "./image-generator-wiro-cleanup";
 import {
   mergeWiroRunMeta,
@@ -32,6 +34,7 @@ function freshOutput(
   imageId: string | null,
   failureCode: string | null,
   predictionId: string | null,
+  submission: SubmissionState,
   undeliveredOutputId: string | null = null,
 ): ImageGeneratorRunOutput {
   return {
@@ -39,6 +42,7 @@ function freshOutput(
     imageId,
     failureCode,
     predictionId,
+    submission,
     undeliveredOutputId,
     recoveryUnavailableAt: null,
     recoveredAt: null,
@@ -46,13 +50,18 @@ function freshOutput(
   };
 }
 
+type SubmissionState = ImageRunReport["submission"]["state"];
+type GeneratorPass = RenderImageIntentResult & { submission: SubmissionState };
+
+function safeProviderMessage(message: string): string {
+  return message.replaceAll("\\/", "/").replace(/(?:https?:\/\/|data:)[^\s<>"']+/gi, "[provider address redacted]");
+}
+
 /** Everything the render step needs that the row cannot say for itself. */
 export interface GeneratorFanOut {
-  intent: ImageRenderIntent;
+  prepared: PreparedImageRender;
   /** How many predictions to run — one per image the operator asked for. */
   imageCount: number;
-  finalPrompt: string;
-  plannedPrimaryCount: number;
 }
 
 /**
@@ -117,16 +126,17 @@ export async function settleGeneratorRender(
   columns: Partial<typeof imageGeneratorRuns.$inferInsert>,
   sink?: DiagnosticSink,
 ): Promise<ImageGeneratorRunPayload> {
-  const { intent, imageCount, finalPrompt, plannedPrimaryCount } = request;
-  const renderer = generatorRenderer();
+  const { prepared, imageCount } = request;
+  const { prompt: finalPrompt, references } = prepared.plan;
+  const plannedPrimaryCount = references.length;
   const wiro = imageModelProvider(row.modelSlug) === "wiro";
   const outputs: ImageGeneratorRunOutput[] = [];
   const stored: string[] = [];
   /** Every prediction the run created, across every pass, oldest first. */
   const attempts: NonNullable<RenderImageIntentResult["attempts"]> = [];
   /** The pass whose facts the row's single-output columns describe — see below. */
-  let firstRender: RenderImageIntentResult | null = null;
-  let storedRender: RenderImageIntentResult | null = null;
+  let firstRender: GeneratorPass | null = null;
+  let storedRender: GeneratorPass | null = null;
   /** The provider answered with pixels at least once, whatever happened next. */
   let renderedAnything = false;
   let firstProviderError: string | null = null;
@@ -138,8 +148,17 @@ export async function settleGeneratorRender(
     // would settle the run failed while the images earlier passes already
     // wrote stayed behind as hidden rows no `meta.outputs` names, which is
     // exactly what run deletion and the consistency sweep read to find them.
+    let pass: GeneratorPass | undefined;
     try {
-      const rendered = await renderer({ mode: "intent", intent }, sink, wiro ? (token) => recordWiroTask(row, index, token) : undefined);
+      const execution = await runGeneratorImage(prepared, sink, wiro ? (token) => recordWiroTask(row, index, token) : undefined);
+      const { details, report } = execution;
+      const rendered: GeneratorPass = {
+        ...(details ?? { ok: false, error: execution.ok ? undefined : execution.failure.message }),
+        submission: report.submission.state,
+      };
+      pass = rendered;
+      if (details?.threw) throw new Error(safeProviderMessage(details.error ?? "The transport failed unexpectedly"));
+      const image = execution.ok ? execution.artifacts[0] : undefined;
       firstRender ??= rendered;
       if (rendered.attempts) attempts.push(...rendered.attempts);
 
@@ -152,14 +171,14 @@ export async function settleGeneratorRender(
         if (stored.length === 0 && outputs.length === 0) {
           return await settleGeneratorRunFailed(row, imageGeneratorDiagnosticCode(refusal.code), refusal.message, sink, {
             columns,
-            meta: { result: refusal.result },
+            meta: { result: { ...refusal.result, submission: "not_sent" } },
           });
         }
-        outputs.push(freshOutput(index, null, imageGeneratorDiagnosticCode(refusal.code), null));
+        outputs.push(freshOutput(index, null, imageGeneratorDiagnosticCode(refusal.code), null, "not_sent"));
         break;
       }
 
-      if (!rendered.ok || !rendered.image) {
+      if (!image) {
         const message = rendered.error ?? `${row.modelSlug} returned no image`;
         firstProviderError ??= message;
         outputs.push(freshOutput(
@@ -167,7 +186,8 @@ export async function settleGeneratorRender(
           null,
           imageGeneratorDiagnosticCode("render_failed"),
           rendered.predictionId ?? null,
-          rendered.attempt?.undeliveredOutputId ?? null,
+          rendered.submission,
+          rendered.undeliveredOutputId ?? rendered.attempt?.undeliveredOutputId ?? null,
         ));
         continue;
       }
@@ -186,25 +206,29 @@ export async function settleGeneratorRender(
       // the source of truth for either surface.
       const saved = await saveImageBuffer(
         asset.id,
-        rendered.image,
+        Buffer.isBuffer(image.bytes) ? image.bytes : Buffer.from(image.bytes),
         sink,
         rendered.advisories && rendered.advisories.length > 0 ? { advisories: rendered.advisories } : undefined,
       );
       if (saved?.status !== "ready") {
         await deleteOwnedImage(asset.id, row.ownerId, { kind: "generator_output" });
-        outputs.push(freshOutput(index, null, imageGeneratorDiagnosticCode("output_store_failed"), rendered.predictionId ?? null));
+        outputs.push(freshOutput(index, null, imageGeneratorDiagnosticCode("output_store_failed"), rendered.predictionId ?? null, rendered.submission));
         continue;
       }
       stored.push(saved.id);
       storedRender ??= rendered;
-      outputs.push(freshOutput(index, saved.id, null, rendered.predictionId ?? null));
+      outputs.push(freshOutput(index, saved.id, null, rendered.predictionId ?? null, rendered.submission));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      // Nothing stored yet: rethrow, so the runner settles `run_threw` with
-      // the real message exactly as it did before fan-out existed. There is
-      // no orphan to protect, and a code invented here would be worse
-      // evidence than the one the thrown error carries.
-      if (stored.length === 0) throw err;
+      const state = pass?.submission ?? "unknown";
+      const output = freshOutput(index, null, IMAGE_GENERATOR_RUN_THREW, pass?.predictionId ?? null, state);
+      if (stored.length === 0) {
+        outputs.push(output);
+        return await settleGeneratorRunFailed(row, IMAGE_GENERATOR_RUN_THREW, message, sink, {
+          columns,
+          meta: { outputs, result: { submission: state } },
+        });
+      }
       // Images already exist and were already paid for. Record this pass,
       // stop asking, and let the ordinary settle write `meta.outputs` — the
       // run keeps its evidence AND stays sweepable. The message rides a
@@ -214,7 +238,7 @@ export async function settleGeneratorRender(
           context: { runId: row.id, index, message },
         }),
       );
-      outputs.push(freshOutput(index, null, IMAGE_GENERATOR_RUN_THREW, null));
+      outputs.push(output);
       break;
     }
   }
@@ -237,7 +261,7 @@ export async function settleGeneratorRender(
       imageGeneratorDiagnosticCode("render_failed"),
       `${row.modelSlug} was never asked for an image`,
       sink,
-      { columns, meta: { outputs, result: { spent: false } } },
+      { columns, meta: { outputs, result: { spent: false, submission: "not_sent" } } },
     );
   }
 
@@ -263,12 +287,13 @@ export async function settleGeneratorRender(
   // size and whether Vesper reshaped the answer. Without both, a native-shape
   // run cannot show that it was left alone.
   const result = {
-    spent: true,
+    submission: representative.submission,
+    ...(representative.submission !== "unknown" ? { spent: representative.submission === "confirmed" } : {}),
     predictionId: representative.predictionId ?? null,
     executedVersionId: representative.executedVersionId ?? null,
     ...(representative.outputDimensions ? { outputDimensions: representative.outputDimensions } : {}),
     postprocess: { cropTarget: representative.shape?.cropTarget ?? null },
-    ...(representative.shape ? { shapeSent: { field: representative.shape.field, value: representative.shape.value } } : {}),
+    ...(representative.submission === "confirmed" && representative.shape ? { shapeSent: { field: representative.shape.field, value: representative.shape.value } } : {}),
   };
   // Every prediction this run created, oldest first — present only under an
   // execution policy, which on this lane is always, and now spanning every pass
@@ -310,7 +335,7 @@ export async function settleGeneratorRender(
     }
     const message = firstProviderError ?? `${row.modelSlug} returned no image`;
     const renderFailure = classifyImageFailure(message);
-    return await settleGeneratorRunFailed(row, imageGeneratorDiagnosticCode("render_failed"), message, sink, {
+    return await settleGeneratorRunFailed(row, imageGeneratorDiagnosticCode("render_failed"), safeProviderMessage(message), sink, {
       columns: { ...columns, ...provenance },
       meta: { renderFailure, ...attemptMeta },
       providerOutcome: imageFailureHealthOutcome(renderFailure),

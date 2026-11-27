@@ -33,10 +33,10 @@ shared stack:
 
 Neither surface imports the other: the Generator never touches a Lab contract, runner, or recipe,
 and the Lab never reads a Generator run. Both share the model registry and its probed capability
-records ([../images/providers/README.md](../images/providers/README.md)), the pure render planner
-reached through `renderImageIntent`, the curated LoRA library, the job and provider-health
-machinery, and the owner-scoped byte readers (`apps/web/src/server/images/owned-image-reads.ts`) —
-and nothing else.
+records ([../images/providers/README.md](../images/providers/README.md)), the render planner,
+the curated LoRA library, job and provider-health machinery, and the owner-scoped byte readers
+(`apps/web/src/server/images/owned-image-reads.ts`). The Generator prepares and dispatches through
+the [image-system server API](../../packages/image-system/README.md).
 
 ## Related
 

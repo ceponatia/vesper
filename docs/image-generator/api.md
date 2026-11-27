@@ -80,11 +80,11 @@ the same shape the detail GET returns; `not_found` answers 404 and every other r
 | `apps/web/src/contracts/images/image-generator-outputs.ts`    | the per-prediction output record and its reader                                         |
 | `apps/web/src/server/images/image-generator-store.ts`         | run row↔wire, create/list/detail/delete/settle, and the standalone-upload list/delete   |
 | `apps/web/src/server/images/image-generator-run.ts`           | atomic claim and prepare-to-settle coordination                                         |
-| `apps/web/src/server/images/image-generator-request.ts`       | request validation, version, profile and pre-spend planning                             |
+| `apps/web/src/server/images/image-generator-request.ts`       | request validation, exact version, bench profile and persisted preview                    |
 | `apps/web/src/server/images/image-generator-provenance.ts`    | capability snapshot and sanitized effective request                                     |
 | `apps/web/src/server/images/image-generator-settle.ts`        | sequential renders, output storage and deletion-race cleanup                            |
 | `apps/web/src/server/images/image-generator-recovery.ts`      | recovering one output's paid Civitai render, with no new prediction                     |
-| `apps/web/src/server/images/image-generator-render.ts`        | injectable render seam (`renderImageIntent`)                                            |
+| `apps/web/src/server/images/image-generator-render.ts`        | shared image-system preview, provider binding and dispatch                              |
 | `apps/web/src/server/images/upload.ts`                        | shared safe data-URL decode plus Generator upload storage                               |
 | `apps/web/src/server/images/owned-image-reads.ts`             | shared owner-scoped byte readers                                                        |
 | `apps/web/src/app/api/admin/self/image-generator/…`           | run and upload routes                                                                   |
@@ -94,6 +94,9 @@ the same shape the detail GET returns; `not_found` answers 404 and every other r
 | `apps/web/src/components/settings/image-generator-form/`      | model view data, request assembly, prefill interpretation, reference and control fields |
 | `apps/web/src/components/settings/owned-image-picker.tsx`     | general owned-image picker                                                              |
 
-The request planner builds a synthetic in-memory profile per run — a pass-through prompt strategy, a caller
-seed policy, and the run's advanced values as provider overrides — so `compileProfileRenderPlan`
-stays the only control mapper and no production profile is consulted.
+The Generator builds an in-memory bench profile for the exact selected endpoint. The profile
+supplies a pass-through prompt strategy, a caller seed policy and the advanced values as provider
+overrides. The image-system server API compiles the preview, and the transport's request builder
+assembles the dry payload with reference placeholders. Vesper validates and records its sanitized
+projection before dispatching the same prepared plan. The preview invokes zero submissions and
+writes zero provider receipts. The run POST owns admission and starts the existing job.

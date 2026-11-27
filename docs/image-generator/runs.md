@@ -139,22 +139,22 @@ image asked for — hidden outputs are free of storage accounting, not of provid
 
 ## What a run records about itself
 
-Beside the request the admin authored, every run writes down — **before the provider is paid** — a
-sanitized **effective request**: the provider-shaped control fields and their values, the shape mode
-with the aspect field and value actually sent, each selected image with the provider slot it
-occupies, each structural image with the provider field it was bound to, and whether any
-post-render crop was going to happen.
+Before submission the run stores a sanitized **effective request** beside the admin's input.
+The preview records the provider-shaped fields and values, any planned aspect
+field and value, the selected images' planned provider slots and structural fields, and any
+planned crop. Submission evidence is separate. Each output records whether a prediction was
+confirmed, whether it was refused without a prediction, or whether submission is unknown.
+An unknown outcome leaves spend unconfirmed.
 
 Once the provider answers, the run settles the returned pixel dimensions, whether Vesper cropped,
 and the prediction and executed-version echoes — from the first stored output, on a run that
 produced several — plus one record per prediction naming the image it stored or the code that
 stopped it.
 
-The recorded request is the **whole** payload, assembled by the same builder the transport uses, not
-just the controls the run set. The model row's own pinned fields, the output format, and the
-reviewed settings a known model runs with — seeded onto the run's bench profile so the bench sends
-what production sends — all reach the provider too, and a record that omitted them would be
-describing a request nobody sent.
+The preview uses the transport's request builder. It includes the model's pinned fields,
+output format, and reviewed settings. For Civitai it records the workflow step's input fields.
+Reference placeholders stand in for the files or encoded images the transport prepares for
+submission.
 
 The reason for all of it is drift. Vesper keeps one capability record per registered model and
 replaces it wholesale on re-probe, so a row saying `guidance = 4` cannot by itself say whether the
@@ -164,9 +164,9 @@ bound names makes a run's account of itself independent of a capability record t
 run also freezes the mechanical capability facts it executed under, which is what makes exact replay
 possible.
 
-Nothing sensitive is kept: no bytes, no data URLs, no signed download URLs, no credentials. A LoRA
-reaches the payload as a download address, so that field is recorded as redacted and the curated
-library id stands as the real reference.
+The effective request redacts image bytes, data URLs, and download locators. A curated LoRA is
+identified by its library ID. Run detail exposes recovery eligibility and cleanup counts.
+The Civitai output blob ID and Wiro task token stay in server-side recovery and cleanup records.
 
 The run detail's **Effective request** panel shows all of it, with the raw sanitized record
 underneath.

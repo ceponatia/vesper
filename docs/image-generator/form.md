@@ -161,9 +161,10 @@ builder. Production lanes are unchanged.
 
 ## The effective-request summary
 
-A summary above the Run button states the resolved operation, version pin, references, shape,
-controls, and advanced values. The summary and the POST assemble from the same state, so they cannot
-disagree.
+A summary above the Run button shows the operation, selected version, references, shape,
+controls, and advanced values from the form. Selecting a captured replay displays the source run's
+version. The summary updates as the form changes. The Run button submits the selected request
+for server planning and validation.
 
 ## Sources: choose an owned image, import from Files, or upload one
 

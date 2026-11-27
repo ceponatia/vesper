@@ -530,6 +530,19 @@ describe("runRegistryImageModel", () => {
     expect(calls.some((call) => call.method === "DELETE")).toBe(false);
   });
 
+  it("reports no prediction on an observed reference upload failure", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(null, { status: 503 }));
+    vi.stubGlobal("fetch", fetch);
+    const result = await client().runRegistryImageModel(model(), {
+      prompt: "edit the reference",
+      references: [prepared("reference")],
+      observeAttempts: true,
+    });
+
+    expect(result).toMatchObject({ ok: false, submission: "not_sent" });
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual(["https://api.replicate.com/v1/files"]);
+  });
+
   it("uploads only as many references as the model accepts", async () => {
     // A single-reference model handed three used to receive all three and
     // silently ignore two; `fitReferences` trims before the upload cost.
@@ -1336,6 +1349,26 @@ describe("two-phase prediction budgets", () => {
     expect(script.posts[0]?.headers).toMatchObject({ "Cancel-After": "660s" });
     // Nothing to cancel: the aborted prediction was already terminal.
     expect(script.cancels).toEqual([]);
+  });
+
+  it.each([
+    { status: 503, submission: "unknown" },
+    { status: 422, submission: "confirmed" },
+  ])("reports $submission when a confirmed startup abort is followed by HTTP $status", async ({ status, submission }) => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json(abortedBeforeStart("pred-1")))
+      .mockResolvedValueOnce(new Response(null, { status }));
+    vi.stubGlobal("fetch", fetch);
+    const result = await client().runRegistryImageModel(model(), {
+      prompt: "portrait", executionPolicy: benchPolicy, observeAttempts: true,
+    });
+
+    expect(result).toMatchObject({
+      ok: false, submission,
+      attempts: [{ predictionId: "pred-1", outcome: "aborted_before_start" }],
+    });
+    expect(result.predictionId).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("gives up after the policy's startup retries and says the queue never started it", async () => {
