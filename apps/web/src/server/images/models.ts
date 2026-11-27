@@ -223,7 +223,8 @@ export interface RenderWithModelInput {
    * (`benchExecutionPolicy`) and read the attempts it makes the result carry.
    */
   executionPolicy?: ProviderExecutionPolicy;
-  recordWiroTask?: (token: string) => Promise<boolean>;
+  recordWiroTask?: (token: string, taskId: string) => Promise<boolean>;
+  privateWiroTaskId?: boolean;
   recordPaidOutput?: RegistryModelRequest["recordPaidOutput"];
   observeAttempts?: boolean;
 }
@@ -448,7 +449,7 @@ export async function renderWithModel(
     ...(input.executionPolicy ? { executionPolicy: input.executionPolicy } : {}),
   };
   const result = imageModelProvider(model.slug) === "wiro" && input.recordWiroTask
-    ? await runWiroImageModel(model, request, input.recordWiroTask)
+    ? await runWiroImageModel(model, request, input.recordWiroTask, input.privateWiroTaskId)
     : await replicateClient().runRegistryImageModel(model, request, sink);
   const sentShape = imageModelSentShape({
     model,

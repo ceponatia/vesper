@@ -120,10 +120,12 @@ export function ImageModelProfilesSection({
   profiles,
   onChanged,
   onSavingChange,
+  reviewedOnly = false,
 }: {
   model: ImageModel;
   /** This model's profiles, in stored sort order (the page groups the one fetch). */
   profiles: ImageModelProfile[];
+  reviewedOnly?: boolean;
   /** Silent registry refetch after any mutation — the page owns the one fetch. */
   onChanged: () => void;
   onSavingChange: (saving: boolean) => void;
@@ -163,7 +165,7 @@ export function ImageModelProfilesSection({
     <div className="mt-3 border-t border-ink-600/60 pt-3">
       <div className="flex items-center justify-between gap-3">
         <h4 className="text-[11px] font-medium tracking-wide text-paper-400 uppercase">Profiles</h4>
-        {editing === null && profiles.length > 0 ? (
+        {!reviewedOnly && editing === null && profiles.length > 0 ? (
           <Button size="sm" variant="quiet" onClick={() => setEditing("new")}>
             Add profile
           </Button>
@@ -217,14 +219,16 @@ export function ImageModelProfilesSection({
                 >
                   {profile.enabled ? "Switch off" : "Switch on"}
                 </Button>
-                <Button size="sm" variant="quiet" onClick={() => setPendingDelete(profile)}>
-                  Remove
-                </Button>
+                {!reviewedOnly ? (
+                  <Button size="sm" variant="quiet" onClick={() => setPendingDelete(profile)}>
+                    Remove
+                  </Button>
+                ) : null}
               </div>
             </div>
           </div>
         ))}
-        {profiles.length === 0 ? (
+        {!reviewedOnly && profiles.length === 0 ? (
           <div className="rounded-card border border-dashed border-ink-600 px-4 py-4">
             <p className="text-sm text-paper-300">No profiles yet</p>
             <p className="mt-1 text-xs leading-relaxed text-paper-500">

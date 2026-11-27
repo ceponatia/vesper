@@ -252,6 +252,8 @@ describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
     const provider = fakeWiro(await testPngBuffer(), output, "lab");
     provider.allowDeletion();
     const labUrl = "/api/admin/self/image-lab/experiments";
+    const [original] = await db().select({ enabled: imageModels.enabled }).from(imageModels).where(eq(imageModels.slug, MODEL.slug));
+    if (!original) throw new Error("The reviewed Wiro catalog model was not seeded");
     const setEnabled = (enabled: boolean) => updateModel(apiRequest(`${CATALOG}/${encodeURIComponent(MODEL.slug)}`, {
       method: "PATCH", body: { enabled },
     }), routeCtx({ modelId: MODEL.slug }));
@@ -271,7 +273,12 @@ describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
       const { models } = await expectJson<{ models: ImageCatalogModel[] }>(await catalog(apiRequest(CATALOG), routeCtx()), 200);
       expect(models.find(({ slug }) => slug === MODEL.slug)).toMatchObject({
         enabled: false,
-        workflows: { generator: "Disabled in Image Models", labComparison: "Disabled in Image Models" },
+        workflows: {
+          generator: "Disabled in Image Models",
+          labComparison: "Disabled in Image Models",
+          portrait: "Disabled in Image Models",
+          variant: "Disabled in Image Models",
+        },
       });
       await expectJson(await createComparison(), 400);
       await expectJson(await createRun(apiRequest(RUNS, { body: { modelId: MODEL.slug, prompt: PROMPT } }), routeCtx()), 400);
@@ -284,7 +291,7 @@ describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
       expect(imageModelOptionLabel(endpoint)).toBe(`${endpoint.description} (Wiro)`);
       expect(endpoint.workflows).toMatchObject({
         generator: null, labComparison: null, pinnedLab: "Requires an immutable provider revision",
-        portrait: expect.any(String), scene: expect.any(String),
+        portrait: null, variant: null, scene: "This workflow has no Wiro task tracking",
       });
       const labDetail = async (experimentId: string) => expectJson<{ experiment: ImageLabExperiment }>(
         await getLabExperiment(apiRequest(`${labUrl}/${experimentId}`), routeCtx({ experimentId })), 200,
@@ -322,7 +329,9 @@ describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
       if (!(submission?.body instanceof FormData)) throw new Error("Expected a reference edit");
       expect(submission.body.getAll("inputImage")).toHaveLength(1);
     } finally {
-      await db().delete(imageModels).where(eq(imageModels.slug, MODEL.slug));
+      // This source-managed row now owns seeded portrait profiles. Restore the
+      // flag without deleting the model (which would cascade-delete those profiles).
+      await db().update(imageModels).set({ enabled: original.enabled }).where(eq(imageModels.slug, MODEL.slug));
     }
   }, 20_000);
 

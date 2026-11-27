@@ -18,14 +18,17 @@ import {
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { imageModelProvider } from "@vesper/image-system/catalog";
 import { civitaiLaneFor, describeProviderError, disableSafetyChecker, PAID_RENDER_OUTPUT_RECORD_WAIT_MS } from "../ai";
+import { claimWiroPortraitSubmission, recordPortraitWiroTask } from "./image-provider-tasks";
 import { recordPendingRenderOutput } from "./asset-storage";
 import { ImageProduceError, type ImageProduceResult } from "./assets";
 import { executeImageRenderPlan, prepareImageIntentLora, renderAttemptMeta, type RenderImageIntentResult } from "./render-intent";
 
 interface PortraitExecutionContext {
   sink?: DiagnosticSink;
+  runId?: string;
   resolvedLora?: ImageRenderIntent["resolvedLora"];
   edit?: true;
+  recordWiroTask?: (token: string, taskId: string) => Promise<boolean>;
 }
 
 type PortraitExecutionDetails = RenderImageIntentResult & { threw?: true };
@@ -49,6 +52,7 @@ async function executePortraitPlan(
     result = await executeImageRenderPlan(intent, plan, seed, context?.sink, {
       recordPaidOutput: recordReceipt,
       observeAttempts: true,
+      ...(context?.recordWiroTask ? { recordWiroTask: context.recordWiroTask, privateWiroTaskId: true } : {}),
     });
   } catch (error) {
     // Keep the lane's original server-side failure text. The public report
@@ -62,7 +66,7 @@ async function executePortraitPlan(
   }
   const provider = endpoint.provider;
   const image = result.ok ? result.image : undefined;
-  const confirmed = Boolean(result.predictionId || image || result.attempts?.length);
+  const confirmed = result.submission === "confirmed" || Boolean(result.predictionId || image || result.attempts?.length);
   const refused = Boolean(result.unsentReferences || result.providerInputViolations || result.error?.endsWith(" not configured"));
   const submission = result.submission ?? (confirmed ? "confirmed" : refused ? "not_sent" : "unknown");
   return {
@@ -82,6 +86,37 @@ async function executePortraitPlan(
   };
 }
 
+async function executeWiroPortraitPlan(
+  request: ImageProviderRequest,
+  context?: PortraitExecutionContext,
+): Promise<ImageProviderResult<PortraitExecutionDetails>> {
+  if (request.operation === "edit" && request.plan.sentReferences.length === 0) {
+    return {
+      details: { ok: false, error: "Wiro portrait edits require an identity reference" },
+      artifacts: [],
+      submission: "not_sent",
+      failureCode: "image.endpoint_rejected",
+    };
+  }
+  const runId = context?.runId;
+  const ownerId = runId ? await claimWiroPortraitSubmission(runId) : undefined;
+  if (!runId || !ownerId) {
+    return {
+      details: { ok: false, error: "Portrait task tracking is unavailable" },
+      artifacts: [],
+      submission: "not_sent",
+      failureCode: "image.receipt_required",
+    };
+  }
+  return executePortraitPlan(
+    request,
+    {
+      ...context,
+      recordWiroTask: (token, taskId) => recordPortraitWiroTask(runId, ownerId, token, taskId),
+    },
+  );
+}
+
 function needsCivitaiReceipt({ profile }: ImageEndpointBinding): boolean {
   const lane = civitaiLaneFor(profile.model);
   return lane === "klein" || lane === "qwen-image-2.1";
@@ -90,6 +125,7 @@ function needsCivitaiReceipt({ profile }: ImageEndpointBinding): boolean {
 const portraitImageSystem = createImageSystem<PortraitExecutionDetails, PortraitExecutionContext>({
   providers: new Map<string, ImageProviderBinding<PortraitExecutionDetails, PortraitExecutionContext>>([
     ["replicate", { execute: executePortraitPlan }],
+    ["wiro", { execute: executeWiroPortraitPlan }],
     ["civitai", {
       execute: executePortraitPlan,
       accepts: ({ profile }: ImageEndpointBinding) => civitaiLaneFor(profile.model) !== null,
@@ -151,7 +187,7 @@ function runPortraitImage(
       ...(provider === "civitai" && profile.model.probedVersionId ? { revision: profile.model.probedVersionId } : {}),
     },
     operation,
-  }, context);
+  }, { ...context, runId: input.runId });
 }
 
 export async function runAvatarImage(request: PortraitImageRequest, sink?: DiagnosticSink) {

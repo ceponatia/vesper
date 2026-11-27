@@ -110,3 +110,16 @@ transport reuses every rule by describing its own errors and calling the same fu
 **Billing failures are their own class.** `replicate 402: Insufficient credit` would otherwise
 match the transient status-code pattern and earn a pointless retry, so classification checks
 billing first and `isBillingFailure` names it.
+
+## Portrait Studio tasks on Wiro
+
+Portrait and variant profiles share the same workflow and render planner as
+other providers. Wiro requires Vesper to save a private task receipt before
+polling or downloading. A failed import with a receipt can be recovered from the
+original task without a second generation. Vesper asks Wiro to remove task
+files only after it can read the committed local image (and the sheet has
+linked it for a reference view), or after the local record was discarded and
+Wiro confirms the task is terminal. A reference view interrupted just before
+that link can still recover the existing task. A failed cleanup
+is retried by image maintenance. No receipt token, provider task ID or CDN URL
+is shown in Portrait Studio.

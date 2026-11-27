@@ -75,10 +75,28 @@ export async function deleteWiroTaskFiles(token: string): Promise<boolean> {
 }
 
 /** A Vesper timeout can leave a task running at Wiro. Check before discarding its files. */
-export async function isWiroTaskTerminal(token: string): Promise<boolean> {
+export async function isWiroTaskTerminal(token: string, taskId?: string): Promise<boolean> {
   const detail = taskDetail.safeParse(await wiroPost("/Task/Detail", { tasktoken: token }));
-  const status = detail.success ? detail.data.tasklist[0]?.status : undefined;
-  return status === "task_postprocess_end" || status === "task_cancel";
+  const task = detail.success ? detail.data.tasklist[0] : undefined;
+  return !!task && (taskId === undefined || task.id === taskId) &&
+    (task.status === "task_postprocess_end" || task.status === "task_cancel");
+}
+
+/** Recover by reading an existing task. Never submits a generation. */
+export async function recoverWiroTaskImage(taskId: string, token: string): Promise<
+  { ok: true; image: Buffer } | { ok: false; permanent: boolean; error: string }
+> {
+  const result = taskDetail.safeParse(await wiroPost("/Task/Detail", { tasktoken: token }));
+  const task = result.success ? result.data.tasklist[0] : undefined;
+  if (!task || task.id !== taskId) return { ok: false, permanent: false, error: "Wiro did not confirm the original task" };
+  if (task.status === "task_cancel" || (task.status === "task_postprocess_end" && task.pexit !== "0")) {
+    return { ok: false, permanent: true, error: "The original Wiro task did not complete successfully" };
+  }
+  if (task.status !== "task_postprocess_end") return { ok: false, permanent: false, error: "The original Wiro task is still running" };
+  const parsed = imageOutputs.safeParse(task.outputs);
+  const output = parsed.success ? parsed.data[0] : undefined;
+  const image = output && await downloadWiroOutput(output.url);
+  return image ? { ok: true, image } : { ok: false, permanent: false, error: "The original Wiro image is not available to download" };
 }
 
 interface WiroRequestFields {
@@ -151,7 +169,8 @@ export async function downloadWiroOutput(
 export async function runWiroImageModel(
   model: ImageModel,
   request: RegistryModelRequest,
-  recordTask: (token: string) => Promise<boolean>,
+  recordTask: (token: string, taskId: string) => Promise<boolean>,
+  privateTaskId = false,
 ): Promise<ReplicateImageResult> {
   const { prompt, controlInput } = request;
   const references = request.references ?? [];
@@ -176,15 +195,20 @@ export async function runWiroImageModel(
   }
   const path = model.slug.slice("wiro/".length);
   const result = await runWiroTask(path, body, recordTask, request.timeoutMs);
-  const provenance = result.predictionId ? { predictionId: result.predictionId, sentReferenceCount: references.length } : {};
-  if (!result.ok) return { ...provenance, ok: false, error: result.error };
+  const provenance = result.predictionId ? { ...(!privateTaskId ? { predictionId: result.predictionId } : {}), sentReferenceCount: references.length } : {};
+  if (!result.ok) return {
+    ...provenance,
+    ok: false,
+    error: result.error,
+    submission: result.predictionId ? "confirmed" : "unknown",
+  };
   const outputs = imageOutputs.safeParse(result.outputs);
   const output = outputs.success ? outputs.data[0] : undefined;
-  if (!output) return { ...provenance, ok: false, error: "Wiro did not return the requested single image" };
+  if (!output) return { ...provenance, ok: false, error: "Wiro did not return the requested single image", submission: "confirmed" };
   const image = await downloadWiroOutput(output.url);
   return image
-    ? { ...provenance, ok: true, image }
-    : { ...provenance, ok: false, error: "The Wiro output could not be downloaded" };
+    ? { ...provenance, ok: true, image, submission: "confirmed" }
+    : { ...provenance, ok: false, error: "The Wiro output could not be downloaded", submission: "confirmed" };
 }
 
 type WiroTaskResult =
@@ -195,14 +219,14 @@ type WiroTaskResult =
 export async function runWiroTask(
   path: string,
   body: Record<string, unknown> | FormData,
-  recordTask: (token: string) => Promise<boolean>,
+  recordTask: (token: string, taskId: string) => Promise<boolean>,
   timeoutMs = 5 * 60_000,
 ): Promise<WiroTaskResult> {
   const task = submitted.safeParse(await wiroPost(`/Run/${path}`, body));
   if (!task.success) return { ok: false, error: "Wiro did not confirm task submission" };
 
   const { taskid: predictionId, socketaccesstoken } = task.data;
-  if (!(await recordTask(socketaccesstoken))) {
+  if (!(await recordTask(socketaccesstoken, predictionId))) {
     return { predictionId, ok: false, receiptUnacknowledged: true, error: "Vesper could not record the Wiro task for cleanup" };
   }
 
