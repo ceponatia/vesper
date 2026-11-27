@@ -455,3 +455,4 @@ export {
   type RenderAdvisoryReviewOutcome,
   type RenderAdvisoryReviewRequest,
 } from "./render-advisories-review";
+export { inspectImageRegistration, saveImageRegistration } from "./image-model-registration";

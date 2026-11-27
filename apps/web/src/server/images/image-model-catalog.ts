@@ -5,6 +5,7 @@ import { catalogDescription, isDefaultImageProfileSelection, wiroCatalog, type I
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { hasImageProviderForModel, hasWiro, loadWiroModels, wiroInputProblem } from "../ai";
 import { previewWiroInput } from "../ai/wiro";
+import type { WiroCatalogEntry } from "../ai/wiro-models";
 import { resolveFaceRepairMethod } from "./face-repair";
 import "./character-prompt-program"; // Registers the app’s reviewed prompt bindings.
 import { loadImageModels } from "./models";
@@ -94,12 +95,19 @@ export function benchWorkflowProblem(
 
 /** The exact Wiro identities remain in the catalog even when signed Tool Detail is unavailable. */
 export async function loadImageCatalog(sink?: DiagnosticSink, checkWiro = true): Promise<CatalogEndpoint[]> {
-  const [stored, wiro] = await Promise.all([loadImageModels(sink), checkWiro ? loadWiroModels() : []]);
+  const stored = await loadImageModels(sink);
+  const sourceSlugs = new Set<string>(wiroCatalog.map(({ slug }) => slug));
+  const entries: readonly WiroCatalogEntry[] = [
+    ...wiroCatalog,
+    ...stored.filter((model) => imageModelProvider(model.slug) === "wiro" && !sourceSlugs.has(model.slug))
+      .map((model) => ({ slug: model.slug, description: catalogDescription(model), registered: true as const })),
+  ];
+  const wiro = checkWiro ? await loadWiroModels(entries) : [];
   const models: CatalogEndpoint[] = stored
     .filter((model) => imageModelProvider(model.slug) !== "wiro")
     .map((model) => ({ ...model, enabled: model.enabled ?? true, description: catalogDescription(model), unavailable: null }));
 
-  for (const entry of wiroCatalog) {
+  for (const entry of entries) {
     const configured = stored.find(({ slug }) => slug === entry.slug);
     const detected = wiro.find(({ slug }) => slug === entry.slug);
     const model = detected ?? imageModelSchema.parse({
@@ -112,10 +120,11 @@ export async function loadImageCatalog(sink?: DiagnosticSink, checkWiro = true):
     });
     models.push({
       ...model,
+      id: "registered" in entry ? configured?.id ?? model.id : model.id,
       description: entry.description,
       enabled: configured?.enabled ?? true,
-      forImageGenerator: true,
-      forImageLab: true,
+      forImageGenerator: "registered" in entry ? configured?.forImageGenerator ?? false : true,
+      forImageLab: "registered" in entry ? configured?.forImageLab ?? false : true,
       unavailable: detected ? null : hasWiro() ? "Provider schema unavailable" : "Wiro is not configured",
     });
   }

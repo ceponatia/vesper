@@ -8,13 +8,11 @@ import {
   meApi,
   type ImageModel,
   type ImageModelProfile,
-  type ImageModelSurface,
 } from "@/lib/client/api";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { PageContainer } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Dialog } from "@/components/ui/dialog";
 import { ErrorState } from "@/components/ui/error-state";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -23,8 +21,9 @@ import { Sheet } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
-import { MODEL_SURFACES, TASK_LABELS } from "./image-admin-shared";
+import { TASK_LABELS } from "./image-admin-shared";
 import { filterModelCatalog, sortModelCatalog, summarizeModelCatalog, type CatalogSort, type CatalogTask } from "./image-model-catalog";
+import { ImageModelRegistrationDialog } from "./image-model-registration-dialog";
 import { ImageLoraLibrary } from "./image-lora-library";
 import { ModelRow, type ImageModelPatchBody } from "./image-model-row";
 
@@ -52,10 +51,6 @@ export function ImageModelsPage() {
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
   const [createdModel, setCreatedModel] = useState<ImageCatalogModel | null>(null);
   const [addOpen, setAddOpen] = useState(false);
-  const [addError, setAddError] = useState<string | null>(null);
-  const [slug, setSlug] = useState("");
-  const [surfaces, setSurfaces] = useState<ImageModelSurface[]>(["portrait"]);
-  const [adding, setAdding] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [profileSaving, setProfileSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<ImageModel | null>(null);
@@ -94,45 +89,22 @@ export function ImageModelsPage() {
   };
   const closeAdd = () => {
     setAddOpen(false);
-    setAddError(null);
     restoreFocus(addTriggerRef.current);
   };
 
-  const toggleSurface = (surface: ImageModelSurface) => {
-    setSurfaces((current) =>
-      current.includes(surface) ? current.filter((entry) => entry !== surface) : [...current, surface],
-    );
-  };
-
-  const add = async () => {
-    const trimmed = slug.trim();
-    if (!trimmed) return;
-    setAddError(null);
-    setAdding(true);
-    const result = await adminImageModelsApi.create({
-      slug: trimmed,
-      surfaces: surfaces.filter((surface) => surface !== "imageGenerator" && surface !== "imageLab"),
-      forImageGenerator: surfaces.includes("imageGenerator"),
-      forImageLab: surfaces.includes("imageLab"),
-    });
-    setAdding(false);
-    if (!result.ok) {
-      setAddError(result.error.message);
-      return;
-    }
-    setSlug("");
-    setSurfaces(["portrait"]);
+  const onRegistered = (model: ImageCatalogModel) => {
     setCatalogTab("models");
     setAddOpen(false);
-    setCreatedModel({ ...result.data.model, description: result.data.model.label, enabled: true, unavailable: null, workflows: {} });
+    setCreatedModel(model);
     detailTriggerRef.current = addTriggerRef.current;
-    setSelectedModelId(result.data.model.id);
-    toast.push({
-      title: `Added ${result.data.model.label}`,
-      description: "Add its first profile before using it for player-facing tasks.",
-      tone: "success",
-    });
-    registry.reload({ silent: true });
+    setSelectedModelId(model.id);
+    toast.push({ title: `Added ${model.description}`, tone: "success" });
+    registry.reload({ silent: true, reconcile: (current) => ({
+      ...current,
+      models: current.models.some((entry) => entry.id === model.id)
+        ? current.models.map((entry) => entry.id === model.id ? model : entry)
+        : [...current.models, model],
+    }) });
   };
 
   const patch = async (model: ImageModel, body: ImageModelPatchBody) => {
@@ -252,12 +224,11 @@ export function ImageModelsPage() {
             </div>
             <Button
               variant="primary"
-              aria-label="Add Replicate model"
+              aria-label="Add image model"
               aria-haspopup="dialog"
               onClick={(event) => {
                 catalogScrollTop.current = window.scrollY;
                 addTriggerRef.current = event.currentTarget;
-                setAddError(null);
                 setAddOpen(true);
               }}
             >
@@ -311,7 +282,7 @@ export function ImageModelsPage() {
             })}
             {registry.data !== null && visibleModels.length === 0 ? (
               <p className="px-4 py-6 text-sm text-paper-500">
-                {models.length === 0 ? "No models registered. Add a Replicate model to begin." : "No models match this search and task filter."}
+                {models.length === 0 ? "No models registered. Add a model to begin." : "No models match this search and task filter."}
               </p>
             ) : null}
           </div>
@@ -326,51 +297,7 @@ export function ImageModelsPage() {
         <ImageLoraLibrary models={models} />
       </section>
 
-      <Dialog
-        open={addOpen}
-        onClose={adding ? () => {} : closeAdd}
-        title="Add a Replicate model"
-        footer={
-          <>
-            <Button variant="quiet" onClick={closeAdd} disabled={adding}>
-              Cancel
-            </Button>
-            <Button variant="primary" onClick={() => void add()} busy={adding} disabled={!slug.trim()}>
-              Add model
-            </Button>
-          </>
-        }
-      >
-        <Field label="Replicate model path">
-          {(id) => (
-            <Input
-              id={id}
-              value={slug}
-              onChange={(event) => setSlug(event.target.value)}
-              placeholder="stability-ai/stable-diffusion-3.5-large"
-              spellCheck={false}
-              autoFocus
-            />
-          )}
-        </Field>
-        <div className="mt-4 flex flex-wrap gap-4">
-          {MODEL_SURFACES.map((surface) => (
-            <label key={surface.key} className="flex items-center gap-2 text-sm text-paper-300" title={surface.hint}>
-              <input
-                type="checkbox"
-                checked={surfaces.includes(surface.key)}
-                onChange={() => toggleSurface(surface.key)}
-                className="accent-accent-500"
-              />
-              {surface.label}
-            </label>
-          ))}
-        </div>
-        {addError !== null ? <p role="alert" className="mt-3 text-sm text-danger-300">{addError}</p> : null}
-        <p className="mt-3 text-[11px] text-paper-500">
-          Append <code>:version</code> to pin a specific version. The model opens after its API probe completes.
-        </p>
-      </Dialog>
+      {addOpen ? <ImageModelRegistrationDialog onClose={closeAdd} onRegistered={onRegistered} /> : null}
 
       <Sheet open={selectedModel !== undefined} onClose={closeDetail} title={selectedModel ? catalogDescription(selectedModel) : "Image model"} size="detail">
         {selectedModel !== undefined ? (

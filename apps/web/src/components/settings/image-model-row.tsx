@@ -17,7 +17,7 @@ import {
   type ImageModelSurface,
   type ImageReferenceTransport,
 } from "@/lib/client/api";
-import { catalogProviderName, catalogWorkflows, type ImageCatalogModel } from "@/contracts/images/image-model-catalog";
+import { catalogProviderName, catalogWorkflows, wiroCatalog, type ImageCatalogModel } from "@/contracts/images/image-model-catalog";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -128,7 +128,28 @@ export function ModelRow({
           </div>
         ))}
       </dl>
-      {sourceManaged ? <p className="mt-3 text-xs text-paper-400">{model.operatorWarning ?? model.unavailable}</p> : (
+      {sourceManaged ? (
+        <>
+          {!wiroCatalog.some(({ slug }) => slug === model.slug) ? (
+            <Field label="Display name" className="mt-3">
+              {(id) => (
+                <Input
+                  key={model.description}
+                  id={id}
+                  defaultValue={model.description}
+                  maxLength={120}
+                  disabled={busy}
+                  onBlur={(event) => {
+                    const value = event.target.value.trim();
+                    if (value && value !== model.description) onPatch({ label: value });
+                  }}
+                />
+              )}
+            </Field>
+          ) : null}
+          <p className="mt-3 text-xs text-paper-400">{model.operatorWarning ?? model.unavailable}</p>
+        </>
+      ) : (
       <>
       <Tabs
         tabs={detailTabs}

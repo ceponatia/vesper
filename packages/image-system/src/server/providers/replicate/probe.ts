@@ -208,7 +208,9 @@ export interface ReplicateModelProbe {
   advancedCapabilities: ImageModelAdvancedCapabilities;
 }
 
-export type ProbeResult = { ok: true; probe: ReplicateModelProbe } | { ok: false; error: string };
+export type ProbeResult =
+  | { ok: true; probe: ReplicateModelProbe; registrationDownloadOutput?: boolean }
+  | { ok: false; error: string };
 
 export async function probeReplicateModel(http: ReplicateHttp, slug: string): Promise<ProbeResult> {
   // The SAME configured client rendering uses. Probing used to read the token
@@ -303,6 +305,7 @@ export async function probeReplicateModel(http: ReplicateHttp, slug: string): Pr
 
   return {
     ok: true,
+    registrationDownloadOutput: registrationDownloadOutput(schemas.Output),
     probe: {
       slug,
       isOfficial,
@@ -817,6 +820,12 @@ function deriveAspect(
   if (sizes.length > 0) return { mode: "size", supported: sizes };
 
   return { mode: "aspect_ratio", supported: [] };
+}
+
+function registrationDownloadOutput(schema: unknown): boolean {
+  const uri = z.object({ type: z.literal("string"), format: z.enum(["uri", "url"]) });
+  return uri.safeParse(schema).success ||
+    z.object({ type: z.literal("array"), items: uri }).safeParse(schema).success;
 }
 
 function deriveOutputFormat(properties: Record<string, unknown>, schemas: Record<string, unknown>): string | null {

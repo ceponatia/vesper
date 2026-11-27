@@ -26,11 +26,13 @@ const toolDetail = z.object({
     slugproject: z.string(),
     cleanslugowner: z.string().optional(),
     cleanslugproject: z.string().optional(),
+    categories: z.array(z.string()).optional(),
     parameters: z.array(z.object({ items: z.array(z.unknown()) })),
   })).length(1),
 });
 
 type WiroModel = (typeof wiroCatalog)[number];
+export type WiroCatalogEntry = WiroModel | { slug: string; description: string; registered: true };
 type Seedream55Model = (typeof WIRO_SEEDREAM_55_MODELS)[number];
 type DetailItem = z.infer<typeof detailItem>;
 
@@ -124,7 +126,7 @@ function scalarControl(item: DetailItem, readSchemaDefaults: boolean, dimension:
 }
 
 /** A catalog row is offered only if its own provider schema supports this lane's wire contract. */
-export function wiroModelFromDetail(entry: WiroModel, payload: unknown): ImageModel | null {
+export function wiroModelFromDetail(entry: WiroCatalogEntry, payload: unknown): ImageModel | null {
   const result = toolDetail.safeParse(payload);
   const tool = result.success ? result.data.tool[0] : undefined;
   if (!tool) return null;
@@ -136,13 +138,26 @@ export function wiroModelFromDetail(entry: WiroModel, payload: unknown): ImageMo
   const fields = new Map(items.flatMap((item) => item.success ? [[item.data.id, item.data] as const] : []));
   const prompt = fields.get("prompt");
   const reference = fields.get("inputImage");
-  if (!prompt || !["text", "textarea"].includes(prompt.type) || reference?.type !== "combinefileinput") return null;
+  if (!prompt || !["text", "textarea"].includes(prompt.type)) return null;
+  if (reference && reference.type !== "combinefileinput") return null;
 
-  const seedream55 = "binding" in entry;
-  if (seedream55 && required(reference)) return null;
-  const { controls, references } = seedream55 ? SEEDREAM_55_BINDINGS[entry.binding] : LEGACY_MODEL_SETTINGS[entry.slug];
-  const declaredReferenceLimit = numberFromDetail(reference.maxFiles ?? reference.max);
-  if (seedream55 && declaredReferenceLimit !== undefined && declaredReferenceLimit < 1) return null;
+  const registered = "registered" in entry;
+  if (registered && fields.size !== items.length) return null;
+  // New endpoints need positive image metadata, not just a prompt field.
+  // Unknown task outputs must not be passed to the single-image transport.
+  if (registered && !supportedRegisteredCategories(tool.categories ?? [])) return null;
+  if (!registered && !reference) return null;
+  const settings = "binding" in entry ? SEEDREAM_55_BINDINGS[entry.binding]
+    : "registered" in entry ? registeredWiroSettings(fields)
+    : LEGACY_MODEL_SETTINGS[entry.slug];
+  const advanced = "binding" in entry ? entry.binding === "advanced"
+    : registered && (fields.has("width") || fields.has("height"));
+  if (registered && advanced && (!fields.has("width") || !fields.has("height"))) return null;
+  const standard = "binding" in entry && entry.binding === "standard";
+  const readsSchemaDefaults = "binding" in entry || registered;
+  const declaredReferenceLimit = reference ? numberFromDetail(reference.maxFiles ?? reference.max) : undefined;
+  if ("binding" in entry && reference && required(reference)) return null;
+  if (readsSchemaDefaults && declaredReferenceLimit !== undefined && declaredReferenceLimit < 1) return null;
   const extraInput: Record<string, unknown> = {};
   for (const countField of ["maxImages", "numImages", "numOutputs", "numberOfImages"]) {
     const count = fields.get(countField);
@@ -152,7 +167,7 @@ export function wiroModelFromDetail(entry: WiroModel, payload: unknown): ImageMo
       extraInput[countField] = "1";
     } else {
       if (!["int", "integer", "range", "number"].includes(count.type)) return null;
-      const { minimum, maximum } = numericBounds(count, seedream55);
+      const { minimum, maximum } = numericBounds(count, readsSchemaDefaults);
       if ((minimum ?? 1) > 1 || (maximum ?? 1) < 1) return null;
       extraInput[countField] = 1;
     }
@@ -160,16 +175,24 @@ export function wiroModelFromDetail(entry: WiroModel, payload: unknown): ImageMo
 
   const providerInputs: ImageProviderInputDescriptor[] = [
     { field: "prompt", type: "string", required: required(prompt), reserved: true },
-    { field: "inputImage", type: "array", required: required(reference), reserved: true },
   ];
-  for (const field of controls) {
+  if (reference) providerInputs.push({ field: "inputImage", type: "array", required: required(reference), reserved: true });
+  for (const field of settings.controls) {
     const item = fields.get(field);
-    const requiredDimension = seedream55 && entry.binding === "advanced" && (field === "width" || field === "height");
-    const standardResolution = seedream55 && entry.binding === "standard" && field === "resolution";
-    const descriptor = item ? scalarControl(item, seedream55, requiredDimension) : null;
+    const requiredDimension = advanced && (field === "width" || field === "height");
+    const standardResolution = standard && field === "resolution";
+    if (registered && requiredDimension && item) {
+      const { minimum, maximum } = numericBounds(item, true);
+      if (minimum === undefined || maximum === undefined || minimum < 1 || maximum > 8192) return null;
+    }
+    const descriptor = item ? scalarControl(item, readsSchemaDefaults, requiredDimension) : null;
     if (requiredDimension && descriptor?.type !== "integer") return null;
     if (standardResolution && descriptor?.type !== "enum") return null;
-    if (seedream55 && field === "aspectRatio" && descriptor?.type !== "enum") continue;
+    if (readsSchemaDefaults && field === "aspectRatio" && descriptor?.type !== "enum") continue;
+    if (registered && field === "outputFormat") {
+      if (descriptor?.type !== "enum" || !descriptor.enumValues) continue;
+      if (descriptor.enumValues.some((format) => !["jpeg", "jpg", "png", "webp"].includes(format.toLowerCase()))) return null;
+    }
     if (descriptor) providerInputs.push(descriptor);
   }
   const knownInputFields = [...providerInputs.map(({ field }) => field), ...Object.keys(extraInput)];
@@ -180,10 +203,10 @@ export function wiroModelFromDetail(entry: WiroModel, payload: unknown): ImageMo
     id: entry.slug,
     slug: entry.slug,
     label: entry.description,
-    canGenerate: !required(reference),
-    canEdit: true,
+    canGenerate: reference === undefined || !required(reference),
+    canEdit: reference !== undefined,
     referenceField: "inputImage",
-    maxReferences: Math.min(references, Math.max(1, Math.floor(declaredReferenceLimit ?? references))),
+    maxReferences: reference ? Math.min(settings.references, Math.max(1, Math.floor(declaredReferenceLimit ?? settings.references))) : 0,
     forImageGenerator: true,
     forImageLab: false,
     sort: 1000,
@@ -193,19 +216,45 @@ export function wiroModelFromDetail(entry: WiroModel, payload: unknown): ImageMo
   });
 }
 
-const CATALOG_CACHE_MS = 5 * 60_000;
-let catalog: { expires: number; pending: Promise<ImageModel[]> } | undefined;
+// The generic binding only transports these reviewed scalar fields and a
+// prompt plus optional inputImage files. Do not forward arbitrary tool inputs.
+const REGISTERED_CONTROLS = ["width", "height", "resolution", "aspectRatio", "seed", "steps",
+  "guidanceScale", "negativePrompt", "outputFormat", "background", "watermark"];
 
-export async function loadWiroModels(): Promise<ImageModel[]> {
+function registeredWiroSettings(fields: ReadonlyMap<string, DetailItem>): ModelSettings {
+  return { references: 10, controls: REGISTERED_CONTROLS.filter((field) => fields.has(field)) };
+}
+
+const IMAGE_CATEGORIES = new Set(["image-generation", "image-to-image", "text-to-image", "image-editing"]);
+function supportedRegisteredCategories(categories: readonly string[]): boolean {
+  return categories.some((category) => IMAGE_CATEGORIES.has(category)) &&
+    categories.every((category) => IMAGE_CATEGORIES.has(category) || category === "tool");
+}
+
+const CATALOG_CACHE_MS = 5 * 60_000;
+const catalog = new Map<string, { expires: number; pending: Promise<ImageModel | null> }>();
+
+/** No task submission: this only reads the exact endpoint's signed Tool Detail. */
+export async function probeWiroCatalogEntry(entry: WiroCatalogEntry): Promise<ImageModel | null> {
+  const [, slugowner, slugproject] = entry.slug.split("/");
+  const detail = await wiroPost("/Tool/Detail", { slugowner, slugproject }).catch(() => null);
+  return wiroModelFromDetail(entry, detail);
+}
+
+export async function loadWiroModels(entries: readonly WiroCatalogEntry[] = wiroCatalog): Promise<ImageModel[]> {
   if (!hasWiro()) return [];
-  if (catalog && catalog.expires > Date.now()) return catalog.pending;
-  const pending = Promise.all(wiroCatalog.map(async (entry) => {
-    const [, slugowner, slugproject] = entry.slug.split("/");
-    const detail = await wiroPost("/Tool/Detail", { slugowner, slugproject }).catch(() => null);
-    const model = wiroModelFromDetail(entry, detail);
-    if (!model) log.warn("images", "Wiro model schema unavailable or unsupported", { model: entry.slug });
-    return model;
-  })).then((models) => models.filter((model) => model !== null));
-  catalog = { expires: Date.now() + CATALOG_CACHE_MS, pending };
-  return pending;
+  // Limit this cache to the endpoints in the current catalog (no arbitrary probe keys).
+  const slugs = new Set(entries.map(({ slug }) => slug));
+  for (const slug of catalog.keys()) if (!slugs.has(slug)) catalog.delete(slug);
+  const models = await Promise.all(entries.map((entry) => {
+    const cached = catalog.get(entry.slug);
+    if (cached && cached.expires > Date.now()) return cached.pending;
+    const pending = probeWiroCatalogEntry(entry).then((model) => {
+      if (!model) log.warn("images", "Wiro model schema unavailable or unsupported", { model: entry.slug });
+      return model;
+    });
+    catalog.set(entry.slug, { expires: Date.now() + CATALOG_CACHE_MS, pending });
+    return pending;
+  }));
+  return models.filter((model) => model !== null);
 }

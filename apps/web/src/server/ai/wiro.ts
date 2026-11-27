@@ -160,7 +160,10 @@ export async function runWiroImageModel(
   }
 
   const fields = previewWiroInput({ model, prompt, referenceCount: 0, ...(controlInput ? { controlInput } : {}) });
-  const problem = wiroInputProblem(model, fields);
+  const validationFields = references.length > 0
+    ? { ...fields, inputImage: references.map(() => "<reference>") }
+    : fields;
+  const problem = wiroInputProblem(model, validationFields);
   if (problem) return { ok: false, error: problem };
   let body: Record<string, unknown> | FormData = fields;
   if (references.length > 0) {
