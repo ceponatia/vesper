@@ -52,12 +52,13 @@ All experiment kinds dispatch through `apps/web/src/server/images/image-lab-run.
 
 Models must be enabled for Image Lab. See [admin tool availability](../images/providers/registry.md#admin-tool-availability).
 
-For the model-selecting kinds the create form uses a registry-backed Model picker. `Default` keeps the experiment kind's normal model choice, registered pinnable rows can be selected directly, and `Other` accepts an alternate provider-path spelling. Rows that cannot supply an exact version pin are visible but disabled.
+For the model-selecting kinds the create form uses a registry-backed Model picker. `Default` keeps the experiment kind's normal model choice, registered pinnable rows can be selected directly, and `Other` accepts an alternate provider-path spelling. The picker offers endpoints compatible with the experiment. Settings shows the reason an endpoint is unavailable.
 
 The Model slot does **not** mean the same thing for every experiment kind:
 
 - `control_probe`, controlled experiments, `two_character_scene`, `finishing_pass`, and `staged_scene` resolve the selected/default registered model and require an exact provider version before spending.
-- `baseline_portrait` and `baseline_scene` show no picker at all: the Model slot is read-only copy stating that the model resolves from the active production profile when the run starts, and the form sends no model slug. The baseline runner records and executes that profile's model.
+- The portrait baseline's **Production baseline** choice uses the active variant profile. An explicit [portrait comparison](baseline-portrait.md#portrait-comparison) uses the selected endpoint with one accepted reference.
+- The scene baseline uses the conversation's production scene profile.
 - Production baselines do not pin a provider version, because their purpose is to reproduce production model/profile selection rather than controlled evidence against one frozen version.
 
 Baselines therefore do not serve as selected-model smoke tests; a selected-model smoke test is an [Image Generator](../image-generator/README.md) run.

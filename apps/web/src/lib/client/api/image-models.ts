@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { imageCatalogModelSchema } from "@/contracts/images/image-model-catalog";
 
 import {
   IMAGE_LORA_MAX_SCALE,
@@ -60,6 +61,7 @@ export const imageProfileOptionSchema = z.object({
   task: textOr(""),
   isDefault: z.boolean().catch(false),
   modelId: textOr(""),
+  modelSlug: z.string().optional(),
   modelLabel: textOr(""),
   tier: z.enum(["fast", "standard", "quality", "specialized"]).catch("standard"),
   purpose: textOr("Create an image for this task."),
@@ -92,10 +94,10 @@ const imageProfilesResponseSchema = z.object({
 
 export const imageProfilesApi = {
   /** The offered profiles for one task — exactly what resolution would accept. */
-  list: (task: ImageProfileTask) =>
+  list: (task: ImageProfileTask, workflow?: "faceRepair") =>
     apiGet(
       listOf(imageProfileOptionSchema, "profiles"),
-      `/api/image-profiles?task=${task}`,
+      `/api/image-profiles?task=${task}${workflow ? "&workflow=faceRepair" : ""}`,
     ),
   /** The same list plus the server's resolution of a saved/default selection. */
   describe: (task: ImageProfileTask, stored?: string) =>
@@ -185,7 +187,7 @@ export const imageVersionBlockedBodySchema = z.object({
  */
 const adminImageRegistrySchema = z.object({
   layerizeAvailable: z.boolean().optional(),
-  models: listOf(imageModelSchema, "models"),
+  models: listOf(imageCatalogModelSchema, "models"),
   profiles: listOf(imageModelProfileSchema, "profiles"),
 });
 export type AdminImageRegistry = z.infer<typeof adminImageRegistrySchema>;
@@ -213,6 +215,7 @@ export const adminImageModelsApi = {
     modelId: string,
     body: {
       label?: string;
+      enabled?: boolean;
       maxReferences?: number;
       referenceTransport?: ImageReferenceTransport;
       /** Reviewed judgments a re-probe never overwrites (see the PATCH route). */
@@ -233,7 +236,7 @@ export const adminImageModelsApi = {
   ) =>
     apiPatch(
       z.object({ model: imageModelSchema }),
-      `/api/admin/self/image-models/${modelId}`,
+      `/api/admin/self/image-models/${encodeURIComponent(modelId)}`,
       body,
     ),
   remove: (modelId: string) =>

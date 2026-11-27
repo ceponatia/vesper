@@ -45,15 +45,15 @@ const loraScale = { field: "lora_scale", type: "number" } as const;
 const PINNED_QWEN_LORA_SLUG = "replicate/qwen-image-2.1-lora:a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5";
 
 describe("imageModelOptionLabel", () => {
-  it("shows the curated Qwen name and provider without its endpoint slug", () => {
+  it("shows the curated Qwen name and provider with its authored operation suffix", () => {
     expect(
       imageModelOptionLabel(
         model({ slug: FAL_QWEN3_TEXT_SLUG, label: "Qwen Image 3 — Text to Image" }),
       ),
-    ).toBe("Qwen Image 3 (Fal.ai)");
+    ).toBe("Qwen Image 3 — Text to Image (Fal.ai)");
   });
 
-  it("removes a terminal Edit presentation suffix", () => {
+  it("preserves an authored Edit suffix", () => {
     expect(
       imageModelOptionLabel(
         model({
@@ -62,7 +62,7 @@ describe("imageModelOptionLabel", () => {
           canEdit: true,
         }),
       ),
-    ).toBe("Flux 2 Klein 4B (Replicate)");
+    ).toBe("Flux 2 Klein 4B — Edit (Replicate)");
   });
 
   it("keeps a meaningful LoRA variant name", () => {
@@ -77,7 +77,7 @@ describe("imageModelOptionLabel", () => {
     ).toBe("Flux 2 Klein 4B Base LoRA (Replicate)");
   });
 
-  it("removes a redundant Civitai LoRA parenthetical", () => {
+  it("preserves punctuation in an authored display name", () => {
     expect(
       imageModelOptionLabel(
         model({
@@ -86,7 +86,7 @@ describe("imageModelOptionLabel", () => {
           advancedCapabilities: { controls: { loraWeights, loraScale } },
         }),
       ),
-    ).toBe("FLUX.2 klein 4B LoRA (Civitai)");
+    ).toBe("FLUX.2 klein 4B (Civitai LoRA) (Civitai)");
   });
 
   it("does not derive display text from incomplete LoRA bindings", () => {
@@ -107,13 +107,22 @@ describe("imageModelOptionLabel", () => {
     ).toBe("Metadata Only (Replicate)");
   });
 
-  it("removes a raw pinned endpoint from a Qwen LoRA registry label", () => {
+  it("gives unnamed endpoint rows a short name without exposing the provider slug or pin", () => {
+    expect(imageModelOptionLabel(model({ slug: PINNED_QWEN_LORA_SLUG, label: PINNED_QWEN_LORA_SLUG })))
+      .toBe("Qwen 2.1 Lora (Replicate)");
+    expect(imageModelOptionLabel(model({ slug: "prunaai/firered-image-edit-1.1", label: "firered-image-edit-1.1" })))
+      .toBe("FireRed Image Edit 1.1 (Replicate)");
+    expect(imageModelOptionLabel(model({ slug: "artist/sdxl-portrait", label: "artist/sdxl-portrait" })))
+      .toBe("SDXL Portrait (Replicate)");
+  });
+
+  it("uses an explicit description ahead of the stored label", () => {
     expect(
       imageModelOptionLabel(
-        model({
-          slug: PINNED_QWEN_LORA_SLUG,
-          label: `Qwen 2.1 Lora — ${PINNED_QWEN_LORA_SLUG}`,
-        }),
+        {
+          ...model({ slug: PINNED_QWEN_LORA_SLUG, label: "Previous name" }),
+          description: "Qwen 2.1 Lora",
+        },
       ),
     ).toBe("Qwen 2.1 Lora (Replicate)");
   });

@@ -86,7 +86,7 @@ export async function runFinishingPass(row: ImageLabExperimentRow, sink?: Diagno
     return await settleFailed(row, labFailure("source_invalid"), refusal?.message ?? "the source experiment is gone", sink);
   }
 
-  const resolved = await resolvePinnedLabModel(row.modelSlug, "a finishing pass", sink);
+  const resolved = await resolvePinnedLabModel(row.modelSlug, "a finishing pass", sink, { ...row, loraOnly: variant === "lora_only" });
   if (!resolved.ok) {
     return await settleFailed(row, resolved.code, resolved.message, sink);
   }

@@ -29,6 +29,7 @@ export const POST = withOwnerAdmin<Params>(async (_user, req: NextRequest, ctx) 
     if (result.code === "provider_operation_unsupported") {
       return jsonError(IMAGE_MODEL_PROVIDER_OPERATION_UNSUPPORTED, result.message, 400);
     }
+    if (result.code === "profile_unavailable") return jsonError("image_profile.pick_unavailable", result.message, 400);
     if (result.code === "smoke_failed") {
       const detail = result.predictionId ? ` (prediction ${result.predictionId})` : "";
       return jsonError("image_model.smoke_failed", `${result.message}${detail}`, 502);

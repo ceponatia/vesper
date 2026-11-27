@@ -2,15 +2,21 @@ import { createHmac } from "node:crypto";
 import fs from "node:fs/promises";
 import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { WIRO_IMAGE_MODELS, WIRO_SEEDREAM_55_MODELS } from "@vesper/image-system/catalog";
+import { WIRO_SEEDREAM_55_MODELS } from "@vesper/image-system/catalog";
+import type { ImageLabExperiment } from "@vesper/image-system/lab";
 import type { ImageModel } from "@vesper/image-system";
 import { imageGeneratorDiagnosticCode, type ImageGeneratorCreateRunRequest, type ImageGeneratorRun } from "@/contracts/images/image-generator";
 import { imageGeneratorRunOutputsOf } from "@/contracts/images/image-generator-outputs";
+import { catalogWorkflows, type ImageCatalogModel, wiroCatalog } from "@/contracts/images/image-model-catalog";
+import { POST as createLabExperiment } from "@/app/api/admin/self/image-lab/experiments/route";
+import { DELETE as deleteLabExperiment, GET as getLabExperiment } from "@/app/api/admin/self/image-lab/experiments/[experimentId]/route";
+import { PATCH as updateModel } from "@/app/api/admin/self/image-models/[modelId]/route";
 import { GET as catalog } from "@/app/api/admin/self/image-models/route";
 import { GET as file } from "@/app/api/images/[id]/file/route";
+import { imageModelOptionLabel } from "@/lib/image-model-option-label";
 import { imageGeneratorApi } from "@/lib/client/api/image-generator";
 import { runWiroImageModel } from "@/server/ai";
-import { db, imageGeneratorRuns, images } from "@/server/db";
+import { characters, db, imageGeneratorRuns, imageLabExperiments, imageModels, images } from "@/server/db";
 import { absoluteImagePath, createImageAsset, imageMeta, saveOwnedImageBuffer } from "@/server/images";
 import {
   apiRequest,
@@ -120,7 +126,7 @@ function fixtureItems(project: string) {
   ];
 }
 
-function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good") {
+function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good", lane: "generator" | "lab" = "generator") {
   vi.stubEnv("WIRO_API_KEY", KEY);
   vi.stubEnv("WIRO_SECRET", SECRET);
   vi.stubEnv("WIRO_LAYERIZE_ENABLED", undefined);
@@ -168,7 +174,15 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good")
         eq(imageGeneratorRuns.status, "running"),
       )).limit(1);
       submittedRunId = running?.id;
-      receiptBeforePoll.push(imageMeta(imageMeta(running?.meta).wiroTasks)["1"] === TOKEN);
+      if (lane === "lab") {
+        const [lab] = await db().select().from(imageLabExperiments).where(and(
+          eq(imageLabExperiments.ownerId, ownerId), eq(imageLabExperiments.status, "running"),
+        )).limit(1);
+        submittedRunId = lab?.id;
+        receiptBeforePoll.push(imageMeta(lab?.meta).wiroTask === TOKEN);
+      } else {
+        receiptBeforePoll.push(imageMeta(imageMeta(running?.meta).wiroTasks)["1"] === TOKEN);
+      }
       const image = { url: OUTPUT_URL, contenttype: "image/png" };
       return Response.json({
         ...accepted,
@@ -181,7 +195,9 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good")
       });
     }
     expect(url.pathname).toBe("/v1/Task/InputOutputDelete");
-    const settled = submittedRunId === undefined ? undefined : await storedRun(submittedRunId);
+    const settled = submittedRunId === undefined ? undefined : lane === "lab"
+      ? (await db().select().from(imageLabExperiments).where(eq(imageLabExperiments.id, submittedRunId)).limit(1))[0]
+      : await storedRun(submittedRunId);
     const imageId = settled?.resultImageId;
     const readable = settled?.status === "succeeded" && typeof imageId === "string"
       ? (await viewImage(imageId)).ok
@@ -231,7 +247,85 @@ async function readLocalImage(id: string): Promise<ArrayBuffer> {
   return response.arrayBuffer();
 }
 
-describe.skipIf(!ready)("Wiro through the Image Generator API", () => {
+describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
+  it.each(["good", "invalid"] as const)("applies the shared switch and handles a %s Lab import", async (output) => {
+    const provider = fakeWiro(await testPngBuffer(), output, "lab");
+    provider.allowDeletion();
+    const labUrl = "/api/admin/self/image-lab/experiments";
+    const setEnabled = (enabled: boolean) => updateModel(apiRequest(`${CATALOG}/${encodeURIComponent(MODEL.slug)}`, {
+      method: "PATCH", body: { enabled },
+    }), routeCtx({ modelId: MODEL.slug }));
+    const [character] = await db().insert(characters).values({ name: "Synthetic comparison subject", ownerId })
+      .returning({ id: characters.id });
+    if (!character) throw new Error("Could not create the comparison subject");
+    const portrait = await createImageAsset({ ownerId, kind: "avatar", entityKind: "character", entityId: character.id });
+    expect((await saveOwnedImageBuffer(portrait.id, ownerId, await testPngBuffer()))?.status).toBe("ready");
+    await db().update(characters).set({ avatarImageId: portrait.id, acceptedAvatarImageId: portrait.id })
+      .where(eq(characters.id, character.id));
+
+    const createComparison = () => createLabExperiment(apiRequest(labUrl, {
+      body: { kind: "baseline_portrait", characterId: character.id, comparisonModelSlug: MODEL.slug, instruction: PROMPT },
+    }), routeCtx());
+    try {
+      await expectJson(await setEnabled(false), 200);
+      const { models } = await expectJson<{ models: ImageCatalogModel[] }>(await catalog(apiRequest(CATALOG), routeCtx()), 200);
+      expect(models.find(({ slug }) => slug === MODEL.slug)).toMatchObject({
+        enabled: false,
+        workflows: { generator: "Disabled in Image Models", labComparison: "Disabled in Image Models" },
+      });
+      await expectJson(await createComparison(), 400);
+      await expectJson(await createRun(apiRequest(RUNS, { body: { modelId: MODEL.slug, prompt: PROMPT } }), routeCtx()), 400);
+      expect(provider.calls.submissions).toBe(0);
+      await expectJson(await setEnabled(true), 200);
+      const enabled = await expectJson<{ models: ImageCatalogModel[] }>(await catalog(apiRequest(CATALOG), routeCtx()), 200);
+      const endpoint = enabled.models.find(({ slug }) => slug === MODEL.slug);
+      if (!endpoint) throw new Error("The Wiro endpoint is absent from the admin catalog");
+      expect(endpoint.id).toBe(MODEL.slug);
+      expect(imageModelOptionLabel(endpoint)).toBe(`${endpoint.description} (Wiro)`);
+      expect(endpoint.workflows).toMatchObject({
+        generator: null, labComparison: null, pinnedLab: "Requires an immutable provider revision",
+        portrait: expect.any(String), scene: expect.any(String),
+      });
+      const labDetail = async (experimentId: string) => expectJson<{ experiment: ImageLabExperiment }>(
+        await getLabExperiment(apiRequest(`${labUrl}/${experimentId}`), routeCtx({ experimentId })), 200,
+      );
+      if (output === "good") {
+        const pinned = await expectJson<{ experiment: ImageLabExperiment }>(await createLabExperiment(apiRequest(labUrl, {
+          body: { kind: "control_probe", modelSlug: MODEL.slug, inputs: [{ position: 1, role: "pose", imageId: referenceId }] },
+        }), routeCtx()), 201);
+        await vi.waitFor(async () => {
+          expect((await labDetail(pinned.experiment.id)).experiment.failureCode).toBe("image_lab.version_unpinned");
+        }, { timeout: 10_000 });
+        expect(provider.calls.submissions).toBe(0);
+      }
+      const { experiment } = await expectJson<{ experiment: ImageLabExperiment }>(await createComparison(), 201);
+      const status = output === "good" ? "succeeded" : "failed";
+      await vi.waitFor(async () => expect((await labDetail(experiment.id)).experiment.status).toBe(status), { timeout: 10_000 });
+      const body = await labDetail(experiment.id);
+      expect(body.experiment).toMatchObject({
+        status, modelSlug: MODEL.slug, comparisonModelSlug: MODEL.slug,
+        requestedVersionId: null, executedVersionId: null,
+      });
+      expect(JSON.stringify(body)).not.toContain(TOKEN);
+      expect(provider.receiptBeforePoll).toEqual([true]);
+      if (output === "good") {
+        await vi.waitFor(() => expect(provider.readableBeforeDeletion).toEqual([true]), { timeout: 10_000 });
+      } else {
+        const [failed] = await db().select().from(imageLabExperiments).where(eq(imageLabExperiments.id, experiment.id));
+        expect(imageMeta(failed?.meta).wiroTask).toBe(TOKEN);
+        await expectJson(await deleteLabExperiment(apiRequest(`${labUrl}/${experiment.id}`, { method: "DELETE" }),
+          routeCtx({ experimentId: experiment.id })), 409);
+      }
+      expect(provider.calls).toEqual({ submissions: 1, polls: 1, downloads: 1, deletions: output === "good" ? 1 : 0 });
+      const submission = provider.submissions[0];
+      expect(submission?.path).toBe(`/v1/Run/${MODEL.slug.slice("wiro/".length)}`);
+      if (!(submission?.body instanceof FormData)) throw new Error("Expected a reference edit");
+      expect(submission.body.getAll("inputImage")).toHaveLength(1);
+    } finally {
+      await db().delete(imageModels).where(eq(imageModels.slug, MODEL.slug));
+    }
+  }, 20_000);
+
   it("keeps the receipt failure and reconciliation guidance when Wiro already created the task", async () => {
     const provider = fakeWiro(await testPngBuffer());
     receiptWrite.failNext = true;
@@ -255,17 +349,19 @@ describe.skipIf(!ready)("Wiro through the Image Generator API", () => {
     expect(provider.calls).toEqual({ submissions: 1, polls: 0, downloads: 0, deletions: 0 });
   }, 20_000);
 
-  it("offers the Wiro models only in the bench and retries deletion without losing saved pixels", async () => {
+  it("reports all Wiro endpoints in Settings and retries Generator cleanup without losing saved pixels", async () => {
     const dimensions = { width: 16, height: 12 };
     const provider = fakeWiro(await testPngBuffer(dimensions.width, dimensions.height));
-    const ordinary = await expectJson<{ models: ImageModel[] }>(await catalog(apiRequest(CATALOG), routeCtx()), 200);
-    expect(ordinary.models.every(({ slug }) => !slug.startsWith("wiro/"))).toBe(true);
+    const ordinary = await expectJson<{ models: ImageCatalogModel[] }>(await catalog(apiRequest(CATALOG), routeCtx()), 200);
+    expect(ordinary.models.filter(({ slug }) => slug.startsWith("wiro/")).map(({ slug, description, workflows }) => ({
+      slug, description, workflows: Object.keys(workflows),
+    }))).toEqual(wiroCatalog.map(({ slug, description }) => ({ slug, description, workflows: Object.keys(catalogWorkflows) })));
     const bench = await expectJson<{ models: ImageModel[]; layerizeAvailable: boolean }>(
       await catalog(apiRequest(CATALOG, { query: { surface: "imageGenerator" } }), routeCtx()), 200,
     );
     expect(bench.layerizeAvailable).toBe(false);
     expect(bench.models.filter(({ slug }) => slug.startsWith("wiro/")).map(({ label }) => label))
-      .toEqual(WIRO_IMAGE_MODELS.map(({ label }) => label));
+      .toEqual(wiroCatalog.map(({ description }) => description));
 
     const id = await startRun();
     await vi.waitFor(() => expect(provider.calls.deletions).toBe(1), { timeout: 10_000 });

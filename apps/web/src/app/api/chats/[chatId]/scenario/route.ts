@@ -1,3 +1,4 @@
+import { resolveImageProfileForTask } from "@/server/images/model-profiles";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import {
@@ -61,6 +62,10 @@ export const PATCH = withOwnedChat<Params, OwnedChat>(
     if (busy) return busy;
     const body = await readBody(req, patchSchema);
     if (!body.ok) return body.response;
+    const sceneModel = body.value.sceneModel;
+    if (sceneModel && sceneModel !== "reference" && !(await resolveImageProfileForTask("scene", sceneModel))) {
+      return jsonError("image_profile.pick_unavailable", "The selected scene image model is unavailable. Choose an enabled profile.", 400);
+    }
     if (
       body.value.calendarStart !== undefined &&
       isSimRoutedAuthority(await readChatEngineAuthority(chatId))

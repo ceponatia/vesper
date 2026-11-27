@@ -3,8 +3,8 @@ import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { imageRenderRejection, jsonError, jsonOk, readBody, withOwnedChat } from "@/server/api";
 import { db, images } from "@/server/db";
-import { isSimRoutedAuthority, readChatEngineAuthority } from "@/server/engine";
-import { imageOutputRecoverable, loadSceneReferences } from "@/server/images";
+import { isSimRoutedAuthority, loadChatScenario, readChatEngineAuthority } from "@/server/engine";
+import { imageOutputRecoverable, loadSceneReferences, resolveImageProfileForTask } from "@/server/images";
 import { loadOwnedChat, type OwnedChat } from "../../owned";
 import { hasLiveChatSceneJob, queueChatScene } from "./queue";
 
@@ -96,6 +96,10 @@ export const POST = withOwnedChat<Params, OwnedChat>(
       );
     }
 
+    const stored = (await loadChatScenario(chatId))?.sceneModel;
+    if (stored && stored !== "reference" && !(await resolveImageProfileForTask("scene", stored))) {
+      return jsonError("image_profile.pick_unavailable", "The saved scene image model is unavailable. Choose an enabled profile or Task default.", 409);
+    }
     const blocked = await imageRenderRejection(user, req);
     if (blocked) return blocked;
 

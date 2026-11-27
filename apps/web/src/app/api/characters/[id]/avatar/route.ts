@@ -1,3 +1,4 @@
+import { resolveImageProfileForTask } from "@/server/images/model-profiles";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
@@ -69,6 +70,9 @@ export const POST = withAuthorizedResource<Params, NonNullable<Awaited<ReturnTyp
     const { id } = await ctx.params;
     const body = await readBody(req, avatarBodySchema);
     if (!body.ok) return body.response;
+    if (body.value.modelId && !(await resolveImageProfileForTask("portrait", body.value.modelId))) {
+      return jsonError("image_profile.pick_unavailable", "The selected image model is unavailable. Choose an enabled profile.", 400);
+    }
     // A replay is one render by definition — two candidates asking to reuse
     // the same settings would just be the same frame twice, never "two
     // options to choose from".

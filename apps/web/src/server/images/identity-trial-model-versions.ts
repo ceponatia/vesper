@@ -1,11 +1,12 @@
 import { eq } from "drizzle-orm";
 import type { ImageModel, ImageModelProfile } from "@vesper/image-system";
-import { pinnedImageModelVersion } from "@vesper/image-system/catalog";
+import { imageModelProvider, pinnedImageModelVersion } from "@vesper/image-system/catalog";
 import type { ProbeResult } from "@vesper/image-system/server/replicate";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { replicateClient } from "../ai";
 import { db, imageModels } from "../db";
 import { loadImageModelProfiles } from "./model-profiles";
+import { modelAvailabilityProblem } from "./image-model-catalog";
 import { loadImageModels } from "./models";
 
 /**
@@ -115,7 +116,7 @@ export function identityTrialModelsNeedingProbe(
   const modelIds = new Set(
     profiles.filter((profile) => requested.has(profile.id)).map((profile) => profile.imageModelId),
   );
-  return models.filter((model) => modelIds.has(model.id) && pinnedImageModelVersion(model) === null);
+  return models.filter((model) => modelIds.has(model.id) && !modelAvailabilityProblem(model) && imageModelProvider(model.slug) === "replicate" && pinnedImageModelVersion(model) === null);
 }
 
 /**

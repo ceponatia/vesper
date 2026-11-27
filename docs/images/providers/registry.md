@@ -1,15 +1,11 @@
 # The model registry
 
-A row in `image_models` is what the render path needs to call one provider model. Per-model
-API reference lives in [../../image-models/README.md](../../image-models/README.md); the row is
-the runtime truth.
+The Vesper image catalog joins registered `image_models` rows with source-managed Wiro endpoints. Each entry represents one exact provider endpoint. Per-model API evidence lives in the [model reference](../../image-models/README.md).
 
 ## Browse and configure models
 
 The admin [Image models page](../../ui/pages.md) opens to a searchable catalog. The task filter
-uses enabled profiles. Each row identifies the provider, enabled profile count, and any task
-defaults. Open a model to manage its **Overview**, **Profiles**, and **Version**. The **LoRA
-Library** is a separate tab on the same page.
+uses enabled profiles. The list shows the provider, exact endpoint, availability, compatible workflows, and task defaults. Open an endpoint for workflow-specific availability reasons, **Profiles**, and **Version** where supported. The **LoRA Library** is a tab on the same page.
 
 Use **Add Replicate model** to register an endpoint, then add a task profile from its model
 detail. In **Version**, refreshing the current schema reads the registered endpoint and pin.
@@ -36,20 +32,31 @@ version card shows "capabilities changed at".
 
 ## Admin tool availability
 
-Each model has independent **Image Generator** and **Image Lab** switches in Image models.
-Models already in the registry start enabled for both tools. When registering a model in the
-admin form, select the tools that should offer it.
+In **Settings → Image Models**, open an endpoint and toggle **Enabled in Image Models**.
+The switch applies across the compatible workflows. Existing workflow switches and
+profile eligibility still govern which operations each endpoint can perform. A model
+may require references, structural controls, an active task profile, or a pinned revision.
+Provider connection and schema availability can also exclude it from selection.
 
-A disabled model is unavailable for new executions in that tool. Saved runs and experiments keep
-their recorded model and version. Task profiles continue to control player-facing use.
+The catalog and server admission use the same workflow rules. Task defaults stay on
+their existing profile rows. Saved selections retain their original IDs and display an
+unavailable choice when it can no longer run. Saved runs keep their exact endpoint
+and provider revision. Changing availability submits no render.
+
+Wiro endpoint identities remain visible in Settings when signed Tool Detail is
+unavailable. A matching response supplies capabilities for the owner-only Generator
+and [Lab portrait comparison](../../image-lab/baseline-portrait.md#portrait-comparison).
+Layer extraction has its own action in the Generator.
 
 ## Model picker labels
 
-The Image Generator displays model labels as `Name (Provider)`. The shared
-`lib/image-model-option-label.ts` formatter uses the curated name when available and resolves the
-provider from the endpoint identity. Saved runs without a registered model use a readable name
-derived from the endpoint. Version pins stay in the model record and run provenance. The
-Replicate Qwen 2.1 LoRA endpoint displays as `Qwen 2.1 Lora (Replicate)`.
+The app's `apps/web/src/contracts/images/image-model-catalog.ts` supplies the short
+`description` for each source entry. Edit that field to change the display name.
+Registered rows can also carry an owner-edited **Display name** in Settings, which
+takes precedence over a seeded description. Rows that only have a raw endpoint
+slug get a readable short name until the owner supplies one. The provider is shown separately in
+Settings and alongside the name in pickers. Endpoint IDs, profile IDs, and revision
+pins remain the keys for saved configuration and run history.
 
 ## Capabilities are probed, not typed by hand
 

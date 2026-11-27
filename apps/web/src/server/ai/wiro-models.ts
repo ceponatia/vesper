@@ -2,9 +2,9 @@ import { z } from "zod";
 import { imageModelSchema, type ImageModel } from "@vesper/image-system";
 import {
   type ImageProviderInputDescriptor,
-  WIRO_IMAGE_MODELS,
   type WIRO_SEEDREAM_55_MODELS,
 } from "@vesper/image-system/catalog";
+import { wiroCatalog } from "@/contracts/images/image-model-catalog";
 import { log } from "@/server/log";
 import { hasWiro, wiroPost } from "./wiro";
 
@@ -33,7 +33,7 @@ const toolDetail = z.object({
   })).length(1),
 });
 
-type WiroModel = (typeof WIRO_IMAGE_MODELS)[number];
+type WiroModel = (typeof wiroCatalog)[number];
 type Seedream55Model = (typeof WIRO_SEEDREAM_55_MODELS)[number];
 type DetailItem = z.infer<typeof detailItem>;
 
@@ -182,7 +182,7 @@ export function wiroModelFromDetail(entry: WiroModel, payload: unknown): ImageMo
   return imageModelSchema.parse({
     id: entry.slug,
     slug: entry.slug,
-    label: entry.label,
+    label: entry.description,
     canGenerate: !required(reference),
     canEdit: true,
     referenceField: "inputImage",
@@ -199,12 +199,12 @@ export function wiroModelFromDetail(entry: WiroModel, payload: unknown): ImageMo
 const CATALOG_CACHE_MS = 5 * 60_000;
 let catalog: { expires: number; pending: Promise<ImageModel[]> } | undefined;
 
-export async function loadWiroGeneratorModels(): Promise<ImageModel[]> {
+export async function loadWiroModels(): Promise<ImageModel[]> {
   if (!hasWiro()) return [];
   if (catalog && catalog.expires > Date.now()) return catalog.pending;
-  const pending = Promise.all(WIRO_IMAGE_MODELS.map(async (entry) => {
+  const pending = Promise.all(wiroCatalog.map(async (entry) => {
     const [, slugowner, slugproject] = entry.slug.split("/");
-    const detail = await wiroPost("/Tool/Detail", { slugowner, slugproject });
+    const detail = await wiroPost("/Tool/Detail", { slugowner, slugproject }).catch(() => null);
     const model = wiroModelFromDetail(entry, detail);
     if (!model) log.warn("images", "Wiro model schema unavailable or unsupported", { model: entry.slug });
     return model;

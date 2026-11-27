@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   emptyImageLabSettings,
@@ -18,6 +18,7 @@ import {
   isImageLabVerdictForKind,
   isImageLabVerdictKind,
 } from "@vesper/image-system/lab";
+import type { AppImageLabExperiment } from "@/contracts/images/image-lab-comparison";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import {
   characterProfileSchema,
@@ -27,6 +28,7 @@ import {
 import { parseOr, parseOrNull } from "@/lib/parse";
 import { characters, chatParticipants, db, imageLabExperiments } from "../db";
 import { deleteOwnedImage } from "./asset-deletion";
+import { cleanImportedLabWiroTask, labComparisonSlug, labWiroReceipt } from "./image-lab-wiro";
 import { imageMeta } from "./asset-storage";
 
 /**
@@ -162,7 +164,7 @@ const EXPERIMENT_LIST_LIMIT = 50;
  * its route and the owner id would be a fact the client already knows travelling
  * where it can only leak.
  */
-export function toWireExperiment(row: ImageLabExperimentRow, sink?: DiagnosticSink): ImageLabExperiment {
+export function toWireExperiment(row: ImageLabExperimentRow, sink?: DiagnosticSink): AppImageLabExperiment {
   return {
     id: row.id,
     kind: row.kind,
@@ -170,6 +172,7 @@ export function toWireExperiment(row: ImageLabExperimentRow, sink?: DiagnosticSi
     characterId: row.characterId,
     chatId: row.chatId,
     modelSlug: row.modelSlug,
+    comparisonModelSlug: labComparisonSlug(row),
     requestedVersionId: row.requestedVersionId,
     executedVersionId: row.executedVersionId,
     profileId: row.profileId,
@@ -248,7 +251,7 @@ const sourceExperimentIdSchema = z.string().min(1);
  *
  * It lives there rather than in a column because the row already had a bag for
  * per-experiment facts and Stage 3 wanted no migration — but that put one
- * requirement on the runner, which {@link labMeta} carries: this key is written
+ * requirement on the runner, which the settlement merge preserves: this key is written
  * at CREATE and every later write to the bag has to preserve it, or the pointer
  * would survive exactly until the run that used it settled.
  */
@@ -309,21 +312,6 @@ export function finishingPassVariant(row: ImageLabExperimentRow, sink?: Diagnost
   return storedFinishingVariant(row, sink) ?? "identity";
 }
 
-/**
- * One meta write, over whatever the bag already held.
- *
- * Every settle in this module writes `meta` as a whole value, so an assignment
- * would silently drop the create-time keys — which was harmless while the bag
- * held nothing but the settle's own record, and is not harmless now that a
- * finishing pass's `sourceExperimentId` rides in it. Merging costs nothing for
- * the kinds that write no create-time meta (their stored bag is `{}`) and keeps
- * the pointer readable after the row settles, which is when the detail screen
- * asks for it.
- */
-export function labMeta(row: ImageLabExperimentRow, written: Record<string, unknown>): Record<string, unknown> {
-  return { ...imageMeta(row.meta), ...written };
-}
-
 /** One experiment, matched on `(id, owner)` — the authorization root. */
 export async function ownedExperiment(experimentId: string, ownerId: string): Promise<ImageLabExperimentRow | null> {
   const [row] = await db()
@@ -335,7 +323,7 @@ export async function ownedExperiment(experimentId: string, ownerId: string): Pr
 }
 
 /** This admin's experiments, newest first. */
-export async function listImageLabExperiments(ownerId: string, sink?: DiagnosticSink): Promise<ImageLabExperiment[]> {
+export async function listImageLabExperiments(ownerId: string, sink?: DiagnosticSink): Promise<AppImageLabExperiment[]> {
   const rows = await db()
     .select()
     .from(imageLabExperiments)
@@ -353,7 +341,7 @@ export async function getImageLabExperimentDetail(
   experimentId: string,
   ownerId: string,
   sink?: DiagnosticSink,
-): Promise<ImageLabExperiment | null> {
+): Promise<AppImageLabExperiment | null> {
   const row = await ownedExperiment(experimentId, ownerId);
   return row ? toWireExperiment(row, sink) : null;
 }
@@ -466,6 +454,7 @@ export async function recordImageLabVerdict(
 export interface DeleteImageLabExperimentResult {
   deleted: boolean;
   outputImagesRemoved: number;
+  held?: boolean;
 }
 
 /**
@@ -493,6 +482,21 @@ export async function deleteImageLabExperiment(
 ): Promise<DeleteImageLabExperimentResult> {
   const row = await ownedExperiment(experimentId, ownerId);
   if (!row) return { deleted: false, outputImagesRemoved: 0 };
+
+  if (labComparisonSlug(row) || imageMeta(row.meta).wiroTask !== undefined) {
+    if (row.status === "running" || !(await cleanImportedLabWiroTask(row))) {
+      return { deleted: false, outputImagesRemoved: 0, held: true };
+    }
+    if (row.status === "pending") {
+      // A pending comparison has no output. Fence its deletion against the
+      // runner's claim so a paid task cannot lose its receipt destination.
+      const [deleted] = await db().delete(imageLabExperiments)
+        .where(and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId),
+          eq(imageLabExperiments.status, "pending"), sql`${labWiroReceipt} IS NULL`))
+        .returning({ id: imageLabExperiments.id });
+      return { deleted: deleted !== undefined, outputImagesRemoved: 0, held: deleted === undefined };
+    }
+  }
 
   const outputRemoved =
     row.resultImageId === null ? false : await deleteOwnedImage(row.resultImageId, ownerId, { kind: "lab_output" });

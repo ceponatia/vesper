@@ -17,6 +17,7 @@ import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { replicateClient } from "../ai";
 import { db, imageModels } from "../db";
 import { imageModelReprobeFields } from "./identity-trial-model-versions";
+import { profileWorkflowProblem } from "./image-model-catalog";
 import { loadImageModelProfileById, loadImageModelProfiles } from "./model-profiles";
 import { loadImageModel } from "./models";
 import { renderImageIntent, type RenderImageIntentResult } from "./render-intent";
@@ -179,7 +180,7 @@ export type SmokeTestCandidateResult =
     }
   | {
       ok: false;
-      code: "not_found" | "profile_not_found" | "smoke_failed" | "provider_operation_unsupported";
+      code: "not_found" | "profile_not_found" | "profile_unavailable" | "smoke_failed" | "provider_operation_unsupported";
       message: string;
       predictionId?: string;
       durationMs?: number;
@@ -244,6 +245,9 @@ export async function smokeTestCandidate(
   if (!profile || profile.imageModelId !== modelId) {
     return { ok: false, code: "profile_not_found", message: "image model profile not found" };
   }
+
+  const problem = profileWorkflowProblem(model, profile, "versionSmoke");
+  if (problem) return { ok: false, code: "profile_unavailable", message: problem };
 
   const intent: ImageRenderIntent = {
     profile: { profile, model },

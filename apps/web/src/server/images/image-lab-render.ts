@@ -1,6 +1,5 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
-  baseImageModelSlug,
   IMAGE_TARGET_ASPECT,
   pinnedImageModelVersion,
   profileEligibility,
@@ -29,6 +28,7 @@ import type {
   ImageRenderControls,
   ImageRenderReference,
 } from "@vesper/image-system";
+import { pinnedLabOperationProblem } from "@/contracts/images/pinned-lab-eligibility";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { parseOrNull } from "@/lib/parse";
 import { classifyImageFailure } from "../ai";
@@ -39,13 +39,13 @@ import { ownedImageRow } from "./owned-image-reads";
 import { resolveImageLoraForRender } from "./image-loras";
 import { previewLabImage, runPinnedEvaluationImage, runPreparedLabImage } from "./evaluation-image-system";
 import { benchExecutionPolicy } from "./model-adapters";
-import { loadImageModels, type RenderWithModelResult } from "./models";
+import type { RenderWithModelResult } from "./models";
+import { benchWorkflowProblem, findPinnedLabModel, loadImageCatalog } from "./image-model-catalog";
 import {
   type ImageLabExperimentRow,
   type ImageLabProviderOutcome,
   type ImageLabRunPayload,
   LAB_PROFILE_UNAVAILABLE,
-  labMeta,
 } from "./image-lab-store";
 
 /**
@@ -86,7 +86,7 @@ export type ImageLabRenderRequest =
       aspect: string | null;
       versionId: string;
     }
-  | { mode: "intent"; prepared: PreparedImageRender };
+  | { mode: "intent"; prepared: PreparedImageRender; recordWiroTask?: (token: string) => Promise<boolean> };
 
 export type ImageLabRenderer = (request: ImageLabRenderRequest, sink?: DiagnosticSink) => Promise<RenderWithModelResult>;
 
@@ -103,7 +103,7 @@ export function setImageLabRendererForTesting(renderer: ImageLabRenderer | null)
 
 /** Execute one approved lab request through the matching image-system path. */
 function runRealLabRender(request: ImageLabRenderRequest, sink?: DiagnosticSink): Promise<RenderWithModelResult> {
-  if (request.mode === "intent") return runPreparedLabImage(request.prepared, sink);
+  if (request.mode === "intent") return runPreparedLabImage(request.prepared, sink, request.recordWiroTask);
 
   const { runId, model, versionId, ...payload } = request;
   return runPinnedEvaluationImage({ runId, model, versionId, operation: "edit", payload }, sink);
@@ -158,7 +158,7 @@ export async function settleFailed(
       status: "failed",
       failureCode,
       finishedAt: new Date(),
-      meta: labMeta(row, { error: message.slice(0, 2000), ...extras.meta }),
+      meta: sql`${imageLabExperiments.meta} || ${JSON.stringify({ error: message.slice(0, 2000), ...extras.meta })}::jsonb`,
     })
     .where(and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId)));
   return { experimentId: row.id, status: "failed", failureCode, providerOutcome: extras.providerOutcome ?? null };
@@ -550,7 +550,7 @@ export async function storeLabRender(
       // neither keep exactly the meta they had. Merged, never assigned, so a
       // create-time key survives its own run.
       ...(input.outcome || "providerAttempts" in attemptsMeta
-        ? { meta: labMeta(row, { ...(input.outcome ? { outcome: input.outcome } : {}), ...attemptsMeta }) }
+        ? { meta: sql`${imageLabExperiments.meta} || ${JSON.stringify({ ...(input.outcome ? { outcome: input.outcome } : {}), ...attemptsMeta })}::jsonb` }
         : {}),
       resultImageId: saved.id,
       status: "succeeded",
@@ -605,16 +605,9 @@ export async function resolvePinnedLabModel(
   slug: string,
   subject: string,
   sink?: DiagnosticSink,
+  operation?: Parameters<typeof pinnedLabOperationProblem>[1],
 ): Promise<PinnedLabModelResult> {
-  const models = await loadImageModels(sink);
-  const exact = models.find((candidate) => candidate.slug === slug);
-  // Preserve the resolver's established exact-then-first-base choice. A
-  // disabled match is refused below, never skipped in favour of different
-  // weights that happen to share its base slug.
-  const model =
-    exact ??
-    models.find((candidate) => baseImageModelSlug(candidate.slug) === baseImageModelSlug(slug)) ??
-    null;
+  const model = findPinnedLabModel(await loadImageCatalog(sink, false), slug);
   if (!model) {
     return {
       ok: false,
@@ -622,11 +615,12 @@ export async function resolvePinnedLabModel(
       message: `no registered image model matches ${slug}`,
     };
   }
-  if (!model.forImageLab) {
+  const problem = benchWorkflowProblem(model, "pinnedLab");
+  if (problem && (model.enabled === false || !model.forImageLab)) {
     return {
       ok: false,
       code: LAB_PROFILE_UNAVAILABLE,
-      message: `${model.slug} is disabled for Image Lab`,
+      message: `${model.slug} is unavailable for Image Lab. ${problem}`,
     };
   }
   const versionId = pinnedImageModelVersion(model);
@@ -637,6 +631,9 @@ export async function resolvePinnedLabModel(
       message: `${model.slug} has no exact provider version to pin; ${subject} cannot run against a floating latest`,
     };
   }
+  if (problem) return { ok: false, code: LAB_PROFILE_UNAVAILABLE, message: problem };
+  const incompatible = operation && pinnedLabOperationProblem(model, operation);
+  if (incompatible) return { ok: false, code: labFailure("capacity_exceeded"), message: incompatible };
   return { ok: true, model, versionId };
 }
 

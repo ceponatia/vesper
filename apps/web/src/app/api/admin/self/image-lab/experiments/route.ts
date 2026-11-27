@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { imageLabCreateExperimentRequestSchema } from "@vesper/image-system/lab";
+import { imageLabCreateRequestSchema } from "@/contracts/images/image-lab-comparison";
 import {
   imageRenderRejection,
   jobCapRejection,
@@ -49,7 +49,7 @@ export const GET = withOwnerAdmin(async (user) => jsonOk({ experiments: await li
  * about a probe refused before it ever called one.
  */
 export const POST = withOwnerAdmin(async (user, req: NextRequest) => {
-  const body = await readBody(req, imageLabCreateExperimentRequestSchema);
+  const body = await readBody(req, imageLabCreateRequestSchema);
   if (!body.ok) return body.response;
 
   // `outputKind`: experiment renders write hidden `lab_output` rows, excluded

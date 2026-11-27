@@ -17,4 +17,4 @@ export * from "./civitai-runtime";
 export * from "./civitai-qwen21-runtime";
 export * from "./image-providers";
 export { hasWiro, isWiroLayerizeAvailable, deleteWiroTaskFiles, isWiroTaskTerminal, runWiroImageModel, wiroInputProblem } from "./wiro";
-export { loadWiroGeneratorModels } from "./wiro-models";
+export { loadWiroModels } from "./wiro-models";

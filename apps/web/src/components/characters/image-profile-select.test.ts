@@ -27,12 +27,16 @@ describe("image profile selection disclosure", () => {
     });
   });
 
-  it("shows an unavailable saved pick as an honest default substitution", () => {
+  it("keeps an unavailable saved pick selected without substituting a default", () => {
     expect(resolveProfileSelection("deleted-profile", profiles)).toMatchObject({
-      displayedId: "",
-      profile: { id: "profile-default" },
+      displayedId: "deleted-profile",
+      profile: null,
       substituted: true,
     });
+  });
+
+  it("treats the stored reference sentinel as an implicit default", () => {
+    expect(resolveProfileSelection("reference", profiles).profile?.id).toBe("profile-default");
   });
 
   it("maps a legacy model id to that model's offered profile", () => {

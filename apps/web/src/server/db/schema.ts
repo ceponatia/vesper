@@ -1748,6 +1748,7 @@ export const imageModels = pgTable(
      * contract parses `{}` into an inert set where no optional control is sent.
      */
     advancedCapabilities: jsonb("advanced_capabilities").notNull().default({}),
+    enabled: boolean("enabled").notNull().default(true),
     forPortrait: boolean("for_portrait").notNull().default(false),
     forVariant: boolean("for_variant").notNull().default(false),
     forScene: boolean("for_scene").notNull().default(false),

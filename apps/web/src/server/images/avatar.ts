@@ -268,8 +268,7 @@ function avatarProgramPrecondition(
  * prompt at all.
  *
  * The profile is resolved BEFORE the pipeline reserves a row so the row's meta
- * can record which model produced it. A pick that is no longer offered degrades
- * to the portrait task's default rather than failing (owner ruling 5).
+ * can record which model produced it. An unavailable explicit pick refuses the render.
  *
  * The cut's `meta.visualState` provenance is attached at RESERVE time, beside
  * `style`/`model`/`demo`: a thrown produce carries no meta, and the visual

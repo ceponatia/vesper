@@ -1114,6 +1114,13 @@
       "when": 1795547760990,
       "tag": "0158_admin-image-model-surfaces",
       "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1795756892578,
+      "tag": "0159_image_model_enabled",
+      "breakpoints": true
     }
   ]
 }

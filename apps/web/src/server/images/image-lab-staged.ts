@@ -230,7 +230,7 @@ export async function runStagedScene(row: ImageLabExperimentRow, sink?: Diagnost
     );
   }
 
-  const resolved = await resolvePinnedLabModel(row.modelSlug, "a staged scene", sink);
+  const resolved = await resolvePinnedLabModel(row.modelSlug, "a staged scene", sink, row);
   if (!resolved.ok) {
     return await settleFailed(row, resolved.code, resolved.message, sink);
   }

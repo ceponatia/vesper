@@ -10,7 +10,7 @@ The selectable image-model catalog is **DATA in `image_models`**, while the row'
   the `civitai/qwen-image-2.1` lane, whose
   [model contract](../../image-models/models/civitai-qwen-image-2-1.md) covers
   the `variant` and `scene` task defaults.
-- **Wiro** offers signed, optional models in the owner-admin [Image Generator](../../image-generator/runs.md#wiro-runs).
+- **Wiro** offers signed models for the owner-admin [Image Generator](../../image-generator/runs.md#wiro-runs) and [Lab portrait comparison](../../image-lab/baseline-portrait.md#portrait-comparison).
 - Venice remains removed — no `VENICE_*` env, `server/ai/venice.ts`, or `venice_*` provider ids.
 
 The model list is managed from the admin-only `/settings/image-models` page. Provider routing is below the render-intent seam, so Character Studio, scene rendering and the Admin Image Generator resolve profiles/models the same way regardless of which transport ultimately runs them.
@@ -37,7 +37,7 @@ Each selected provider requires its own configured credential.
 | Doc                                    | What it covers                                                                 |
 | -------------------------------------- | ------------------------------------------------------------------------------ |
 | [registry.md](registry.md)             | The model row, what is probed/reviewed, and provider/version provenance        |
-| [profiles.md](profiles.md)             | Task profiles, the seeded set, the resolution degrade, and eligibility         |
+| [profiles.md](profiles.md)             | Task profiles, the seeded set, selection, defaults, and eligibility         |
 | [loras.md](loras.md)                   | The curated LoRA library and identity-LoRA training bindings                   |
 | [render-intents.md](render-intents.md) | Describing a render as an intent: reference planning, control routing, seeds   |
 | [shape.md](shape.md)                   | Per-render aspect negotiation, resolution tiers, and cropping                  |

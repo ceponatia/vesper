@@ -1,0 +1,180 @@
+import { imageModelSchema, type ImageModel, type ImageModelProfile, type ImageProfileTask, type ResolvedImageProfile } from "@vesper/image-system";
+import { activeImagePromptBinding } from "@vesper/image-system/authoring";
+import { baseImageModelSlug, imageModelProvider, imageProfileOffered, pinnedImageModelVersion, profileEligibility, referenceCapacity } from "@vesper/image-system/catalog";
+import { catalogDescription, catalogWorkflows, type ImageCatalogModel, wiroCatalog } from "@/contracts/images/image-model-catalog";
+import type { DiagnosticSink } from "@/contracts/diagnostics";
+import { hasImageProviderForModel, hasWiro, loadWiroModels, wiroInputProblem } from "../ai";
+import { previewWiroInput } from "../ai/wiro";
+import { resolveFaceRepairMethod } from "./face-repair";
+import "./character-prompt-program"; // Registers the app’s reviewed prompt bindings.
+import { loadImageModels } from "./models";
+
+type Workflow = keyof typeof catalogWorkflows;
+type CatalogEndpoint = Omit<ImageCatalogModel, "workflows">;
+
+export function modelAvailabilityProblem(model: ImageModel & { enabled?: boolean; unavailable?: string | null }): string | null {
+  if (model.enabled === false) return "Disabled in Image Models";
+  const provider = imageModelProvider(model.slug);
+  if (provider === "fal") return "Provider retired";
+  if (model.unavailable) return model.unavailable;
+  // Wiro readiness includes its signed schema. Other transports support the
+  // application's synthetic mode without real provider credentials.
+  if (provider !== "wiro" && process.env.AI_FAKE !== "1" && !hasImageProviderForModel(model)) return "Provider is not configured";
+  return null;
+}
+
+export function profileWorkflowProblem(
+  model: ImageModel & { enabled?: boolean; unavailable?: string | null },
+  profile: ImageModelProfile,
+  workflow?: "faceRepair" | "identityTrial" | "versionSmoke" | "labBaseline" | "trialSetup",
+): string | null {
+  const unavailable = modelAvailabilityProblem(model);
+  if (unavailable) return unavailable;
+  if (imageModelProvider(model.slug) === "wiro") return "This workflow has no Wiro task tracking";
+  if (!profile.enabled) return "Profile disabled";
+  const offered = workflow === "versionSmoke" ? profileEligibility(profile, model) : imageProfileOffered(profile, model);
+  if (!offered.ok) return `Profile unavailable (${offered.reason.replaceAll("_", " ")})`;
+  if (workflow === "identityTrial" && !pinnedImageModelVersion(model)) return "Requires an immutable provider revision";
+  if (!workflow && process.env.AI_FAKE !== "1") {
+    const { task, key, operation } = profile;
+    if (task === "portrait" || task === "variant" || task === "scene") {
+      const expected = task === "portrait" ? "generate" : "edit";
+      if (operation !== expected) return `This workflow requires ${expected === "generate" ? "text-to-image generation" : "reference editing"}`;
+      if (model.advancedCapabilities.additionalImageInputs.some(({ binding }) => binding.required && binding.field !== model.referenceField)) {
+        return "Requires a dedicated image control this workflow cannot supply";
+      }
+      const binding = activeImagePromptBinding({
+        modelSlug: baseImageModelSlug(model.slug), task, profileKey: key,
+        ...(task === "scene" ? { promptStrategy: "instruction_edit" as const } : {}),
+      });
+      if (!binding) return "Requires an active prompt binding for this task profile";
+    }
+  }
+  if (workflow === "labBaseline" && !model.forImageLab) return "Disabled for Image Lab";
+  if (workflow === "faceRepair") {
+    const generator = benchWorkflowProblem(model, "generator");
+    if (generator) return generator;
+    if (profile.operation !== "edit" || referenceCapacity(model).max < 2) return "Requires an edit with two references";
+    const method = resolveFaceRepairMethod(model);
+    if (!method.ok) return method.message;
+  }
+  return null;
+}
+
+export function benchWorkflowProblem(
+  model: ImageModel & { enabled?: boolean; unavailable?: string | null },
+  workflow: "generator" | "pinnedLab" | "labComparison",
+  { deferGeneratorPin = false } = {},
+): string | null {
+  if (workflow === "pinnedLab" && imageModelProvider(model.slug) === "wiro" && model.enabled !== false) {
+    return "Requires an immutable provider revision";
+  }
+  const unavailable = modelAvailabilityProblem(model);
+  if (unavailable) return unavailable;
+  if (workflow === "generator") {
+    if (!model.forImageGenerator) return "Disabled for Image Generator";
+    if (!model.canGenerate && !model.canEdit) return "No supported generation or edit operation";
+    if (!deferGeneratorPin && imageModelProvider(model.slug) !== "wiro" && !pinnedImageModelVersion(model)) {
+      return "Requires an immutable provider revision";
+    }
+    return null;
+  }
+  if (!model.forImageLab) return "Disabled for Image Lab";
+  if (workflow === "pinnedLab" && !pinnedImageModelVersion(model)) return "Requires an immutable provider revision";
+  if (!model.canEdit || referenceCapacity(model).max < 1) return "Requires reference editing";
+  if (workflow === "pinnedLab") return null;
+  if (imageModelProvider(model.slug) !== "wiro") return "Use a pinned experiment or a production baseline";
+  const requiredControl = model.advancedCapabilities.providerInputs.some(
+    ({ required, reserved, default: value }) => required && !reserved && value === undefined,
+  );
+  if (requiredControl) return "Requires controls this comparison cannot supply";
+  return wiroInputProblem(model, previewWiroInput({ model, prompt: "Preview", referenceCount: 1 }));
+}
+
+/** The exact Wiro identities remain in the catalog even when signed Tool Detail is unavailable. */
+export async function loadImageCatalog(sink?: DiagnosticSink, checkWiro = true): Promise<CatalogEndpoint[]> {
+  const [stored, wiro] = await Promise.all([loadImageModels(sink), checkWiro ? loadWiroModels() : []]);
+  const models: CatalogEndpoint[] = stored
+    .filter((model) => imageModelProvider(model.slug) !== "wiro")
+    .map((model) => ({ ...model, description: catalogDescription(model), unavailable: null }));
+
+  for (const entry of wiroCatalog) {
+    const configured = stored.find(({ slug }) => slug === entry.slug);
+    const detected = wiro.find(({ slug }) => slug === entry.slug);
+    const model = detected ?? imageModelSchema.parse({
+      id: entry.slug,
+      slug: entry.slug,
+      label: entry.description,
+      canGenerate: false,
+      canEdit: false,
+      sort: 1000,
+    });
+    models.push({
+      ...model,
+      description: entry.description,
+      enabled: configured?.enabled ?? true,
+      forImageGenerator: true,
+      forImageLab: true,
+      unavailable: detected ? null : hasWiro() ? "Provider schema unavailable" : "Wiro is not configured",
+    });
+  }
+  return models;
+}
+
+export function findPinnedLabModel(models: readonly CatalogEndpoint[], slug: string): CatalogEndpoint | undefined {
+  const exact = models.find((model) => model.slug === slug);
+  if (exact || slug.includes(":") || imageModelProvider(slug) === "wiro") return exact;
+  return models.find((model) => model.slug.split(":")[0] === slug);
+}
+
+export function describeCatalogModel(
+  model: CatalogEndpoint,
+  profiles: readonly ImageModelProfile[],
+  baselinePortraitModelId?: string,
+): ImageCatalogModel {
+  const taskProblem = (task: ImageProfileTask, workflow?: "faceRepair" | "identityTrial" | "labBaseline"): string | null => {
+    const unavailable = modelAvailabilityProblem(model);
+    if (unavailable) return unavailable;
+    if (imageModelProvider(model.slug) === "wiro") {
+      return workflow === "identityTrial" ? "Requires an immutable provider revision" : "This workflow has no Wiro task tracking";
+    }
+    const matching = profiles.filter((profile) => profile.imageModelId === model.id && profile.task === task);
+    const issues = matching.map((profile) => profileWorkflowProblem(model, profile, workflow));
+    return issues.includes(null) ? null : issues[0] ?? "Requires a compatible enabled task profile";
+  };
+  const portraitBaseline = taskProblem("variant");
+  const sceneBaseline = taskProblem("scene");
+  const workflows: Record<Workflow, string | null> = {
+    generator: benchWorkflowProblem(model, "generator"),
+    pinnedLab: benchWorkflowProblem(model, "pinnedLab"),
+    labComparison: benchWorkflowProblem(model, "labComparison"),
+    labPortraitBaseline: taskProblem("variant", "labBaseline") ??
+      (model.id === baselinePortraitModelId ? null : "Uses the production variant default"),
+    labSceneBaseline: taskProblem("scene", "labBaseline"),
+    scene: sceneBaseline,
+    portrait: taskProblem("portrait"),
+    variant: portraitBaseline,
+    faceRepair: taskProblem("variant", "faceRepair"),
+    identityTrial: [taskProblem("variant", "identityTrial"), taskProblem("scene", "identityTrial")]
+      .every((issue) => issue !== null) ? taskProblem("variant", "identityTrial") : null,
+    versionSmoke: modelAvailabilityProblem(model) ??
+      (imageModelProvider(model.slug) !== "replicate" ? "Requires a Replicate candidate revision" :
+        profiles.some((profile) => profile.imageModelId === model.id && !profileWorkflowProblem(model, profile, "versionSmoke")) ? null : "Requires an enabled profile"),
+  };
+  return { ...model, workflows };
+}
+
+export function selectCatalogProfile(
+  offered: readonly ResolvedImageProfile[],
+  task: ImageProfileTask,
+  stored: string | null | undefined,
+): ResolvedImageProfile | null {
+  if (!stored || (task === "scene" && stored === "reference")) {
+    return offered.find(({ profile }) => profile.isDefault) ?? offered[0] ?? null;
+  }
+  const exactProfile = offered.find(({ profile }) => profile.id === stored);
+  if (exactProfile) return exactProfile;
+  const exact = offered.find(({ model }) => model.id === stored || model.slug === stored);
+  if (!exact) return null;
+  return offered.find(({ profile, model }) => profile.isDefault && model.id === exact.model.id) ?? exact;
+}

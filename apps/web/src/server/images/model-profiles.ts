@@ -9,14 +9,13 @@ import {
 import {
   type ImageModelProfileCreateRequest,
   type ImageModelProfileUpdateRequest,
-  imageProfileCandidates,
-  resolveImageProfile,
   validateImageProfileConfiguration,
   withReviewedProfileDefaults,
 } from "@vesper/image-system/catalog";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { newId } from "@/lib/ids";
 import { db, imageModelProfiles, imageModels } from "../db";
+import { profileWorkflowProblem, selectCatalogProfile } from "./image-model-catalog";
 import { activeImageModelCondition, loadImageModel, loadImageModels, parseRegistryRows } from "./models";
 
 /**
@@ -40,10 +39,8 @@ import { activeImageModelCondition, loadImageModel, loadImageModels, parseRegist
  * profiles describes exactly what its lane already did, so swapping the resolver
  * changed which ROW the answer came from, not what the provider received.
  *
- * The eligibility and ordering rules live in the pure contract
- * (`imageProfileCandidates`, `resolveImageProfile`) and are deliberately NOT
- * re-derived here: this module only supplies the two collections and turns a failed
- * resolution into a diagnostic.
+ * The app catalog checks availability and workflow restrictions. The package
+ * checks the underlying model and profile operation.
  */
 
 /** Profiles for active registry models, sort-ordered, with unparseable rows skipped. */
@@ -98,64 +95,33 @@ async function loadProfileRegistry(
 export async function loadImageModelProfilesForTask(
   task: ImageProfileTask,
   sink?: DiagnosticSink,
+  workflow?: "faceRepair",
 ): Promise<ResolvedImageProfile[]> {
   const { profiles, models } = await loadProfileRegistry(sink);
-  return imageProfileCandidates(profiles, models, task);
+  const byId = new Map(models.map((model) => [model.id, model]));
+  return profiles.flatMap((profile) => {
+    const model = byId.get(profile.imageModelId);
+    return profile.task === task && model && !profileWorkflowProblem(model, profile, workflow) ? [{ profile, model }] : [];
+  });
 }
 
-/**
- * Whether the resolver actually honored `stored`, or substituted something else.
- *
- * This mirrors steps 1–2 of `resolveImageProfile`: a stored value is honored when
- * it names the resolved profile, OR the resolved model by id or slug. The second
- * half matters because most stored picks are legacy `sceneModel`/`portraitModel`
- * MODEL keys (owner ruling 5 — existing chats are not migrated), and those resolve
- * to a profile whose id will never equal the stored string. Comparing profile ids
- * alone would warn `pick_unavailable` on every legacy chat that is working
- * perfectly, which is how a real diagnostic becomes noise nobody reads.
- */
-function storedWasHonored(stored: string, resolved: ResolvedImageProfile): boolean {
-  return stored === resolved.profile.id || stored === resolved.model.id || stored === resolved.model.slug;
-}
-
-/**
- * Resolve a stored pick to the profile and model a task should run with — the
- * entry point every render lane calls before it reserves an image row.
- *
- * `stored` is loose by design (a profile id, a model id, a model slug, or a dead
- * value from before any of this existed). A pick that has gone invalid — deleted
- * model, disabled profile, a model just re-rated `weak` for an identity-critical
- * task — degrades to the task's default with a warning rather than failing the
- * render, exactly as the model registry does.
- *
- * Null is the only hard failure, and it means the database offers this task no
- * runnable profile at all: an operator deleted the row, or cleared every surface
- * toggle it depended on. That is an `error`, not a `warn`, because the caller has
- * nothing left to render with.
- */
+/** Resolve an explicit pick exactly. Only an implicit selection follows task defaults. */
 export async function resolveImageProfileForTask(
   task: ImageProfileTask,
   stored: string | null | undefined,
   sink?: DiagnosticSink,
+  workflow?: "faceRepair",
 ): Promise<ResolvedImageProfile | null> {
-  const { profiles, models } = await loadProfileRegistry(sink);
-  const resolved = resolveImageProfile(profiles, models, task, stored);
+  const offered = await loadImageModelProfilesForTask(task, sink, workflow);
+  const resolved = selectCatalogProfile(offered, task, stored);
   if (!resolved) {
-    sink?.push(
-      diag("error", "image_profile.none_offered", "no image model profile is offered for this task", {
-        path: "image_model_profiles",
-        context: { task },
-      }),
-    );
-    return null;
-  }
-  if (stored && !storedWasHonored(stored, resolved)) {
-    sink?.push(
-      diag("warn", "image_profile.pick_unavailable", "the stored image profile is not offered here; using the default", {
-        path: "image_model_profiles",
-        context: { task, stored, used: resolved.profile.id, model: resolved.model.slug },
-      }),
-    );
+    const explicit = Boolean(stored && !(task === "scene" && stored === "reference"));
+    sink?.push(diag(
+      "error",
+      explicit ? "image_profile.pick_unavailable" : "image_profile.none_offered",
+      explicit ? "The selected image model is unavailable. Choose an enabled profile." : "No image model profile is offered for this task.",
+      { path: "image_model_profiles", context: { task, stored } },
+    ));
   }
   return resolved;
 }
@@ -334,9 +300,8 @@ export async function updateImageModelProfile(
 /**
  * Remove one profile. Deleting a task's only default — or the only profile a
  * stored pick names — is deliberately allowed, on the model registry's
- * precedent: stored selections are plain ids, and `resolveImageProfileForTask`
- * degrades an unknown one to the task's default (or reports
- * `image_profile.none_offered`) rather than failing the render.
+ * precedent. An explicit pick that named it reports `image_profile.pick_unavailable`.
+ * Implicit selections continue through the task's offered defaults.
  */
 export async function deleteImageModelProfile(modelId: string, profileId: string): Promise<boolean> {
   const existing = await loadImageModelProfileById(profileId);

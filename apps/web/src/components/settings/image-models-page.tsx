@@ -1,5 +1,6 @@
 "use client";
 
+import { catalogDescription, catalogWorkflows, type ImageCatalogModel } from "@/contracts/images/image-model-catalog";
 import { imageProfileTasks } from "@vesper/image-system/catalog";
 import { useRef, useState } from "react";
 import {
@@ -48,7 +49,7 @@ export function ImageModelsPage() {
   const [search, setSearch] = useState("");
   const [taskFilter, setTaskFilter] = useState<CatalogTask>("all");
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
-  const [createdModel, setCreatedModel] = useState<ImageModel | null>(null);
+  const [createdModel, setCreatedModel] = useState<ImageCatalogModel | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const [slug, setSlug] = useState("");
@@ -122,7 +123,7 @@ export function ImageModelsPage() {
     setSurfaces(["portrait"]);
     setCatalogTab("models");
     setAddOpen(false);
-    setCreatedModel(result.data.model);
+    setCreatedModel({ ...result.data.model, description: result.data.model.label, enabled: true, unavailable: null, workflows: {} });
     detailTriggerRef.current = addTriggerRef.current;
     setSelectedModelId(result.data.model.id);
     toast.push({
@@ -157,7 +158,7 @@ export function ImageModelsPage() {
     setPendingDelete(null);
     setSelectedModelId(null);
     returnToCatalog(addTriggerRef.current);
-    toast.push({ title: `${removed.label} removed`, tone: "success" });
+    toast.push({ title: `${catalogDescription(removed)} removed`, tone: "success" });
     registry.reload({ silent: true });
   };
 
@@ -183,7 +184,7 @@ export function ImageModelsPage() {
       <header className="mb-6">
         <h1 className="prose-display text-2xl">Image models</h1>
         <p className="mt-1 text-sm text-paper-400">
-          Browse the registry, configure task profiles, and manage the compatible LoRA library.
+          Enable an endpoint to make it available to compatible workflows. Task defaults are configured in Profiles.
         </p>
       </header>
 
@@ -259,7 +260,7 @@ export function ImageModelsPage() {
                   className="block w-full cursor-pointer px-4 py-3 text-left transition-colors hover:bg-ink-800 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-400"
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <span className="font-medium text-paper-100">{model.label}</span>
+                    <span className="font-medium text-paper-100">{model.description}</span>
                     <span className="text-xs text-paper-400">{summary.provider}</span>
                   </div>
                   <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-paper-400">
@@ -273,8 +274,13 @@ export function ImageModelsPage() {
                         ? "No task defaults"
                         : `Defaults: ${summary.defaultTasks.map((task) => TASK_LABELS[task]).join(", ")}`}
                     </span>
-                    <span>{summary.capability}</span>
+                    <span>{model.enabled ? "Enabled" : "Disabled"}</span>
+                    <span>{model.unavailable ?? summary.capability}</span>
                   </div>
+                  <p className="mt-1 text-xs text-paper-400">
+                    {Object.entries(catalogWorkflows).filter(([key]) => model.workflows[key] === null)
+                      .map(([, name]) => name).join(" · ") || "Unavailable for selection"}
+                  </p>
                   <span className="mt-1 block truncate font-mono text-[11px] text-paper-500">{model.slug}</span>
                 </button>
               );
@@ -342,7 +348,7 @@ export function ImageModelsPage() {
         </p>
       </Dialog>
 
-      <Sheet open={selectedModel !== undefined} onClose={closeDetail} title={selectedModel?.label ?? "Image model"} size="detail">
+      <Sheet open={selectedModel !== undefined} onClose={closeDetail} title={selectedModel ? catalogDescription(selectedModel) : "Image model"} size="detail">
         {selectedModel !== undefined ? (
           <div className="p-4">
             <ModelRow
@@ -364,11 +370,11 @@ export function ImageModelsPage() {
                 restoreFocus(detailActionTriggerRef.current);
               }}
               onConfirm={() => void confirmDelete()}
-              title={`Remove ${pendingDelete?.label ?? "this model"}?`}
+              title={`Remove ${pendingDelete ? catalogDescription(pendingDelete) : "this model"}?`}
               confirmLabel="Remove"
               busy={busyId === pendingDelete?.id}
             >
-              It disappears from every picker, and its profiles go with it. Existing images are untouched, and any conversation still pointing at it falls back to the default for that job.
+              It disappears from every picker, and its profiles go with it. Existing images are untouched, and any saved selection pointing at it needs a new choice.
             </ConfirmDialog>
           </div>
         ) : null}

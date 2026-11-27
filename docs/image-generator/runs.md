@@ -205,7 +205,7 @@ The owner-admin Image Generator lists Wiro models when `WIRO_API_KEY` and
 supported request. Wiro runs use the provider's current endpoint. An ordinary render task
 asks for one image and can include model-specific references as task-scoped
 multipart uploads. The bench uses separate tasks when the operator requests several
-images. Production profiles and the Advanced Image Lab use their own catalogs.
+images. [Settings → Image Models](../images/providers/registry.md) controls availability across compatible workflows.
 
 The [Seedream 5.5 family reference](../image-models/README.md#seedream-55-on-wiro)
 owns the four generation and editing endpoints and their two provider profiles.

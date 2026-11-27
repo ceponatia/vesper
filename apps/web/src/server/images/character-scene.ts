@@ -251,6 +251,13 @@ export async function renderCharacterSceneImage(input: RenderCharacterSceneInput
 }
 
 async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, sink: DiagnosticSink): Promise<string> {
+  // A stored model ID still resolves to that model's own scene profile.
+  // The empty selection and the legacy reference sentinel use the task default.
+  const imageProfile = isDemoMode() ? null : await resolveImageProfileForTask("scene", input.sceneModel, sink);
+  if (!isDemoMode() && input.sceneModel && input.sceneModel !== "reference" &&
+      (!imageProfile || !hasImageProviderForModel(imageProfile.model))) {
+    throw new Error("The saved scene image model is unavailable. Choose an enabled profile or Task default.");
+  }
   const selfie = input.flavor === "selfie";
   const room = input.room?.trim() || DEFAULT_CHAT_ROOM;
   // A selfie is the subject's own phone camera and its framing ends "No one else
@@ -360,12 +367,6 @@ async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, si
     visualRefusal = exposureRefusal.refusal;
   }
 
-  // The chat's stored scene-model pick, resolved against the profile registry. A
-  // pick that no longer exists degrades to the scene task's default (owner ruling
-  // 5) — the legacy Venice keys on pre-registry rows land here and are simply
-  // replaced, and a stored MODEL id still resolves to that model's own scene
-  // profile rather than moving the chat onto a different model.
-  const imageProfile = isDemoMode() ? null : await resolveImageProfileForTask("scene", input.sceneModel, sink);
   const model = imageProfile?.model ?? null;
   const referenceRoute =
     !isDemoMode() && model !== null && hasImageProviderForModel(model) && model.canEdit;

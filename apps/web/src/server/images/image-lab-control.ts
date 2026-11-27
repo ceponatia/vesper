@@ -50,7 +50,7 @@ export async function runControlProbe(row: ImageLabExperimentRow, sink?: Diagnos
     return await settleFailed(row, labFailure("input_missing"), "the experiment records no ordered inputs", sink);
   }
 
-  const resolved = await resolvePinnedLabModel(row.modelSlug, "a probe", sink);
+  const resolved = await resolvePinnedLabModel(row.modelSlug, "a probe", sink, row);
   if (!resolved.ok) {
     return await settleFailed(row, resolved.code, resolved.message, sink);
   }
@@ -227,7 +227,7 @@ export async function runControlled(
     );
   }
 
-  const resolved = await resolvePinnedLabModel(row.modelSlug, "a controlled experiment", sink);
+  const resolved = await resolvePinnedLabModel(row.modelSlug, "a controlled experiment", sink, row);
   if (!resolved.ok) {
     return await settleFailed(row, resolved.code, resolved.message, sink);
   }

@@ -89,10 +89,9 @@ scene strip, the scenario modal) list offered profiles grouped per model from
 `GET /api/image-profiles?task=…`, lead with an explicit "Task default" option (an empty value;
 the server resolves the task default), and identify the resolved profile, model, tier, purpose,
 tradeoff, and model operator warning before generation. The default option names the profile and
-model it currently resolves to. An unavailable saved selection says that it was substituted and
-names the fallback instead of displaying a blank control. The stored value rides the same
-`modelId` / `sceneModel` fields, so a legacy stored model id keeps resolving through the degrade
-chain below.
+model it currently resolves to. An unavailable explicit selection stays visible so the user
+can choose an available profile or Task default. The existing `modelId` and `sceneModel`
+fields still accept the stable profile ID, model ID, or exact model slug.
 
 The endpoint accepts an optional `stored` query value and returns the same resolved disclosure in
 its `resolved` member. This makes default and saved-selection resolution inspectable without
@@ -162,36 +161,21 @@ Control defaults that map through probed bindings sit inert until the model's ve
 or pinned; Wan's 2K tier is effective the moment the profile is picked, because size-pair
 negotiation needs no binding.
 
-## Profile resolution is a five-step degrade
+## Profile resolution
 
-Profiles on retired provider rows are outside the candidate set. A saved profile id, model
-id, or slug for one resolves through the same fallback as any unavailable choice.
+The app filters the task's profiles through the [model catalog](registry.md) and
+the package's profile operation rules. Pickers and server selection share this
+candidate set. An explicit profile ID must be offered for the task. A saved model
+ID or exact slug resolves to that model's task default or first offered profile.
 
-The stored value may be a profile id, a model id, a model slug, or a dead value from before any
-of this existed, so `resolveImageProfile` degrades:
+An empty selection and the legacy scene `reference` sentinel resolve the task's
+enabled default profile, then its first offered profile in sort order. A request
+without a candidate fails with `image_profile.none_offered` for implicit
+selection or `image_profile.pick_unavailable` for an explicit choice.
 
-1. a profile id among the offered candidates;
-2. a model id or slug → that model's **own** default profile, else its first offered profile in
-   sort order;
-3. the task's global default profile;
-4. the first offered profile in sort order;
-5. null, which the caller reports as `image_profile.none_offered` and fails the render on.
-
-A stored pick the resolver did not honor raises `image_profile.pick_unavailable`. Step 2's second
-half is load-bearing: `isDefault` is globally unique per task, so most models carry none, and
-without that fallback a stored Seedream scene pick would silently jump to Qwen Edit — a render
-change.
-
-"Offered" is one shared candidate set (`imageProfileCandidates`, which pickers read too, so a
-picker can never show an option resolution would refuse): right task, `enabled`, model present and
-parsed, the task's **legacy surface toggle** still on where the task has one
-(`forPortrait`/`forVariant`/`forScene` gate `portrait`/`variant`/`scene`; the anchor and new tasks
-never had a toggle and use enabled profiles directly), and the profile eligible for its model.
-
-Every step reads that same list, so an ineligible or disabled stored pick degrades instead of
-failing. A malformed profile payload degrades to `[]` rather than throwing
-(`imageModelProfileListSchema`, [../../resilience.md](../../resilience.md) §1), and a single
-unparseable row is skipped with `image_profile.row_invalid` rather than emptying the list.
+A malformed profile payload degrades to an empty list. A malformed registry row
+is skipped with `image_profile.row_invalid` so other options stay visible.
+See the [resilience rules](../../resilience.md).
 
 ## Eligibility composes the mechanical and the reviewed
 

@@ -5,8 +5,9 @@ import { imageModelSurfaces, imageModelProvider } from "@vesper/image-system/cat
 import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
 import { db, imageModels } from "@/server/db";
 import { IMAGE_GENERATOR_LAYERIZE_MODEL } from "@/contracts/images/image-generator-layerize";
-import { isWiroLayerizeAvailable, loadWiroGeneratorModels, replicateClient } from "@/server/ai";
-import { imageModelProbeFields, loadImageModelProfiles, loadImageModels } from "@/server/images";
+import { isWiroLayerizeAvailable, replicateClient } from "@/server/ai";
+import { imageModelProbeFields, loadImageModelProfiles } from "@/server/images";
+import { describeCatalogModel, loadImageCatalog, profileWorkflowProblem, selectCatalogProfile } from "@/server/images/image-model-catalog";
 import { newId } from "@/lib/ids";
 
 /**
@@ -35,13 +36,18 @@ const createSchema = z.object({
 
 export const GET = withOwnerAdmin(async (_user, req) => {
   const isImageGenerator = req.nextUrl.searchParams.get("surface") === "imageGenerator";
-  const [models, profiles, wiro] = await Promise.all([
-    loadImageModels(),
+  const [models, profiles] = await Promise.all([
+    loadImageCatalog(),
     loadImageModelProfiles(),
-    isImageGenerator ? loadWiroGeneratorModels() : [],
   ]);
+  const byId = new Map(models.map((model) => [model.id, model]));
+  const variants = profiles.flatMap((profile) => {
+    const model = byId.get(profile.imageModelId);
+    return profile.task === "variant" && model && !profileWorkflowProblem(model, profile) ? [{ model, profile }] : [];
+  });
+  const baselinePortraitModelId = selectCatalogProfile(variants, "variant", null)?.model.id;
   return jsonOk({
-    models: [...models, ...wiro],
+    models: models.map((model) => describeCatalogModel(model, profiles, baselinePortraitModelId)),
     profiles,
     ...(isImageGenerator ? { layerizeAvailable: isWiroLayerizeAvailable() } : {}),
   });
@@ -56,7 +62,7 @@ export const POST = withOwnerAdmin(async (_user, req: NextRequest) => {
   }
 
   if (slug === IMAGE_GENERATOR_LAYERIZE_MODEL || imageModelProvider(slug) === "wiro") {
-    return jsonError("image_model.bench_only", "Wiro models are available through Image Generator", 400);
+    return jsonError("image_model.bench_only", "Wiro endpoints are already in the catalog", 400);
   }
 
   const [existing] = await db().select({ id: imageModels.id }).from(imageModels).where(eq(imageModels.slug, slug)).limit(1);

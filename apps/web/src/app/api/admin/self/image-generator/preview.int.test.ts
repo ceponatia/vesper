@@ -14,7 +14,7 @@ import {
 } from "@/contracts/images/image-generator";
 import { resetReplicateRuntimeForTesting } from "@/server/ai";
 import { db, imageGeneratorRuns, imageModels } from "@/server/db";
-import { createImageAsset, loadImageModels, saveOwnedImageBuffer } from "@/server/images";
+import { createImageAsset, saveOwnedImageBuffer } from "@/server/images";
 import {
   apiRequest,
   bindAuthUser,
@@ -28,6 +28,8 @@ import {
   withTempDataRoot,
   type TempDataRoot,
 } from "@/server/test-support";
+import type { AdminImageRegistry } from "@/lib/client/api";
+import { GET as readCatalog } from "../image-models/route";
 import { POST as createRun } from "./runs/route";
 import { GET as getRun } from "./runs/[runId]/route";
 
@@ -132,7 +134,10 @@ const sentInputSchema = z.object({
 
 describe.skipIf(!ready)("Image Generator form preview and submission", () => {
   it("previews the captured endpoint, controls and references without submitting until Run is clicked", async () => {
-    const model = (await loadImageModels()).find(({ id }) => id === MODEL_ID);
+    const registry = await expectJson<AdminImageRegistry>(
+      await readCatalog(apiRequest("/api/admin/self/image-models", { query: { surface: "imageGenerator" } }), routeCtx()), 200,
+    );
+    const model = registry.models.find(({ id }) => id === MODEL_ID);
     if (!model) throw new Error("The Generator fixture model was not registered");
     const snapshot = imageGeneratorCapabilitySnapshotSchema.parse({ ...model, probedVersionId: CAPTURED_VERSION });
     const first = await localImage(8);
@@ -169,7 +174,7 @@ describe.skipIf(!ready)("Image Generator form preview and submission", () => {
 
     await act(async () => {
       render(createElement(ImageGeneratorForm, {
-        models: { data: { models: [model], profiles: [] }, loading: false, error: null, reload: vi.fn() },
+        models: { data: registry, loading: false, error: null, reload: vi.fn() },
         prefill: { modelSlug: MODEL_SLUG, requestedVersionId: CAPTURED_VERSION, prompt, inputs, controls, providerInputs, sourceRunId: source.id },
         onCreated,
       }));

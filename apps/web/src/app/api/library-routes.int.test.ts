@@ -1060,9 +1060,9 @@ describe.skipIf(!ready)("canonical avatar image-system reports", () => {
         ]).returning();
         if (!subject || !sibling) throw new Error("avatar test characters were not inserted");
         const { id } = subject;
-        const requestedPick = "unavailable-test-pick";
-        const resolved = await resolveImageProfileForTask("portrait", requestedPick);
+        const resolved = await resolveImageProfileForTask("portrait", null);
         if (!resolved) throw new Error("the seeded portrait default was not resolved");
+        const requestedPick = resolved.profile.id;
         expect(resolved.model.slug).toBe("qwen/qwen-image-2512");
         const version = pinnedImageModelVersion(resolved.model) ?? "observed-test-revision";
         const png = await testPngBuffer();
@@ -1109,6 +1109,8 @@ describe.skipIf(!ready)("canonical avatar image-system reports", () => {
         );
 
         try {
+          await expectJson(await queue({ modelId: "unavailable-test-pick" }), 400);
+          expect(submits).toHaveLength(0);
           const queued = await expectJson<{ jobId: string; requestId: string }>(
             await queue({ candidates: 2, requestId: "client-portrait-group" }), 202,
           );
@@ -1147,7 +1149,7 @@ describe.skipIf(!ready)("canonical avatar image-system reports", () => {
             expect(row.meta.runReport).toMatchObject({
               runId: row.id, outcome,
               selection: {
-                requested: requestedPick, resolution: "fallback",
+                requested: requestedPick, resolution: "honored",
                 resolved: { provider: "replicate", model: resolved.model.slug, revision: null },
                 actual: { provider: "replicate", model: resolved.model.slug, revision: version },
               },
