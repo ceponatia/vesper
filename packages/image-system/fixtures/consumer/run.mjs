@@ -257,3 +257,51 @@ assert.equal((await routing.previewImage({ ...routedEdit, references: [] })).fai
 assert.equal((await routing.previewImage({ ...routedEdit, endpoint })).failure.code, "image.operation_unsupported");
 const ineligible = { ...routedEndpoint, profile: { ...routedEndpoint.profile, model: { ...routedEndpoint.profile.model, canGenerate: false } } };
 assert.equal((await routing.previewImage({ ...routedEdit, endpoint: ineligible })).failure.code, "image.operation_unsupported");
+
+const pinnedModel = { ...model, probedVersionId: "revision-1" };
+const pinnedRequest = {
+  runId: "pinned-postcard",
+  provider: "offline",
+  model: pinnedModel,
+  versionId: "revision-1",
+  operation: "generate",
+  payload: { prompt: "  Private, already compiled.  ", controlInput: { sample_seed: 0 } },
+};
+let pinnedCalls = 0;
+const pinned = createImageSystem({
+  providers,
+  pinnedProviders: new Map([["offline", async (request) => {
+    pinnedCalls += 1;
+    assert.equal(request.model, pinnedModel);
+    assert.equal(request.versionId, "revision-1");
+    assert.deepEqual(request.payload, {
+      prompt: "  Private, already compiled.  ",
+      controlInput: { sample_seed: 0 },
+    });
+    return { artifacts: [{ kind: "image", bytes: Uint8Array.of(3) }] };
+  }]]),
+});
+const stalePin = await pinned.runPinnedImage({ ...pinnedRequest, versionId: "older-revision" });
+assert.equal(stalePin.failure.code, "image.version_unpinned");
+assert.equal(stalePin.report.submission.state, "not_sent");
+for (const missingVersion of [null, undefined]) {
+  const noPin = await pinned.runPinnedImage({
+    ...pinnedRequest,
+    model: { ...pinnedModel, probedVersionId: null },
+    versionId: missingVersion,
+  });
+  assert.equal(noPin.failure.code, "image.version_unpinned");
+  assert.equal(noPin.report.submission.state, "not_sent");
+  assert.equal(noPin.report.selection.resolution, "unresolved");
+}
+const missingPinnedBinding = await untracked.runPinnedImage(pinnedRequest);
+assert.equal(missingPinnedBinding.failure.code, "image.endpoint_unavailable");
+assert.equal(pinnedCalls, 0);
+
+const pinnedResult = await pinned.runPinnedImage(pinnedRequest);
+assert.equal(pinnedResult.ok, true);
+assert.equal(pinnedCalls, 1);
+assert.equal(pinnedResult.report.selection.resolved.revision, "revision-1");
+assert.equal(pinnedResult.report.planned, null);
+assert.equal(pinnedResult.report.submission.count, 1);
+assert.doesNotMatch(JSON.stringify(pinnedResult.report), /already compiled|sample_seed/);

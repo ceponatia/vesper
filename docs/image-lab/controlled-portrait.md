@@ -47,4 +47,4 @@ A note is required with the ruling.
 
 ## Execution path
 
-`apps/web/src/server/images/image-lab-control.ts` → `runControlled(..., "controlled_portrait")` → `imageLabRecipeProfile` → shared `runRecipeIntent` → `renderImageIntent`.
+`apps/web/src/server/images/image-lab-control.ts` → `runControlled(..., "controlled_portrait")` → `imageLabRecipeProfile` → shared `runRecipeIntent` → prepared image-system dispatch.

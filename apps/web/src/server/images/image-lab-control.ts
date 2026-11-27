@@ -159,6 +159,7 @@ export async function runControlProbe(row: ImageLabExperimentRow, sink?: Diagnos
   const rendered = await labRenderer()(
     {
       mode: "direct",
+      runId: row.id,
       model,
       prompt: finalPrompt,
       references,
@@ -182,8 +183,8 @@ export async function runControlProbe(row: ImageLabExperimentRow, sink?: Diagnos
  * A controlled run: the render-intent path, wearing a pinned version and a
  * code-defined recipe profile (`imageLabRecipeProfile`).
  *
- * The probe above deliberately BYPASSES `renderImageIntent`; this runner
- * deliberately goes through it, because its question is different. A probe asks
+ * The probe dispatches a raw pinned request. This runner dispatches a prepared
+ * profile plan because its question is different. A probe asks
  * "does the model obey a control at all?", answered best by handing the
  * provider an exact ordered list. A controlled experiment asks "does the
  * control still hold when the request is production-shaped?" — policy-driven

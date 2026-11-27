@@ -12,6 +12,7 @@ const diagnosticMessages = {
   "image.endpoint_unconfigured": "The selected image provider is unavailable in this deployment.",
   "image.endpoint_unavailable": "This image endpoint has no executable provider binding.",
   "image.run_id_invalid": "Supply a stable image run identifier before running this operation.",
+  "image.version_unpinned": "Supply the catalog model's exact provider version.",
   "image.request_invalid": "Choose a positive, finite width-to-height ratio.",
   "image.operation_unsupported": "Choose an endpoint that supports this image operation.",
   "image.reference_required": "Supply a reference image for this edit.",

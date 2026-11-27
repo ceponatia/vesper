@@ -59,6 +59,7 @@ function civitaiModel(): ImageModel {
     id: "civitai-klein-1",
     slug: CIVITAI_FLUX2_KLEIN4B_SLUG,
     label: "Civitai Klein Fixture",
+    probedVersionId: "v1",
     canGenerate: true,
     canEdit: true,
   });
@@ -67,10 +68,11 @@ function civitaiModel(): ImageModel {
 function directRequest(references: Buffer[]): ImageLabRenderRequest {
   return {
     mode: "direct",
+    runId: "probe-civitai-klein",
     model: civitaiModel(),
-    prompt: "a portrait",
+    prompt: "  Use image two as a guide.  ",
     references,
-    controlInput: {},
+    controlInput: { seed: 0, experimental_toggle: false },
     aspect: null,
     versionId: "v1",
   };
@@ -87,14 +89,33 @@ describe("the lab's direct probe and Civitai's required reference format", () =>
     const webp = await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: 10, g: 20, b: 30 } } })
       .webp()
       .toBuffer();
-    await labRenderer()(directRequest([webp]));
-    const sent = runModel.mock.calls.at(-1)?.[1]?.references;
+    const second = await sharp({ create: { width: 6, height: 10, channels: 3, background: { r: 40, g: 50, b: 60 } } })
+      .png()
+      .toBuffer();
+    await labRenderer()(directRequest([webp, second]));
+    expect(runModel).toHaveBeenCalledTimes(1);
+    const [model, request] = runModel.mock.calls[0] ?? [];
+    expect(model?.slug).toBe(CIVITAI_FLUX2_KLEIN4B_SLUG);
+    expect(request).toMatchObject({
+      prompt: "  Use image two as a guide.  ",
+      controlInput: { seed: 0, experimental_toggle: false },
+      aspect: null,
+      versionId: "v1",
+      executionPolicy: { startupBudgetMs: 480_000, renderBudgetMs: 180_000, maxStartupRetries: 1 },
+    });
+    expect(request?.controlInput).toEqual({ seed: 0, experimental_toggle: false });
+    const sent = request?.references ?? [];
+    const shapes = await Promise.all(sent.map(async ({ bytes }) => {
+      const { width, height } = await sharp(bytes).metadata();
+      return { width, height };
+    }));
+    expect(shapes).toEqual([{ width: 8, height: 8 }, { width: 6, height: 10 }]);
     // Before #626 this would be the SAME webp object, passed straight through
     // by this arm's own hardcoded target — exactly the byte-identical
     // reference Civitai accepted and then silently failed on. It must now be
     // re-encoded to jpeg.
-    expect(sent?.[0]?.mediaType).toBe("image/jpeg");
-    expect(sent?.[0]?.bytes).not.toBe(webp);
+    expect(sent.map(({ mediaType }) => mediaType)).toEqual(["image/jpeg", "image/jpeg"]);
+    expect(sent[0]?.bytes).not.toEqual(webp);
   });
 
   it("fails the probe rather than shipping an unreadable reference to Civitai", async () => {

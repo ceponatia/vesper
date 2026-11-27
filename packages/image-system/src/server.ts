@@ -1,9 +1,11 @@
 import { Buffer } from "node:buffer";
 import {
   effectiveImageLoraSelection,
+  pinnedImageModelVersion,
   planImageRender,
   profileEligibility,
   resolveIntentSeed,
+  type ImageModel,
   type ImageRenderIntent,
   type ImageRenderReferenceSpec,
   type ImageRenderRefusal,
@@ -70,7 +72,22 @@ export interface ImageProviderBinding<Details, Context> {
   execute: (request: ImageProviderRequest, context?: Context) => Promise<ImageProviderResult<Details>>;
 }
 
-export interface ImageSystemOptions<Details, Context> {
+/** A host-compiled request for a catalog model with an exact version pin. */
+export interface PinnedImageRequest<Payload> {
+  runId: string;
+  provider: string;
+  model: ImageModel;
+  versionId: string;
+  operation: RunImageRequest["operation"];
+  /** Passed unchanged to the configured binding. Kept outside the report. */
+  payload: Payload;
+}
+
+export interface ImageSystemOptions<Details, Context, PinnedPayload = never> {
+  /** Opt-in bindings for already compiled requests that have their own admission rules. */
+  pinnedProviders?: ReadonlyMap<string, (
+    request: PinnedImageRequest<PinnedPayload>, context?: Context,
+  ) => Promise<ImageProviderResult<Details>>>;
   providers: ReadonlyMap<string, ImageProviderBinding<Details, Context>>;
   safetyCheckerDisabled?: () => boolean;
   /** Allow a host-routed operation on an eligible profile when the model supports that input shape. */
@@ -141,8 +158,77 @@ interface PreparedExecution<Details, Context> {
   requiresReceipt: boolean;
 }
 
+async function dispatchImage<Details>(
+  report: ImageRunReport,
+  start: number,
+  execute: () => Promise<ImageProviderResult<Details>>,
+  receipt?: { failed: () => boolean; acknowledged: () => boolean },
+): Promise<RunImageResult<Details>> {
+  const referenceRoles = report.planned?.referenceRoles;
+  report.outcome = "failed";
+  report.submission = { state: "unknown", count: null, referenceRoles: null, shape: null };
+  let result;
+  try {
+    result = await execute();
+  } catch {
+    return failRun(report, start, receipt?.failed() ? "image.receipt_unacknowledged" : "image.submit_unconfirmed");
+  }
+  const state = result.submission ?? (result.attempts?.length || result.artifacts.length ? "confirmed" : "unknown");
+  report.submission = {
+    state,
+    count: state === "confirmed" ? result.attempts?.length || 1 : state === "not_sent" ? 0 : null,
+    referenceRoles: state === "confirmed" && result.sentReferenceCount !== undefined
+      ? referenceRoles?.slice(0, result.sentReferenceCount) ?? null
+      : null,
+    shape: state === "confirmed" ? (result.shape ?? null) : null,
+  };
+  report.selection.actual = result.actual ?? null;
+  report.attempts = result.attempts?.length
+    ? result.attempts
+    : state === "confirmed" ? [{ outcome: result.artifacts.length ? "succeeded" : "failed" }] : [];
+  report.outputDimensions = result.outputDimensions ?? null;
+  report.usage = result.usage ?? null;
+  report.cost = result.cost ?? report.cost;
+  if (receipt && (receipt.failed() || (result.artifacts.length > 0 && !receipt.acknowledged()))) {
+    return failRun(report, start, "image.receipt_unacknowledged", result.details);
+  }
+  if (result.artifacts.length === 0) {
+    return failRun(report, start, result.failureCode ?? (state === "unknown" ? "image.submit_unconfirmed" : "image.provider_failed"), result.details);
+  }
+  report.outcome = "succeeded";
+  return {
+    ok: true,
+    report: finishReport(report, start),
+    artifacts: result.artifacts,
+    ...(result.details === undefined ? {} : { details: result.details }),
+  };
+}
+
+function initialReport(
+  runId: string,
+  operation: RunImageRequest["operation"],
+  selection: ImageRunReport["selection"],
+): ImageRunReport {
+  return {
+    runId,
+    operation,
+    selection,
+    outcome: "refused",
+    planned: null,
+    submission: { state: "not_sent", count: 0, referenceRoles: null, shape: null },
+    attempts: [],
+    outputDimensions: null,
+    durationMs: 0,
+    usage: null,
+    cost: { source: "unknown", amount: null, unit: null },
+    diagnostics: [],
+  };
+}
+
 /** Configure server bindings once. Each dispatch contacts one approved endpoint with no package retries. */
-export function createImageSystem<Details = never, Context = never>(options: ImageSystemOptions<Details, Context>) {
+export function createImageSystem<Details = never, Context = never, PinnedPayload = never>(
+  options: ImageSystemOptions<Details, Context, PinnedPayload>,
+) {
   const preparedImages = new WeakMap<PreparedImageRender, PreparedExecution<Details, Context>>();
 
   async function prepareImage(
@@ -153,29 +239,16 @@ export function createImageSystem<Details = never, Context = never>(options: Ima
   ): Promise<({ ok: true } & PreparedExecution<Details, Context>) | ImageRunFailure<Details>> {
     const { endpoint, runId, operation, requestedSelection, versionId } = request;
     const { provider, profile: { model, profile } } = endpoint;
-    const report: ImageRunReport = {
-      runId,
-      operation,
-      selection: {
-        requested: requestedSelection ?? null,
-        requestedRevision: versionId ?? null,
-        resolution: !requestedSelection ? "default" :
-          [model.id, model.slug, profile.id].includes(requestedSelection) ? "honored" : "fallback",
-        endpointId: profile.id,
-        modelId: model.id,
-        resolved: { provider, model: model.slug, revision: versionId ?? endpoint.revision ?? (model.slug.split(":")[1]?.trim() || null) },
-        actual: null,
-      },
-      outcome: "refused",
-      planned: null,
-      submission: { state: "not_sent", count: 0, referenceRoles: null, shape: null },
-      attempts: [],
-      outputDimensions: null,
-      durationMs: 0,
-      usage: null,
-      cost: { source: "unknown", amount: null, unit: null },
-      diagnostics: [],
-    };
+    const report = initialReport(runId, operation, {
+      requested: requestedSelection ?? null,
+      requestedRevision: versionId ?? null,
+      resolution: !requestedSelection ? "default" :
+        [model.id, model.slug, profile.id].includes(requestedSelection) ? "honored" : "fallback",
+      endpointId: profile.id,
+      modelId: model.id,
+      resolved: { provider, model: model.slug, revision: versionId ?? endpoint.revision ?? (model.slug.split(":")[1]?.trim() || null) },
+      actual: null,
+    });
 
     if (!imageRunReportSchema.shape.runId.safeParse(runId).data) return failRun(report, start, "image.run_id_invalid");
     const binding = options.providers.get(provider);
@@ -253,7 +326,7 @@ export function createImageSystem<Details = never, Context = never>(options: Ima
     return { ok: true, runId, render: { endpoint: plannedEndpoint, operation, intent, plan, seed }, report, binding, requiresReceipt };
   }
 
-  async function dispatchImage(
+  async function dispatchPreparedImage(
     { runId, render, report, binding, requiresReceipt }: PreparedExecution<Details, Context>,
     start: number,
     context?: Context,
@@ -261,7 +334,6 @@ export function createImageSystem<Details = never, Context = never>(options: Ima
     const { endpoint } = render;
     const record = options.recordReceipt;
     if (requiresReceipt && !record) return failRun(report, start, "image.receipt_required");
-    const referenceRoles = report.planned?.referenceRoles ?? [];
 
     let receiptAcknowledged = false;
     let receiptFailed = false;
@@ -275,43 +347,12 @@ export function createImageSystem<Details = never, Context = never>(options: Ima
       return receiptAcknowledged;
     } : undefined;
 
-    report.outcome = "failed";
-    report.submission = { state: "unknown", count: null, referenceRoles: null, shape: null };
-    let result;
-    try {
-      result = await binding.execute({ ...render, ...(recordReceipt ? { recordReceipt } : {}) }, context);
-    } catch {
-      return failRun(report, start, receiptFailed ? "image.receipt_unacknowledged" : "image.submit_unconfirmed");
-    }
-    const state = result.submission ?? (result.attempts?.length || result.artifacts.length ? "confirmed" : "unknown");
-    report.submission = {
-      state,
-      count: state === "confirmed" ? result.attempts?.length || 1 : state === "not_sent" ? 0 : null,
-      referenceRoles: state === "confirmed" && result.sentReferenceCount !== undefined
-        ? referenceRoles.slice(0, result.sentReferenceCount)
-        : null,
-      shape: state === "confirmed" ? (result.shape ?? null) : null,
-    };
-    report.selection.actual = result.actual ?? null;
-    report.attempts = result.attempts?.length
-      ? result.attempts
-      : state === "confirmed" ? [{ outcome: result.artifacts.length ? "succeeded" : "failed" }] : [];
-    report.outputDimensions = result.outputDimensions ?? null;
-    report.usage = result.usage ?? null;
-    report.cost = result.cost ?? report.cost;
-    if (receiptFailed || (requiresReceipt && result.artifacts.length > 0 && !receiptAcknowledged)) {
-      return failRun(report, start, "image.receipt_unacknowledged", result.details);
-    }
-    if (result.artifacts.length === 0) {
-      return failRun(report, start, result.failureCode ?? (state === "unknown" ? "image.submit_unconfirmed" : "image.provider_failed"), result.details);
-    }
-    report.outcome = "succeeded";
-    return {
-      ok: true,
-      report: finishReport(report, start),
-      artifacts: result.artifacts,
-      ...(result.details === undefined ? {} : { details: result.details }),
-    };
+    return dispatchImage(
+      report,
+      start,
+      () => binding.execute({ ...render, ...(recordReceipt ? { recordReceipt } : {}) }, context),
+      requiresReceipt ? { failed: () => receiptFailed, acknowledged: () => receiptAcknowledged } : undefined,
+    );
   }
 
   async function previewImage(request: RunImageRequest, context?: Context): Promise<PreviewImageResult<Details>> {
@@ -334,14 +375,36 @@ export function createImageSystem<Details = never, Context = never>(options: Ima
     const start = Date.now();
     const prepared = preparedImages.get(preview);
     if (!prepared) throw new TypeError("Use a preview from this image system.");
-    return dispatchImage({ ...prepared, report: structuredClone(prepared.report) }, start, context);
+    return dispatchPreparedImage({ ...prepared, report: structuredClone(prepared.report) }, start, context);
   }
 
   async function runImage(request: RunImageRequest, context?: Context): Promise<RunImageResult<Details>> {
     const start = Date.now();
     const prepared = await prepareImage(request, start, "run", context);
-    return prepared.ok ? dispatchImage(prepared, start, context) : prepared;
+    return prepared.ok ? dispatchPreparedImage(prepared, start, context) : prepared;
   }
 
-  return { previewImage, runPreparedImage, runImage };
+  async function runPinnedImage(request: PinnedImageRequest<PinnedPayload>, context?: Context): Promise<RunImageResult<Details>> {
+    const start = Date.now();
+    const { runId, provider, model, versionId, operation } = request;
+    const report = initialReport(runId, operation, {
+      requested: model.slug,
+      requestedRevision: versionId ?? null,
+      resolution: "unresolved",
+      endpointId: null,
+      modelId: model.id,
+      resolved: { provider, model: model.slug, revision: null },
+      actual: null,
+    });
+    if (!imageRunReportSchema.shape.runId.safeParse(runId).data) return failRun(report, start, "image.run_id_invalid");
+    const execute = options.pinnedProviders?.get(provider);
+    if (!execute) return failRun(report, start, "image.endpoint_unavailable");
+    const catalogPin = pinnedImageModelVersion(model);
+    if (catalogPin === null || catalogPin !== versionId) return failRun(report, start, "image.version_unpinned");
+    report.selection.resolution = "honored";
+    report.selection.resolved.revision = versionId;
+    return dispatchImage(report, start, () => execute(request, context));
+  }
+
+  return { previewImage, runPreparedImage, runImage, runPinnedImage };
 }
