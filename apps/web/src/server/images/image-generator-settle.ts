@@ -111,6 +111,8 @@ function strictRenderRefusal(
  *   did: the evidence exists and is on screen, and calling that run failed would
  *   hide images the operator has already been charged for. Which passes missed,
  *   and why, is what `meta.outputs` is for.
+ * - A receipt write failure stops fan-out and keeps the reconciliation
+ *   diagnostic on the affected output and, when no image was saved, the run.
  * - Nothing stored settles failed — `output_store_failed` when the provider did
  *   render (charging the lane for a local disk would shed everyone's work over
  *   one write), otherwise `render_failed` with the classifier's health reading.
@@ -140,6 +142,7 @@ export async function settleGeneratorRender(
   /** The provider answered with pixels at least once, whatever happened next. */
   let renderedAnything = false;
   let firstProviderError: string | null = null;
+  let receiptFailure: { code: "image.receipt_unacknowledged"; message: string; render: GeneratorPass } | null = null;
 
   for (let index = 1; index <= imageCount; index += 1) {
     // A pass may THROW rather than report: the transport, the asset row,
@@ -179,6 +182,11 @@ export async function settleGeneratorRender(
       }
 
       if (!image) {
+        if (!execution.ok && execution.failure.code === "image.receipt_unacknowledged") {
+          receiptFailure = { code: execution.failure.code, message: execution.failure.message, render: rendered };
+          outputs.push(freshOutput(index, null, receiptFailure.code, rendered.predictionId ?? null, rendered.submission));
+          break;
+        }
         const message = rendered.error ?? `${row.modelSlug} returned no image`;
         firstProviderError ??= message;
         outputs.push(freshOutput(
@@ -245,12 +253,12 @@ export async function settleGeneratorRender(
 
   // The row's single-output columns — `result_image_id`, `prediction_id`,
   // `executed_version_id` — and the `attempt`/`result` records all describe THE
-  // SAME output: the first image the run stored, or the first pass when it
-  // stored none. A row whose Result showed image one while its Prediction named
-  // the fourth would be telling two stories about one render. Every other pass
+  // SAME output: the first image the run stored, the task that needs receipt
+  // reconciliation, or the first pass. A row whose Result showed image one while
+  // its Prediction named the fourth would be telling two stories about one render. Every other pass
   // is accounted for in `meta.outputs`, and on a one-image run the two are the
   // same pass, so nothing that reads this row today reads it differently.
-  const representative = storedRender ?? firstRender;
+  const representative = storedRender ?? receiptFailure?.render ?? firstRender;
   if (!representative) {
     // Unreachable: `imageCount` is at least one and every arm above either
     // returns or records a pass. Kept as a settled row rather than a throw,
@@ -321,6 +329,13 @@ export async function settleGeneratorRender(
 
   const firstStored = stored[0] ?? null;
   if (firstStored === null) {
+    if (receiptFailure) {
+      return await settleGeneratorRunFailed(row, receiptFailure.code, receiptFailure.message, sink, {
+        columns: { ...columns, ...provenance },
+        meta: attemptMeta,
+        providerOutcome: renderedAnything ? true : null,
+      });
+    }
     // The provider rendered and only the local write failed, so the lane is not
     // charged for this disk — and a mixed run counts as rendered, because a
     // provider that answered once is not the provider that failed.

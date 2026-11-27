@@ -2979,7 +2979,12 @@ describe.skipIf(!ready)("image generator over the seeded Civitai Qwen Image 2.1 
       | undefined;
     expect(effectiveRequest?.appliedControls).toMatchObject({ lora: { id: CIVITAI_QWEN21_LORA_ID, scale: 0.8 } });
     expect(effectiveRequest?.primaryInputs).toHaveLength(2);
-    expect(effectiveRequest?.providerRequest).toMatchObject({ prompt, operation: "editImage", images: "[2 images]" });
+    expect(effectiveRequest?.providerRequest).toMatchObject({
+      prompt, operation: "editImage", images: "[2 images]", currencies: ["yellow"], upgradeMode: "manual",
+    });
+    expect(effectiveRequest?.providerRequest).not.toHaveProperty("externalId");
+    expect(effectiveRequest?.providerRequest).not.toHaveProperty("steps");
+    expect(effectiveRequest?.providerRequest).not.toHaveProperty("loraAirResolution");
   });
 
   it("refuses a curated LoRA whose library row does not name this slug, before spend (#660)", async () => {
@@ -3081,15 +3086,19 @@ function civitaiRecoveryAttempt(
  * every other Civitai pass in this suite does; `"undelivered"` fails the way
  * a real render that succeeded and was billed, but never delivered its
  * output, does (#682) — `attempt.undeliveredOutputId` is what the settle
- * loop's `!rendered.ok` branch now records onto `meta.outputs`.
+ * loop records onto `meta.outputs`. A `"refused"` pass returns without creating
+ * a provider prediction.
  */
-function stubCivitaiRecoveryRenderer(passes: readonly ("ok" | "undelivered")[]): void {
+function stubCivitaiRecoveryRenderer(passes: readonly ("ok" | "undelivered" | "refused")[]): void {
   let pass = 0;
   setImageGeneratorRendererForTesting(async (request) => {
     captured.push(request);
     const outcome = passes[pass] ?? "ok";
     pass += 1;
     const predictionId = `pred_generator_recovery_${String(pass)}`;
+    if (outcome === "refused") {
+      return { ok: false, error: "The first pass was refused before submission", submission: "not_sent" };
+    }
     if (outcome === "undelivered") {
       return {
         ok: false,
@@ -3223,6 +3232,7 @@ describe.skipIf(!ready)("recovering a paid Civitai bench output (#682/#686)", ()
     // Unchanged: the run already had a first stored image through pass one,
     // so recovering pass two's output never touches the thumbnail pointer.
     expect(result.run.resultImageId).toBe(firstResultImageId);
+    expect(result.run.result).toMatchObject({ submission: "confirmed", predictionId: settled?.predictionId });
     const [outputOne, outputTwo, outputThree] = imageGeneratorRunOutputsOf({ result: result.run.result ?? null });
     expect(outputOne?.imageId).toBe(firstResultImageId);
     expect(outputTwo?.imageId).not.toBeNull();
@@ -3234,8 +3244,6 @@ describe.skipIf(!ready)("recovering a paid Civitai bench output (#682/#686)", ()
   // `resultImageId` naming the recovered pass while `predictionId` still
   // names the untouched first one — the same "two stories about one render"
   // split `settleGeneratorRender` itself avoids (`image-generator-settle.ts`).
-  // `attempt`/`result` are deliberately left as pass one's own record; the
-  // appended `meta.recoveries[]` entry is what names which pass was promoted.
   it("moves predictionId to the recovered pass's own workflow when every pass in a fan-out failed", async () => {
     stubCivitaiRecoveryRenderer(["undelivered", "undelivered"]);
     const { id, sink } = await createRun({ modelId: CIVITAI_QWEN21_ID, controls: { imageCount: 2 } });
@@ -3262,6 +3270,33 @@ describe.skipIf(!ready)("recovering a paid Civitai bench output (#682/#686)", ()
     // `attempt` is untouched: it is still pass one's own account, exactly as
     // the original settle wrote it, never reassigned to the recovered pass.
     expect(result.run.attempt?.predictionId).toBe("pred_generator_recovery_1");
+  });
+
+  it("promotes the recovered result after an earlier pass was refused before submission", async () => {
+    stubCivitaiRecoveryRenderer(["refused", "undelivered"]);
+    const { id, sink } = await createRun({ modelId: CIVITAI_QWEN21_ID, controls: { imageCount: 2 } });
+    expect((await runImageGeneratorRun(id, ownerId, sink)).status).toBe("failed");
+    const before = await storedRow(id);
+    const originalResult = imageMeta(before?.meta).result;
+    expect(originalResult).toMatchObject({ submission: "not_sent", spent: false, predictionId: null });
+
+    mockRecoverCivitaiOutput.mockResolvedValue({ ok: true, image: await testPngBuffer(600, 800) });
+    const result = await recoverImageGeneratorOutput({ runId: id, ownerId, index: 2 });
+
+    if (result.status !== "recovered") throw new Error("Expected the second pass to be recovered");
+    expect(result.run.status).toBe("succeeded");
+    expect(result.run.resultImageId).not.toBeNull();
+    expect(result.run.result).toMatchObject({
+      submission: "confirmed", spent: true, predictionId: "pred_generator_recovery_2",
+      outputDimensions: { width: 600, height: 800 },
+    });
+    const [first, second] = imageGeneratorRunOutputsOf(result.run);
+    expect(first).toMatchObject({ submission: "not_sent", imageId: null, failureCode: before?.failureCode });
+    expect(second).toMatchObject({ submission: "confirmed", imageId: result.run.resultImageId });
+    expect(imageMeta((await storedRow(id))?.meta).recoveries).toMatchObject([
+      { index: 2, previous: { failureCode: before?.failureCode, error: before?.error, result: originalResult } },
+    ]);
+    expect(captured).toHaveLength(2);
   });
 
   it("withdraws the offer on a permanent fetch failure, after which it answers expired with no further fetch", async () => {

@@ -190,7 +190,7 @@ describe.skipIf(!ready)("Image Generator form preview and submission", () => {
     expect(fetch.mock.calls.map(([url]) => String(url))).toEqual(["/api/admin/self/image-loras"]);
     expect(onCreated).not.toHaveBeenCalled();
 
-    const runButton = screen.getByRole("button", { name: "Run", exact: true });
+    const runButton = screen.getByRole("button", { name: /^Run$/ });
     expect(runButton.hasAttribute("disabled")).toBe(false);
     fireEvent.click(runButton);
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1), { timeout: 10_000 });

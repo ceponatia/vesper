@@ -125,7 +125,7 @@ const generatorImageSystem = createImageSystem<GeneratorExecutionDetails, Genera
   providers: new Map<string, ImageProviderBinding<GeneratorExecutionDetails, GeneratorExecutionContext>>(
     ["replicate", "civitai", "wiro"].map((provider) => [provider, { execute: executeGeneratorPlan }] as const),
   ),
-  safetyCheckerDisabled: disableSafetyChecker,
+  safetyCheckerDisabled: () => disableSafetyChecker(),
   async resolveLora({ profile: { profile, model }, controls, versionId }, context) {
     const selection = effectiveImageLoraSelection(profile.controlDefaults, controls);
     if (!selection) return { ok: false };
@@ -157,11 +157,19 @@ export function previewGeneratorProviderRequest({ plan }: PreparedImageRender, a
   });
   if (!preview) return null;
   const dimensionProblem = wiroInputProblem(plan.model, preview.request);
-  const request = providerInputRequest(plan.model, preview.request);
-  const violations = providerInputViolations(plan.model, request, [
+  const input = providerInputRequest(plan.model, preview.request);
+  const violations = providerInputViolations(plan.model, input, [
     ...plan.controlReferences.map(({ field }) => field),
     ...plan.typedControlFields,
   ]);
+  // Civitai workflow settings are provenance. Only the step input is validated
+  // against the model descriptor.
+  const { currencies, upgradeMode } = preview.request;
+  const request = input === preview.request ? input : {
+    ...input,
+    ...(Array.isArray(currencies) && currencies.length === 1 && currencies[0] === "yellow" ? { currencies: ["yellow"] } : {}),
+    ...(upgradeMode === "manual" ? { upgradeMode } : {}),
+  };
   return { request, sentShape: preview.sentShape, dimensionProblem, violations };
 }
 

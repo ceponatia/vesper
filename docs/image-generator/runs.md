@@ -101,9 +101,9 @@ image at pass N while its prediction id still names pass one. A fan-out that alr
 through another pass stays exactly as it was. No new run row, no new workflow, and no admission or
 budget charge — recovery only re-fetches a render Vesper already paid for.
 
-The row's `attempt` and `result` records are left alone — they stay the ORIGINAL representative
-pass's own account of what was asked for and what came back, never reassigned to the recovered
-pass; the appended `meta.recoveries[]` entry is what names which pass a recovery actually promoted.
+The first recovered image also supplies the representative `result` with confirmed submission
+and the recovered workflow ID. The original result is kept in `meta.recoveries[]` alongside the
+original failure. The `attempt` still records the original request.
 
 - **`recoverable`** is persisted as `false` by the runner and by the recovery's own patch — the
   schema's own default, never a real answer the stored row carries — and recomputed on every wire
@@ -152,7 +152,8 @@ produced several — plus one record per prediction naming the image it stored o
 stopped it.
 
 The preview uses the transport's request builder. It includes the model's pinned fields,
-output format, and reviewed settings. For Civitai it records the workflow step's input fields.
+output format, and reviewed settings. For Civitai workflows it records the step input fields,
+yellow-only currency, and manual upgrade mode. Model input validation checks the step input.
 Reference placeholders stand in for the files or encoded images the transport prepares for
 submission.
 
@@ -216,6 +217,9 @@ reference. A failed download, invalid image, or unexpected output count keeps
 the task's files at Wiro. The run detail shows pending cleanup and allows the
 operator to retry the deletion using the same task token. Retrying cleanup
 sends neither a generation request nor a reference upload.
+
+If Vesper cannot save a Wiro task receipt, it records `image.receipt_unacknowledged` and stops
+submitting further passes. Reconcile the existing Wiro task before generating a replacement.
 
 For a failed Wiro run with retained task receipts, the run detail offers
 **Discard failed run**. Confirmation authorizes deletion of the task files at

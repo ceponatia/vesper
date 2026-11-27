@@ -11,6 +11,7 @@ import { GET as file } from "@/app/api/images/[id]/file/route";
 import { imageGeneratorApi } from "@/lib/client/api/image-generator";
 import { db, imageGeneratorRuns, images } from "@/server/db";
 import { absoluteImagePath, createImageAsset, imageMeta, saveOwnedImageBuffer } from "@/server/images";
+import { recordWiroTask } from "@/server/images/image-generator-wiro-cleanup";
 import {
   apiRequest,
   bindAuthUser,
@@ -34,6 +35,10 @@ const authState = vi.hoisted(() => ({
   user: { id: "", email: "", name: "Wiro integration", role: "admin" as const },
 }));
 vi.mock("@/server/auth", async () => (await import("@/server/test-support")).routeAuthModule(authState));
+vi.mock("@/server/images/image-generator-wiro-cleanup", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/images/image-generator-wiro-cleanup")>();
+  return { ...actual, recordWiroTask: vi.fn(actual.recordWiroTask) };
+});
 
 const ready = await probeIntegrationDb("Wiro Image Generator routes", "image_generator_runs");
 const RUNS = "/api/admin/self/image-generator/runs";
@@ -161,12 +166,13 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good")
   return { calls, receiptBeforePoll, readableBeforeDeletion, allowDeletion: () => { acknowledge = true; } };
 }
 
-async function startRun(): Promise<string> {
+async function startRun(imageCount = 1): Promise<string> {
   const response = await createRun(apiRequest(RUNS, {
     body: {
       modelId: MODEL.slug,
       prompt: "A synthetic blue square",
       inputs: { primary: [{ imageId: referenceId }], dedicated: [] },
+      controls: { imageCount },
     },
   }), routeCtx());
   return (await expectJson<{ run: ImageGeneratorRun }>(response, 201)).run.id;
@@ -196,6 +202,29 @@ async function readLocalImage(id: string): Promise<ArrayBuffer> {
 }
 
 describe.skipIf(!ready)("Wiro through the Image Generator API", () => {
+  it("keeps the receipt failure and reconciliation guidance when Wiro already created the task", async () => {
+    const provider = fakeWiro(await testPngBuffer());
+    vi.mocked(recordWiroTask).mockResolvedValueOnce(false);
+
+    const id = await startRun(2);
+    await vi.waitFor(async () => {
+      const failed = await detail(id);
+      expect(failed).toMatchObject({
+        status: "failed",
+        resultImageId: null,
+        failureCode: "image.receipt_unacknowledged",
+        error: expect.stringContaining("Reconcile the existing run before generating again"),
+        predictionId: TASK_ID,
+        result: { submission: "confirmed", spent: true },
+      });
+      expect(imageGeneratorRunOutputsOf(failed)).toMatchObject([
+        { index: 1, failureCode: "image.receipt_unacknowledged", submission: "confirmed" },
+      ]);
+      expect(JSON.stringify(failed)).not.toContain(TOKEN);
+    }, { timeout: 10_000 });
+    expect(provider.calls).toEqual({ submissions: 1, polls: 0, downloads: 0, deletions: 0 });
+  }, 20_000);
+
   it("offers the four models only in the bench and retries deletion without losing saved pixels", async () => {
     const dimensions = { width: 16, height: 12 };
     const provider = fakeWiro(await testPngBuffer(dimensions.width, dimensions.height));
