@@ -305,8 +305,8 @@ const CREATE_ON_NEW_NAME = /^Untitled character(?: [0-9a-z]{1,4})?$/;
  * state in which a first Forge may apply without review, since nothing on it
  * was authored. It requires authoring revision 1 (the database advances the
  * revision whenever name, profile or tags change), no clone provenance, an
- * empty or create-on-new placeholder name, and profile and tags equal to what
- * `createOwnedCharacter` stores for a blank `{ name }` body. Revision 1 alone
+ * empty or create-on-new placeholder name, and profile and tags equal to a
+ * blank reservation or a blank manual New with the preset. Revision 1 alone
  * proves nothing authored: an API create `{ name: "Alice" }`, a clone, and a
  * row last edited before revisions existed all carry it. Profile and tags are
  * compared structurally because jsonb rewrites object key order.
@@ -314,8 +314,10 @@ const CREATE_ON_NEW_NAME = /^Untitled character(?: [0-9a-z]{1,4})?$/;
 function isUntouchedBlankCharacter(row: Pick<CharacterAuthoringActionSource, "authoringRevision" | "clonedFromId" | "name" | "profile" | "tags">): boolean {
   if (row.authoringRevision !== 1 || row.clonedFromId !== null) return false;
   if (row.name !== "" && !CREATE_ON_NEW_NAME.test(row.name)) return false;
-  const blank = blankCreatedCharacterContent();
-  return isDeepStrictEqual(row.profile, asStoredJson(blank.profile)) && isDeepStrictEqual(row.tags, asStoredJson(blank.tags));
+  return [false, true].some((prefill) => {
+    const blank = blankCreatedCharacterContent(prefill);
+    return isDeepStrictEqual(row.profile, asStoredJson(blank.profile)) && isDeepStrictEqual(row.tags, asStoredJson(blank.tags));
+  });
 }
 
 /**

@@ -34,8 +34,11 @@ conversation changes do not rewrite the character's saved bio or personality.
 ## Manual editing
 
 Every forge field is a normal form field, whether the character started from **Forge** or from a
-blank profile via **Characters → New** — the same editing page serves both. Character sections
-remain beneath the site navigation while scrolling.
+blank profile via **Characters → New** — the same editing page serves both. **New** starts a female
+human with editable values in **Attributes** for applicable fields. It keeps existing defaults and
+leaves unmapped fields unset when they have no default. This prefill does not change saved characters
+or apply to the separate **Forge** starting point.
+Character sections remain beneath the site navigation while scrolling.
 On phones, a section selector keeps the current section visible. On desktop, arrow keys, Home and
 End move selection and focus through the tabs. Generation diagnostics are available in
 **Generation notes**.

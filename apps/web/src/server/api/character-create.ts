@@ -1,4 +1,6 @@
+import { isDeepStrictEqual } from "node:util";
 import {
+  emptyCharacterProfile,
   materializeBodyDefaults,
   seedBodyConfigFromAttributes,
   seedRegistryDefaultValues,
@@ -15,6 +17,7 @@ import {
   type MaterializedSuggestion,
 } from "./library";
 import { characterCreateSchema, type CharacterCreateBody } from "./schemas";
+import { prefillFemaleHumanAttributes } from "./character-creation-prefill";
 
 export interface CharacterCreationResponse {
   character: typeof characters.$inferSelect;
@@ -26,20 +29,30 @@ export type CharacterCreationOutcome =
   | { status: "created"; response: CharacterCreationResponse; httpStatus: 201 }
   | { status: "create_failed" };
 
-function profileForCreate(profile: CharacterProfile, suggestedIds: readonly string[]): CharacterProfile {
+function profileForCreate(
+  profile: CharacterProfile,
+  suggestedIds: readonly string[],
+  prefillBlankProfile: boolean,
+): CharacterProfile {
   // A truly blank profile (the library's New button) is born with the curated
   // registry defaults + the body-config those imply (gender=female seeds
   // vulva/breasts). Authored forge/API attributes pass through untouched.
   const blank = profile.attributes.length === 0;
   const seeded = blank ? seedRegistryDefaultValues(profile.attributes) : profile.attributes;
   const seededConfig = blank ? seedBodyConfigFromAttributes(seeded) : null;
-  const attributes = materializeBodyDefaults(seeded, {
+  const body = {
     speciesId: profile.speciesId,
     heritageId: profile.heritageId,
     bodyPlanId: profile.bodyPlanId,
     intimateRegions: seededConfig?.intimateRegions ?? profile.intimateRegions,
     bodyFeatures: seededConfig?.bodyFeatures ?? profile.bodyFeatures,
-  });
+  };
+  const baseline = materializeBodyDefaults(seeded, body);
+  // Manual New is the only caller requesting the preset. An authored profile
+  // still bypasses it even if the caller asks for it and has no attributes.
+  const attributes = prefillBlankProfile && isDeepStrictEqual(profile, emptyCharacterProfile())
+    ? prefillFemaleHumanAttributes(baseline, body)
+    : baseline;
   return withItemsInDefaultOutfit(
     {
       ...profile,
@@ -53,19 +66,21 @@ function profileForCreate(profile: CharacterProfile, suggestedIds: readonly stri
 }
 
 /**
- * The profile and tags `createOwnedCharacter` stores for a blank `{ name }`
- * body. A first Forge applies without review only while a character still
- * holds exactly this (docs/authoring/character-forge.md), so create and that
- * check share this one definition. The name is checked there separately,
- * against the create-on-new placeholder.
+ * The profile and tags for an untouched creation reservation, with or
+ * without the manual preset. The first Forge recognizes both exact variants
+ * without treating an edited character as blank.
  */
-export function blankCreatedCharacterContent(): { profile: CharacterProfile; tags: string[] } {
+export function blankCreatedCharacterContent(prefillBlankProfile = false): { profile: CharacterProfile; tags: string[] } {
   const body = characterCreateSchema.parse({ name: "blank" });
-  return { profile: profileForCreate(body.profile, []), tags: body.tags };
+  return { profile: profileForCreate(body.profile, [], prefillBlankProfile), tags: body.tags };
 }
 
 /** Create one character and its suggested library items atomically. */
-export async function createOwnedCharacter(ownerId: string, body: CharacterCreateBody): Promise<CharacterCreationOutcome> {
+export async function createOwnedCharacter(
+  ownerId: string,
+  body: CharacterCreateBody,
+  { prefillBlankProfile = false }: { prefillBlankProfile?: boolean } = {},
+): Promise<CharacterCreationOutcome> {
   // One batched provider call, completed before the character transaction.
   const preparedEmbeddings = await prepareSuggestedItemEmbeddings(body.suggestedItems);
   const newItemIds: string[] = [];
@@ -82,7 +97,11 @@ export async function createOwnedCharacter(ownerId: string, body: CharacterCreat
       .values({
         ownerId,
         name: body.name,
-        profile: profileForCreate(body.profile, materialized.ids),
+        profile: profileForCreate(
+          body.profile,
+          materialized.ids,
+          prefillBlankProfile && body.tags.length === 0 && body.suggestedItems.length === 0,
+        ),
         tags: body.tags,
       })
       .returning();
