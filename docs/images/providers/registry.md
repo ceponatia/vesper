@@ -1,6 +1,6 @@
 # The model registry
 
-The Vesper image catalog joins registered `image_models` rows with source-managed Wiro endpoints. Each entry represents one exact provider endpoint. Per-model API evidence lives in the [model reference](../../image-models/README.md).
+The Vesper image catalog joins registered `image_models` rows with source-managed Wiro endpoints. Registered Wiro rows remain visible if Tool Detail becomes unavailable, but cannot run until it is available again. Each entry represents one exact provider endpoint. Per-model API evidence lives in the [model reference](../../image-models/README.md).
 
 ## Browse and configure models
 
@@ -8,9 +8,20 @@ The admin [Image models page](../../ui/pages.md) opens to a searchable catalog. 
 uses enabled profiles. Enabled models are always listed before disabled models. **Sort by**
 orders each group by display name (the default) or by provider, then display name. The list shows the provider, exact endpoint, availability, compatible workflows, and task defaults. Open an endpoint for workflow-specific availability reasons, **Profiles**, and **Version** where supported. The **LoRA Library** is a tab on the same page.
 
-Use **Add** to register a Replicate endpoint, then add a task profile from its model
-detail. In **Version**, refreshing the current schema reads the registered endpoint and pin.
-Comparing the latest published version opens the candidate review and activation workflow.
+Use **Add** to choose Replicate, Civitai, or Wiro. **Check model** reads provider
+metadata or a non-billing capability check; it does not start a generation.
+Review the exact endpoint and revision, enter a display name, and select from the
+compatible admin workflows before saving. Production tasks are not enabled by
+registration. Replicate accepts a model path or a version-qualified model path;
+community models are registered at an exact revision. Civitai lists the hosted
+checkpoints Vesper has a binding for, not the whole Civitai marketplace. Wiro
+accepts single-image endpoints with a compatible signed input schema and no
+version pin; new Wiro entries start in Image Generator. Layerize is not registered
+through Add.
+
+In **Version**, refreshing the current Replicate schema reads the registered
+endpoint and pin. Comparing the latest published version opens the candidate
+review and activation workflow.
 
 ## What a row carries
 

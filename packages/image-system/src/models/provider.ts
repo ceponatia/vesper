@@ -22,9 +22,13 @@ export const WIRO_IMAGE_MODELS = [
 
 export type ImageModelProvider = "civitai" | "fal" | "replicate" | "wiro";
 
-/** The provider that owns a registry slug. Unrecognized rows remain Replicate-native. */
+/**
+ * Wiro owns the three-segment wiro/owner/project namespace. The host must
+ * validate an endpoint's identity and schema separately before it can run.
+ * Civitai's hosted lanes and retired Fal identities remain exact.
+ */
 export function imageModelProvider(slug: string): ImageModelProvider {
-  if (WIRO_IMAGE_MODELS.some((model) => model.slug === slug)) return "wiro";
+  if (/^wiro\/[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9_-]*$/.test(slug)) return "wiro";
   if (CIVITAI_SLUGS.has(slug)) return "civitai";
   if (slug === FAL_QWEN3_TEXT_SLUG || slug === FAL_QWEN3_EDIT_SLUG) return "fal";
   return "replicate";

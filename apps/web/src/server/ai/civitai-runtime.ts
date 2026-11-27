@@ -758,6 +758,20 @@ async function sendWorkflow(body: CivitaiWorkflow, token: string, whatif: boolea
   }, token, whatif ? "preflight" : "submit", undefined, civitaiWorkflowPostTimeoutMs(referenceCount));
 }
 
+/** Validate the exact hosted lane on this account; this branch can only send what-if. */
+export async function canRegisterCivitaiWorkflow(workflow: CivitaiWorkflow): Promise<boolean> {
+  const token = civitaiApiToken();
+  if (!token) return false;
+  try {
+    const actual = parseCivitaiWorkflow(await sendWorkflow(workflow, token, true), "Civitai model check");
+    const expected = workflow.steps[0].input;
+    return !FAILED_STATUSES.has(actual.status) && actual.errors.length === 0 && !actual.blocked &&
+      ["engine", "ecosystem", "model", "modelVersion", "operation"].every((key) => actual.input?.[key] === expected[key]);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Whether a submit failure already PROVES Civitai did not accept the
  * workflow — a plain 4xx, including 429 — so no lookup is warranted (#673).

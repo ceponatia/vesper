@@ -113,6 +113,11 @@ export const PATCH = withOwnerAdmin<Params>(async (_user, req: NextRequest, ctx)
   const existing = await loadImageModel(modelId);
   if (!existing) return jsonError("not_found", "image model not found", 404);
 
+  if (imageModelProvider(existing.slug) === "wiro" &&
+      (reprobe || Object.keys(fields).some((key) => key !== "enabled" && key !== "label"))) {
+    return jsonError("image_model.edit_unsupported", "Only availability and display name can be changed for this Wiro endpoint", 400);
+  }
+
   // Re-probing refreshes what the model CAN do; the surface toggles, the hand-set
   // reference cap, the curated `supportedAspects` list, and the three reviewed
   // judgments above are the owner's and are never overwritten by it.
@@ -151,6 +156,9 @@ export const DELETE = withOwnerAdmin<Params>(async (_user, _req, ctx) => {
   if (wiroCatalog.some(({ slug }) => slug === modelId)) return jsonError("image_model.edit_unsupported", "Disable this endpoint to remove it from pickers", 400);
   const existing = await loadImageModel(modelId);
   if (!existing) return jsonError("not_found", "image model not found", 404);
+  if (imageModelProvider(existing.slug) === "wiro") {
+    return jsonError("image_model.edit_unsupported", "Disable this endpoint to remove it from pickers", 400);
+  }
   await db().delete(imageModels).where(eq(imageModels.id, modelId));
   return jsonOk({ deleted: true, id: modelId });
 });

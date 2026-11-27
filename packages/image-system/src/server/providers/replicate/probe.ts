@@ -185,6 +185,8 @@ export interface ReplicateModelProbe {
   slug: string;
   /** False ⇒ the model can only be run by version id, so its row must be pinned. */
   isOfficial: boolean;
+  /** A declared URL output (or list of URLs) the image transport can download. */
+  registrationDownloadOutput?: boolean;
   label: string;
   versionId: string | null;
   canGenerate: boolean;
@@ -306,6 +308,7 @@ export async function probeReplicateModel(http: ReplicateHttp, slug: string): Pr
     probe: {
       slug,
       isOfficial,
+      registrationDownloadOutput: registrationDownloadOutput(schemas.Output),
       label: defaultLabel(name),
       versionId,
       canEdit: reference !== null,
@@ -817,6 +820,12 @@ function deriveAspect(
   if (sizes.length > 0) return { mode: "size", supported: sizes };
 
   return { mode: "aspect_ratio", supported: [] };
+}
+
+function registrationDownloadOutput(schema: unknown): boolean {
+  const uri = z.object({ type: z.literal("string"), format: z.enum(["uri", "url"]) });
+  return uri.safeParse(schema).success ||
+    z.object({ type: z.literal("array"), items: uri }).safeParse(schema).success;
 }
 
 function deriveOutputFormat(properties: Record<string, unknown>, schemas: Record<string, unknown>): string | null {

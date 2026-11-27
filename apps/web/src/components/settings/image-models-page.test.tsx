@@ -71,20 +71,27 @@ afterEach(() => {
 });
 
 describe("Image Models settings", () => {
-  it("adds a Sort by field between Task and the same Replicate add flow", async () => {
+  it("keeps Sort by between Task and the shared provider-aware Add flow", async () => {
     render(<ImageModelsPage />);
     const search = await screen.findByRole("textbox", { name: "Search models" });
     const task = screen.getByRole("combobox", { name: "Task" });
     const sort = screen.getByRole("combobox", { name: "Sort by" });
-    const add = screen.getByRole("button", { name: "Add Replicate model" });
+    const add = screen.getByRole("button", { name: "Add image model" });
     for (const [first, next] of [[search, task], [task, sort], [sort, add]] as const) {
       expect(first.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
     expect(add.textContent?.trim()).toBe("Add");
     fireEvent.click(add);
     const form = within(screen.getByRole("dialog"));
-    expect(form.getByRole("heading", { name: "Add a Replicate model" })).toBeTruthy();
+    expect(form.getByRole("heading", { name: "Add an image model" })).toBeTruthy();
+    const provider = form.getByRole("combobox", { name: "Provider" });
+    expect(form.queryByRole("option", { name: "OpenRouter" })).toBeNull();
+    fireEvent.change(provider, { target: { value: "replicate" } });
     expect(form.getByRole("textbox", { name: "Replicate model path" })).toBeTruthy();
+    fireEvent.change(provider, { target: { value: "civitai" } });
+    expect(form.getByRole("combobox", { name: "Civitai hosted model" })).toBeTruthy();
+    fireEvent.change(provider, { target: { value: "wiro" } });
+    expect(form.getByRole("textbox", { name: "Wiro endpoint" })).toBeTruthy();
   });
 
   it("keeps Provider and filters while moving a successfully disabled row before the refetch returns", async () => {

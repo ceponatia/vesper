@@ -1,5 +1,10 @@
 import { z } from "zod";
 import { imageCatalogModelSchema } from "@/contracts/images/image-model-catalog";
+import {
+  imageRegisteredModelSchema,
+  imageRegistrationResponseSchema,
+  type ImageRegistrationRequest,
+} from "@/contracts/images/image-model-registration";
 
 import {
   IMAGE_LORA_MAX_SCALE,
@@ -39,12 +44,12 @@ import { arrayOf, listOf, textOr } from "./shared";
 // pure, so it is re-exported here for component imports.
 export {
   imageModelSchema,
+  type ImageModelSurface,
   imageReferenceTransports,
   type ImageModel,
   type ImageModelProfile,
   type ImageModelProfileCreateRequest,
   type ImageModelProfileUpdateRequest,
-  type ImageModelSurface,
   type ImageProfileTask,
   type ImageReferenceTransport,
 };
@@ -198,19 +203,10 @@ export const adminImageModelsApi = {
     adminImageRegistrySchema,
     surface ? "/api/admin/self/image-models?surface=imageGenerator" : "/api/admin/self/image-models",
   ),
-  create: (body: {
-    slug: string;
-    label?: string;
-    surfaces?: Exclude<ImageModelSurface, "imageGenerator" | "imageLab">[];
-    forImageGenerator?: boolean;
-    forImageLab?: boolean;
-    maxReferences?: number;
-  }) =>
-    apiPost(
-      z.object({ model: imageModelSchema }),
-      "/api/admin/self/image-models",
-      body,
-    ),
+  inspectRegistration: (body: Extract<ImageRegistrationRequest, { action: "inspect" }>) =>
+    apiPost(imageRegistrationResponseSchema, "/api/admin/self/image-models", body),
+  register: (body: Extract<ImageRegistrationRequest, { action: "register" }>) =>
+    apiPost(imageRegisteredModelSchema, "/api/admin/self/image-models", body),
   update: (
     modelId: string,
     body: {
