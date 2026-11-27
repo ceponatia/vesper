@@ -8,10 +8,11 @@ import {
 } from "@vesper/image-system/catalog";
 import { IMAGE_GENERATOR_LAYERIZE_MODEL } from "@/contracts/images/image-generator-layerize";
 import { unnamedModelDescription, wiroCatalog } from "@/contracts/images/image-model-catalog";
-import type {
-  ImageRegistrationPreview,
-  ImageRegistrationProvider,
-  ImageRegistrationWorkflow,
+import {
+  civitaiRegistrationChoices,
+  type ImageRegistrationPreview,
+  type ImageRegistrationProvider,
+  type ImageRegistrationWorkflow,
 } from "@/contracts/images/image-model-registration";
 import { newId } from "@/lib/ids";
 import { db, imageModels } from "../db";
@@ -53,7 +54,7 @@ async function checkReplicate(identifier: string): Promise<CheckedModel | Regist
   const result = await replicateClient().probeReplicateModel(slug);
   if (!result.ok) return failure("probe_failed", "Replicate could not confirm an image schema for that model or version.");
   const { probe } = result;
-  if (!probe.registrationDownloadOutput || (probe.outputFormat !== null &&
+  if (!result.registrationDownloadOutput || (probe.outputFormat !== null &&
       !["jpg", "jpeg", "png", "webp", "avif"].includes(probe.outputFormat.toLowerCase()))) {
     return failure("unrunnable", "The published Replicate output does not match Vesper’s downloadable image format.");
   }
@@ -99,7 +100,7 @@ async function checkCivitai(identifier: string): Promise<CheckedModel | Registra
   if (!hasCivitai()) return notConfigured("Civitai");
   const klein = slug === CIVITAI_FLUX2_KLEIN4B_SLUG;
   const model = imageModelSchema.parse({
-    id: newId(), slug, label: klein ? "FLUX.2 Klein 4B" : "Qwen Image 2.1",
+    id: newId(), slug, label: civitaiRegistrationChoices.find((choice) => choice.id === slug)?.label ?? unnamedModelDescription(slug),
     probedVersionId: klein ? CIVITAI_KLEIN_4B_VERSION_ID : CIVITAI_QWEN_IMAGE_21_VERSION_ID,
     canGenerate: true, canEdit: true,
     referenceField: "images", referenceTransport: "data_url", maxReferences: klein ? 2 : 10,

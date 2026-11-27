@@ -4,12 +4,13 @@ import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
 import { isWiroLayerizeAvailable } from "@/server/ai";
 import {
   describeCatalogModel,
+  inspectImageRegistration,
   loadImageCatalog,
   loadImageModelProfiles,
   profileWorkflowProblem,
+  saveImageRegistration,
   selectCatalogProfile,
 } from "@/server/images";
-import { inspectImageRegistration, saveImageRegistration } from "@/server/images/image-model-registration";
 
 /** Owner-admin catalog. Inspection reads provider capabilities without rendering. */
 export const GET = withOwnerAdmin(async (_user, req) => {

@@ -185,8 +185,6 @@ export interface ReplicateModelProbe {
   slug: string;
   /** False ⇒ the model can only be run by version id, so its row must be pinned. */
   isOfficial: boolean;
-  /** A declared URL output (or list of URLs) the image transport can download. */
-  registrationDownloadOutput?: boolean;
   label: string;
   versionId: string | null;
   canGenerate: boolean;
@@ -210,7 +208,9 @@ export interface ReplicateModelProbe {
   advancedCapabilities: ImageModelAdvancedCapabilities;
 }
 
-export type ProbeResult = { ok: true; probe: ReplicateModelProbe } | { ok: false; error: string };
+export type ProbeResult =
+  | { ok: true; probe: ReplicateModelProbe; registrationDownloadOutput?: boolean }
+  | { ok: false; error: string };
 
 export async function probeReplicateModel(http: ReplicateHttp, slug: string): Promise<ProbeResult> {
   // The SAME configured client rendering uses. Probing used to read the token
@@ -305,10 +305,10 @@ export async function probeReplicateModel(http: ReplicateHttp, slug: string): Pr
 
   return {
     ok: true,
+    registrationDownloadOutput: registrationDownloadOutput(schemas.Output),
     probe: {
       slug,
       isOfficial,
-      registrationDownloadOutput: registrationDownloadOutput(schemas.Output),
       label: defaultLabel(name),
       versionId,
       canEdit: reference !== null,

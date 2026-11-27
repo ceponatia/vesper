@@ -136,13 +136,13 @@ export function wiroModelFromDetail(entry: WiroCatalogEntry, payload: unknown): 
   const items = tool.parameters.flatMap(({ items }) => items.map((item) => detailItem.safeParse(item)));
   if (items.some((item) => !item.success)) return null;
   const fields = new Map(items.flatMap((item) => item.success ? [[item.data.id, item.data] as const] : []));
-  if (fields.size !== items.length) return null;
   const prompt = fields.get("prompt");
   const reference = fields.get("inputImage");
   if (!prompt || !["text", "textarea"].includes(prompt.type)) return null;
   if (reference && reference.type !== "combinefileinput") return null;
 
   const registered = "registered" in entry;
+  if (registered && fields.size !== items.length) return null;
   // New endpoints need positive image metadata, not just a prompt field.
   // Unknown task outputs must not be passed to the single-image transport.
   if (registered && !supportedRegisteredCategories(tool.categories ?? [])) return null;
@@ -190,7 +190,7 @@ export function wiroModelFromDetail(entry: WiroCatalogEntry, payload: unknown): 
     if (standardResolution && descriptor?.type !== "enum") return null;
     if (readsSchemaDefaults && field === "aspectRatio" && descriptor?.type !== "enum") continue;
     if (registered && field === "outputFormat") {
-      if (descriptor?.type !== "enum") continue;
+      if (descriptor?.type !== "enum" || !descriptor.enumValues) continue;
       if (descriptor.enumValues.some((format) => !["jpeg", "jpg", "png", "webp"].includes(format.toLowerCase()))) return null;
     }
     if (descriptor) providerInputs.push(descriptor);
