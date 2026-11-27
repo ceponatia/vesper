@@ -285,7 +285,7 @@ export function renderAttemptMeta(
 export async function renderImageIntent(
   intent: ImageRenderIntent,
   sink?: DiagnosticSink,
-  recordWiroTask?: (token: string) => Promise<boolean>,
+  recordWiroTask?: (token: string, taskId: string) => Promise<boolean>,
 ): Promise<RenderImageIntentResult> {
   const prepared = await prepareImageIntentLora(intent, sink);
   if (!prepared.ok) return { ok: false, error: prepared.error };
@@ -314,7 +314,7 @@ export async function executeImageRenderPlan(
   plan: PlannedImageRender,
   seed: number | null,
   sink?: DiagnosticSink,
-  lifecycle?: Pick<RenderWithModelInput, "recordWiroTask" | "recordPaidOutput" | "observeAttempts">,
+  lifecycle?: Pick<RenderWithModelInput, "recordWiroTask" | "recordPaidOutput" | "observeAttempts" | "privateWiroTaskId">,
 ): Promise<RenderImageIntentResult> {
   if (plan.dropped.length > 0) {
     sink?.push(
@@ -391,6 +391,7 @@ export async function executeImageRenderPlan(
       // two-phase budgets and startup retries.
       ...(intent.executionPolicy ? { executionPolicy: intent.executionPolicy } : {}),
       ...(lifecycle?.observeAttempts ? { observeAttempts: true } : {}),
+      ...(lifecycle?.privateWiroTaskId ? { privateWiroTaskId: true } : {}),
       ...(lifecycle?.recordWiroTask ? { recordWiroTask: lifecycle.recordWiroTask } : {}),
       ...(lifecycle?.recordPaidOutput ? { recordPaidOutput: lifecycle.recordPaidOutput } : {}),
     },

@@ -1,3 +1,4 @@
+import { cleanupImageProviderTasks } from "./image-provider-tasks";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
@@ -407,6 +408,7 @@ async function runScheduledSweep(now: Date): Promise<void> {
   if (!row) return;
   try {
     const result = await sweepOrphans();
+    await cleanupImageProviderTasks();
     const jobsReclaimed = await reclaimOrphanedJobs();
     // Derived-asset maintenance rides the same tick: identity-pack consistency
     // findings (flagged, never silently repaired) and the bounded retention

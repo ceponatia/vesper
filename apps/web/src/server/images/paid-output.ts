@@ -15,6 +15,7 @@ import {
   type ImageKind,
   type ImageRow,
 } from "./asset-storage";
+import { recoverPortraitWiroImage, WIRO_OUTPUT_OFFER_KEY } from "./image-provider-tasks";
 import { shapeProviderOutput, type ProviderOutputShapeRequest, type ShapedProviderOutput } from "./provider-output-shape";
 
 /**
@@ -66,6 +67,7 @@ export interface PaidOutputIds {
 
 /** A paid output a failed render could not deliver, as its row offers it. */
 export interface PaidOutput extends PaidOutputIds {
+  readonly provider?: "wiro";
   /** The failed render's own images row — the offer. */
   readonly imageId: string;
 }
@@ -115,6 +117,9 @@ export function paidOutputOffer(asset: Pick<ImageRow, "id" | "status" | "meta">)
   const meta = parseOr(metaRecordSchema, asset.meta, {});
   const stamp = meta[PAID_OUTPUT_UNAVAILABLE_KEY];
   if (stamp !== undefined && stamp !== null) return { state: "withdrawn" };
+  if (meta[WIRO_OUTPUT_OFFER_KEY] === true) {
+    return { state: "on_offer", output: { provider: "wiro", imageId: asset.id, workflowId: asset.id, blobId: asset.id } };
+  }
   const output = undeliveredRenderOutput(meta.render);
   if (output === null) return { state: "none" };
   return { state: "on_offer", output: { imageId: asset.id, workflowId: output.workflowId, blobId: output.blobId } };
@@ -217,13 +222,16 @@ export async function recoverPaidOutput(input: {
   workflowId: string;
   blobId: string;
   shape: ProviderOutputShapeRequest;
+  wiro?: { imageId: string; ownerId: string };
   sink?: DiagnosticSink;
   /** Optional API-owned breaker feedback, called only for a provider fetch outcome. */
   reportProviderOutcome?: (ok: boolean) => void;
 }): Promise<PaidOutputRecovery> {
   let fetched: Awaited<ReturnType<typeof recoverCivitaiOutput>>;
   try {
-    fetched = await recoverCivitaiOutput({ workflowId: input.workflowId, blobId: input.blobId });
+    fetched = input.wiro
+      ? await recoverPortraitWiroImage(input.wiro.imageId, input.wiro.ownerId)
+      : await recoverCivitaiOutput({ workflowId: input.workflowId, blobId: input.blobId });
   } catch (error) {
     fetched = { ok: false, permanent: false, error: errorText(error) };
   }
@@ -254,7 +262,7 @@ async function undecodableReason(bytes: Buffer): Promise<string | null> {
 }
 
 /** The keys a recovered row never carries: a failure it no longer has, a lease, and a withdrawn offer. */
-const RECOVERY_RETIRED_META_KEYS: ReadonlySet<string> = new Set([...READY_RETIRED_META_KEYS, PAID_OUTPUT_UNAVAILABLE_KEY]);
+const RECOVERY_RETIRED_META_KEYS: ReadonlySet<string> = new Set([...READY_RETIRED_META_KEYS, PAID_OUTPUT_UNAVAILABLE_KEY, WIRO_OUTPUT_OFFER_KEY]);
 
 /**
  * The recovered row's meta: the failed row's, minus the failure state, plus

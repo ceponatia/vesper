@@ -7,6 +7,7 @@ import {
   type ResolvedImageProfile,
 } from "@vesper/image-system";
 import {
+  imageModelProvider,
   type ImageModelProfileCreateRequest,
   type ImageModelProfileUpdateRequest,
   validateImageProfileConfiguration,
@@ -16,7 +17,7 @@ import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { isDefaultImageProfileSelection, LEGACY_SCENE_DEFAULT_ALIAS } from "@/contracts/images/image-model-catalog";
 import { newId } from "@/lib/ids";
 import { db, imageModelProfiles, imageModels } from "../db";
-import { profileWorkflowProblem, selectCatalogProfile } from "./image-model-catalog";
+import { loadImageCatalog, profileWorkflowProblem, selectCatalogProfile } from "./image-model-catalog";
 import { activeImageModelCondition, loadImageModel, loadImageModels, parseRegistryRows } from "./models";
 
 /**
@@ -98,7 +99,11 @@ export async function loadImageModelProfilesForTask(
   sink?: DiagnosticSink,
   workflow?: "faceRepair",
 ): Promise<ResolvedImageProfile[]> {
-  const { profiles, models } = await loadProfileRegistry(sink);
+  const { profiles, models: stored } = await loadProfileRegistry(sink);
+  const models = !workflow && (task === "portrait" || task === "variant") &&
+    stored.some((model) => model.enabled !== false && imageModelProvider(model.slug) === "wiro")
+    ? await loadImageCatalog(sink)
+    : stored.filter((model) => imageModelProvider(model.slug) !== "wiro");
   const byId = new Map(models.map((model) => [model.id, model]));
   return profiles.flatMap((profile) => {
     const model = byId.get(profile.imageModelId);

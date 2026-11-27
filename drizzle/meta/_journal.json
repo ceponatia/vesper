@@ -1121,6 +1121,13 @@
       "when": 1795756892578,
       "tag": "0159_image_model_enabled",
       "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "7",
+      "when": 1795801989725,
+      "tag": "0160_portrait_provider_tasks",
+      "breakpoints": true
     }
   ]
 }

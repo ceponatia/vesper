@@ -1,3 +1,4 @@
+import { linkRecoveredProviderTask } from "./image-provider-tasks";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { and, asc, desc, eq, gt, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
@@ -2076,6 +2077,7 @@ export async function installRecoveredReferenceView(input: InstallRecoveredRefer
         ),
       })
       .where(and(eq(images.id, input.copyId), eq(images.ownerId, ownerId), eq(images.kind, "reference_view")));
+    await linkRecoveredProviderTask(tx, input.failedImageId, ownerId, input.copyId);
     await settleRecoveryClaim(tx, input.claimJobId, { recovered: true });
     return { status: "recovered", view: await slotSummaryInTransaction(tx, characterId, ownerId, view) };
   });

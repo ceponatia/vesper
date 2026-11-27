@@ -11,7 +11,7 @@ import {
   type ImagePromptEvidence,
   type ImagePromptProfileBinding,
 } from "@vesper/image-system/authoring";
-import type { ImagePromptStrategy } from "@vesper/image-system/catalog";
+import { WIRO_SEEDREAM_55_MODELS, type ImagePromptStrategy } from "@vesper/image-system/catalog";
 
 /**
  * The seeded packs and bindings for every character-image endpoint OUTSIDE the
@@ -479,3 +479,17 @@ export const characterEndpointPacks: readonly CharacterEndpointPacks[] = [
   likeRealityPonyCharacterPacks,
   sdxlPulidCharacterPacks,
 ];
+
+// A shared prose starting point for this family, not a claim of identical weights or live prompt efficacy.
+for (const { slug } of WIRO_SEEDREAM_55_MODELS) {
+  for (const lane of [generateLane("portrait-standard"), editLane("variant-standard", "variant")]) {
+    seedCharacterEndpoint({
+      name: `wiro-${slug.split("/").at(-1)}-${lane.task}`,
+      modelSlug: slug,
+      dialectId: "seedream_5_lite_prose",
+      positiveManifest: lane.task === "portrait" ? GENERATE_POSITIVE : NEUTRAL_POSITIVE,
+      evidence: [],
+      lanes: [lane],
+    });
+  }
+}

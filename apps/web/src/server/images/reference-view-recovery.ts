@@ -1,3 +1,4 @@
+import { cleanupImageProviderTasks } from "./image-provider-tasks";
 import { IMAGE_TARGET_ASPECT } from "@vesper/image-system/catalog";
 import type { ReferenceView } from "@/contracts";
 import { diag, DiagnosticCollector, teeSink, type DiagnosticSink } from "@/contracts/diagnostics";
@@ -180,6 +181,7 @@ async function recoverUnderClaim(
   const recovered = await recoverPaidOutput({
     workflowId: output.workflowId,
     blobId: output.blobId,
+    ...(output.provider === "wiro" ? { wiro: { imageId: output.imageId, ownerId: input.ownerId } } : {}),
     shape: recordedShapeRequest(asset.meta, REFERENCE_VIEW_LANE_SHAPE),
     sink,
   });
@@ -215,6 +217,7 @@ async function recoverUnderClaim(
   });
   run.installed = result.status === "recovered";
   if (run.installed) {
+    if (output.provider === "wiro") await cleanupImageProviderTasks(output.imageId);
     sink.push(
       diag("info", REFERENCE_VIEW_OUTPUT_RECOVERED, "a failed view's paid output was recovered as its unreviewed attempt, with no new render", {
         path: SCOPE,

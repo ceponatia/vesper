@@ -1,3 +1,4 @@
+import { cleanupImageProviderTasks, WIRO_OUTPUT_OFFER_KEY } from "./image-provider-tasks";
 import { and, eq, gt, inArray, sql, type SQL } from "drizzle-orm";
 import { IMAGE_TARGET_ASPECT } from "@vesper/image-system/catalog";
 import { diag, DiagnosticCollector, teeSink, type DiagnosticSink } from "@/contracts/diagnostics";
@@ -268,6 +269,7 @@ async function recoverUnderClaim(
   const recovered = await recoverPaidOutput({
     workflowId: output.workflowId,
     blobId: output.blobId,
+    ...(output.provider === "wiro" ? { wiro: { imageId: output.imageId, ownerId: input.ownerId } } : {}),
     shape: recordedShapeRequest(claimed.meta, LANE_SHAPES[kind]),
     sink,
     ...(input.reportProviderOutcome === undefined ? {} : { reportProviderOutcome: input.reportProviderOutcome }),
@@ -309,6 +311,7 @@ async function recoverUnderClaim(
       staged,
     );
     if (installed.status === "recovered") {
+      if (output.provider === "wiro") await cleanupImageProviderTasks(output.imageId);
       sink.push(
         diag("info", IMAGE_OUTPUT_RECOVERED, "a failed image's paid output was recovered onto its own row, with no new render", {
           path: SCOPE,
@@ -404,8 +407,10 @@ async function claimRow(
         eq(images.ownerId, ownerId),
         eq(images.kind, kind),
         eq(images.status, "failed"),
-        sql`(${images.meta} -> 'render' ->> 'predictionId') = ${output.workflowId}`,
-        sql`(${images.meta} -> 'render' ->> 'undeliveredOutputId') = ${output.blobId}`,
+        output.provider === "wiro"
+          ? sql`(${images.meta} -> ${WIRO_OUTPUT_OFFER_KEY}::text) = 'true'::jsonb`
+          : and(sql`(${images.meta} -> 'render' ->> 'predictionId') = ${output.workflowId}`,
+            sql`(${images.meta} -> 'render' ->> 'undeliveredOutputId') = ${output.blobId}`),
         sql`coalesce(jsonb_typeof(${images.meta} -> ${PAID_OUTPUT_UNAVAILABLE_KEY}::text), 'null') = 'null'`,
       ))
       .returning();

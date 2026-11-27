@@ -8,9 +8,11 @@ import {
   createImageAsset,
   saveImageBuffer,
   failImage,
+  imageMeta,
   recordPendingRenderOutput,
   refreshRenderLease,
 } from "./asset-storage";
+import { cleanupImageProviderTasks, WIRO_OUTPUT_OFFER_KEY } from "./image-provider-tasks";
 import { kickImageSweep } from "./asset-maintenance";
 
 /**
@@ -184,7 +186,10 @@ export async function runImagePipeline(opts: ImagePipelineOptions): Promise<Imag
     }
     const saved = await saveImageBuffer(asset.id, produced.image, opts.sink, produced.meta);
     const status: ImagePipelineStatus = saved?.status === "ready" ? "ready" : "failed";
-    if (status === "ready") await opts.onReady?.(asset);
+    if (status === "ready") {
+      if (saved && imageMeta(saved.meta)[WIRO_OUTPUT_OFFER_KEY] === true) await cleanupImageProviderTasks(asset.id);
+      await opts.onReady?.(asset);
+    }
     opts.onSettled?.({ imageId: asset.id, status, startedMs });
     return { imageId: asset.id, status };
   } catch (err) {

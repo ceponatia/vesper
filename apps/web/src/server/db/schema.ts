@@ -1621,6 +1621,22 @@ export const images = pgTable(
   ],
 );
 
+/** Server-only provider receipts. A local asset deletion must not erase cleanup evidence. */
+export const imageProviderTasks = pgTable(
+  "image_provider_tasks",
+  {
+    imageId: text("image_id").primaryKey(),
+    ownerId: text("owner_id").notNull(),
+    provider: text("provider", { enum: ["wiro"] }).notNull(),
+    taskId: text("task_id").notNull(),
+    token: text("token").notNull(),
+    // A recovered reference view may be stored on a replacement asset.
+    importedImageId: text("imported_image_id"),
+    nextCleanupAt: timestamp("next_cleanup_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("image_provider_tasks_cleanup_idx").on(t.nextCleanupAt)],
+);
+
 /**
  * What a scene image featured / was anchored on — one row per reference.
  * The queryable source of truth that replaced the

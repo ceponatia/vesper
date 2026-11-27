@@ -1,0 +1,107 @@
+import { and, asc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { log } from "@/server/log";
+import { deleteWiroTaskFiles, hasWiro, isWiroTaskTerminal, recoverWiroTaskImage } from "../ai/wiro";
+import { db, imageProviderTasks, images } from "../db";
+import { mergeMetaSql, readImageBytes, type ImageRowExecutor } from "./asset-storage";
+
+/** Public-safe offer marker: only the private ledger contains provider task identifiers. */
+export const WIRO_OUTPUT_OFFER_KEY = "wiroOutputOffered";
+const CLEANUP_RETRY_MS = 15 * 60_000;
+const PORTRAIT_KINDS = ["avatar", "portrait_variant", "reference_view"] as const;
+
+export async function portraitTaskOwner(imageId: string): Promise<string | undefined> {
+  const [row] = await db().select({ ownerId: images.ownerId }).from(images)
+    .where(and(eq(images.id, imageId), eq(images.status, "pending"), inArray(images.kind, [...PORTRAIT_KINDS])));
+  return row?.ownerId;
+}
+
+/** Persist before polling. If the image was removed meanwhile, keep the receipt for terminal discard. */
+export async function recordPortraitWiroTask(imageId: string, ownerId: string, token: string, taskId: string): Promise<boolean> {
+  return db().transaction(async (tx) => {
+    const [recorded] = await tx.insert(imageProviderTasks)
+      .values({ imageId, ownerId, token, taskId, provider: "wiro" }).onConflictDoNothing()
+      .returning({ imageId: imageProviderTasks.imageId });
+    if (!recorded) return false;
+    const [row] = await tx.update(images).set({ meta: mergeMetaSql({ [WIRO_OUTPUT_OFFER_KEY]: true }) })
+      .where(and(eq(images.id, imageId), eq(images.ownerId, ownerId), eq(images.status, "pending"),
+        inArray(images.kind, [...PORTRAIT_KINDS])))
+      .returning({ id: images.id });
+    return row !== undefined;
+  });
+}
+
+export async function recoverPortraitWiroImage(imageId: string, ownerId: string) {
+  const [task] = await db().select({ taskId: imageProviderTasks.taskId, token: imageProviderTasks.token })
+    .from(imageProviderTasks).where(and(eq(imageProviderTasks.imageId, imageId), eq(imageProviderTasks.ownerId, ownerId),
+      eq(imageProviderTasks.provider, "wiro")));
+  return task
+    ? recoverWiroTaskImage(task.taskId, task.token)
+    : { ok: false as const, permanent: true, error: "The original Wiro task is no longer available" };
+}
+
+/** Same transaction as switching the reference view to its newly imported asset. */
+export async function linkRecoveredProviderTask(tx: ImageRowExecutor, originalId: string, ownerId: string, importedId: string): Promise<void> {
+  await tx.update(imageProviderTasks).set({ importedImageId: importedId, nextCleanupAt: new Date() })
+    .where(and(eq(imageProviderTasks.imageId, originalId), eq(imageProviderTasks.ownerId, ownerId)));
+}
+
+async function readAsset(imageId: string, ownerId: string) {
+  const [row] = await db().select({ id: images.id, ownerId: images.ownerId, path: images.path, status: images.status, bytes: images.bytes })
+    .from(images).where(and(eq(images.id, imageId), eq(images.ownerId, ownerId)));
+  return row;
+}
+
+type Task = typeof imageProviderTasks.$inferSelect;
+
+async function cleanup(task: Task): Promise<void> {
+  const installedId = task.importedImageId ?? task.imageId;
+  const row = await readAsset(installedId, task.ownerId);
+  if (row) {
+    // A pending or failed original retains its provider files for recovery.
+    if (row.status !== "ready" || row.bytes <= 0 || (await readImageBytes(row))?.length !== row.bytes) return;
+  } else {
+    // Local deletion/retention is the discard decision. Do not delete files
+    // from a timed-out task that may still finish or create more outputs.
+    if (!(await isWiroTaskTerminal(task.token, task.taskId))) return;
+    // A reference recovery may have committed a replacement since the sweep
+    // snapshot. Recheck the receipt and target before using the discard path.
+    const [current] = await db().select({ importedImageId: imageProviderTasks.importedImageId })
+      .from(imageProviderTasks).where(eq(imageProviderTasks.imageId, task.imageId));
+    if (!current || current.importedImageId !== task.importedImageId || await readAsset(installedId, task.ownerId)) return;
+  }
+  if (!(await deleteWiroTaskFiles(task.token))) return;
+  await db().delete(imageProviderTasks).where(and(
+    eq(imageProviderTasks.imageId, task.imageId),
+    eq(imageProviderTasks.ownerId, task.ownerId),
+    eq(imageProviderTasks.taskId, task.taskId),
+    task.importedImageId === null ? isNull(imageProviderTasks.importedImageId) : eq(imageProviderTasks.importedImageId, task.importedImageId),
+  ));
+}
+
+/** Non-fatal after import, with a bounded maintenance retry for abandoned or failed cleanup. */
+export async function cleanupImageProviderTasks(imageId?: string): Promise<void> {
+  if (!hasWiro()) return;
+  try {
+    const now = new Date();
+    const due = await db().select().from(imageProviderTasks)
+      .leftJoin(images, eq(images.id, imageProviderTasks.imageId))
+      .where(and(
+        eq(imageProviderTasks.provider, "wiro"),
+        imageId !== undefined ? eq(imageProviderTasks.imageId, imageId) : and(
+          lte(imageProviderTasks.nextCleanupAt, now),
+          or(isNull(images.id), eq(images.status, "ready"), isNotNull(imageProviderTasks.importedImageId)),
+        ),
+      ))
+      .orderBy(asc(imageProviderTasks.nextCleanupAt))
+      .limit(imageId !== undefined ? 1 : 10);
+    await Promise.all(due.map(async ({ image_provider_tasks: task }) => {
+      const [claimed] = await db().update(imageProviderTasks)
+        .set({ nextCleanupAt: new Date(now.getTime() + CLEANUP_RETRY_MS) })
+        .where(and(eq(imageProviderTasks.imageId, task.imageId), eq(imageProviderTasks.nextCleanupAt, task.nextCleanupAt)))
+        .returning();
+      if (claimed) await cleanup(claimed);
+    }));
+  } catch {
+    log.warn("images", "Provider file cleanup is still pending");
+  }
+}
