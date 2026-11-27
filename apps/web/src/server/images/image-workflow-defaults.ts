@@ -32,6 +32,10 @@ export function sharedReferenceSelection(overrides: ReadonlyMap<string, string |
   return overrides.has(SHARED_REFERENCE_DEFAULT) ? overrides.get(SHARED_REFERENCE_DEFAULT) ?? null : INITIAL_REFERENCE_PROFILE;
 }
 
+export function configuredReferenceProfile(view: ReferenceView, overrides: ReadonlyMap<string, string | null>): string | null {
+  return overrides.get(referenceDefaultSlot(view)) ?? sharedReferenceSelection(overrides);
+}
+
 function referenceProfileProblem(choice: ResolvedImageProfile, bare: boolean): string | null {
   if (choice.profile.operation !== "edit" || referenceCapacity(choice.model).max < 1) return "Requires reference editing";
   if (bare && choice.model.slug !== REFERENCE_MODEL_SLUG && !intimateRoutePolicyFor(choice.model.slug)) {
@@ -46,7 +50,7 @@ export async function resolveReferenceViewDefault(
   overrides?: ReadonlyMap<string, string | null>,
 ) {
   const selections = overrides ?? await loadReferenceOverrides();
-  const id = selections.get(referenceDefaultSlot(view)) ?? sharedReferenceSelection(selections);
+  const id = configuredReferenceProfile(view, selections);
   const picked = await resolveImageProfileForTask("variant", id, sink);
   const problem = !picked || (id !== null && picked.profile.id !== id)
     ? "The reference-view default is unavailable. Check Settings → Image Models → Defaults."
@@ -95,6 +99,11 @@ export async function readImageWorkflowDefaults() {
   const inheritedVariant = variantDefault
     ? variantChoices.find(({ profile }) => profile.id === variantDefault.id)
     : selectCatalogProfile(variantChoices, "variant", null);
+  const requiresInheritedBare = sharedSelection === null &&
+    referenceDefaultSlots.some((key) => key.endsWith(":bare") && !state.overrides.get(key));
+  const inheritedBare = requiresInheritedBare && inheritedVariant
+    ? await resolveIntimateRoute(inheritedVariant, undefined, { referenceView: true })
+    : null;
   return {
     defaults: [...workflowDefaultTasks, SHARED_REFERENCE_DEFAULT, ...referenceDefaultSlots].map((key) => {
       const allowed = choices(state, key);
@@ -105,10 +114,14 @@ export async function readImageWorkflowDefaults() {
       const effectiveId = selection ?? (task ? null : sharedSelection);
       const effective = effectiveId
         ? allowed.find(({ profile }) => profile.id === effectiveId)
-        : task ? selectCatalogProfile(allowed, task, null) : inheritedVariant;
+        : task ? selectCatalogProfile(allowed, task, null)
+          : key.endsWith(":bare") ? inheritedBare?.ok ? inheritedBare.profile : null
+            : inheritedVariant;
       const storedProfile = state.profiles.find(({ id }) => id === effectiveId);
       const storedModel = storedProfile && state.byId.get(storedProfile.imageModelId);
-      const problem = effective ? null : storedProfile && storedModel
+      const problem = effective ? null : !effectiveId && key.endsWith(":bare") && inheritedBare?.ok === false
+        ? inheritedBare.message
+        : storedProfile && storedModel
         ? profileWorkflowProblem(storedModel, storedProfile) ?? (task ? null : referenceProfileProblem({ profile: storedProfile, model: storedModel }, key === SHARED_REFERENCE_DEFAULT || key.endsWith(":bare"))) ?? "Saved profile is not eligible for this workflow"
         : effectiveId ? "Saved profile is missing or unavailable" : "No eligible default is available";
       return {

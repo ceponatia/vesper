@@ -128,3 +128,24 @@ describe("Image Models settings", () => {
     expect(mocks.list).toHaveBeenCalledTimes(2);
   });
 });
+
+it("places Defaults after LoRA Library and shows the shared and per-slot settings", async () => {
+  const model = "wiro-exact-profile";
+  const defaults = [
+    { key: "reference", selection: model, effectiveLabel: "Seedream 5.5 (Wiro)" },
+    { key: "reference:front_full:bare", selection: null, effectiveLabel: "Seedream 5.5 (Wiro)" },
+  ].map((row) => ({ ...row, problem: null, options: [{ id: model, label: "Seedream 5.5 (Wiro)" }] }));
+  const fetchDefaults = vi.fn(async () => Response.json({ defaults }));
+  vi.stubGlobal("fetch", fetchDefaults);
+  render(<ImageModelsPage />);
+  const tab = await screen.findByRole("tab", { name: "Defaults" });
+  const lora = screen.getByRole("tab", { name: "LoRA Library" });
+  expect(lora.nextElementSibling).toBe(tab);
+  expect(fetchDefaults).not.toHaveBeenCalled();
+
+  fireEvent.click(tab);
+  const shared = await screen.findByRole("combobox", { name: "Reference Views default" }) as HTMLSelectElement;
+  expect(shared.value).toBe(model);
+  const bare = screen.getByRole("combobox", { name: "Front, unclothed" }) as HTMLSelectElement;
+  expect(bare.value).toBe("");
+});

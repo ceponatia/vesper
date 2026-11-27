@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { INITIAL_REFERENCE_PROFILE, REFERENCE_MODEL_SLUG, referenceDefaultSlot } from "@/contracts/images/image-workflow-defaults";
 import { allReferenceViews } from "@/contracts/images/reference-views";
-import { db, imageModels, imageReferenceViewDefaults } from "@/server/db";
+import { db, imageModelProfiles, imageModels, imageReferenceViewDefaults } from "@/server/db";
 import { resolveReferenceViewDefault } from "@/server/images/image-workflow-defaults";
 import { resolveImageProfileForTask } from "@/server/images/model-profiles";
 import { apiRequest, bindAuthUser, endTestPool, expectJson, probeIntegrationDb, purgeOwnerRows, routeCtx, seedTestUser } from "@/server/test-support";
@@ -99,5 +99,30 @@ describe.runIf(ready)("image workflow defaults via the owner settings API", () =
     expect((await patch("reference", null)).status).toBe(200);
     expect((await resolveReferenceViewDefault(clothed)).profile?.profile.id).toBe(originalVariant?.profile.id);
     expect((await resolveImageProfileForTask("variant", null))?.profile.id).toBe(originalVariant?.profile.id);
+  });
+
+  it("changes the existing scene profile default without changing explicit selections", async () => {
+    vi.stubEnv("AI_FAKE", "1");
+    const [original, explicit] = await Promise.all([
+      resolveImageProfileForTask("scene", null),
+      resolveImageProfileForTask("scene", "imgprfs45sceneaaaaaaaaaa"),
+    ]);
+    expect(original?.profile.id).toBeTruthy();
+    expect(explicit?.profile.id).toBe("imgprfs45sceneaaaaaaaaaa");
+    expect(explicit?.profile.id).not.toBe(original?.profile.id);
+    const oldId = original?.profile.id ?? "";
+    const newId = explicit?.profile.id ?? "";
+    const modelId = explicit?.model.id ?? "";
+    try {
+      expect((await patch("scene", newId)).status).toBe(200);
+      expect((await resolveImageProfileForTask("scene", null))?.profile.id).toBe(newId);
+      expect((await resolveImageProfileForTask("scene", oldId))?.profile.id).toBe(oldId);
+      await db().update(imageModels).set({ enabled: false }).where(eq(imageModels.id, modelId));
+      expect(await resolveImageProfileForTask("scene", null)).toBeNull();
+    } finally {
+      await db().update(imageModels).set({ enabled: true }).where(eq(imageModels.id, modelId));
+      await db().update(imageModelProfiles).set({ isDefault: false }).where(eq(imageModelProfiles.id, newId));
+      await db().update(imageModelProfiles).set({ isDefault: true }).where(eq(imageModelProfiles.id, oldId));
+    }
   });
 });

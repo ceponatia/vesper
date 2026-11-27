@@ -51,7 +51,7 @@ import {
   type CharacterPromptReference,
 } from "./character-prompt-program";
 import { identityPackRenderReferences } from "./identity-pack-consume";
-import { loadReferenceOverrides, resolveReferenceViewDefault } from "./image-workflow-defaults";
+import { configuredReferenceProfile, loadReferenceOverrides, resolveReferenceViewDefault } from "./image-workflow-defaults";
 import { portraitWithoutProviderMeta, runPortraitEdit } from "./portrait-image-system";
 import { buildStandaloneSubjectCut, standaloneSubjectPromptCut, type StandaloneSubjectCut } from "./standalone-subject-visual";
 import { loadConsumableReferenceView, REFERENCE_VIEW_DROPPED_FOR_CAPACITY } from "./reference-view-consume";
@@ -249,7 +249,6 @@ async function runBuild(input: BuildReferenceViewsInput, sink: DiagnosticSink): 
 
   const profile = parseOr(
     characterProfileSchema,
-  allReferenceViews,
     character.profile ?? {},
     emptyCharacterProfile(),
     sink,
@@ -374,8 +373,15 @@ export async function referenceViewBodyRoutes(): Promise<BodyReferenceRoutes | n
   const quiet = new DiagnosticCollector();
   try {
     const overrides = await loadReferenceOverrides();
+    const pending = new Map<string, ReturnType<typeof resolveReferenceViewDefault>>();
     const routes = await Promise.all(allReferenceViews().map(async (view) => {
-      const { profile, bareRoute } = await resolveReferenceViewDefault(view, quiet, overrides);
+      const key = JSON.stringify([view.wardrobe, configuredReferenceProfile(view, overrides)]);
+      let result = pending.get(key);
+      if (!result) {
+        result = resolveReferenceViewDefault(view, quiet, overrides);
+        pending.set(key, result);
+      }
+      const { profile, bareRoute } = await result;
       return {
         wardrobe: view.wardrobe,
         sends: profile !== null && bareRoute?.ok !== false &&
