@@ -1,6 +1,6 @@
 import { imageWorkflowDefaultUpdateSchema } from "@/contracts/images/image-workflow-defaults";
 import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
-import { readImageWorkflowDefaults, writeImageWorkflowDefault } from "@/server/images/image-workflow-defaults";
+import { readImageWorkflowDefaults, writeImageWorkflowDefault } from "@/server/images";
 
 export const GET = withOwnerAdmin(async () => jsonOk(await readImageWorkflowDefaults()));
 

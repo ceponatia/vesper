@@ -358,6 +358,7 @@ export * from "./image-loras";
 export * from "./identity-lora-bindings";
 export * from "./models";
 export * from "./model-profiles";
+export { readImageWorkflowDefaults, writeImageWorkflowDefault, resolveReferenceViewDefault } from "./image-workflow-defaults";
 export { describeCatalogModel, loadImageCatalog, profileWorkflowProblem, selectCatalogProfile } from "./image-model-catalog";
 export * from "./model-versions";
 export * from "./render-intent";

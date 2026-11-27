@@ -3,8 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { INITIAL_REFERENCE_PROFILE, REFERENCE_MODEL_SLUG, referenceDefaultSlot } from "@/contracts/images/image-workflow-defaults";
 import { allReferenceViews } from "@/contracts/images/reference-views";
 import { db, imageModelProfiles, imageModels, imageReferenceViewDefaults } from "@/server/db";
-import { resolveReferenceViewDefault } from "@/server/images/image-workflow-defaults";
-import { resolveImageProfileForTask } from "@/server/images/model-profiles";
+import { resolveImageProfileForTask, resolveReferenceViewDefault } from "@/server/images";
 import { apiRequest, bindAuthUser, endTestPool, expectJson, probeIntegrationDb, purgeOwnerRows, routeCtx, seedTestUser } from "@/server/test-support";
 import { GET, PATCH } from "./route";
 
