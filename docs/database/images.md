@@ -19,6 +19,10 @@ the two admin bench run records.
   `anchor_message_id?` (the assistant line a chat scene illustrates; plain text, no FK), `path`
   (relative to `data/`), `prompt`, `source_image_id?` (reference-edit lineage), `status`
   (`pending`/`ready`/`failed` — the row is written **before** the file), `meta` JSONB.
+  The database check in `scripts/db-hardening.ts` accepts the exact WebP path
+  `images/<owner_id>/<id>.webp` for every kind. It also accepts `.png` and `.jpeg` at the same
+  owner and image path for `generator_output` rows with safe path segments. The legacy path repair
+  preserves valid native paths.
 - **`image_references`** — `scene_image_id` (→ `images`, **FK-cascade**), `kind`
   (`character`/`location`/`style`/`pose`/`layout`), `entity_id?` (library character or location
   id; null for non-entity roles), `role?`, `source?`

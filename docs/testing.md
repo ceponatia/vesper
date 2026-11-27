@@ -86,7 +86,7 @@ Every `app-int` worker runs `apps/web/src/server/test-support/integration-worker
 
 Every application integration suite uses `probeIntegrationDb` from `@/server/test-support`, directly or through `simulationSuiteHarness`. In ordinary non-CI execution the probe can self-skip when the database is absent. Strict signals (`REQUIRE_INTEGRATION_DB=true`, `VESPER_REQUIRE_TEST_DB=1`, or `CI=true`) make absence or migration failure fatal.
 
-Integration files run without file parallelism because the files in one process share one database. CI parallelism happens one level higher, on separate runners and separate databases. Image-row fixtures normally use `canonicalImageRow`, which derives a path satisfying the `images_path_canonical` database constraint. Tests of the constraint itself may deliberately construct invalid rows.
+Integration files run without file parallelism because the files in one process share one database. CI parallelism happens one level higher, on separate runners and separate databases. Image-row fixtures normally use `canonicalImageRow`, which derives a canonical WebP path. Tests of the [image path constraint](database/images.md#assets-and-references) may deliberately construct invalid rows.
 
 ## The verification gate
 

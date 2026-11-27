@@ -3,7 +3,7 @@ import { imageModelSchema, type ImageModel } from "@vesper/image-system";
 import {
   type ImageProviderInputDescriptor,
   WIRO_IMAGE_MODELS,
-  WIRO_SEEDREAM_55_MODELS,
+  type WIRO_SEEDREAM_55_MODELS,
 } from "@vesper/image-system/catalog";
 import { log } from "@/server/log";
 import { hasWiro, wiroPost } from "./wiro";

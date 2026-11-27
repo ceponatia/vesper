@@ -13,7 +13,7 @@ import { imageGeneratorDiagnosticCode } from "@/contracts/images/image-generator
 import {
   IMAGE_GENERATOR_LAYERIZE_MODEL,
   imageGeneratorLayerizeManifestSchema,
-  imageGeneratorLayerizeRequestSchema,
+  type imageGeneratorLayerizeRequestSchema,
   imageGeneratorLayerizeRunSchema,
 } from "@/contracts/images/image-generator-layerize";
 import { newId } from "@/lib/ids";
