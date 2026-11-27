@@ -61,6 +61,16 @@ Prompt wording lives in the prompt-program dialects. Credentialed HTTP and
 prediction mechanics live under the server-only image-system source tree.
 Verify that planning and sending resolve the same idempotent prompt preparation.
 
+Wiro Seedream 5.5 uses one family adapter and exact endpoint bindings, with a
+standard resolution-tier shape and an advanced explicit-dimensions shape. Read
+each endpoint's own signed Tool Detail before exposing controls; matching
+schemas do not establish matching policy or checkpoint weights. Layerize is a
+separate multi-artifact operation: preserve its base, layers, and manifest;
+never infer placement from output array order or delete upstream files before
+the host confirms the complete set is stored. See
+`docs/image-models/README.md` for the distinction between synthetic and live
+evidence.
+
 An endpoint advertising a field does not prove the behavior it names. For
 example, a negative-prompt input is a mechanical provider capability until a
 controlled image comparison shows it steers output. Keep unreviewed behavior

@@ -13,12 +13,14 @@ import {
   qwenImageEdit2511,
   seedream45,
   seedream5Lite,
+  seedream55,
 } from "./families";
 import {
   CIVITAI_FLUX2_KLEIN4B_SLUG,
   CIVITAI_QWEN_IMAGE_21_SLUG,
   FAL_QWEN3_EDIT_SLUG,
   FAL_QWEN3_TEXT_SLUG,
+  WIRO_SEEDREAM_55_MODELS,
 } from "./provider";
 
 /**
@@ -41,9 +43,9 @@ import {
  *
  * The Qwen family, the FLUX.2 klein bench-onboarding endpoints (#567), the
  * FLUX.1 Kontext Dev endpoint (#574), the Civitai Qwen Image 2.1 lane (#660),
- * and both Seedream endpoints are here. Other families (the production Flux
- * checkpoints, Wan, SDXL) use the generic path, which is why the answer below
- * is nullable rather than exhaustive.
+ * and the Replicate and Wiro Seedream endpoints are here. Other families
+ * (the production Flux checkpoints, Wan, SDXL) use the generic path, which is
+ * why the answer below is nullable rather than exhaustive.
  */
 const IMAGE_MODEL_ADAPTERS: Readonly<Record<string, ImageModelAdapter>> = {
   "qwen/qwen-image-edit-2511": qwenImageEdit2511,
@@ -71,6 +73,7 @@ const IMAGE_MODEL_ADAPTERS: Readonly<Record<string, ImageModelAdapter>> = {
   // slug also resolves when the registry row carries a Replicate version pin.
   "bytedance/seedream-4.5": seedream45,
   "bytedance/seedream-5-lite": seedream5Lite,
+  ...Object.fromEntries(WIRO_SEEDREAM_55_MODELS.map(({ slug }) => [slug, seedream55] as const)),
 };
 
 /**
@@ -85,6 +88,7 @@ const EXACT_ONLY_SLUGS: ReadonlySet<string> = new Set([
   CIVITAI_QWEN_IMAGE_21_SLUG,
   FAL_QWEN3_TEXT_SLUG,
   FAL_QWEN3_EDIT_SLUG,
+  ...WIRO_SEEDREAM_55_MODELS.map(({ slug }) => slug),
 ]);
 
 /**
@@ -99,7 +103,7 @@ const EXACT_ONLY_SLUGS: ReadonlySet<string> = new Set([
  *
  * The base-slug fallback exists for Replicate's `owner/name:version` pins.
  * When stripping a suffix would land on one of the `EXACT_ONLY_SLUGS` above —
- * a Vesper-owned Civitai/fal identity — the fallback is refused instead: a
+ * a Vesper-owned Civitai, fal, or Wiro identity — the fallback is refused instead: a
  * colon suffix on an exact provider identity is not that identity pinned, it
  * is an unrecognized spelling.
  */

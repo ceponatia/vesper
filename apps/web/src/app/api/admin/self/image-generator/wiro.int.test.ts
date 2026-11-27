@@ -2,13 +2,14 @@ import { createHmac } from "node:crypto";
 import fs from "node:fs/promises";
 import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { WIRO_IMAGE_MODELS } from "@vesper/image-system/catalog";
+import { WIRO_IMAGE_MODELS, WIRO_SEEDREAM_55_MODELS } from "@vesper/image-system/catalog";
 import type { ImageModel } from "@vesper/image-system";
-import { imageGeneratorDiagnosticCode, type ImageGeneratorRun } from "@/contracts/images/image-generator";
+import { imageGeneratorDiagnosticCode, type ImageGeneratorCreateRunRequest, type ImageGeneratorRun } from "@/contracts/images/image-generator";
 import { imageGeneratorRunOutputsOf } from "@/contracts/images/image-generator-outputs";
 import { GET as catalog } from "@/app/api/admin/self/image-models/route";
 import { GET as file } from "@/app/api/images/[id]/file/route";
 import { imageGeneratorApi } from "@/lib/client/api/image-generator";
+import { runWiroImageModel } from "@/server/ai";
 import { db, imageGeneratorRuns, images } from "@/server/db";
 import { absoluteImagePath, createImageAsset, imageMeta, saveOwnedImageBuffer } from "@/server/images";
 import {
@@ -55,12 +56,14 @@ const TOKEN = "synthetic-task-token";
 const TASK_ID = "123";
 const KEY = "synthetic-api-key";
 const SECRET = "synthetic-secret";
-const MODEL = WIRO_IMAGE_MODELS[0];
+const MODEL = WIRO_SEEDREAM_55_MODELS[0];
+const PROMPT = "A synthetic blue square";
 
 let temp: TempDataRoot | undefined;
 let ownerId = "";
 let otherId = "";
 let referenceId = "";
+const referenceIds: string[] = [];
 
 beforeAll(async () => {
   if (!ready) return;
@@ -70,9 +73,12 @@ beforeAll(async () => {
   ownerId = owner.id;
   otherId = other.id;
   bindAuthUser(authState, owner);
-  const reference = await createImageAsset({ ownerId, kind: "generator_output" });
-  expect((await saveOwnedImageBuffer(reference.id, ownerId, await testPngBuffer()))?.status).toBe("ready");
-  referenceId = reference.id;
+  for (let i = 0; i < 11; i += 1) {
+    const reference = await createImageAsset({ ownerId, kind: "generator_output" });
+    expect((await saveOwnedImageBuffer(reference.id, ownerId, await testPngBuffer(8 + i, 8)))?.status).toBe("ready");
+    referenceIds.push(reference.id);
+  }
+  referenceId = referenceIds[0] ?? "";
 });
 
 afterEach(() => {
@@ -89,15 +95,42 @@ afterAll(async () => {
 
 const accepted = { result: true, errors: [] };
 
+function fixtureItems(project: string) {
+  const binding = WIRO_SEEDREAM_55_MODELS.find(({ slug }) => slug === `wiro/bytedance/${project}`)?.binding;
+  // A synthetic difference between sibling schemas catches reuse of the wrong endpoint's defaults.
+  const resolutionDefault = project === "seedream-5-5-uncensored" ? "1.5k" : "1k";
+  const widthDefault = project === "seedream-5-5-advanced" ? "1200" : undefined;
+  return [
+    { id: "prompt", type: "textarea", required: true },
+    { id: "inputImage", type: "combinefileinput", required: false },
+    ...(binding === "advanced" ? [
+      { id: "width", type: "range", required: true, minvalue: "256", maxvalue: "4096", defaultvalue: widthDefault },
+      { id: "height", type: "range", required: true, minvalue: "256", maxvalue: "4096" },
+    ] : []),
+    ...(binding === "standard" ? [
+      { id: "resolution", type: "select", required: true, options: ["1k", "1.5k", "2k"], defaultvalue: resolutionDefault },
+      { id: "aspectRatio", type: "select", required: false, options: ["auto", "3:4"], defaultvalue: "auto" },
+    ] : []),
+    ...(binding ? [
+      { id: "outputFormat", type: "select", required: false, options: ["png", "jpeg"], defaultvalue: "png" },
+      { id: "background", type: "select", required: false, options: ["auto", "transparent", "opaque"], defaultvalue: "auto" },
+      { id: "watermark", type: "checkbox", required: false, defaultvalue: "0" },
+      { id: "safetySetting", type: "select", required: false, options: ["default"], defaultvalue: "default" },
+    ] : []),
+  ];
+}
+
 function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good") {
   vi.stubEnv("WIRO_API_KEY", KEY);
   vi.stubEnv("WIRO_SECRET", SECRET);
+  vi.stubEnv("WIRO_LAYERIZE_ENABLED", undefined);
   const calls = { submissions: 0, polls: 0, downloads: 0, deletions: 0 };
   const nonces = new Set<string>();
   let acknowledge = false;
   let submittedRunId: string | undefined;
   const receiptBeforePoll: boolean[] = [];
   const readableBeforeDeletion: boolean[] = [];
+  const submissions: { path: string; body: FormData | Record<string, unknown> }[] = [];
 
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(input);
@@ -118,25 +151,13 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good")
       const requested = JSON.parse(String(init?.body)) as { slugowner: string; slugproject: string };
       return Response.json({
         ...accepted,
-        tool: [{ ...requested, parameters: [{ items: [
-          { id: "prompt", type: "textarea", required: true },
-          { id: "inputImage", type: "combinefileinput", required: false },
-          ...(requested.slugproject === "seedream-5-5-uncensored-advanced" ? [
-            { id: "width", type: "range", required: true, min: 256, max: 4096 },
-            { id: "height", type: "range", required: true, min: 256, max: 4096 },
-          ] : []),
-        ] }] }],
+        tool: [{ ...requested, parameters: [{ items: fixtureItems(requested.slugproject) }] }],
       });
     }
     if (url.pathname.startsWith("/v1/Run/")) {
       calls.submissions += 1;
-      expect(url.pathname).toBe(`/v1/Run/${MODEL.slug.slice("wiro/".length)}`);
-      if (!(init?.body instanceof FormData)) throw new Error("Expected a multipart task");
-      expect(init.body.get("prompt")).toBe("A synthetic blue square");
-      expect(init.body.get("width")).toBe("1024");
-      expect(init.body.get("height")).toBe("1024");
-      expect(init.body.getAll("inputImage")).toHaveLength(1);
-      expect(init.body.get("inputImage")).toBeInstanceOf(Blob);
+      const body = init?.body instanceof FormData ? init.body : JSON.parse(String(init?.body)) as Record<string, unknown>;
+      submissions.push({ path: url.pathname, body });
       return Response.json({ ...accepted, taskid: TASK_ID, socketaccesstoken: TOKEN });
     }
     expect(init?.body).toBe(JSON.stringify({ tasktoken: TOKEN }));
@@ -146,7 +167,7 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good")
         eq(imageGeneratorRuns.ownerId, ownerId),
         eq(imageGeneratorRuns.status, "running"),
       )).limit(1);
-      submittedRunId ??= running?.id;
+      submittedRunId = running?.id;
       receiptBeforePoll.push(imageMeta(imageMeta(running?.meta).wiroTasks)["1"] === TOKEN);
       const image = { url: OUTPUT_URL, contenttype: "image/png" };
       return Response.json({
@@ -171,16 +192,17 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good")
     return Response.json(accepted);
   }));
 
-  return { calls, receiptBeforePoll, readableBeforeDeletion, allowDeletion: () => { acknowledge = true; } };
+  return { calls, submissions, receiptBeforePoll, readableBeforeDeletion, allowDeletion: () => { acknowledge = true; } };
 }
 
-async function startRun(imageCount = 1): Promise<string> {
+async function startRun(imageCount = 1, overrides?: Partial<ImageGeneratorCreateRunRequest>): Promise<string> {
   const response = await createRun(apiRequest(RUNS, {
     body: {
       modelId: MODEL.slug,
-      prompt: "A synthetic blue square",
+      prompt: PROMPT,
       inputs: { primary: [{ imageId: referenceId }], dedicated: [] },
       controls: { imageCount },
+      ...overrides,
     },
   }), routeCtx());
   return (await expectJson<{ run: ImageGeneratorRun }>(response, 201)).run.id;
@@ -233,14 +255,15 @@ describe.skipIf(!ready)("Wiro through the Image Generator API", () => {
     expect(provider.calls).toEqual({ submissions: 1, polls: 0, downloads: 0, deletions: 0 });
   }, 20_000);
 
-  it("offers the four models only in the bench and retries deletion without losing saved pixels", async () => {
+  it("offers the Wiro models only in the bench and retries deletion without losing saved pixels", async () => {
     const dimensions = { width: 16, height: 12 };
     const provider = fakeWiro(await testPngBuffer(dimensions.width, dimensions.height));
     const ordinary = await expectJson<{ models: ImageModel[] }>(await catalog(apiRequest(CATALOG), routeCtx()), 200);
     expect(ordinary.models.every(({ slug }) => !slug.startsWith("wiro/"))).toBe(true);
-    const bench = await expectJson<{ models: ImageModel[] }>(
+    const bench = await expectJson<{ models: ImageModel[]; layerizeAvailable: boolean }>(
       await catalog(apiRequest(CATALOG, { query: { surface: "imageGenerator" } }), routeCtx()), 200,
     );
+    expect(bench.layerizeAvailable).toBe(false);
     expect(bench.models.filter(({ slug }) => slug.startsWith("wiro/")).map(({ label }) => label))
       .toEqual(WIRO_IMAGE_MODELS.map(({ label }) => label));
 
@@ -250,6 +273,14 @@ describe.skipIf(!ready)("Wiro through the Image Generator API", () => {
     expect(pending.status).toBe("succeeded");
     expect(pending.wiroCleanup).toEqual({ pending: 1, held: 0 });
     expect(provider.receiptBeforePoll).toEqual([true]);
+    const submission = provider.submissions[0];
+    expect(submission?.path).toBe(`/v1/Run/${MODEL.slug.slice("wiro/".length)}`);
+    if (!(submission?.body instanceof FormData)) throw new Error("Expected a multipart task");
+    expect(submission.body.get("prompt")).toBe(PROMPT);
+    expect(submission.body.get("width")).toBe("1024");
+    expect(submission.body.get("height")).toBe("1024");
+    expect(submission.body.has("resolution")).toBe(false);
+    expect(submission.body.getAll("inputImage")).toHaveLength(1);
     expect(imageMeta((await storedRun(id))?.meta).wiroTasks).toEqual({ "1": TOKEN });
     expect(JSON.stringify(pending)).not.toContain(TOKEN);
     expect(JSON.stringify(pending)).not.toContain("cdn1.wiro.ai");
@@ -298,6 +329,87 @@ describe.skipIf(!ready)("Wiro through the Image Generator API", () => {
     expect(provider.calls).toEqual({ submissions: 1, polls: 1, downloads: 1, deletions: 2 });
     expect(provider.readableBeforeDeletion).toEqual([true, true]);
   }, 20_000);
+
+  it.each(WIRO_SEEDREAM_55_MODELS)("uses the $binding controls and reference capacity for $slug", async ({ slug, binding }) => {
+    const provider = fakeWiro(await testPngBuffer());
+    provider.allowDeletion();
+    const bench = await expectJson<{ models: ImageModel[] }>(
+      await catalog(apiRequest(CATALOG, { query: { surface: "imageGenerator" } }), routeCtx()), 200,
+    );
+    const model = bench.models.find((entry) => entry.slug === slug);
+    if (!model) throw new Error(`Missing bench model ${slug}`);
+    const capacity = binding === "standard" ? 1 : 10;
+    expect(model).toMatchObject({ canGenerate: true, canEdit: true, maxReferences: capacity });
+    const descriptors = model.advancedCapabilities.providerInputs.filter(({ reserved }) => !reserved);
+    expect(descriptors.map(({ field }) => field)).toEqual([
+      ...(binding === "standard" ? ["resolution", "aspectRatio"] : ["width", "height"]),
+      "outputFormat", "background", "watermark",
+    ]);
+
+    const expectedPath = `/v1/Run/${slug.slice("wiro/".length)}`;
+    const outputSettings = { outputFormat: "png", background: "auto", watermark: false };
+    const defaultShape = binding === "standard"
+      ? { resolution: slug.endsWith("-uncensored") ? "1.5k" : "1k", aspectRatio: "auto" }
+      : { width: slug === MODEL.slug ? 1024 : 1200, height: 1024 };
+    const generate = await startRun(1, { modelId: slug, inputs: { primary: [], dedicated: [] } });
+    await vi.waitFor(() => expect(provider.calls.deletions).toBe(1), { timeout: 10_000 });
+    expect(provider.submissions[0]).toEqual({ path: expectedPath, body: { prompt: PROMPT, ...defaultShape, ...outputSettings } });
+    expect(await detail(generate)).toMatchObject({ status: "succeeded", result: { submission: "confirmed" } });
+
+    const editShape: Record<string, string | number> = binding === "standard"
+      ? { resolution: "2k", aspectRatio: "3:4" }
+      : { width: 1200, height: 800 };
+    const edit = await startRun(1, {
+      modelId: slug,
+      inputs: { primary: referenceIds.slice(0, capacity).map((imageId) => ({ imageId })), dedicated: [] },
+      providerInputs: editShape,
+    });
+    await vi.waitFor(() => expect(provider.calls.deletions).toBe(2), { timeout: 10_000 });
+    expect(await detail(edit)).toMatchObject({
+      status: "succeeded",
+      effectiveRequest: {
+        model: { slug },
+        providerRequest: { prompt: PROMPT, ...editShape, ...outputSettings, inputImage: `[${String(capacity)} images]` },
+      },
+    });
+    const sent = provider.submissions[1];
+    expect(sent?.path).toBe(expectedPath);
+    if (!(sent?.body instanceof FormData)) throw new Error("Expected a multipart edit task");
+    expect(sent.body.getAll("inputImage")).toHaveLength(capacity);
+    expect(sent.body.getAll("inputImage").every((entry) => entry instanceof Blob)).toBe(true);
+    for (const [field, value] of Object.entries({ prompt: PROMPT, ...editShape, ...outputSettings })) {
+      expect(sent.body.get(field)).toBe(String(value));
+    }
+    expect(sent.body.has(binding === "standard" ? "width" : "resolution")).toBe(false);
+
+    const wrongShape: Record<string, string | number> = binding === "standard" ? { width: 1024 } : { resolution: "1k" };
+    const unsupported = await startRun(1, { modelId: slug, providerInputs: wrongShape });
+    await vi.waitFor(async () => expect(await detail(unsupported)).toMatchObject({
+      status: "failed", failureCode: imageGeneratorDiagnosticCode("provider_input_rejected"),
+    }), { timeout: 10_000 });
+
+    const tooMany = { primary: referenceIds.slice(0, capacity + 1).map((imageId) => ({ imageId })), dedicated: [] };
+    if (binding === "standard") {
+      const overCapacity = await startRun(1, { modelId: slug, inputs: tooMany });
+      await vi.waitFor(async () => expect(await detail(overCapacity)).toMatchObject({
+        status: "failed", failureCode: imageGeneratorDiagnosticCode("capacity_exceeded"),
+      }), { timeout: 10_000 });
+    } else {
+      const overCapacity = await createRun(apiRequest(RUNS, { body: { modelId: slug, prompt: PROMPT, inputs: tooMany } }), routeCtx());
+      expect(overCapacity.status).toBe(400);
+      const controlInput = { width: 900, height: 900 };
+      const invalidDimensions = await startRun(1, { modelId: slug, providerInputs: controlInput });
+      const recordTask = vi.fn(async () => true);
+      const direct = await runWiroImageModel(model, { prompt: PROMPT, controlInput }, recordTask);
+      expect(direct).toMatchObject({ ok: false, error: expect.stringContaining("921,600 to 4,624,220 pixels") });
+      if (direct.ok) throw new Error("Expected submission to refuse the same dimensions as preview");
+      await vi.waitFor(async () => expect(await detail(invalidDimensions)).toMatchObject({
+        status: "failed", failureCode: imageGeneratorDiagnosticCode("provider_input_rejected"), error: direct.error,
+      }), { timeout: 10_000 });
+      expect(recordTask).not.toHaveBeenCalled();
+    }
+    expect(provider.calls.submissions).toBe(2);
+  }, 30_000);
 
   it.each(["invalid", "multiple"] as const)("retains Wiro files when the task's output is %s", async (output) => {
     const provider = fakeWiro(await testPngBuffer(), output);

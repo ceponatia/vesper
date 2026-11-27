@@ -16,5 +16,5 @@ export { civitaiLaneFor } from "./civitai-lanes";
 export * from "./civitai-runtime";
 export * from "./civitai-qwen21-runtime";
 export * from "./image-providers";
-export { deleteWiroTaskFiles, isWiroTaskTerminal, runWiroImageModel, wiroInputProblem } from "./wiro";
+export { hasWiro, isWiroLayerizeAvailable, deleteWiroTaskFiles, isWiroTaskTerminal, runWiroImageModel, wiroInputProblem } from "./wiro";
 export { loadWiroGeneratorModels } from "./wiro-models";

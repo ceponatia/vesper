@@ -3,6 +3,7 @@ import {
   type ImageGeneratorCreateRunRequest,
   imageGeneratorRunSchema,
 } from "@/contracts/images/image-generator";
+import type { ImageGeneratorLayerizeRequest } from "@/contracts/images/image-generator-layerize";
 import {
   imageGeneratorUploadSchema,
   type ImageGeneratorUploadRequest,
@@ -67,6 +68,14 @@ export const imageGeneratorApi = {
         `${IMAGE_GENERATOR_API_ROOT}/runs`,
         body,
       ),
+    layerize: (body: ImageGeneratorLayerizeRequest) =>
+      apiPost(
+        z.object({ run: imageGeneratorRunSchema }),
+        `${IMAGE_GENERATOR_API_ROOT}/runs/layerize`,
+        body,
+      ),
+    layerizeManifestUrl: (runId: string) =>
+      `${IMAGE_GENERATOR_API_ROOT}/runs/${runId}/layerize/manifest`,
     detail: (runId: string) =>
       apiGet(
         z.object({ run: imageGeneratorRunSchema }),

@@ -4,7 +4,8 @@ import { z } from "zod";
 import { imageModelSurfaces, imageModelProvider } from "@vesper/image-system/catalog";
 import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
 import { db, imageModels } from "@/server/db";
-import { loadWiroGeneratorModels, replicateClient } from "@/server/ai";
+import { IMAGE_GENERATOR_LAYERIZE_MODEL } from "@/contracts/images/image-generator-layerize";
+import { isWiroLayerizeAvailable, loadWiroGeneratorModels, replicateClient } from "@/server/ai";
 import { imageModelProbeFields, loadImageModelProfiles, loadImageModels } from "@/server/images";
 import { newId } from "@/lib/ids";
 
@@ -33,12 +34,17 @@ const createSchema = z.object({
 });
 
 export const GET = withOwnerAdmin(async (_user, req) => {
+  const isImageGenerator = req.nextUrl.searchParams.get("surface") === "imageGenerator";
   const [models, profiles, wiro] = await Promise.all([
     loadImageModels(),
     loadImageModelProfiles(),
-    req.nextUrl.searchParams.get("surface") === "imageGenerator" ? loadWiroGeneratorModels() : [],
+    isImageGenerator ? loadWiroGeneratorModels() : [],
   ]);
-  return jsonOk({ models: [...models, ...wiro], profiles });
+  return jsonOk({
+    models: [...models, ...wiro],
+    profiles,
+    ...(isImageGenerator ? { layerizeAvailable: isWiroLayerizeAvailable() } : {}),
+  });
 });
 
 export const POST = withOwnerAdmin(async (_user, req: NextRequest) => {
@@ -49,7 +55,7 @@ export const POST = withOwnerAdmin(async (_user, req: NextRequest) => {
     return jsonError("image_model.provider_retired", "Fal image models are retired", 400);
   }
 
-  if (imageModelProvider(slug) === "wiro") {
+  if (slug === IMAGE_GENERATOR_LAYERIZE_MODEL || imageModelProvider(slug) === "wiro") {
     return jsonError("image_model.bench_only", "Wiro models are available through Image Generator", 400);
   }
 

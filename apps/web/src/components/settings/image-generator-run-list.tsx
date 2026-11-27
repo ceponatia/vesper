@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ImageModel } from "@vesper/image-system";
 import type { ImageGeneratorRun } from "@/contracts/images/image-generator";
+import { IMAGE_GENERATOR_LAYERIZE_MODEL } from "@/contracts/images/image-generator-layerize";
 import {
   imageGeneratorRunOutputImageIds,
   imageGeneratorRunOutputsOf,
@@ -15,7 +16,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/tag";
 import { useToast } from "@/components/ui/toast";
-import { imageGeneratorStatusChip } from "./image-generator-copy";
+import { imageGeneratorLayerizeModelLabel, imageGeneratorStatusChip } from "./image-generator-copy";
 import { imageModelLabelForSlug } from "@/lib/image-model-option-label";
 
 /**
@@ -87,6 +88,9 @@ function deleteConfirmCopy({ ids, outputs }: PendingDelete): string {
  * per-prediction record and the column is the whole answer.
  */
 function renderedImageCount(run: ImageGeneratorRun): number {
+  if (run.layerize !== undefined) {
+    return run.layerize.manifest === null ? 0 : 1 + run.layerize.manifest.layers.length;
+  }
   const stored = imageGeneratorRunOutputImageIds(imageGeneratorRunOutputsOf(run));
   if (stored.length > 0) return stored.length;
   return run.resultImageId === null ? 0 : 1;
@@ -99,12 +103,21 @@ function renderedImageCount(run: ImageGeneratorRun): number {
  * "×4" for two stored images would misdescribe both the bench and the delete.
  */
 function outputBadge(run: ImageGeneratorRun): string | null {
+  if (run.layerize !== undefined) {
+    const layers = run.layerize.manifest?.layers.length;
+    return layers === undefined ? null : `${String(layers)} layer${layers === 1 ? "" : "s"} + base`;
+  }
   const outputs = imageGeneratorRunOutputsOf(run);
   if (outputs.length <= 1) return null;
   const stored = imageGeneratorRunOutputImageIds(outputs).length;
   return stored === outputs.length
     ? `×${String(stored)}`
     : `×${String(stored)} of ${String(outputs.length)}`;
+}
+
+function canDeleteRun(run: ImageGeneratorRun): boolean {
+  if (run.modelSlug !== IMAGE_GENERATOR_LAYERIZE_MODEL) return true;
+  return run.status !== "running" && (run.wiroCleanup?.pending ?? 0) === 0 && (run.wiroCleanup?.held ?? 0) === 0;
 }
 
 function RunThumb({ run }: { run: ImageGeneratorRun }) {
@@ -134,6 +147,7 @@ export function ImageGeneratorRunList({ runs, models, loading, error, onReload, 
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
 
   const visible = runs.filter((run) => !removed.has(run.id));
+  const deletable = visible.filter(canDeleteRun);
 
   const toggle = (runId: string) =>
     setSelected((previous) => {
@@ -145,9 +159,9 @@ export function ImageGeneratorRunList({ runs, models, loading, error, onReload, 
   // Selection is read back through the rows on screen, never straight out of
   // the set: a reload can retire a row while its id is still ticked, and a
   // count or a delete built on that id would be about a run nobody can see.
-  const selectedVisible = visible.filter((run) => selected.has(run.id));
-  const allSelected = visible.length > 0 && selectedVisible.length === visible.length;
-  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(visible.map((run) => run.id)));
+  const selectedVisible = deletable.filter((run) => selected.has(run.id));
+  const allSelected = deletable.length > 0 && selectedVisible.length === deletable.length;
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(deletable.map((run) => run.id)));
 
   const askDelete = (ids: string[]) => {
     const chosen = new Set(ids);
@@ -171,7 +185,9 @@ export function ImageGeneratorRunList({ runs, models, loading, error, onReload, 
     const { deleted } = result.data;
     setPending(null);
     setSelected(new Set());
-    setRemoved((previous) => new Set([...previous, ...pending.ids]));
+    if (deleted === pending.ids.length) {
+      setRemoved((previous) => new Set([...previous, ...pending.ids]));
+    }
     toast.push({ title: `Deleted ${String(deleted)} run${deleted === 1 ? "" : "s"}`, tone: "success" });
     onReload();
   };
@@ -186,9 +202,10 @@ export function ImageGeneratorRunList({ runs, models, loading, error, onReload, 
               <input
                 type="checkbox"
                 checked={allSelected}
+                disabled={deletable.length === 0}
                 onChange={toggleAll}
                 className="accent-accent-500"
-                aria-label="Select every run shown"
+                aria-label="Select every deletable run shown"
               />
               Select all
             </label>
@@ -210,7 +227,8 @@ export function ImageGeneratorRunList({ runs, models, loading, error, onReload, 
 
       {visible.map((run) => {
         const chip = imageGeneratorStatusChip(run.status);
-        const picked = selected.has(run.id);
+        const deleteDisabled = !canDeleteRun(run);
+        const picked = !deleteDisabled && selected.has(run.id);
         const badge = outputBadge(run);
         return (
           <div
@@ -227,6 +245,7 @@ export function ImageGeneratorRunList({ runs, models, loading, error, onReload, 
               <input
                 type="checkbox"
                 checked={picked}
+                disabled={deleteDisabled}
                 onChange={() => toggle(run.id)}
                 className="accent-accent-500"
                 aria-label={`Select run ${run.id}`}
@@ -242,7 +261,9 @@ export function ImageGeneratorRunList({ runs, models, loading, error, onReload, 
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm font-medium text-paper-200">
-                    {imageModelLabelForSlug(run.modelSlug, models)}
+                    {run.modelSlug === IMAGE_GENERATOR_LAYERIZE_MODEL
+                      ? imageGeneratorLayerizeModelLabel
+                      : imageModelLabelForSlug(run.modelSlug, models)}
                   </h3>
                   <Tag tone={chip.tone}>{chip.label}</Tag>
                   {badge !== null ? <Tag>{badge}</Tag> : null}
@@ -264,7 +285,13 @@ export function ImageGeneratorRunList({ runs, models, loading, error, onReload, 
               </div>
             </button>
 
-            <Button size="sm" variant="quiet" onClick={() => askDelete([run.id])} aria-label={`Delete run ${run.id}`}>
+            <Button
+              size="sm"
+              variant="quiet"
+              disabled={deleteDisabled}
+              onClick={() => askDelete([run.id])}
+              aria-label={`Delete run ${run.id}`}
+            >
               Delete
             </Button>
           </div>
@@ -273,8 +300,7 @@ export function ImageGeneratorRunList({ runs, models, loading, error, onReload, 
 
       {!loading && visible.length === 0 ? (
         <p className="text-sm text-paper-500">
-          No runs yet. Pick a registered model above, write the exact prompt, and run it — the row that lands here
-          records everything the request carried.
+          No runs yet. Requests and results appear here after you start a run.
         </p>
       ) : null}
 

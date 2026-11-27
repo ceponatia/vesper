@@ -14,6 +14,11 @@
       "browser": null,
       "default": "./src/server/replicate.ts"
     },
+    "./server/layerize": {
+      "browser": null,
+      "default": "./src/server/layerize.ts"
+    },
+    "./layerize": "./src/layerize.ts",
     "./identity": "./src/identity.ts",
     "./lab": "./src/lab.ts",
     "./authoring": "./src/authoring.ts",

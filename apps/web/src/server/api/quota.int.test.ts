@@ -127,9 +127,8 @@ describe.skipIf(!ready)("storage quota", () => {
   });
 
   it("sums stored bytes per owner and isolates owners", async () => {
-    // `images_path_canonical` (the security-authz hardening CHECK) requires the
-    // path to be exactly images/<owner>/<id>.webp; canonicalImageRow derives the
-    // id and the path together so the two can never disagree.
+    // Avatar rows require the canonical WebP path. canonicalImageRow derives
+    // the id and path together.
     const row = (ownerId: string, bytes: number) =>
       canonicalImageRow({ ownerId, kind: "avatar" as const, bytes, status: "ready" as const });
     await db().insert(images).values([row(ownerA, 1000), row(ownerA, 2500), row(ownerB, 700)]);

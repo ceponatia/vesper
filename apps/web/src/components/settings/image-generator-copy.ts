@@ -14,6 +14,8 @@ import {
   imageRecoveredToastTitle,
 } from "@/components/images/recovery-copy";
 
+export const imageGeneratorLayerizeModelLabel = "Seedream 5.5 Layerize";
+
 /**
  * The Image Generator's vocabulary in English, following the lab's precedent:
  * every code→copy translation happens HERE, at the UI boundary. The

@@ -1,3 +1,5 @@
+import { IMAGE_GENERATOR_LAYERIZE_MODEL } from "@/contracts/images/image-generator-layerize";
+import { runImageGeneratorLayerize } from "./image-generator-layerize";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import {
   claimGeneratorRun,
@@ -48,6 +50,7 @@ export async function runImageGeneratorRun(
   }
 
   try {
+    if (row.modelSlug === IMAGE_GENERATOR_LAYERIZE_MODEL) return await runImageGeneratorLayerize(row, sink);
     const prepared = await prepareGeneratorRequest(row, sink);
     if (!prepared.ok) return prepared.result;
     return await settleGeneratorRender(prepared.row, prepared.request, prepared.columns, sink);

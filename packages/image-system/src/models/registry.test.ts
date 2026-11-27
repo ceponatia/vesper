@@ -12,6 +12,7 @@ import {
   qwenImageEdit2511,
   seedream45,
   seedream5Lite,
+  seedream55,
 } from "./families";
 import { adapterForImageModel } from "./registry";
 import {
@@ -19,6 +20,7 @@ import {
   CIVITAI_QWEN_IMAGE_21_SLUG,
   FAL_QWEN3_EDIT_SLUG,
   FAL_QWEN3_TEXT_SLUG,
+  WIRO_SEEDREAM_55_MODELS,
   imageModelProvider,
 } from "./provider";
 
@@ -97,6 +99,13 @@ describe("adapterForImageModel: Seedream family", () => {
     "does not inherit the Seedream adapter for unregistered sibling %s",
     (slug) => expect(adapterForImageModel(slug)).toBeNull(),
   );
+
+  it.each(WIRO_SEEDREAM_55_MODELS)("shares one adapter at the exact Wiro identity $slug", ({ slug }) => {
+    expect(adapterForImageModel(slug)).toBe(seedream55);
+    expect(imageModelProvider(slug)).toBe("wiro");
+    expect(adapterForImageModel(`${slug}:v1`)).toBeNull();
+    expect(adapterForImageModel(`${slug}-other`)).toBeNull();
+  });
 });
 
 describe("adapterForImageModel: FLUX.2 klein (#567)", () => {

@@ -6,8 +6,15 @@ export const CIVITAI_QWEN_IMAGE_21_SLUG = "civitai/qwen-image-2.1";
 /** Vesper-owned Civitai provider identities — exact slugs, never a prefix match. */
 const CIVITAI_SLUGS: ReadonlySet<string> = new Set([CIVITAI_FLUX2_KLEIN4B_SLUG, CIVITAI_QWEN_IMAGE_21_SLUG]);
 
+export const WIRO_SEEDREAM_55_MODELS = [
+  { slug: "wiro/bytedance/seedream-5-5-uncensored-advanced", label: "Seedream 5.5 Uncensored Advanced", binding: "advanced" },
+  { slug: "wiro/bytedance/seedream-5-5", label: "Seedream 5.5", binding: "standard" },
+  { slug: "wiro/bytedance/seedream-5-5-uncensored", label: "Seedream 5.5 Uncensored", binding: "standard" },
+  { slug: "wiro/bytedance/seedream-5-5-advanced", label: "Seedream 5.5 Advanced", binding: "advanced" },
+] as const;
+
 export const WIRO_IMAGE_MODELS = [
-  { slug: "wiro/bytedance/seedream-5-5-uncensored-advanced", label: "Seedream 5.5 Uncensored Advanced" },
+  ...WIRO_SEEDREAM_55_MODELS,
   { slug: "wiro/bytedance/seedream-v5-lite-uncensored", label: "Seedream v5 Lite Uncensored" },
   { slug: "wiro/bytedance/seedream-v4-5-uncensored", label: "Seedream v4.5 Uncensored" },
   { slug: "wiro/qwen/qwen-image-2-1", label: "Qwen Image 2.1 (Wiro)" },
