@@ -130,7 +130,7 @@ export function hasImageProviderForModel(model: Pick<ImageModel, "slug"> | strin
 
 /** Whether this deployment has at least one image transport configured. */
 export function hasAnyImageProvider(): boolean {
-  return hasCivitai() || hasReplicate();
+  return hasCivitai() || hasReplicate() || hasWiro();
 }
 
 /** Stable persisted identity for the provider-qualified registry model. */

@@ -60,7 +60,8 @@ unavailable. A matching response supplies capabilities for the owner-only Genera
 [Lab portrait comparison](../../image-lab/baseline-portrait.md#portrait-comparison),
 and the reviewed Seedream 5.5 New Portrait and New Variant profiles in Portrait
 Studio. Enabling a model does not change an existing portrait or variant default.
-Reference views use the default variant profile. They can send a second identity
+Reference views use the default variant profile, which an owner can set in
+the model’s **Profiles** section. They can send a second identity
 reference only when the endpoint supports it; the Seedream profiles do not send
 body references. Scene rendering and pinned experiments remain unavailable for
 these Wiro endpoints. Layer extraction has its own action in the Generator.
