@@ -146,6 +146,9 @@ export function imageGeneratorFailureExplanation(code: string): string {
   const parsed = imageGeneratorFailureCodeFromDiagnostic(code);
   if (parsed !== null) return generatorFailureCopy(parsed);
   if (code === IMAGE_LORA_INCOMPATIBLE || code === IMAGE_LORA_UNREACHABLE) return LORA_FAILURE_COPY[code];
+  if (code === "image.receipt_unacknowledged") {
+    return "Reconcile the existing Wiro task before buying a replacement.";
+  }
   return code;
 }
 

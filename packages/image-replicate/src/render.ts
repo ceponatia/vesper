@@ -108,7 +108,12 @@ export async function runRegistryImageModel(
   // the run; the control images travel last so a reference's name stays what it
   // was before controls existed.
   const transported = await transportReplicateReferences(http, [...send, ...controlImages], model.referenceTransport);
-  if (!transported.ok) return { ok: false, error: transported.error };
+  if (!transported.ok) {
+    return {
+      ok: false, error: transported.error,
+      ...(request.observeAttempts ? { submission: "not_sent" } : {}),
+    };
+  }
   try {
     // Split back POSITIONALLY, on the same order they traveled in. Keying a
     // lookup by buffer would collapse two identical control images onto one URL.

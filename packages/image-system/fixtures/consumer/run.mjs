@@ -128,8 +128,14 @@ const trackedBinding = { requiresReceipt: () => true, async execute({ recordRece
   return { artifacts: [{ kind: "image", bytes: Uint8Array.of(1) }] };
 } };
 const providers = new Map([["offline", trackedBinding]]);
-const noHook = await createImageSystem({ providers }).runImage(base);
+const untracked = createImageSystem({ providers });
+const noHook = await untracked.runImage(base);
 assert.equal(noHook.failure.code, "image.receipt_required");
+assert.deepEqual(checkpoint, []);
+const unpaidPlan = await untracked.previewImage(base);
+assert.equal(unpaidPlan.ok, true);
+const noPreparedHook = await untracked.runPreparedImage(unpaidPlan);
+assert.equal(noPreparedHook.failure.code, "image.receipt_required");
 assert.deepEqual(checkpoint, []);
 
 const ack = (accept) => createImageSystem({ providers, async recordReceipt(run, receipt) {
@@ -143,7 +149,11 @@ const failedReceipt = await ack(false).runImage(base);
 assert.equal(failedReceipt.failure.code, "image.receipt_unacknowledged");
 assert.deepEqual(checkpoint, ["submit", "receipt"]);
 checkpoint = [];
-const recorded = await ack(true).runImage(base);
+const tracked = ack(true);
+const trackedPreview = await tracked.previewImage(base);
+assert.equal(trackedPreview.ok, true);
+assert.deepEqual(checkpoint, []);
+const recorded = await tracked.runPreparedImage(trackedPreview);
 assert.equal(recorded.ok, true);
 assert.deepEqual(checkpoint, ["submit", "receipt", "download"]);
 assert.doesNotMatch(JSON.stringify(recorded.report), /private-output|private-run/);
@@ -161,11 +171,16 @@ const editEndpoint = {
   },
 };
 let edits = 0;
-const editor = createImageSystem({ providers: new Map([["offline", {
-  async execute({ plan }) {
+let preparations = 0;
+const editor = createImageSystem({ safetyCheckerDisabled() {
+  preparations += 1;
+  return false;
+}, providers: new Map([["offline", {
+  async execute({ intent, plan }) {
     edits += 1;
     assert.deepEqual(plan.sentReferences.map(({ role }) => role), ["identity"]);
     assert.deepEqual([...plan.references[0]], [7, 8]);
+    assert.equal(plan.sentReferences[0], intent.references[0]);
     return {
       artifacts: [{ kind: "image", bytes: Uint8Array.of(8, 7) }],
       sentReferenceCount: 1,
@@ -175,9 +190,41 @@ const editor = createImageSystem({ providers: new Map([["offline", {
 const edit = { ...base, endpoint: editEndpoint, operation: "edit" };
 const missingReference = await editor.runImage(edit);
 assert.equal(missingReference.failure.code, "image_profile.required_reference_missing");
+const refusedPreview = await editor.previewImage(edit);
+assert.deepEqual(refusedPreview.planRefusal, missingReference.planRefusal);
+assert.equal(refusedPreview.report.submission.state, "not_sent");
 assert.equal(edits, 0);
 const edited = await editor.runImage({ ...edit, references: [{ role: "identity", bytes: Uint8Array.of(7, 8) }] });
 assert.equal(edited.ok, true);
 assert.deepEqual(edited.report.planned.referenceRoles, ["identity"]);
 assert.deepEqual(edited.report.submission.referenceRoles, ["identity"]);
 assert.equal(edits, 1);
+
+const sourceBytes = Uint8Array.of(7, 8);
+const preparesBeforePreview = preparations;
+const executionPolicy = { startupBudgetMs: 30_000, renderBudgetMs: 45_000, maxStartupRetries: 2 };
+const readyEdit = await editor.previewImage({
+  ...edit,
+  policy: { references: "require_all", providerInputs: "strict" },
+  executionPolicy,
+  references: [{ role: "identity", bytes: sourceBytes }],
+});
+assert.equal(readyEdit.ok, true);
+assert.equal(readyEdit.plan.policy.references, "require_all");
+assert.equal(readyEdit.plan.policy.providerInputs, "strict");
+assert.deepEqual(readyEdit.intent.executionPolicy, executionPolicy);
+assert.equal(readyEdit.plan.sentReferences[0], readyEdit.intent.references[0]);
+assert.equal(edits, 1);
+await assert.rejects(system.runPreparedImage(readyEdit), TypeError);
+await assert.rejects(editor.runPreparedImage({ ...readyEdit }), TypeError);
+
+sourceBytes[0] = 0;
+for (let index = 0; index < 2; index += 1) {
+  const pass = await editor.runPreparedImage(readyEdit);
+  assert.equal(pass.ok, true);
+  assert.equal(pass.report.planned.seed, readyEdit.seed);
+  assert.equal(pass.report.submission.count, 1);
+  assert.deepEqual(pass.report.submission.referenceRoles, ["identity"]);
+}
+assert.equal(preparations, preparesBeforePreview + 1);
+assert.equal(edits, 3);

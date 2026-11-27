@@ -101,9 +101,9 @@ image at pass N while its prediction id still names pass one. A fan-out that alr
 through another pass stays exactly as it was. No new run row, no new workflow, and no admission or
 budget charge — recovery only re-fetches a render Vesper already paid for.
 
-The row's `attempt` and `result` records are left alone — they stay the ORIGINAL representative
-pass's own account of what was asked for and what came back, never reassigned to the recovered
-pass; the appended `meta.recoveries[]` entry is what names which pass a recovery actually promoted.
+The first recovered image also supplies the representative `result` with confirmed submission
+and the recovered workflow ID. The original result is kept in `meta.recoveries[]` alongside the
+original failure. The `attempt` still records the original request.
 
 - **`recoverable`** is persisted as `false` by the runner and by the recovery's own patch — the
   schema's own default, never a real answer the stored row carries — and recomputed on every wire
@@ -139,22 +139,23 @@ image asked for — hidden outputs are free of storage accounting, not of provid
 
 ## What a run records about itself
 
-Beside the request the admin authored, every run writes down — **before the provider is paid** — a
-sanitized **effective request**: the provider-shaped control fields and their values, the shape mode
-with the aspect field and value actually sent, each selected image with the provider slot it
-occupies, each structural image with the provider field it was bound to, and whether any
-post-render crop was going to happen.
+Before submission the run stores a sanitized **effective request** beside the admin's input.
+The preview records the provider-shaped fields and values, any planned aspect
+field and value, the selected images' planned provider slots and structural fields, and any
+planned crop. Submission evidence is separate. Each output records whether a prediction was
+confirmed, whether it was refused without a prediction, or whether submission is unknown.
+An unknown outcome leaves spend unconfirmed.
 
 Once the provider answers, the run settles the returned pixel dimensions, whether Vesper cropped,
 and the prediction and executed-version echoes — from the first stored output, on a run that
 produced several — plus one record per prediction naming the image it stored or the code that
 stopped it.
 
-The recorded request is the **whole** payload, assembled by the same builder the transport uses, not
-just the controls the run set. The model row's own pinned fields, the output format, and the
-reviewed settings a known model runs with — seeded onto the run's bench profile so the bench sends
-what production sends — all reach the provider too, and a record that omitted them would be
-describing a request nobody sent.
+The preview uses the transport's request builder. It includes the model's pinned fields,
+output format, and reviewed settings. For Civitai workflows it records the step input fields,
+yellow-only currency, and manual upgrade mode. Model input validation checks the step input.
+Reference placeholders stand in for the files or encoded images the transport prepares for
+submission.
 
 The reason for all of it is drift. Vesper keeps one capability record per registered model and
 replaces it wholesale on re-probe, so a row saying `guidance = 4` cannot by itself say whether the
@@ -164,9 +165,9 @@ bound names makes a run's account of itself independent of a capability record t
 run also freezes the mechanical capability facts it executed under, which is what makes exact replay
 possible.
 
-Nothing sensitive is kept: no bytes, no data URLs, no signed download URLs, no credentials. A LoRA
-reaches the payload as a download address, so that field is recorded as redacted and the curated
-library id stands as the real reference.
+The effective request redacts image bytes, data URLs, and download locators. A curated LoRA is
+identified by its library ID. Run detail exposes recovery eligibility and cleanup counts.
+The Civitai output blob ID and Wiro task token stay in server-side recovery and cleanup records.
 
 The run detail's **Effective request** panel shows all of it, with the raw sanitized record
 underneath.
@@ -216,6 +217,9 @@ reference. A failed download, invalid image, or unexpected output count keeps
 the task's files at Wiro. The run detail shows pending cleanup and allows the
 operator to retry the deletion using the same task token. Retrying cleanup
 sends neither a generation request nor a reference upload.
+
+If Vesper cannot save a Wiro task receipt, it records `image.receipt_unacknowledged` and stops
+submitting further passes. Reconcile the existing Wiro task before generating a replacement.
 
 For a failed Wiro run with retained task receipts, the run detail offers
 **Discard failed run**. Confirmation authorizes deletion of the task files at

@@ -26,7 +26,9 @@ export const imageGeneratorRunOutputSchema = z.object({
   imageId: z.string().min(1).nullable().catch(null).default(null),
   /** Why this one produced nothing — a dotted generator code, or a verbatim shared-layer one. */
   failureCode: z.string().min(1).nullable().catch(null).default(null),
-  /** The provider prediction behind it; null when the request was refused before one existed. */
+  /** Submission evidence for this output. Older records may not distinguish the states. */
+  submission: z.enum(["not_sent", "confirmed", "unknown"]).optional().catch(undefined),
+  /** The provider prediction behind it; null when none was confirmed. */
   predictionId: z.string().min(1).nullable().catch(null).default(null),
   /**
    * The Civitai output blob this prediction rendered and billed but never

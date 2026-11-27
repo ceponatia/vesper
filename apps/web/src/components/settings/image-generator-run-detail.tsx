@@ -109,6 +109,7 @@ const attemptViewSchema = z.object({
  * a run, read on the same lenient terms as the attempt record.
  */
 const effectiveRequestViewSchema = z.object({
+  providerRequest: z.record(z.string(), z.unknown()).optional().catch(undefined),
   providerControls: z
     .record(z.string(), z.unknown())
     .catch(() => ({}))
@@ -151,6 +152,7 @@ const effectiveRequestViewSchema = z.object({
 
 /** What actually came back, on the same terms. */
 const runResultViewSchema = z.object({
+  submission: z.enum(["not_sent", "confirmed", "unknown"]).optional().catch(undefined),
   spent: z.boolean().catch(true).default(true),
   outputDimensions: z
     .object({ width: z.number().catch(0), height: z.number().catch(0) })
@@ -379,6 +381,9 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
   const effectiveView =
     run.effectiveRequest === null ? null : effectiveRequestViewSchema.safeParse(run.effectiveRequest);
   const resultView = run.result === null ? null : runResultViewSchema.safeParse(run.result);
+  const submission = resultView?.data?.submission;
+  const hasSentEvidence = submission === "confirmed" || (submission === undefined && run.predictionId !== null);
+  const effectiveFields = effectiveView?.data?.providerRequest ?? effectiveView?.data?.providerControls ?? {};
   // Element by element, so one unreadable record costs its own line rather than
   // the whole list — the same reading every other stored bag on this page gets.
   const providerAttempts = (run.providerAttempts ?? []).flatMap((entry) => {
@@ -561,13 +566,16 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
                       )}
                     </div>
                   )}
-                  <p className="text-[11px] text-paper-500">{`Image ${String(output.index)}`}</p>
+                  <p className="text-[11px] text-paper-500">
+                    {`Image ${String(output.index)}`}
+                    {output.submission === "unknown" ? " · Submission unconfirmed" : null}
+                    {output.submission === "not_sent" ? " · No prediction created" : null}
+                  </p>
                 </li>
               ))}
             </ol>
             <figcaption className="text-xs text-paper-500">
-              {"One prediction per image — every model here renders exactly one — so each tile is its own paid "}
-              {"attempt against the same compiled request. A run keeps whatever it managed to render."}
+              Each tile records one pass through the same prepared request.
             </figcaption>
           </figure>
         ) : (
@@ -584,7 +592,7 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
               />
             ) : (
               <div className={MISSING_IMAGE_TILE}>
-                {run.status === "failed" ? "the run failed before an image existed" : "no result yet"}
+                {submission === "unknown" ? "Submission unconfirmed" : run.status === "failed" ? "No image was saved" : "No result yet"}
               </div>
             )}
           </figure>
@@ -763,36 +771,34 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
         </div>
         {promptTransformed ? (
           <div>
-            <h2 className="text-xs font-medium tracking-wide text-paper-400 uppercase">Final prompt (as sent)</h2>
+            <h2 className="text-xs font-medium tracking-wide text-paper-400 uppercase">Prepared prompt</h2>
             <p className="mt-1 rounded-card border border-ink-600 bg-ink-950/40 px-3 py-2 text-sm whitespace-pre-wrap text-paper-300">
               {run.finalPrompt}
             </p>
             <p className="mt-1 text-[11px] text-paper-500">
-              The shared model boundary transformed the authored text — the only layer allowed to — and this is what
-              the provider actually received.
+              The model adapter prepared this text before submission.
             </p>
           </div>
         ) : run.finalPrompt !== null ? (
-          <p className="text-[11px] text-paper-500">Sent verbatim — the shared boundary changed nothing.</p>
+          <p className="text-[11px] text-paper-500">The prepared prompt matches the authored text.</p>
         ) : null}
       </section>
 
       {effectiveView !== null && effectiveView.success ? (
         <details className="mb-6 rounded-card border border-ink-600 bg-ink-850 p-4">
           <summary className="cursor-pointer text-xs font-medium tracking-wide text-paper-400 uppercase">
-            Effective request (as sent)
+            Effective request
           </summary>
           <p className="mt-2 text-xs text-paper-500">
-            {"The provider-facing request, written down before the spend: the real field names and values, the shape "}
-            {"that was asked for, and which image occupied which provider slot. Recorded here so this run still "}
-            {"describes itself after the model is re-probed. No bytes, addresses, or credentials are kept."}
+            The preview records the provider fields, requested shape, and planned reference slots before submission.
+            The result below shows any submission evidence.
           </p>
           <div className="mt-3 flex flex-col gap-3">
             <div>
               <h3 className="text-[11px] tracking-wide text-paper-500 uppercase">Shape</h3>
               <p className="mt-1 text-xs text-paper-300">
                 {effectiveView.data.shape.field === null || effectiveView.data.shape.value === null
-                  ? "No shape field was sent — the model answered at its own default."
+                  ? "The preview omits a provider shape field."
                   : `${effectiveView.data.shape.field} = ${JSON.stringify(effectiveView.data.shape.value)}`}
                 {effectiveView.data.postprocess.cropTarget === null
                   ? " No crop was planned."
@@ -801,15 +807,15 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
             </div>
             <div>
               <h3 className="text-[11px] tracking-wide text-paper-500 uppercase">
-                Provider fields ({Object.keys(effectiveView.data.providerControls).length})
+                Provider fields ({Object.keys(effectiveFields).length})
               </h3>
-              {Object.keys(effectiveView.data.providerControls).length === 0 ? (
+              {Object.keys(effectiveFields).length === 0 ? (
                 <p className="mt-1 text-xs text-paper-500">
-                  None — every control was left at the model’s own default.
+                  No provider fields were recorded.
                 </p>
               ) : (
                 <ul className="mt-1 flex flex-col gap-0.5 text-xs text-paper-300">
-                  {Object.entries(effectiveView.data.providerControls).map(([field, value]) => (
+                  {Object.entries(effectiveFields).map(([field, value]) => (
                     <li key={field}>
                       <span className="text-paper-500">{field}</span> — <code>{JSON.stringify(value)}</code>
                     </li>
@@ -825,7 +831,7 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
                     <li key={`${input.imageId}-${String(input.requestedPosition)}`}>
                       <span className="text-paper-500">{`#${String(input.requestedPosition)} →`}</span>{" "}
                       {input.providerPosition === null
-                        ? "not sent"
+                        ? "unassigned"
                         : `${input.providerField}[${String(input.providerPosition)}]`}{" "}
                       <code className="break-all">{input.imageId}</code>
                     </li>
@@ -848,17 +854,19 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
             ) : null}
             {resultView !== null && resultView.success ? (
               <div>
-                <h3 className="text-[11px] tracking-wide text-paper-500 uppercase">Result</h3>
+                <h3 className="text-[11px] tracking-wide text-paper-500 uppercase">
+                  {outputs.length > 1 ? "Representative result" : "Result"}
+                </h3>
                 <p className="mt-1 text-xs text-paper-300">
-                  {!resultView.data.spent
-                    ? "Refused before the provider was called — nothing was spent."
-                    : resultView.data.outputDimensions === null
-                      ? "The returned image’s size could not be read."
-                      : `Returned ${String(resultView.data.outputDimensions.width)}×${String(resultView.data.outputDimensions.height)}.`}
-                  {resultView.data.spent
-                    ? resultView.data.postprocess.cropTarget === null
-                      ? " Vesper did not crop it."
-                      : ` Vesper cropped it to ${String(resultView.data.postprocess.cropTarget)}.`
+                  {resultView.data.submission === "unknown"
+                    ? "The provider did not confirm submission."
+                    : resultView.data.submission === "not_sent" || !resultView.data.spent
+                      ? "No prediction was created."
+                      : resultView.data.outputDimensions === null
+                        ? "No output dimensions were recorded."
+                        : `Returned ${String(resultView.data.outputDimensions.width)}×${String(resultView.data.outputDimensions.height)}.`}
+                  {resultView.data.outputDimensions !== null && resultView.data.postprocess.cropTarget !== null
+                    ? ` Vesper cropped it to ${String(resultView.data.postprocess.cropTarget)}.`
                     : ""}
                 </p>
               </div>
@@ -876,8 +884,7 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
             Attempt inspector
           </summary>
           <p className="mt-2 text-xs text-paper-500">
-            What the planner decided at run time — which controls actually reached the payload, which were dropped
-            and why, and which reference roles were sent.
+            Controls and reference roles recorded for this attempt, including any controls the planner dropped.
           </p>
           {attemptView !== null && attemptView.success ? (
             <div className="mt-3 flex flex-col gap-3">
@@ -911,22 +918,24 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
                   </ul>
                 </div>
               ) : null}
-              <div>
-                <h3 className="text-[11px] tracking-wide text-paper-500 uppercase">
-                  Sent reference roles ({attemptView.data.sentReferenceRoles.length})
-                </h3>
-                {attemptView.data.sentReferenceRoles.length === 0 ? (
-                  <p className="mt-1 text-xs text-paper-500">None — a prompt-only payload.</p>
-                ) : (
-                  <ol className="mt-1 flex flex-col gap-0.5 text-xs text-paper-300">
-                    {attemptView.data.sentReferenceRoles.map((role, index) => (
-                      <li key={`${String(index)}-${role}`}>
-                        <span className="text-paper-500">Image {index + 1} —</span> {role}
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </div>
+              {hasSentEvidence ? (
+                <div>
+                  <h3 className="text-[11px] tracking-wide text-paper-500 uppercase">
+                    Sent reference roles ({attemptView.data.sentReferenceRoles.length})
+                  </h3>
+                  {attemptView.data.sentReferenceRoles.length === 0 ? (
+                    <p className="mt-1 text-xs text-paper-500">None — a prompt-only payload.</p>
+                  ) : (
+                    <ol className="mt-1 flex flex-col gap-0.5 text-xs text-paper-300">
+                      {attemptView.data.sentReferenceRoles.map((role, index) => (
+                        <li key={`${String(index)}-${role}`}>
+                          <span className="text-paper-500">Image {index + 1} —</span> {role}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              ) : null}
               {attemptView.data.seed !== null ? (
                 <p className="text-xs text-paper-500">{`Resolved seed ${String(attemptView.data.seed)}.`}</p>
               ) : null}

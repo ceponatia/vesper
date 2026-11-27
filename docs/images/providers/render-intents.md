@@ -24,12 +24,12 @@ Canonical avatars, New Variant, and generated reference views call
 `server/images/portrait-image-system.ts`. Vesper supplies the resolved endpoint, compiled
 prompt, selected reference bytes and controls. Native Civitai downloads wait for acknowledgement
 of the private receipt on the pending image row. The façade plans the request and uses the same
-plan execution code as `renderImageIntent`. Other production lanes enter through
-`renderImageIntent`. The Advanced
-Image Lab is the one exception, because it needs the compiled prompt before it renders. The
-[Image Generator](../../image-generator/README.md) renders through `renderImageIntent` too, with
-a synthetic per-run profile and an explicit version pin — it is the consumer the `providerInputs`
-descriptors and the dedicated-input bindings exist to drive.
+plan execution code as `renderImageIntent`. The
+[Image Generator](../../image-generator/README.md) uses the same public API to preview a
+synthetic bench profile at its resolved endpoint and to dispatch that prepared plan for each
+output. The Generator owns the saved preview, strict input gates and run lifecycle. Other
+production lanes enter through `renderImageIntent`. The Advanced Image Lab prepares its
+compiled prompt at its own bench seam.
 
 ## Which references survive is the profile's policy
 

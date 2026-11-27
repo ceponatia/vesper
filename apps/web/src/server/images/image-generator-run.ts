@@ -25,9 +25,7 @@ import { settleGeneratorRender } from "./image-generator-settle";
  * repeats, because every registered model returns exactly one image per
  * prediction — the count is the bench's own loop, never a provider input.
  *
- * Deliberately parallel to — never importing — the Lab's render kernel: the
- * two benches share the pure planner, the LoRA resolver, and the byte readers,
- * and nothing else.
+ * The Generator prepares and executes its endpoint through the image-system API.
  */
 
 /**

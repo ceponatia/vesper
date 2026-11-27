@@ -257,7 +257,7 @@ export async function runPrediction(
   // Lanes opt in to evidence independently of how their prediction is watched.
   const settle = (result: ReplicateImageResult): ReplicateImageResult =>
     (budget.kind === "phased" || request.observeAttempts) && attempts.length > 0
-      ? { ...result, attempts: [...attempts] }
+      ? { ...result, attempts: [...attempts], ...(result.submission === "not_sent" ? { submission: "confirmed" } : {}) }
       : result;
 
   for (let attemptNumber = 1; ; attemptNumber += 1) {
@@ -318,15 +318,16 @@ async function attemptPrediction(
       return { result: {
         ok: false,
         error: await responseError(response),
-        ...(request.observeAttempts && [400, 401, 402, 403, 404, 422, 429].includes(response.status)
-          ? { submission: "not_sent" as const } : {}),
+        ...(request.observeAttempts
+          ? { submission: [400, 401, 402, 403, 404, 422, 429].includes(response.status) ? "not_sent" : "unknown" }
+          : {}),
       } };
     }
     prediction = predictionSchema.parse(await response.json());
   } catch (err) {
     // The response did not establish a prediction. The provider could still
     // have accepted the submission, so there is no definitive count or id.
-    return { result: { ok: false, error: errorText(err) } };
+    return { result: { ok: false, error: errorText(err), ...(request.observeAttempts ? { submission: "unknown" } : {}) } };
   }
 
   // When execution was first OBSERVED, on this process's clock. Null means the
