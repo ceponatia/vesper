@@ -271,7 +271,12 @@ describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
       const { models } = await expectJson<{ models: ImageCatalogModel[] }>(await catalog(apiRequest(CATALOG), routeCtx()), 200);
       expect(models.find(({ slug }) => slug === MODEL.slug)).toMatchObject({
         enabled: false,
-        workflows: { generator: "Disabled in Image Models", labComparison: "Disabled in Image Models" },
+        workflows: {
+          generator: "Disabled in Image Models",
+          labComparison: "Disabled in Image Models",
+          portrait: "Disabled in Image Models",
+          variant: "Disabled in Image Models",
+        },
       });
       await expectJson(await createComparison(), 400);
       await expectJson(await createRun(apiRequest(RUNS, { body: { modelId: MODEL.slug, prompt: PROMPT } }), routeCtx()), 400);
@@ -284,7 +289,7 @@ describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
       expect(imageModelOptionLabel(endpoint)).toBe(`${endpoint.description} (Wiro)`);
       expect(endpoint.workflows).toMatchObject({
         generator: null, labComparison: null, pinnedLab: "Requires an immutable provider revision",
-        portrait: expect.any(String), scene: expect.any(String),
+        portrait: null, variant: null, scene: "This workflow has no Wiro task tracking",
       });
       const labDetail = async (experimentId: string) => expectJson<{ experiment: ImageLabExperiment }>(
         await getLabExperiment(apiRequest(`${labUrl}/${experimentId}`), routeCtx({ experimentId })), 200,
