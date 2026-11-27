@@ -1,17 +1,16 @@
 import { z } from "zod";
+import { imageGeneratorLayerizeRunSchema } from "./image-generator-layerize";
+import { identityReferenceProvenanceListSchema } from "@vesper/image-system/identity";
 import {
-  identityReferenceProvenanceListSchema,
   imageAspectModes,
   imageControlReferenceRoles,
   imageEditKinds,
   imageIdentityPreservationSchema,
   imageModelAdvancedCapabilitiesSchema,
   imageReferenceArities,
-  imageReferenceRoleSchema,
   imageReferenceTransports,
-  imageRenderControlsSchema,
-  type ImageRenderControls,
-} from "@vesper/image-core";
+} from "@vesper/image-system/catalog";
+import { imageReferenceRoleSchema, imageRenderControlsSchema, type ImageRenderControls } from "@vesper/image-system";
 
 /**
  * PURE. The Image Generator's run contracts.
@@ -399,6 +398,7 @@ export const imageGeneratorRunSchema = z.object({
    */
   purpose: imageGeneratorRunPurposeSchema.nullable().catch(null).default(null),
   resultImageId: z.string().min(1).nullable().default(null),
+  layerize: imageGeneratorLayerizeRunSchema.optional().catch(undefined),
   wiroCleanup: z.object({ pending: z.number().int().nonnegative(), held: z.number().int().nonnegative() }).optional().catch(undefined),
   /** Dotted generator code, or a verbatim shared-layer code — see the vocabulary note. */
   failureCode: z.string().nullable().default(null),

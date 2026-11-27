@@ -1,12 +1,13 @@
 import { and, eq, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { WIRO_IMAGE_MODELS, imageModelProvider } from "@vesper/image-models";
+import { WIRO_IMAGE_MODELS, imageModelProvider } from "@vesper/image-system/catalog";
+import { IMAGE_GENERATOR_LAYERIZE_MODEL, imageGeneratorLayerizeRunSchema } from "@/contracts/images/image-generator-layerize";
 import { imageGeneratorRunOutputs } from "@/contracts/images/image-generator-outputs";
 import { log } from "@/server/log";
 import { deleteWiroTaskFiles, isWiroTaskTerminal } from "../ai";
 import { db, imageGeneratorRuns } from "../db";
-import { imageMeta } from "./asset-storage";
-import { readOwnedImageBytes } from "./owned-image-reads";
+import { imageMeta, readImageBytes } from "./asset-storage";
+import { ownedImageRow, readOwnedImageBytes } from "./owned-image-reads";
 
 type Run = typeof imageGeneratorRuns.$inferSelect;
 const taskTokens = z.record(z.string().regex(/^[1-9]\d*$/), z.string().min(1).max(1024));
@@ -23,17 +24,28 @@ function privateTasks(meta: unknown): Record<string, string> {
   return parsed.data;
 }
 
-function importedOutputs(run: Pick<Run, "meta" | "status">): ReadonlyMap<string, string> {
+export function isWiroGeneratorRun(slug: string): boolean {
+  return slug === IMAGE_GENERATOR_LAYERIZE_MODEL || imageModelProvider(slug) === "wiro";
+}
+
+function importedOutputs(run: Run): ReadonlyMap<string, readonly string[]> {
   if (run.status !== "succeeded") return new Map();
+  if (run.modelSlug === IMAGE_GENERATOR_LAYERIZE_MODEL) {
+    const parsed = imageGeneratorLayerizeRunSchema.safeParse(imageMeta(run.meta)["layerize"]);
+    const manifest = parsed.success ? parsed.data.manifest : null;
+    if (!manifest || manifest.baseImageId !== run.resultImageId) return new Map();
+    return new Map([["1", [manifest.baseImageId, ...manifest.layers.map(({ imageId }) => imageId)]]]);
+  }
+
   return new Map(
     imageGeneratorRunOutputs(imageMeta(run.meta)["outputs"]).flatMap((output) =>
-      output.imageId !== null && output.failureCode === null ? [[String(output.index), output.imageId] as const] : [],
+      output.imageId !== null && output.failureCode === null ? [[String(output.index), [output.imageId]] as const] : [],
     ),
   );
 }
 
 export function wiroCleanupSummary(run: Run): { pending: number; held: number } | undefined {
-  if (imageModelProvider(run.modelSlug) !== "wiro") return undefined;
+  if (!isWiroGeneratorRun(run.modelSlug)) return undefined;
   const indexes = Object.keys(privateTasks(run.meta));
   const imported = importedOutputs(run);
   const pending = indexes.filter((index) => imported.has(index)).length;
@@ -63,9 +75,17 @@ export async function recordWiroTask(run: Run, index: number, token: string): Pr
 /** No Wiro task receipt should disappear when an operator deletes run history. */
 export function generatorRunDeletable() {
   return or(
-    notInArray(imageGeneratorRuns.modelSlug, WIRO_IMAGE_MODELS.map(({ slug }) => slug)),
+    notInArray(imageGeneratorRuns.modelSlug, [...WIRO_IMAGE_MODELS.map(({ slug }) => slug), IMAGE_GENERATOR_LAYERIZE_MODEL]),
     and(sql`${imageGeneratorRuns.status} <> 'running'`, sql`${taskMap} = '{}'::jsonb`),
   );
+}
+
+async function layerizeOutputIsComplete(run: Run, imageId: string): Promise<boolean> {
+  const image = await ownedImageRow(imageId, run.ownerId);
+  if (!image || image.status !== "ready" || image.kind !== "generator_output" ||
+      imageMeta(image.meta)["imageGeneratorRunId"] !== run.id || image.bytes <= 0) return false;
+  const bytes = await readImageBytes(image);
+  return bytes?.byteLength === image.bytes;
 }
 
 /**
@@ -76,14 +96,24 @@ export function generatorRunDeletable() {
 export async function retryWiroGeneratorCleanup(runId: string, ownerId: string): Promise<void> {
   try {
     const [run] = await db().select().from(imageGeneratorRuns).where(owned(runId, ownerId)).limit(1);
-    if (!run || imageModelProvider(run.modelSlug) !== "wiro" || run.status !== "succeeded") return;
+    if (!run || !isWiroGeneratorRun(run.modelSlug) || run.status !== "succeeded") return;
 
     const imported = importedOutputs(run);
     for (const [index, token] of Object.entries(privateTasks(run.meta))) {
-      const imageId = imported.get(index);
-      if (imageId === undefined) continue;
-      if (!(await readOwnedImageBytes(imageId, ownerId))) {
-        log.warn("images", "Wiro files retained because the imported image could not be read", { runId, index });
+      const imageIds = imported.get(index);
+      if (!imageIds) continue;
+      let complete = true;
+      for (const imageId of imageIds) {
+        const installed = run.modelSlug === IMAGE_GENERATOR_LAYERIZE_MODEL
+          ? await layerizeOutputIsComplete(run, imageId)
+          : (await readOwnedImageBytes(imageId, ownerId)) !== null;
+        if (!installed) {
+          complete = false;
+          break;
+        }
+      }
+      if (!complete) {
+        log.warn("images", "Wiro files retained because an imported image could not be read", { runId, index });
         continue;
       }
       if (!(await deleteWiroTaskFiles(token))) {
@@ -93,7 +123,7 @@ export async function retryWiroGeneratorCleanup(runId: string, ownerId: string):
       await db()
         .update(imageGeneratorRuns)
         .set({ meta: sql`jsonb_set(${imageGeneratorRuns.meta}, '{wiroTasks}', ${taskMap} - ${index}::text)` })
-        .where(owned(runId, ownerId));
+        .where(and(owned(runId, ownerId), sql`${taskMap} ->> ${index}::text = ${token}`));
     }
   } catch {
     log.warn("images", "Wiro task cleanup could not be completed", { runId });
@@ -107,7 +137,7 @@ export async function discardFailedWiroGeneratorRun(runId: string, ownerId: stri
   try {
     const [run] = await db().select().from(imageGeneratorRuns).where(owned(runId, ownerId)).limit(1);
     if (!run) return "not_found";
-    if (run.status !== "failed" || imageModelProvider(run.modelSlug) !== "wiro") return "ineligible";
+    if (run.status !== "failed" || !isWiroGeneratorRun(run.modelSlug)) return "ineligible";
 
     const tasks = privateTasks(run.meta);
     const tokens = [...new Set(Object.values(tasks))];

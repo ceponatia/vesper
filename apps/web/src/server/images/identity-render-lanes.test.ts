@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ImageProfileTask, ResolvedImageProfile } from "@vesper/image-core";
+import type { ImageProfileTask, ResolvedImageProfile } from "@vesper/image-system";
 import { FULLY_COVERED } from "@/contracts";
 import { DiagnosticCollector, type DiagnosticSink } from "@/contracts/diagnostics";
 import {
@@ -51,9 +51,10 @@ vi.mock("./model-profiles", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./model-profiles")>();
   return { ...actual, resolveImageProfileForTask: vi.fn() };
 });
-vi.mock("./render-intent", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./render-intent")>();
-  return { ...actual, renderImageIntent: vi.fn() };
+vi.mock("./gameplay-image-system", () => ({ runGameplayImage: vi.fn() }));
+vi.mock("./portrait-image-system", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./portrait-image-system")>();
+  return { ...actual, runPortraitEdit: vi.fn() };
 });
 vi.mock("./identity-pack-consume", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./identity-pack-consume")>();
@@ -77,7 +78,8 @@ import { readImageBytes, type ImageRow } from "./asset-storage";
 import { ImageProduceError, runImagePipeline, type ImagePipelineOptions } from "./assets";
 import { identityPackRenderReferences, type IdentityPackRenderReferencesResult } from "./identity-pack-consume";
 import { resolveImageProfileForTask } from "./model-profiles";
-import { renderImageIntent } from "./render-intent";
+import { runGameplayImage } from "./gameplay-image-system";
+import { runPortraitEdit } from "./portrait-image-system";
 import { composeSceneSpec, renderResolvedScene, type RenderResolvedSceneInput } from "./scene";
 import {
   CHAT_LOOK_VISUAL_CUT_MISSING,
@@ -92,7 +94,8 @@ import { renderCharacterSceneImage } from "./character-scene";
 import { IMAGE_CHARACTER_PROMPT_NON_ADULT_EXPOSED } from "./character-prompt-program";
 
 const mockConsume = vi.mocked(identityPackRenderReferences);
-const mockIntent = vi.mocked(renderImageIntent);
+const mockIntent = vi.mocked(runGameplayImage);
+const mockPortraitEdit = vi.mocked(runPortraitEdit);
 const mockPipeline = vi.mocked(runImagePipeline);
 const mockResolve = vi.mocked(resolveImageProfileForTask);
 const mockLook = vi.mocked(latestChatLook);
@@ -164,6 +167,7 @@ beforeEach(() => {
     return { imageId: "imgnew", status: produced.ok ? "ready" : "failed" };
   });
   mockIntent.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
+  mockPortraitEdit.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
   mockScene.mockResolvedValue("imgscene");
   vi.mocked(composeSceneSpec).mockResolvedValue(emptySceneRenderPlan());
 });
@@ -200,7 +204,7 @@ describe("variant lane", () => {
     expect(mockConsume).toHaveBeenCalledWith(
       expect.objectContaining({ ownerId: "user1", characterId: "charaaaaaaaaaaaaaaaaaaaa" }),
     );
-    const intent = mockIntent.mock.calls[0]?.[0];
+    const intent = mockPortraitEdit.mock.calls[0]?.[0];
     expect(intent?.references.map((ref) => ref.buffer)).toEqual([packBuffer]);
     expect(intent?.references[0]?.sourceImageId).toBe("imgportrait");
     const asset = pipelineCalls[0]?.asset;
@@ -214,7 +218,7 @@ describe("variant lane", () => {
     mockConsume.mockResolvedValue(packRefused());
 
     await run();
-    expect(mockIntent).not.toHaveBeenCalled();
+    expect(mockPortraitEdit).not.toHaveBeenCalled();
     expect(vi.mocked(readImageBytes)).not.toHaveBeenCalled();
     expect(pipelineCalls).toHaveLength(1); // the refusal is on record as this lane's failed row
     expect(pipelineCalls[0]?.asset.meta && "identityReferences" in pipelineCalls[0].asset.meta).toBe(false);
@@ -234,7 +238,7 @@ describe("variant lane", () => {
     const sink = new DiagnosticCollector();
 
     await run(sink);
-    expect(mockIntent).not.toHaveBeenCalled();
+    expect(mockPortraitEdit).not.toHaveBeenCalled();
     expect(pipelineCalls[0]?.failedPrecondition).toContain("test-only/unbound-variant");
     expect(pipelineCalls[0]?.asset.prompt).toBe("");
     expectDiagnostic(sink, VARIANT_PROGRAM_UNBOUND);
@@ -263,7 +267,7 @@ describe("chat_look lane", () => {
 
     expect(await run()).toBe("imgnew");
     expect(vi.mocked(db)).not.toHaveBeenCalled(); // no direct avatar row read
-    const intent = mockIntent.mock.calls[0]?.[0];
+    const intent = mockIntent.mock.calls[0]?.[1];
     expect(intent?.references.map((ref) => ref.buffer)).toEqual([packBuffer]);
     const meta = pipelineCalls[0]?.asset.meta;
     expect(meta?.lookKey).toBe("key1");
@@ -335,7 +339,7 @@ describe("chat_look lane", () => {
         ok: false,
         error: "Civitai output download failed (civitai_output_too_large; retry=never)",
         attempt,
-      } as unknown as Awaited<ReturnType<typeof renderImageIntent>>,
+      } as unknown as Awaited<ReturnType<typeof runGameplayImage>>,
     );
     let thrown: unknown;
     mockPipeline.mockImplementation(async (opts) => {
@@ -374,7 +378,7 @@ describe("chat_place lane", () => {
         ok: false,
         error: "Civitai output download failed (civitai_output_undelivered; retry=reconcile)",
         attempt,
-      } as unknown as Awaited<ReturnType<typeof renderImageIntent>>,
+      } as unknown as Awaited<ReturnType<typeof runGameplayImage>>,
     );
     let thrown: unknown;
     mockPipeline.mockImplementation(async (opts) => {

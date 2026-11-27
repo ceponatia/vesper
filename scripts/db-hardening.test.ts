@@ -11,10 +11,12 @@ describe("database hardening", () => {
     expect(IMAGE_PATH_CONTAINMENT_SQL).toContain(
       `SET "path" = 'images/' || "owner_id" || '/' || "id" || '.webp'`,
     );
-    expect(IMAGE_PATH_CONTAINMENT_SQL).toContain(`ADD CONSTRAINT "images_path_canonical"`);
-    expect(IMAGE_PATH_CONTAINMENT_SQL).toContain(
-      `CHECK ("path" = 'images/' || "owner_id" || '/' || "id" || '.webp')`,
-    );
+    expect(IMAGE_PATH_CONTAINMENT_SQL).toContain(`DROP CONSTRAINT IF EXISTS "images_path_canonical"`);
+    expect(IMAGE_PATH_CONTAINMENT_SQL).toContain(`ADD CONSTRAINT "images_path_canonical_by_kind"`);
+    const check = IMAGE_PATH_CONTAINMENT_SQL.match(/\bCHECK \(([\s\S]+)\);/)?.[1];
+    expect(check).toContain(`"path" = 'images/' || "owner_id" || '/' || "id" || '.webp'`);
+    expect(check).toContain(`"kind" = 'generator_output'`);
+    expect(IMAGE_PATH_CONTAINMENT_SQL).toContain(`WHERE (${check}) IS NOT TRUE`);
     expect(IMAGE_PATH_CONTAINMENT_SQL.indexOf("UPDATE \"images\"")).toBeLessThan(
       IMAGE_PATH_CONTAINMENT_SQL.indexOf("ADD CONSTRAINT"),
     );

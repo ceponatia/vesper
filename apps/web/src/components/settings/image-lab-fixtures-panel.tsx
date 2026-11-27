@@ -6,7 +6,7 @@ import {
   type ImageLabControl,
   type ImageLabControlKind,
   imageLabControlKinds,
-} from "@vesper/image-core";
+} from "@vesper/image-system/lab";
 import { imageLabApi, imageUrl, type ApiError } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";

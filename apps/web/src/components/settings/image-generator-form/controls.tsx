@@ -2,11 +2,10 @@ import {
   baseImageModelSlug,
   imageAspectInputField,
   type ImageInputBinding,
-  type ImageModel,
   type ImageProviderInputDescriptor,
-  type ImageResolutionTier,
   type ImageLora,
-} from "@vesper/image-core";
+} from "@vesper/image-system/catalog";
+import type { ImageModel, ImageResolutionTier } from "@vesper/image-system";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -451,13 +450,9 @@ export function GeneratorControls({
                   bound — withheld until the shared custom-resolution path works
                   end to end (rationale on the request.ts). */}
             </div>
-              {/* Stated unconditionally, and deliberately not narrowed to the
-                  endpoints known to ignore the field. A slug test here is the
-                  thing @vesper/image-models exists to keep out of shared code,
-                  and the honest general warning is the same warning: a declared
-                  input is a schema fact, and acting on it is a behavior fact the
-                  schema cannot promise. Qwen Image 2512 is the measured case —
-                  16 of 16 paired renders kept what the negative field excluded. */}
+            {/* A declared input describes the schema. Model adapters handle
+                observed endpoint behavior. For Qwen Image 2512, all 16 paired
+                renders kept what the negative field excluded. */}
             {bindings.negativePrompt !== undefined ? (
               <Field label={labels.negativePrompt} hint={negativePromptHint}>
                 {(id) => (

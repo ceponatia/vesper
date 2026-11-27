@@ -4,7 +4,7 @@ import {
   IDENTITY_PACK_POLICY_VERSION,
   type ImageIdentityCropMethod,
   type ImageIdentityPackV1,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import { projectIdentityPackPolicy, setIdentityIntrinsicPolicyForTesting } from "./identity-pack-store";
 
 /**

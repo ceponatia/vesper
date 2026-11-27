@@ -55,7 +55,7 @@ borrowing a sibling profile's pack pins.
 What reaches the provider is `characterPromptTransport(compiled)`: the compiled positive text,
 which is also the row's stored `prompt`, plus the compiled exclusions on the normalized
 `controls.negativePrompt` when the program compiled any. Prompt length is the binding's own
-prompt budget (`imagePromptBudgetFromBinding`, `@vesper/image-core`), applied inside the
+prompt budget (`imagePromptBudgetFromBinding`, `@vesper/image-system`), applied inside the
 compile; the fitter protects the mandatory floor.
 
 The seam's three answers, none of which is a second prompt:
@@ -214,11 +214,15 @@ staleness-bounded jobs check (`hasLiveCharacterJob`). The studio polls while eit
 row or the flag says work is in flight, showing a painting tile through the stretch before the
 pending row exists, the same shape as the conversation page's scene polling.
 
-Failed non-canonical avatar attempts stay in the Portrait history grid with
-`images.meta.error` visible. A failed render still throws (the lane's failure shape: the shell's
-warn diagnostic and the error-carrying event line), carrying its attempt record
-(`ImageProduceError`), so a failed avatar row records `meta.render` exactly as a failed variant row
-does: the prediction id, and a paid output's ids only when the output was undelivered.
+The canonical avatar uses the reserved image ID as its image-system run ID. The request ID,
+candidate group, job ID, and individual outcomes have distinct roles. A settled job can include
+failed rows. The portrait detail
+(`GET /api/characters/:id/portraits/:imageId`) and portrait list return the viewer-safe
+`meta.runReport` on generated avatars and variants. Legacy rows can omit it.
+
+Failed candidates remain in Portrait history with an owner-safe explanation. The host keeps the
+existing internal attempt record and recovery metadata. Portrait responses project recovery
+eligibility without exposing workflow and blob IDs, cleanup tokens, or provider error bodies.
 
 **A paid output is recovered, never rendered again.** A failed avatar whose render was billed but
 whose output never arrived reads `recoverable: true` in `GET /api/characters/:id/portraits`, and

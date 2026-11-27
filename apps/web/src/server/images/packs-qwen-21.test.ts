@@ -1,4 +1,4 @@
-import { activeImagePromptBinding } from "@vesper/image-core";
+import { activeImagePromptBinding } from "@vesper/image-system/authoring";
 import { describe, expect, it } from "vitest";
 import {
   qwenImage21Bindings,
@@ -11,7 +11,7 @@ import {
  * `civitai/qwen-image-2.1`'s seeded bindings (#663/#664 slice S2) — the
  * binding SHAPE, mirroring `packs-qwen-3.test.ts`'s own coverage for the
  * other Qwen endpoint that seeds its own file. Dialect wording is
- * `dialect-qwen-21.test.ts`'s job in `@vesper/image-core`; this file owns only
+ * `dialect-qwen-21.test.ts`'s job in `@vesper/image-system`; this file owns only
  * "does this endpoint bind exactly the two lanes acceptance #2 names, and
  * nothing more".
  */

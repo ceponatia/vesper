@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  MAX_TRIAL_PREDICTION_MS,
-  TRIAL_FALLBACK_PREDICTION_MS,
-  type ImageModel,
-  imageModelSchema,
-} from "@vesper/image-core";
-import { CIVITAI_FLUX2_KLEIN4B_SLUG } from "@vesper/image-models";
+import { MAX_TRIAL_PREDICTION_MS, TRIAL_FALLBACK_PREDICTION_MS } from "@vesper/image-system/server";
+import { type ImageModel, imageModelSchema } from "@vesper/image-system";
+import { CIVITAI_FLUX2_KLEIN4B_SLUG } from "@vesper/image-system/catalog";
 import { benchPredictionBudgetMs } from "./image-generator-request";
 
 /**

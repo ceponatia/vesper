@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { fnv1a32 } from "@vesper/contracts";
-import type { SceneFaceVisibility } from "@vesper/image-core";
+import type { SceneFaceVisibility } from "@vesper/image-system/authoring";
 import type { AttributeValue } from "../attributes/value";
 import type { RegionExposure } from "../items/visibility";
 import type { CharacterProfile } from "../world/profile";

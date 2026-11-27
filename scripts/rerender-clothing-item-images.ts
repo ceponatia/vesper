@@ -1,10 +1,7 @@
 import "dotenv/config";
 import { and, eq, ilike, or } from "drizzle-orm";
-import {
-  IMAGE_PROMPT_PROGRAM_META_KEY,
-  parseImagePromptProgramProvenance,
-  type ImageModel,
-} from "@vesper/image-core";
+import { IMAGE_PROMPT_PROGRAM_META_KEY, parseImagePromptProgramProvenance } from "@vesper/image-system/authoring";
+import type { ImageModel } from "@vesper/image-system";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import { runInBatches } from "@/lib/batches";
 import { isDemoMode } from "@/server/ai";

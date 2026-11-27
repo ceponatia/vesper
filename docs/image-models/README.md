@@ -1,6 +1,6 @@
-# `@vesper/image-models`
+# Image model adapters
 
-`@vesper/image-models` is Vesper's model-family behavior package: the place where image models are allowed to differ without leaking model-slug checks into the provider-neutral render kernel.
+Model adapters define family-specific behavior inside [image-system](../../packages/image-system/README.md).
 
 It owns four things:
 
@@ -9,11 +9,11 @@ It owns four things:
 3. per-family **adapters** for request validation and execution hints; and
 4. the **adapter registry** that resolves a registered model slug to the behavior Vesper knows about.
 
-Prompt wording is not among them: how an endpoint is told what to render — including the Qwen family's numbered identity locks — is a prompt-program dialect in `@vesper/image-core` ([prompt programs](../images/prompt-programs.md) §Dialects and transport), and no adapter here touches prompt text.
+Prompt wording is not among them: how an endpoint is told what to render — including the Qwen family's numbered identity locks — is a prompt-program dialect in `@vesper/image-system` ([prompt programs](../images/prompt-programs.md) §Dialects and transport), and no adapter here touches prompt text.
 
-The package does **not** replace the probed image-model registry. The database/probe remains authoritative for provider wire truth: input field bindings, reference arity and capacity, supported aspects, output controls, active provider version, and other schema-derived facts. `@vesper/image-models` owns behavior; the probed model record owns fields.
+The probed model record owns provider fields, reference arity and capacity, supported aspects, output controls, and active provider version.
 
-Source: [`packages/image-models`](../../packages/image-models/README.md).
+Source is under [`src/models`](../../packages/image-system/src/models).
 
 ## Reading order
 
@@ -24,21 +24,19 @@ Source: [`packages/image-models`](../../packages/image-models/README.md).
 | [Image system overview](../images/README.md)                   | Profiles, providers, asset registry, pipelines, identity packs, and the surrounding image system  |
 | [Provider probing and registry](../images/providers/README.md) | Provider fields, active versions, probing, profile resolution, and registry truth                 |
 
-## Current package state
+## Adapter lookup
 
-The package is private (`@vesper/image-models`, version `0.0.0`) and publishes only its root entrypoint plus `package.json`. Callers import from `@vesper/image-models`, not from `src/*` subpaths.
+The **Qwen Image family** (including the Civitai Qwen Image 2.1 lane), the **FLUX.2 klein** bench-onboarding endpoints, the **FLUX.1 Kontext Dev** endpoint, and the **Seedream** endpoints listed below have registered adapters. Models without an adapter — including the production Flux checkpoints (`flux-dev`, `flux-2-dev`, `flux-2-pro`, `aisha-ai-official/nsfw-flux-dev`), Wan and SDXL — use the generic path. For those models, `adapterForImageModel(slug)` returns `null`.
 
-The **Qwen Image family** (including the Civitai Qwen Image 2.1 lane), the **FLUX.2 klein** bench-onboarding endpoints, the **FLUX.1 Kontext Dev** endpoint, and both **Seedream** endpoints are implemented in the adapter registry. Models without an adapter — including the production Flux checkpoints (`flux-dev`, `flux-2-dev`, `flux-2-pro`, `aisha-ai-official/nsfw-flux-dev`), Wan and SDXL — use the generic path. For those models, `adapterForImageModel(slug)` returns `null`; that is the normal fallback, not an error.
-
-The registry keys adapters by the model's **base slug**, so a reproducibility pin such as `owner/name:version` still receives the behavior registered for `owner/name`. That fallback is for Replicate pins only: a Vesper-owned Civitai or fal identity is registered verbatim, and a `:`-suffixed spelling of one resolves no adapter (`EXACT_ONLY_SLUGS`, `registry.ts`), matching `imageModelProvider`, which already routes such a spelling to Replicate.
+The registry keys Replicate adapters by the model's **base slug**, so a reproducibility pin such as `owner/name:version` still receives the behavior registered for `owner/name`. Civitai, fal and Wiro adapters resolve by exact Vesper-owned endpoint identity. A `:` suffix on one of those identities prevents adapter resolution.
 
 ### Registered Qwen adapters
 
 | Model                                                         | Role                                                                                    | Composed features                                                                                                      | Family behavior                                                             |
 | ------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| [`qwen/qwen-image-edit-2511`](models/qwen-image-edit-2511.md) | Instruction editor; fresh-seed default for chat-look references                         | `prompt`, `multiReference`, `aspectRatio`, `seed`, `fastMode`, `lora`, `outputFormat`, `outputQuality`, `safetyToggle` | none — the family's prompt wording is an `@vesper/image-core` dialect       |
+| [`qwen/qwen-image-edit-2511`](models/qwen-image-edit-2511.md) | Instruction editor; fresh-seed default for chat-look references                         | `prompt`, `multiReference`, `aspectRatio`, `seed`, `fastMode`, `lora`, `outputFormat`, `outputQuality`, `safetyToggle` | none — the family's prompt wording is an `@vesper/image-system` dialect       |
 | [`qwen/qwen-image-2512`](models/qwen-image-2512.md)           | Text-to-image generator arm; fresh-seed default for portrait, item, location, chat place | `prompt`, `aspectRatio`, `seed`, `guidance`, `fastMode`, `outputFormat`, `outputQuality`, `safetyToggle`               | no edit dialect; no execution hint                                          |
-| [`civitai/qwen-image-2.1`](models/civitai-qwen-image-2-1.md)  | Civitai's native Qwen Image 2.1 lane; fresh-seed default for scenes and variants        | `prompt`, `multiReference`, `aspectRatio`, `seed`, `guidance`, `steps`, `negativePrompt`, `lora`                       | none — the `qwen_21_instruction_edit` dialect lives in `@vesper/image-core` |
+| [`civitai/qwen-image-2.1`](models/civitai-qwen-image-2-1.md)  | Civitai's native Qwen Image 2.1 lane; fresh-seed default for scenes and variants        | `prompt`, `multiReference`, `aspectRatio`, `seed`, `guidance`, `steps`, `negativePrompt`, `lora`                       | none — the `qwen_21_instruction_edit` dialect lives in `@vesper/image-system` |
 
 The role labels above describe immutable fresh-seed data. Runtime task defaults are operator
 catalog configuration: enabled profile records select them, and an operator can change them
@@ -56,7 +54,7 @@ The edit adapter composes `lora`. Composing it states that the endpoint family c
 
 ### Registered FLUX.2 klein adapters
 
-klein ships three DISTINCT endpoint variants per parameter size rather than one schema with optional fields — the captured schemas recorded on each endpoint's model page ([FLUX.2 klein 4B](models/flux-2-klein-4b.md), [4B Base](models/flux-2-klein-4b-base.md), [4B Base LoRA](models/flux-2-klein-4b-base-lora.md)). 4B and 9B are parameter-count twins: for a given variant the schema and composed feature set are identical, so the registry maps both twin slugs to the same variant object (`packages/image-models/src/families/flux/klein.ts`) instead of duplicating the definition.
+klein ships three DISTINCT endpoint variants per parameter size rather than one schema with optional fields — the captured schemas recorded on each endpoint's model page ([FLUX.2 klein 4B](models/flux-2-klein-4b.md), [4B Base](models/flux-2-klein-4b-base.md), [4B Base LoRA](models/flux-2-klein-4b-base-lora.md)). 4B and 9B are parameter-count twins: for a given variant the schema and composed feature set are identical, so the registry maps both twin slugs to the same variant object (`packages/image-system/src/models/families/flux/klein.ts`) instead of duplicating the definition.
 
 | Variant   | Twin slugs                                                                                   | Family behavior |
 | --------- | -------------------------------------------------------------------------------------------- | --------------- |
@@ -89,6 +87,50 @@ than feature constants. Neither adapter supplies prompt preparation or an
 execution hint: dialects own wording, and 5 Lite's measured latency fits the
 bench's global budget.
 
+#### Seedream 5.5 on Wiro
+
+Four owner-admin Image Generator endpoints share one Seedream 5.5 adapter. The
+two provider profiles map each exact endpoint to its reference capacity and
+sizing controls. The adapter composes `prompt` and `outputFormat` and checks
+the paired dimension limits for Advanced after the payload is assembled. A
+signed Wiro Tool Detail response must match the endpoint and provide the fields
+needed to serve its documented operation. Wiro serves its current endpoint and
+exposes no immutable revision for Vesper to pin.
+
+- Standard uses an optional single reference, a resolution tier, and an
+  optional aspect ratio. The exact slugs are `wiro/bytedance/seedream-5-5` and
+  `wiro/bytedance/seedream-5-5-uncensored`.
+  [Standard](https://wiro.ai/models/bytedance/seedream-5-5),
+  [Uncensored](https://wiro.ai/models/bytedance/seedream-5-5-uncensored).
+- Advanced accepts up to ten references and requires pixel width and height.
+  The documented output area is 921,600–4,624,220 pixels with a width-to-height
+  ratio of 1:16–16:1. The exact slugs are
+  `wiro/bytedance/seedream-5-5-advanced` and
+  `wiro/bytedance/seedream-5-5-uncensored-advanced`.
+  [Advanced](https://wiro.ai/models/bytedance/seedream-5-5-advanced),
+  [Uncensored Advanced](https://wiro.ai/models/bytedance/seedream-5-5-uncensored-advanced).
+
+Wiro documents a required prompt, optional references, and one generated image
+with JPEG or PNG output for each of these four endpoints. The documents also
+describe background and watermark controls. Account access, mature-content
+behavior, reference behavior, and output quality are unverified in Vesper.
+ByteDance describes a single Seedream 5.5 family release. The correspondence
+between that release's weights and Wiro's four endpoints is unverified.
+[ByteDance Seedream 5.5](https://seed.bytedance.com/en/seedream5_5).
+
+Wiro's sibling `bytedance/seedream-5-5-layerize` decomposes one source image into
+a base and a variable number of PNG layers and supplies a layers file with
+position and stacking metadata. Its documented input minimum is 262,144 total
+pixels, with a width-to-height ratio of 1:16–16:1 and a file cap of 30 MB. The
+documented `maxLayers` control ranges from 2 to 100 and counts the base. A task
+can return fewer images than requested. The public model card describes the
+layers file and the Tasks API shows a generic output file list. Vesper's
+BytePlus-style manifest mapping is a synthetic fixture contract. The exact
+Wiro response shape remains unverified, so Vesper's Layerize operation defaults
+to off. See the [Wiro Layerize model card](https://wiro.ai/models/bytedance/seedream-5-5-layerize),
+[Wiro Tasks API](https://wiro.ai/docs/tasks) and
+[Split into layers workflow](../image-generator/runs.md#split-into-layers).
+
 ## Features
 
 A feature answers a semantic question such as "can this render carry several references?" or "can the caller select guidance strength?" It does not answer "which provider field carries that value?" The latter belongs to the probed model record.
@@ -120,18 +162,19 @@ See [features/README.md](features/README.md) for the `ImageFeature` contract, bi
 - `family` — the checkpoint/model family name;
 - `capabilities` — feature ids in declaration order;
 - optional `preparePrompt`;
-- optional `validateRequest`; and
+- optional `validateRequest`;
+- optional `validateProviderInput`; and
 - optional `executionHints`.
 
 Features may contribute request validation. Those validations accumulate in declaration order so a caller can see every incompatibility at once.
 
-Quirks own behavioral hooks. A prompt preparer, quirk validator, or execution-hint hook may be claimed by only one quirk in a definition; conflicting claims throw when the definition is evaluated instead of silently overriding one another. Duplicate feature ids likewise throw.
+Quirks own behavioral hooks. Each hook may be claimed by one quirk in a definition. The definition throws on conflicting hook claims or duplicate feature ids.
 
 ### Prompt preparation must be idempotent
 
 An `ImagePromptPreparer` must satisfy `prepare(prepare(prompt)) === prepare(prompt)`. Planning hashes the prepared prompt, while the send path prepares again. A non-idempotent dialect could make a render disagree with its own compiled fingerprint.
 
-No registered adapter claims a `preparePrompt` hook. Prompt wording — including the Qwen family's numbered identity locks — is compiled by `@vesper/image-core`'s prompt-program dialects, so a prompt reaches the provider exactly as it was compiled and hashed.
+No registered adapter claims a `preparePrompt` hook. Prompt wording — including the Qwen family's numbered identity locks — is compiled by `@vesper/image-system`'s prompt-program dialects, so a prompt reaches the provider exactly as it was compiled and hashed.
 
 ## Request validation
 
@@ -148,6 +191,10 @@ The validating features are:
 
 The application runs adapter request validation in the **Image Generator bench pre-spend path**, where the request facts are final. Production lanes do not run this validator because their `allow_trim` reference policy can legally reduce the pre-plan reference count; validating the untrimmed count would reject renders the planner can make valid.
 
+`validateProviderInput` checks family constraints on the assembled provider
+payload. The Generator invokes it before submission through
+`imageModelProviderInputProblem` from the image-system server API.
+
 ## Execution hints
 
 Adapters may state provider-neutral timing knowledge:
@@ -162,33 +209,12 @@ No shipped adapter supplies hints. The hook exists for an endpoint whose timing 
 
 The web application's Image Generator and Image Lab combine adapter hints with their bench budgets. Production keeps its own execution policy rather than inheriting bench timing.
 
-## Package boundary
+## Render integration
 
-`@vesper/image-models` may depend on lower-ranked provider-neutral packages such as `@vesper/image-core` and `@vesper/contracts`. It must not import the web application, Next.js, database code, environment state, character/chat contracts, or its peer provider packages `@vesper/image-replicate` and `@vesper/image-sd`.
-
-```text
-                    @vesper/contracts
-                           ▲
-                   @vesper/image-core
-              ▲            ▲            ▲
- @vesper/image-models  @vesper/image-sd  @vesper/image-replicate
-              ▲            ▲            ▲
-              └────────────┼────────────┘
-                     @vesper/web
-```
-
-The package is universal runtime code: pure data and pure functions, with no persistence, network access, clock, randomness, Node globals, or browser globals.
-
-## Where the application joins it to rendering
-
-`apps/web/src/server/images/model-adapters.ts` is the application-owned join between this package and the render system. It supplies four integration helpers:
-
-- model-specific prompt preparation to planning and send paths;
-- adapter request refusals for the Generator bench;
-- render runtime facts including the selected prompt dialect; and
-- bench execution policy with model-specific hint overrides.
-
-Keeping the join in one application module prevents planning and sending from resolving different dialects for the same model.
+The [image-system server API](../../packages/image-system/README.md) resolves
+adapter behavior for planning and sending. The app supplies deployment safety
+settings and bench timing defaults in
+`apps/web/src/server/images/model-adapters.ts`.
 
 ## Adding another family
 
@@ -197,9 +223,9 @@ To add family-specific behavior:
 1. reuse the existing semantic features where they describe the family honestly;
 2. add a new feature only when the current vocabulary cannot state a real capability;
 3. keep provider field names in the probe/model record rather than the feature;
-4. use family quirks only for validations or measured execution differences — never for prompt wording, which belongs to `@vesper/image-core`'s dialects;
+4. use family quirks only for validations or measured execution differences — never for prompt wording, which belongs to `@vesper/image-system`'s dialects;
 5. compose endpoint adapters with `defineImageModel`;
-6. register base slugs in `src/registry.ts`; and
+6. register base slugs in `src/models/registry.ts`; and
 7. update this documentation and the relevant page under [models/](models/README.md).
 
 A model does not need an adapter merely because it exists. The generic path is correct whenever Vesper has no family-specific behavior to encode.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ImageModel, imageModelSchema } from "@vesper/image-core";
+import { type ImageModel, imageModelSchema } from "@vesper/image-system";
 import { sanitizedProviderRequest } from "./image-generator-provenance";
 
 /**

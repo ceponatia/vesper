@@ -11,7 +11,7 @@ Image documentation lives in four top-level folders, one per system, and they do
 | Folder                                           | Owns                                                                                  |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------- |
 | [images/](README.md)                             | The suite itself: providers, the asset registry, the generation lanes, identity packs |
-| [image-models/](../image-models/README.md)       | `@vesper/image-models` behavior and the per-model provider reference pages            |
+| [image-models/](../image-models/README.md)       | Model-family behavior and the per-model provider reference pages            |
 | [image-generator/](../image-generator/README.md) | The admin raw prompt/model bench: one-off runs against any registered model           |
 | [image-lab/](../image-lab/README.md)             | The admin experiment bench: evidence-bearing experiment kinds and control fixtures    |
 
@@ -34,27 +34,11 @@ Paths stay where they are: the four folders are siblings under `docs/`, not nest
 
 ## Where the code lives
 
-The suite spans three places, and the split is the load-bearing distinction:
-
-- **`packages/image-core/`** (`@vesper/image-core`) — the provider-neutral engine. What a model can
-  do, which references a render may carry and in what role, how a prompt compiles for a profile,
-  what an identity pack is and when it is usable, how controls bind to a provider's real fields,
-  what a failure message means. It knows nothing about characters, chats, or the database, and it
-  may not import the app at all. See [its README](../../packages/image-core/README.md).
-- **`packages/image-replicate/`** (`@vesper/image-replicate`) — the server-only Replicate transport:
-  predictions, reference uploads and cleanup, output download, payload construction, and save-time
-  schema probing. It reads no environment; `apps/web/src/server/ai/replicate-runtime.ts` is the only
-  code that reads `REPLICATE_*` and hands it one configured client per process.
-- **`apps/web/src/server/images/`** — the application's image work: turning game state into an image
-  request, and everything stateful around it. Persistence, ownership, job state, event logging,
-  the projection of a character's visual cut into a prompt program, identity-pack and lab
-  lifecycle, the gallery, the chat scene queue.
-
-The rule for new code: a provider-neutral image decision belongs in `@vesper/image-core`; Replicate
-network or schema work belongs in `@vesper/image-replicate`; translating Vesper's characters,
-wardrobe, and scene state into either vocabulary stays in `apps/web`. And because
-`@vesper/image-core` and `@vesper/simulation-core` hold equal layer rank, neither may import the
-other — application code is the bridge that reads simulated state and emits an image request.
+The [image-system package guide](../../packages/image-system/README.md) owns the
+portable API and its implementation map. `apps/web/src/server/images/` owns
+Vesper's game-state projection, authorization, persistence, image jobs, and
+identity-pack and lab lifecycles. The application's AI gateway configures
+provider bindings.
 
 ## Reading order
 
@@ -102,10 +86,9 @@ Use `generateChecked` for any prompt-composition step; the shell's `saveImageBuf
 write.
 
 Shared leaf helpers, never re-rolled: `unwrapReplicateImage` (a provider result → bytes-or-throw
-with the caller's fallback text), `renderImageIntent` (`images/render-intent.ts` — the seam every
-generating lane renders through, after resolving its task's profile with
-`resolveImageProfileForTask`; never call `renderWithModel` or the provider directly, or the
-profile's controls, the shape negotiation and the crop are all skipped), `readImageBytes` (row bytes
+with the caller's fallback text),
+`runGameplayImage` (dispatch for gameplay through the [image-system binding](providers/render-intents.md)),
+`readImageBytes` (row bytes
 or null) and `imageMeta` (jsonb narrowing) from `asset-storage.ts`,
 `purgeImagesWhere` from `asset-deletion.ts` (caller-owned delete predicate — see
 [asset-registry.md](asset-registry.md)), `runInBatches` (`@/lib/batches` — the batch buttons' loop),

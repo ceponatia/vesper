@@ -15,7 +15,7 @@ import {
  * unchanged — clothing hangs in its own shape, an open scale is an outdoor
  * view, an entity shot has nobody in it — but they are now facts rather than
  * sentences, so the assertions moved down to where the decision is made. How
- * those facts are WORDED is `@vesper/image-core`'s dialect and is tested there;
+ * those facts are WORDED is `@vesper/image-system`'s dialect and is tested there;
  * asserting prose here would be two layers proving one claim.
  */
 

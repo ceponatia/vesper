@@ -1,6 +1,6 @@
-import type { ImageModel } from "@vesper/image-core";
-import { CIVITAI_FLUX2_KLEIN4B_SLUG, CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
-import type { RegistryModelRequest, ReplicateImageResult } from "@vesper/image-replicate";
+import type { ImageModel } from "@vesper/image-system";
+import { CIVITAI_FLUX2_KLEIN4B_SLUG, CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
+import type { RegistryModelRequest, ReplicateImageResult } from "@vesper/image-system/server/replicate";
 import {
   CIVITAI_KLEIN_LEGACY_VERSION_ID,
   previewCivitaiLegacyKleinRequest,
@@ -52,11 +52,12 @@ function noLaneMessage(model: Pick<ImageModel, "slug">): string {
 
 /** Run one Civitai-provider model on the lane its slug and stored version select. */
 export async function runCivitaiImageModel(model: ImageModel, request: RegistryModelRequest): Promise<ReplicateImageResult> {
+  const evidence = request.observeAttempts ? { submission: "not_sent" as const } : {};
   if ((request.controlReferences?.length ?? 0) > 0) {
-    return { ok: false, error: `${model.slug} does not expose dedicated structural image inputs` };
+    return { ok: false, ...evidence, error: `${model.slug} does not expose dedicated structural image inputs` };
   }
   if (request.versionId !== undefined && request.versionId !== model.probedVersionId) {
-    return { ok: false, error: "Civitai request version does not match its captured catalog version" };
+    return { ok: false, ...evidence, error: "Civitai request version does not match its captured catalog version" };
   }
   const lane = civitaiLaneFor(model);
   switch (lane) {
@@ -67,7 +68,7 @@ export async function runCivitaiImageModel(model: ImageModel, request: RegistryM
     case "qwen-image-2.1":
       return runCivitaiQwen21ImageModel(model, request);
     case null:
-      return { ok: false, error: noLaneMessage(model) };
+      return { ok: false, ...evidence, error: noLaneMessage(model) };
   }
 }
 

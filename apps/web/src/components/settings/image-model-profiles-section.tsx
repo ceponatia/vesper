@@ -1,23 +1,26 @@
 "use client";
 
+import { catalogDescription } from "@/contracts/images/image-model-catalog";
 import { useState } from "react";
 import {
   imageProfileOperations,
   imageProfileTasks,
   imagePromptStrategies,
-  imageReferencePolicySchema,
-  imageResolutionTiers,
   imageSeedPolicies,
   parseAspectValue,
   type ImageControlDefaults,
   type ImageModelProfileCreateRequest,
+  type ImagePromptStrategy,
+  type ImageSeedPolicy,
+} from "@vesper/image-system/catalog";
+import {
+  imageReferencePolicySchema,
+  imageResolutionTiers,
   type ImageProfileOperation,
   type ImageProfileTask,
-  type ImagePromptStrategy,
   type ImageReferencePolicy,
   type ImageResolutionTier,
-  type ImageSeedPolicy,
-} from "@vesper/image-core";
+} from "@vesper/image-system";
 import {
   adminImageModelProfilesApi,
   imageLorasApi,
@@ -438,7 +441,7 @@ function ImageModelProfileForm({
   return (
     <div className="mt-3 rounded-card border border-accent-500/30 bg-ink-950/40 p-4">
       <h4 className="text-xs font-medium tracking-wide text-paper-400 uppercase">
-        {profile === null ? `New profile on ${model.label}` : `Editing ${profile.label}`}
+        {profile === null ? `New profile on ${catalogDescription(model)}` : `Editing ${profile.label}`}
       </h4>
 
       <div className="mt-3 flex flex-col gap-4">

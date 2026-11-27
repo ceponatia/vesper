@@ -1,9 +1,6 @@
-import { describe, expect, it } from "vitest";
-import {
-  IMAGE_PROMPT_PROGRAM_META_KEY,
-  parseImagePromptProgramProvenance,
-  type ImageRenderReference,
-} from "@vesper/image-core";
+import { describe, expect, it, vi } from "vitest";
+import { IMAGE_PROMPT_PROGRAM_META_KEY, parseImagePromptProgramProvenance } from "@vesper/image-system/authoring";
+import type { ImageRenderReference } from "@vesper/image-system";
 import {
   emptyGarmentCueState,
   visualStateGarmentFixture,
@@ -19,6 +16,9 @@ import { DiagnosticCollector } from "@/contracts/diagnostics";
 import { FULLY_COVERED, type RegionExposure } from "@/contracts/items/visibility";
 import {
   attr,
+  identityCandidateFixture,
+  identityProvenanceFixture,
+  LANE_PROBE_IMAGE_ID,
   LANE_PROBE_SUBJECT_ID,
   laneProbeProfile,
   laneProbeShadowInput,
@@ -32,10 +32,38 @@ import {
   CHAT_LOOK_CAMERA,
   CHAT_LOOK_CAMERA_ID,
   chatLookKey,
+  renderChatLookImage,
   type ChatLookVisualCut,
 } from "./chat-look";
+import { hasImageProviderForModel, isDemoMode } from "../ai";
+import type { ImageRow } from "./asset-storage";
+import { runImagePipeline } from "./assets";
 import { isCharacterPromptCompiled } from "./character-prompt-program";
+import { identityPackRenderReferences } from "./identity-pack-consume";
+import { resolveImageProfileForTask } from "./model-profiles";
+import { renderWithModel } from "./models";
 import { qwenImageEdit2511ChatLookPositivePack } from "./packs-qwen-2511";
+
+vi.mock("../ai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../ai")>();
+  return { ...actual, isDemoMode: vi.fn(), hasImageProviderForModel: vi.fn() };
+});
+vi.mock("./assets", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./assets")>();
+  return { ...actual, runImagePipeline: vi.fn() };
+});
+vi.mock("./identity-pack-consume", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./identity-pack-consume")>();
+  return { ...actual, identityPackRenderReferences: vi.fn() };
+});
+vi.mock("./model-profiles", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./model-profiles")>();
+  return { ...actual, resolveImageProfileForTask: vi.fn() };
+});
+vi.mock("./models", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./models")>();
+  return { ...actual, renderWithModel: vi.fn() };
+});
 
 describe("chatLookKey (chat-wardrobe-parity — structured key)", () => {
   const bare: RegionExposure = { torso: "bare", pelvis: "bare", legs: "bare", feet: "bare" };
@@ -408,5 +436,71 @@ describe("place prompt", () => {
     expect(prompt).toContain("establishing shot of the kitchen");
     expect(prompt).toContain("Warm terracotta tiles; copper pans.");
     expect(prompt).toContain("No people anywhere in frame");
+  });
+});
+
+it("mints an owned look with the committed cut and its accepted identity reference", async () => {
+  const endpoint = resolvedImageProfileFixture({
+    slug: "qwen/qwen-image-edit-2511",
+    task: "chat_look",
+    key: "chat-look-standard",
+    referencePolicy: { requiredRoles: ["identity"] },
+  });
+  const anchor = Buffer.from("accepted-identity");
+  const rendered = Buffer.from("new-look");
+  const provenance = identityProvenanceFixture("canonical_identity", LANE_PROBE_IMAGE_ID);
+  vi.mocked(isDemoMode).mockReturnValue(false);
+  vi.mocked(hasImageProviderForModel).mockReturnValue(true);
+  vi.mocked(resolveImageProfileForTask).mockResolvedValue(endpoint);
+  vi.mocked(identityPackRenderReferences).mockResolvedValue({
+    ok: true,
+    references: [{
+      candidate: identityCandidateFixture("canonical_identity", true, LANE_PROBE_IMAGE_ID),
+      reference: { role: "identity", sourceImageId: LANE_PROBE_IMAGE_ID, buffer: anchor },
+      appearanceRevision: null,
+      source: "generated",
+      provenance,
+    }],
+    provenance: [provenance],
+  });
+  vi.mocked(renderWithModel).mockResolvedValueOnce({ ok: true, image: rendered, predictionId: "look-prediction" });
+  vi.mocked(runImagePipeline).mockImplementationOnce(async (opts) => {
+    const produced = await opts.produce({ id: "img-look" } as ImageRow);
+    expect(produced).toMatchObject({
+      ok: true,
+      image: rendered,
+      meta: { render: { predictionId: "look-prediction", sentReferenceRoles: ["identity"] } },
+    });
+    return { imageId: "img-look", status: "ready" };
+  });
+
+  const input = {
+    chatId: "chat1",
+    userId: "user1",
+    characterId: LANE_PROBE_SUBJECT_ID,
+    lookKey: "key1",
+    outfit: "a linen sundress",
+    outfitExposed: false,
+    exposure: FULLY_COVERED,
+    visual: laneProbeShadowInput(),
+  };
+  await expect(renderChatLookImage(input)).resolves.toBe("img-look");
+
+  expect(identityPackRenderReferences).toHaveBeenCalledWith(expect.objectContaining({
+    ownerId: input.userId,
+    characterId: input.characterId,
+  }));
+  expect(vi.mocked(runImagePipeline).mock.calls[0]?.[0].asset).toMatchObject({
+    ownerId: input.userId,
+    chatId: input.chatId,
+    kind: "chat_look",
+    meta: { lookKey: input.lookKey, identityReferences: [provenance] },
+  });
+  expect(renderWithModel).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(renderWithModel).mock.calls[0]?.[0]).toMatchObject({
+    model: { slug: endpoint.model.slug },
+    prompt: expect.stringMatching(/platinum hair/i),
+    references: [anchor],
+    referenceRoles: ["identity"],
   });
 });

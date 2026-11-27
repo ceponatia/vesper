@@ -4,10 +4,11 @@ import { useState } from "react";
 
 import {
   imageEditKinds,
+  imageModelProvider,
   imageIdentityPreservationRatings,
   type ImageEditKind,
   type ImageIdentityPreservation,
-} from "@vesper/image-core";
+} from "@vesper/image-system/catalog";
 import {
   imageReferenceTransports,
   type adminImageModelsApi,
@@ -16,6 +17,7 @@ import {
   type ImageModelSurface,
   type ImageReferenceTransport,
 } from "@/lib/client/api";
+import { catalogProviderName, catalogWorkflows, wiroCatalog, type ImageCatalogModel } from "@/contracts/images/image-model-catalog";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -66,7 +68,7 @@ export function ModelRow({
   onChanged,
   onProfileSavingChange,
 }: {
-  model: ImageModel;
+  model: ImageCatalogModel;
   /** This model's profiles, grouped out of the page's one registry fetch. */
   profiles: ImageModelProfile[];
   busy: boolean;
@@ -76,7 +78,8 @@ export function ModelRow({
   onChanged: () => void;
   onProfileSavingChange: (saving: boolean) => void;
 }) {
-  const [tab, setTab] = useState<DetailTab>(() => profiles.length === 0 ? "profiles" : "overview");
+  const [tab, setTab] = useState<DetailTab>("overview");
+  const sourceManaged = imageModelProvider(model.slug) === "wiro";
   const tabPrefix = `image-model-${model.id}`;
   const capable: Record<ImageModelSurface, boolean> = {
     portrait: model.canGenerate,
@@ -91,7 +94,8 @@ export function ModelRow({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-medium text-paper-200">{model.label}</h3>
+            <h3 className="text-sm font-medium text-paper-200">{model.description}</h3>
+            <Tag>{catalogProviderName(model.slug)}</Tag>
             {model.builtin ? <Tag>built-in</Tag> : null}
             {model.canGenerate ? <Tag tone="ok">can generate</Tag> : null}
             {model.canEdit ? <Tag tone="ok">can edit</Tag> : null}
@@ -105,18 +109,54 @@ export function ModelRow({
             {model.referenceTransport === "data_url" ? " · inlined references" : ""}
           </p>
         </div>
-        <ActionMenu
-          ariaLabel={`Actions for ${model.label}`}
+        {sourceManaged ? null : <ActionMenu
+          ariaLabel={`Actions for ${model.description}`}
           items={[{ label: "Remove model", onSelect: onDelete, danger: true, disabled: busy }]}
-        />
+        />}
       </div>
 
+      <label className="mt-4 flex items-center gap-2 text-sm text-paper-200">
+        <input type="checkbox" checked={model.enabled} disabled={busy}
+          className="accent-accent-500" onChange={(event) => onPatch({ enabled: event.target.checked })} />
+        Enabled in Image Models
+      </label>
+      <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
+        {Object.entries(catalogWorkflows).map(([key, label]) => (
+          <div key={key}>
+            <dt className="text-paper-200">{label}</dt>
+            <dd className="text-paper-500">{model.workflows[key] === null ? "Available" : model.workflows[key] ?? "Checking availability…"}</dd>
+          </div>
+        ))}
+      </dl>
+      {sourceManaged ? (
+        <>
+          {!wiroCatalog.some(({ slug }) => slug === model.slug) ? (
+            <Field label="Display name" className="mt-3">
+              {(id) => (
+                <Input
+                  key={model.description}
+                  id={id}
+                  defaultValue={model.description}
+                  maxLength={120}
+                  disabled={busy}
+                  onBlur={(event) => {
+                    const value = event.target.value.trim();
+                    if (value && value !== model.description) onPatch({ label: value });
+                  }}
+                />
+              )}
+            </Field>
+          ) : null}
+          <p className="mt-3 text-xs text-paper-400">{model.operatorWarning ?? model.unavailable}</p>
+        </>
+      ) : (
+      <>
       <Tabs
         tabs={detailTabs}
         value={tab}
         onChange={setTab}
         idPrefix={tabPrefix}
-        ariaLabel={`${model.label} configuration`}
+        ariaLabel={`${model.description} configuration`}
         className="mt-4"
       />
 
@@ -194,16 +234,16 @@ export function ModelRow({
             and the operator caveat. Saved on blur / on change like the reference
             cap — no separate save button on a card of independent facts. */}
         <div className="mt-3 grid gap-3 border-t border-ink-600/60 pt-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="Label" hint="Shown in every picker.">
+        <Field label="Display name" hint="Shown in each compatible picker.">
           {(id) => (
             <Input
               id={id}
-              defaultValue={model.label}
+              defaultValue={model.description}
               maxLength={120}
               disabled={busy}
               onBlur={(e) => {
                 const next = e.target.value.trim();
-                if (next && next !== model.label) onPatch({ label: next });
+                if (next && next !== model.description) onPatch({ label: next });
               }}
             />
           )}
@@ -296,6 +336,8 @@ export function ModelRow({
           onChanged={onChanged}
         />
       </section>
+      </>
+      )}
     </div>
   );
 }

@@ -354,6 +354,8 @@ export const charactersApi = {
       `/api/characters/${id}`,
     ),
   create: (body: unknown) => apiPost(createdRefSchema, "/api/characters", body),
+  createBlankWithPrefill: (name: string) =>
+    apiPost(createdRefSchema, "/api/characters?prefill=female-human", { name }),
   /**
    * The saved profile comes BACK because the save can add to it: `suggestedItems`
    * in the body are materialized into library items server-side and their ids

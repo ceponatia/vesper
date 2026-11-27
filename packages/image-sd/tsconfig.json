@@ -6,12 +6,8 @@
   // TypeScript plugin.
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    // ES2022 and nothing else. Unlike `@vesper/image-core`, nothing here needs
-    // `URL` or any other web-standard global, and nothing here names a Node
-    // type at a provider seam — this package holds pure data and pure
-    // functions, and the empty `types` list is what keeps it that way. A recipe
-    // that suddenly wanted `process` or `Buffer` would fail to compile here
-    // before `pnpm lint:package-boundaries` ever saw it.
+    // ES2022 covers the package's pure data and functions. The empty `types`
+    // list keeps ambient runtime globals out of the recipe project.
     "lib": ["ES2022"],
     "types": []
   },

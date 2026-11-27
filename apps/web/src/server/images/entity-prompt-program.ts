@@ -8,10 +8,10 @@ import {
   imagePromptBudgetFromBinding,
   IMAGE_PROMPT_PROGRAM_META_KEY,
   IMAGE_WORLD_STATE_META_KEY,
-  type ImageModel,
   type ImageWorldDigest,
   type ImageWorldDigestResult,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
+import type { ImageModel } from "@vesper/image-system";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import {
   entityReadToken,

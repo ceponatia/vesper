@@ -52,7 +52,7 @@ trial, and license/terms review.
 
 This model declares two URI-typed inputs — `reference_image` and
 `depth_image` — and `depth_image` comes first in the schema's property order.
-The capability probe's `findReferenceField` (`packages/image-replicate/src/probe.ts`)
+The capability probe's `findReferenceField` (`packages/image-system/src/server/providers/replicate/probe.ts`)
 resolves a reference field by checking a preferred-name list first (`image`,
 `image_input`, `images`, `reference_image`, `face_image`, `input_image`), then
 the model's remaining properties in schema order, and only then a deprioritized list of
@@ -132,7 +132,7 @@ Two more measurements from the same canary:
 
 ## Shape, method and identity strength are pinned
 
-The reviewed policy (`packages/image-core/src/models/reviewed-profile-controls.ts`)
+The reviewed policy (`packages/image-system/src/core/models/reviewed-profile-controls.ts`)
 sends:
 
 ```json

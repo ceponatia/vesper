@@ -5,6 +5,9 @@
 request through `image-generator-provenance.ts`; `image-generator-settle.ts` owns
 sequential rendering, output storage and cleanup when a run disappears during rendering.
 
+Canonical avatar evidence is attached to each candidate's image row through the
+[portrait pipeline](../images/pipelines/avatars.md#the-job-and-the-studio).
+
 ## Runs are immutable records
 
 One run is one row in `image_generator_runs`
@@ -40,10 +43,9 @@ record is provenance and nothing brings it back.
 
 ## Several images from one request
 
-A run asks for **1 to 4 images**, and every extra one is another prediction. No model Vesper
-registers returns more than one image per prediction, so the count is the bench's own loop: one
-compiled plan, one pre-spend record, one strict request gate, then that same plan sent again for
-each image.
+An ordinary render run asks for **1 to 4 images**, and every extra one is another prediction.
+The bench uses one compiled plan, one pre-spend record and one strict request gate, then sends
+the same plan for each image. See [Split into layers](#split-into-layers) for the separate operation.
 
 The predictions run one after another — the two-phase budget is built to wait out a cold queue, and
 four simultaneous startup timeouts would read as an upstream in trouble when they are one bench
@@ -72,10 +74,8 @@ run failed would hide them. Only a run that stored nothing settles `failed` —
 hears a lane failure only when *every* prediction failed; one prediction that came back with pixels
 is proof the upstream is alive.
 
-This count is **not** a provider input, and the difference is the point. A native image set is one
-prediction answering with several pictures; a fan-out is several independent predictions asked for
-together. The image-set controls stay refused ([form.md](form.md)) so a request for the first is
-never quietly answered with the second.
+The count belongs to the bench. It starts independent predictions and the ordinary create form
+refuses native image-set controls. See the [form reference](form.md#what-the-capability-record-decides).
 
 ## Recovering a paid output
 
@@ -98,9 +98,9 @@ image at pass N while its prediction id still names pass one. A fan-out that alr
 through another pass stays exactly as it was. No new run row, no new workflow, and no admission or
 budget charge — recovery only re-fetches a render Vesper already paid for.
 
-The row's `attempt` and `result` records are left alone — they stay the ORIGINAL representative
-pass's own account of what was asked for and what came back, never reassigned to the recovered
-pass; the appended `meta.recoveries[]` entry is what names which pass a recovery actually promoted.
+The first recovered image also supplies the representative `result` with confirmed submission
+and the recovered workflow ID. The original result is kept in `meta.recoveries[]` alongside the
+original failure. The `attempt` still records the original request.
 
 - **`recoverable`** is persisted as `false` by the runner and by the recovery's own patch — the
   schema's own default, never a real answer the stored row carries — and recomputed on every wire
@@ -136,22 +136,23 @@ image asked for — hidden outputs are free of storage accounting, not of provid
 
 ## What a run records about itself
 
-Beside the request the admin authored, every run writes down — **before the provider is paid** — a
-sanitized **effective request**: the provider-shaped control fields and their values, the shape mode
-with the aspect field and value actually sent, each selected image with the provider slot it
-occupies, each structural image with the provider field it was bound to, and whether any
-post-render crop was going to happen.
+Before submission the run stores a sanitized **effective request** beside the admin's input.
+The preview records the provider-shaped fields and values, any planned aspect
+field and value, the selected images' planned provider slots and structural fields, and any
+planned crop. Submission evidence is separate. Each output records whether a prediction was
+confirmed, whether it was refused without a prediction, or whether submission is unknown.
+An unknown outcome leaves spend unconfirmed.
 
 Once the provider answers, the run settles the returned pixel dimensions, whether Vesper cropped,
 and the prediction and executed-version echoes — from the first stored output, on a run that
 produced several — plus one record per prediction naming the image it stored or the code that
 stopped it.
 
-The recorded request is the **whole** payload, assembled by the same builder the transport uses, not
-just the controls the run set. The model row's own pinned fields, the output format, and the
-reviewed settings a known model runs with — seeded onto the run's bench profile so the bench sends
-what production sends — all reach the provider too, and a record that omitted them would be
-describing a request nobody sent.
+The preview uses the transport's request builder. It includes the model's pinned fields,
+output format, and reviewed settings. For Civitai workflows it records the step input fields,
+yellow-only currency, and manual upgrade mode. Model input validation checks the step input.
+Reference placeholders stand in for the files or encoded images the transport prepares for
+submission.
 
 The reason for all of it is drift. Vesper keeps one capability record per registered model and
 replaces it wholesale on re-probe, so a row saying `guidance = 4` cannot by itself say whether the
@@ -161,16 +162,16 @@ bound names makes a run's account of itself independent of a capability record t
 run also freezes the mechanical capability facts it executed under, which is what makes exact replay
 possible.
 
-Nothing sensitive is kept: no bytes, no data URLs, no signed download URLs, no credentials. A LoRA
-reaches the payload as a download address, so that field is recorded as redacted and the curated
-library id stands as the real reference.
+The effective request redacts image bytes, data URLs, and download locators. A curated LoRA is
+identified by its library ID. Run detail exposes recovery eligibility and cleanup counts.
+The Civitai output blob ID and Wiro task token stay in server-side recovery and cleanup records.
 
 The run detail's **Effective request** panel shows all of it, with the raw sanitized record
 underneath.
 
 ## Duplicate and variant
 
-A settled run's detail offers **Duplicate**: the create form remounts seeded with the original's
+An ordinary settled render's detail offers **Duplicate**. The create form opens with the original's
 model (when still registered), prompt, ordered primary references and purposes, dedicated inputs,
 controls including any explicit seed, and advanced provider values, plus `sourceRunId` lineage.
 Nothing runs until submitted, and the original row and output stay untouched.
@@ -201,10 +202,13 @@ The run detail likewise surfaces a requested-versus-executed version disagreemen
 
 The owner-admin Image Generator lists Wiro models when `WIRO_API_KEY` and
 `WIRO_SECRET` are configured and each signed Tool Detail response describes a
-supported request. Wiro runs use the provider's current endpoint. Each task
+supported request. Wiro runs use the provider's current endpoint. An ordinary render task
 asks for one image and can include model-specific references as task-scoped
 multipart uploads. The bench uses separate tasks when the operator requests several
-images. Production profiles and the Advanced Image Lab use their own catalogs.
+images. [Settings → Image Models](../images/providers/registry.md) controls availability across compatible workflows.
+
+The [Seedream 5.5 family reference](../image-models/README.md#seedream-55-on-wiro)
+owns the four generation and editing endpoints and their two provider profiles.
 
 Vesper records each task token in private server state and checks the task's
 terminal status. Wiro files become eligible for deletion when the local output
@@ -213,6 +217,9 @@ reference. A failed download, invalid image, or unexpected output count keeps
 the task's files at Wiro. The run detail shows pending cleanup and allows the
 operator to retry the deletion using the same task token. Retrying cleanup
 sends neither a generation request nor a reference upload.
+
+If Vesper cannot save a Wiro task receipt, it records `image.receipt_unacknowledged` and stops
+submitting further passes. Reconcile the existing Wiro task before generating a replacement.
 
 For a failed Wiro run with retained task receipts, the run detail offers
 **Discard failed run**. Confirmation authorizes deletion of the task files at
@@ -226,3 +233,38 @@ generated files. CDN availability is a separate observation and can lag.
 Wiro keeps the task record and parameters. Files or copies stored elsewhere
 follow the retention rules of the systems that hold them.
 [Wiro task file deletion](https://wiro.ai/docs/tasks/#post-task-inputoutputdelete).
+
+## Split into layers
+
+**Split into layers** sends one task to the Wiro Seedream 5.5 Layerize endpoint
+from the owner-admin Generator. The action defaults to off. Both the POST and
+the worker require the server setting `WIRO_LAYERIZE_ENABLED=true` and the
+usual Wiro credentials. Enable it only for an explicitly authorized evaluation
+of a representative Wiro response. Wiro bills for this operation and its exact
+manifest wire format remains unverified. Existing runs remain readable, and
+cleanup and discard use the ordinary Wiro credentials.
+
+The source is one existing owned still image. The
+prompt is optional. The maximum returned image count includes the base and
+defaults to 3. The bench sends a 1K resolution request and prepares a static
+PNG upload from the source. It checks the documented minimum area and aspect
+ratio, caps the source at 36,000,000 pixels, and limits both the original and
+upload to 30,000,000 bytes. See the [Wiro Layerize constraints](../image-models/README.md#seedream-55-on-wiro).
+
+The run retains the original source and stores the returned base and
+transparent PNG layers as hidden outputs in their native formats. It limits
+the import to 32 MiB per image and 256 MiB across all images. The run detail
+provides a download for each image and a JSON manifest with the canvas size,
+saved image IDs, stacking order, placement, and any layer names and
+descriptions. Position each layer at its recorded top-left corner on the base
+and draw layers in ascending order. Provider locations stay private. Vesper
+commits the image rows and manifest atomically, then checks each ready file
+against its stored byte count before upstream cleanup. Cleanup retries repeat
+that check. A result needs a base and at least one valid layer. Failed imports
+retain the receipt and Wiro task files for explicit discard. See the
+[Wiro receipt and cleanup lifecycle](#wiro-runs).
+
+The Vesper worker uses the portable [image-system Layerize entry point](../../packages/image-system/README.md#layer-extraction).
+The standalone consumer fixture checks the synthetic file mapping, and Vesper's
+mocked routes cover owned storage, file delivery, and retention. See the
+[provider evidence](../image-models/README.md#seedream-55-on-wiro).

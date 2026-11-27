@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
-import { chooseCropPlacement, imageModelSchema } from "@vesper/image-core";
-import { CIVITAI_FLUX2_KLEIN4B_SLUG, CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
-import type { ReplicateClient, ReplicateImageResult } from "@vesper/image-replicate";
+import {
+  chooseCropPlacement,
+  CIVITAI_FLUX2_KLEIN4B_SLUG,
+  CIVITAI_QWEN_IMAGE_21_SLUG,
+} from "@vesper/image-system/catalog";
+import { imageModelSchema } from "@vesper/image-system";
+import type { ReplicateClient, ReplicateImageResult } from "@vesper/image-system/server/replicate";
 
 /**
  * `renderWithModel`'s own decision: dimension negotiation. The choosing rules
- * are `chooseDimensions`' and are tested in `@vesper/image-core`; what belongs
+ * are `chooseDimensions`' and are tested in `@vesper/image-system`; what belongs
  * to this wrapper is which inputs it hands them — the lane's target ratio plus
  * the plan's dimension facts when a caller compiled one, and nothing else when
  * it did not. The transport is mocked so each case reads the exact aspect value
@@ -64,8 +68,8 @@ function civitaiModel() {
 /**
  * The real seeded row's slug and offered shapes (drizzle/0151) — the one
  * model `imageModelEditSizesFromReference` names today. `CIVITAI_QWEN_IMAGE_21_SLUG`
- * comes from `@vesper/image-models` rather than a literal copy, so a drift
- * between that constant and image-core's own hardcoded slug set would show up
+ * comes from the provider identity registry rather than a literal copy, so a drift
+ * between that constant and the reviewed profile slug set would show up
  * here as these cases suddenly behaving like an ordinary aspect_ratio model.
  */
 function civitaiQwen21Model() {
@@ -231,7 +235,7 @@ describe("renderWithModel dimension negotiation", () => {
  * reference; clear the output shape or remove the references") whenever a
  * caller named a non-null target ratio with at least one reference, which is
  * every reference-view, portrait-variant and chat-scene render. The fix is in
- * `chooseDimensions` (`@vesper/image-core`), not here — this wrapper only has
+ * `chooseDimensions` (`@vesper/image-system`), not here — this wrapper only has
  * to hand it the reference count, and these cases are what prove the whole
  * seam together: no aspect reaches the transport, the shape mode still reads
  * `target_ratio`, and a real image gets cropped toward it.

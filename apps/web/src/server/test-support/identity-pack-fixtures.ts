@@ -2,7 +2,7 @@ import type {
   IdentityReferenceCandidate,
   IdentityReferenceProvenance,
   IdentityReferenceRole,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 
 /**
  * Schema-complete identity-pack render fixtures, shared by the consume-helper

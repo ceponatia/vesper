@@ -3,11 +3,15 @@ import { resolveAttributes, type AttributeValue } from "@/contracts/attributes";
 import type { ActiveCondition } from "@/contracts/conditions/condition";
 import { resolveImageProfileForTask } from "./model-profiles";
 import type { CommittedSceneFacts } from "@/contracts/images/scene-committed";
+import { isDefaultImageProfileSelection } from "@/contracts/images/image-model-catalog";
 import type { HairOcclusion } from "@/contracts/items/hair-occlusion";
 import { exposedRegions, FULLY_COVERED, intimateRegionsBare, type RegionExposure } from "@/contracts/items/visibility";
 import { realizeBody, speciesLabelPhrase } from "@/contracts/species";
 import type { CharacterProfile } from "@/contracts/world/profile";
-import { declaresNonAutomaticRetry, type IdentityReferenceProvenance, type SceneCaptureMode, type SceneReferenceSource } from "@vesper/image-core";
+import { declaresNonAutomaticRetry } from "@vesper/image-system/server";
+import type { IdentityReferenceProvenance } from "@vesper/image-system/identity";
+import type { SceneCaptureMode } from "@vesper/image-system/authoring";
+import type { SceneReferenceSource } from "@vesper/image-system";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { diag, DiagnosticCollector, teeSink } from "@/contracts/diagnostics";
 import { logDiagnostics } from "@/server/log";
@@ -21,7 +25,7 @@ import { identityPackRenderReferences } from "./identity-pack-consume";
 import { latestChatLook } from "./chat-look";
 import type { SceneComposerContext, ScenePresentCharacter } from "./prompts-scene-composer";
 import type { SceneRenderPlan } from "./prompts-scene-plan";
-import { composeSceneSpec, renderResolvedScene, type SceneRenderReferenceView } from "./scene";
+import { composeSceneSpec, renderResolvedScene, SCENE_SUBMISSION_UNCONFIRMED_META_KEY, type SceneRenderReferenceView } from "./scene";
 import { loadConsumableReferenceView } from "./reference-view-consume";
 import { imageAgeAllowsIntimate, referenceViewAngleById, selectReferenceView } from "@/contracts";
 import type { SceneLoweringViewer } from "./scene-lowering";
@@ -248,6 +252,13 @@ export async function renderCharacterSceneImage(input: RenderCharacterSceneInput
 }
 
 async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, sink: DiagnosticSink): Promise<string> {
+  // A stored model ID still resolves to that model's own scene profile.
+  // Empty selections and known legacy default aliases use the task default.
+  const imageProfile = isDemoMode() ? null : await resolveImageProfileForTask("scene", input.sceneModel, sink);
+  if (!isDemoMode() && !isDefaultImageProfileSelection("scene", input.sceneModel) &&
+      (!imageProfile || !hasImageProviderForModel(imageProfile.model))) {
+    throw new Error("The saved scene image model is unavailable. Choose an enabled profile or Task default.");
+  }
   const selfie = input.flavor === "selfie";
   const room = input.room?.trim() || DEFAULT_CHAT_ROOM;
   // A selfie is the subject's own phone camera and its framing ends "No one else
@@ -357,12 +368,6 @@ async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, si
     visualRefusal = exposureRefusal.refusal;
   }
 
-  // The chat's stored scene-model pick, resolved against the profile registry. A
-  // pick that no longer exists degrades to the scene task's default (owner ruling
-  // 5) — the legacy Venice keys on pre-registry rows land here and are simply
-  // replaced, and a stored MODEL id still resolves to that model's own scene
-  // profile rather than moving the chat onto a different model.
-  const imageProfile = isDemoMode() ? null : await resolveImageProfileForTask("scene", input.sceneModel, sink);
   const model = imageProfile?.model ?? null;
   const referenceRoute =
     !isDemoMode() && model !== null && hasImageProviderForModel(model) && model.canEdit;
@@ -669,6 +674,14 @@ async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, si
 
   const firstFailure = await imageFailure(first);
   if (firstFailure === null) return first;
+  if (firstFailure.submissionUnconfirmed) {
+    sink.push(
+      diag("info", "images.selfie.retry_skipped", "Replicate did not confirm the first selfie generation request", {
+        context: { skipped: "submit_unconfirmed" },
+      }),
+    );
+    return first;
+  }
   const message = firstFailure.error || "render failed";
   const reason = classifyImageFailure(new Error(message));
   // A first attempt whose row still OFFERS a paid output was rendered and
@@ -753,20 +766,20 @@ function intimateContentWanted(
 }
 
 /**
- * A failed row's error text, and whether it still offers a paid output for
- * recovery (`paidOutputOffer`); null when the row did not fail.
+ * A failed row's error and retry evidence. Returns null for other statuses.
  */
-async function imageFailure(imageId: string): Promise<{ error: string; offersPaidOutput: boolean } | null> {
+async function imageFailure(imageId: string): Promise<{ error: string; offersPaidOutput: boolean; submissionUnconfirmed: boolean } | null> {
   const [row] = await db()
     .select({ id: images.id, status: images.status, meta: images.meta })
     .from(images)
     .where(eq(images.id, imageId))
     .limit(1);
   if (!row || row.status !== "failed") return null;
-  const error = imageMeta(row.meta).error;
+  const meta = imageMeta(row.meta);
   return {
-    error: typeof error === "string" ? error : "",
+    error: typeof meta.error === "string" ? meta.error : "",
     offersPaidOutput: paidOutputOffer(row).state === "on_offer",
+    submissionUnconfirmed: meta[SCENE_SUBMISSION_UNCONFIRMED_META_KEY] === true,
   };
 }
 

@@ -9,7 +9,7 @@ import { imageMeta } from "./asset-storage";
  * Deliberately loose about what an advisory IS: this module matches an entry
  * only by its `code` and otherwise treats it as an opaque bag it copies
  * forward untouched. It does NOT import `renderAdvisorySchema` from
- * `@vesper/image-core` and re-validate every field, because that schema has
+ * `@vesper/image-system` and re-validate every field, because that schema has
  * no `review` key — a strict re-parse on a row that already carries a PRIOR
  * review would silently strip it every time this runs (zod drops unknown
  * keys by default), which would make a second review erase evidence of the

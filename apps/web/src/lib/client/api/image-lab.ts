@@ -2,13 +2,12 @@ import { z } from "zod";
 
 import {
   imageLabControlSchema,
-  type ImageLabCreateExperimentRequest,
-  imageLabExperimentSchema,
   type ImageLabExtractControlsRequest,
   type ImageLabRecordVerdictRequest,
   type ImageLabUploadControlRequest,
-} from "@vesper/image-core";
+} from "@vesper/image-system/lab";
 
+import { appImageLabExperimentSchema, type ImageLabCreateRequest } from "@/contracts/images/image-lab-comparison";
 import { apiDelete, apiGet, apiPatch, apiPost } from "./http";
 import { listOf } from "./shared";
 
@@ -33,25 +32,25 @@ export const imageLabApi = {
     /** Latest first. */
     list: () =>
       apiGet(
-        listOf(imageLabExperimentSchema, "experiments"),
+        listOf(appImageLabExperimentSchema, "experiments"),
         `${IMAGE_LAB_API_ROOT}/experiments`,
       ),
     /** Records the experiment and starts its run; the row comes back `pending`/`running`. */
-    create: (body: ImageLabCreateExperimentRequest) =>
+    create: (body: ImageLabCreateRequest) =>
       apiPost(
-        z.object({ experiment: imageLabExperimentSchema }),
+        z.object({ experiment: appImageLabExperimentSchema }),
         `${IMAGE_LAB_API_ROOT}/experiments`,
         body,
       ),
     detail: (experimentId: string) =>
       apiGet(
-        z.object({ experiment: imageLabExperimentSchema }),
+        z.object({ experiment: appImageLabExperimentSchema }),
         `${IMAGE_LAB_API_ROOT}/experiments/${experimentId}`,
       ),
     /** The reviewing admin's probe ruling — a note is required, so a verdict is never a bare misclick. */
     recordVerdict: (experimentId: string, body: ImageLabRecordVerdictRequest) =>
       apiPatch(
-        z.object({ experiment: imageLabExperimentSchema }),
+        z.object({ experiment: appImageLabExperimentSchema }),
         `${IMAGE_LAB_API_ROOT}/experiments/${experimentId}`,
         body,
       ),

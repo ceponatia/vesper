@@ -91,7 +91,7 @@ export function FaceRepairSection() {
   const me = useAsyncData(() => meApi.get(), []);
   const status = useAsyncData(() => faceRepairApi.status(), []);
   const characters = useAsyncData(() => charactersApi.list({ scope: "owned" }), []);
-  const profiles = useAsyncData(() => imageProfilesApi.list("variant"), []);
+  const profiles = useAsyncData(() => imageProfilesApi.list("variant", "faceRepair"), []);
   const runs = useAsyncData(() => imageGeneratorApi.runs.list(), []);
   const toast = useToast();
 

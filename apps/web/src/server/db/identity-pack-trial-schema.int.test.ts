@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { IdentityReferenceStrategy } from "@vesper/image-core";
+import type { IdentityReferenceStrategy } from "@vesper/image-system/identity";
 import { newId } from "@/lib/ids";
 import {
   db,

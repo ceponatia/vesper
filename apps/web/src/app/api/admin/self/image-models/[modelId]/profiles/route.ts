@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { imageModelProfileCreateRequestSchema } from "@vesper/image-core";
+import { imageModelProfileCreateRequestSchema } from "@vesper/image-system/catalog";
 import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
 import { createImageModelProfile } from "@/server/images";
 

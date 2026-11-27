@@ -1,4 +1,4 @@
-import type { ImageLoraRenderBinding } from "@vesper/image-core";
+import type { ImageLoraRenderBinding } from "@vesper/image-system/server";
 
 /**
  * The credential a LoRA locator needs to be fetchable, joined to it at the last

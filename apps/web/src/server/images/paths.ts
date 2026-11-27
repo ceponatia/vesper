@@ -68,11 +68,13 @@ function assertPathSegment(label: string, value: string): void {
   }
 }
 
+export type StoredImageFormat = "webp" | "png" | "jpeg";
+
 /** Canonical relative path stored on every images row. */
-export function imageRelativePath(ownerId: string, imageId: string): string {
+export function imageRelativePath(ownerId: string, imageId: string, format: StoredImageFormat = "webp"): string {
   assertPathSegment("ownerId", ownerId);
   assertPathSegment("imageId", imageId);
-  return `images/${ownerId}/${imageId}.webp`;
+  return `images/${ownerId}/${imageId}.${format}`;
 }
 
 function relativeIsContained(relative: string): boolean {
@@ -139,11 +141,17 @@ export function absoluteDataPath(relativePath: string): string {
 
 /**
  * Resolve a stored image row. Full rows additionally have their exact
- * `images/{ownerId}/{imageId}.webp` shape checked before any filesystem access.
+ * `images/{ownerId}/{imageId}.{format}` shape checked before any filesystem access.
  */
+export function storedImageFormat(image: StoredImagePath): StoredImageFormat {
+  if (image.path.endsWith(".png")) return "png";
+  if (image.path.endsWith(".jpeg")) return "jpeg";
+  return "webp";
+}
+
 export function absoluteImagePath(image: StoredImagePath): string {
   if (image.id !== undefined && image.ownerId !== undefined) {
-    const expected = imageRelativePath(image.ownerId, image.id);
+    const expected = imageRelativePath(image.ownerId, image.id, storedImageFormat(image));
     if (image.path !== expected) {
       throw new ImagePathError("images.path is not canonical for its owner and image id");
     }

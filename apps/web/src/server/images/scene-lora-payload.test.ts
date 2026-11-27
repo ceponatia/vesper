@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { imageModelProfileSchema, imageModelSchema, type ResolvedImageProfile } from "@vesper/image-core";
+import { imageModelProfileSchema, imageModelSchema, type ResolvedImageProfile } from "@vesper/image-system";
 import { laneProbeCastSceneRender } from "@/server/test-support";
 
 /**
  * What the scene renderer DOES with a caller-resolved LoRA: it rides every rung
  * of the attempt chain, and the row records which weights drew the picture.
  *
- * The transport is mocked at `renderImageIntent`, so each case reads the intent
- * that would have been sent. The row's `meta` is read off the reserve call, which
- * is where the model and the shot are already written.
+ * The render transport is mocked beneath the image system. Each case reads the
+ * controls that made it through planning. The reserve call records the model
+ * and the shot in the row's `meta`.
  *
  * Every case renders a real two-person scene over a compiled program — the
  * intimate model's slug is bound for the scene task — because a rung that
@@ -28,9 +28,9 @@ vi.mock("./assets", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./assets")>();
   return { ...actual, runImagePipeline: vi.fn() };
 });
-vi.mock("./render-intent", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./render-intent")>();
-  return { ...actual, renderImageIntent: vi.fn() };
+vi.mock("./models", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./models")>();
+  return { ...actual, renderWithModel: vi.fn() };
 });
 vi.mock("@/server/log", () => ({
   log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -40,11 +40,11 @@ vi.mock("@/server/log", () => ({
 import { db } from "../db";
 import { runImagePipeline, type ImagePipelineOptions } from "./assets";
 import type { ImageRow } from "./asset-storage";
-import { renderImageIntent } from "./render-intent";
+import { renderWithModel } from "./models";
 import { renderResolvedScene, type RenderResolvedSceneInput } from "./scene";
 
 const mockPipeline = vi.mocked(runImagePipeline);
-const mockIntent = vi.mocked(renderImageIntent);
+const mockTransport = vi.mocked(renderWithModel);
 
 const pipelineCalls: ImagePipelineOptions[] = [];
 
@@ -71,10 +71,17 @@ const intimateProfile: ResolvedImageProfile = {
     referenceField: "image",
     referenceArity: "array",
     maxReferences: 3,
+    advancedCapabilities: {
+      controls: {
+        loraWeights: { field: "lora_weights", type: "string" },
+        loraScale: { field: "lora_scale", type: "number", minimum: 0, maximum: 4 },
+      },
+      knownInputFields: ["lora_weights", "lora_scale"],
+    },
   }),
   profile: imageModelProfileSchema.parse({
     id: "imgprfqwen2511sceneaaaaa",
-    imageModelId: "imgmdlqwen2511aaaaaaaaaa",
+    imageModelId: "mdl-original-scene",
     key: "scene-standard",
     label: "Scene Standard",
     task: "scene",
@@ -120,23 +127,45 @@ beforeEach(() => {
     const produced = await opts.produce({ id: "img1" } as unknown as ImageRow);
     return { imageId: "img1", status: produced.ok ? "ready" : "failed" };
   });
-  mockIntent.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
+  mockTransport.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
 });
 
 describe("a scene render carrying a resolved LoRA", () => {
-  it("hands the binding to the provider intent", async () => {
+  it("sends the bound weights to the intimate route's selected endpoint", async () => {
     await renderResolvedScene(loraInput());
-    expect(mockIntent.mock.calls[0]?.[0].resolvedLora).toEqual(binding);
-    expect(mockIntent.mock.calls[0]?.[0].profile.model.slug).toBe("qwen/qwen-image-edit-2511");
+    expect(mockTransport).toHaveBeenCalledTimes(1);
+    expect(mockTransport.mock.calls[0]?.[0]).toMatchObject({
+      model: { slug: intimateProfile.model.slug },
+      controlInput: { lora_weights: binding.locator, lora_scale: binding.scale },
+    });
+  });
+
+  it("sends the edit rung on an alternate model eligible for the saved generate profile", async () => {
+    const selected: ResolvedImageProfile = {
+      model: { ...intimateProfile.model, canGenerate: true, editKind: "none" },
+      profile: { ...intimateProfile.profile, operation: "generate" },
+    };
+    await renderResolvedScene(loraInput({ profile: selected }));
+
+    expect(mockTransport).toHaveBeenCalledTimes(1);
+    expect(mockTransport.mock.calls[0]?.[0]).toMatchObject({
+      model: selected.model,
+      referenceRoles: ["identity", "identity"],
+      dimensionFacts: { operation: "generate" },
+      controlInput: { lora_weights: binding.locator },
+    });
   });
 
   it("keeps it on the fallback rung — the chain is one model's ladder", async () => {
-    mockIntent
+    mockTransport
       .mockResolvedValueOnce({ ok: false, error: "multi boom" })
       .mockResolvedValueOnce({ ok: true, image: Buffer.from("rendered") });
     await renderResolvedScene(loraInput());
-    expect(mockIntent).toHaveBeenCalledTimes(2);
-    expect(mockIntent.mock.calls[1]?.[0].resolvedLora).toEqual(binding);
+    expect(mockTransport).toHaveBeenCalledTimes(2);
+    expect(mockTransport.mock.calls[1]?.[0]).toMatchObject({
+      model: { slug: intimateProfile.model.slug },
+      controlInput: { lora_weights: binding.locator, lora_scale: binding.scale },
+    });
   });
 
   it("records the model and the LoRA id on the row, and never the locator", async () => {
@@ -163,16 +192,16 @@ describe("an intimate route that sent no LoRA (#664)", () => {
     const meta = pipelineCalls[0]?.asset.meta;
     expect(meta?.intimateRoute).toEqual({ lora: null, reason: "no_anatomy_lora_curated" });
     expect(meta && "lora" in meta).toBe(false);
-    const intent = mockIntent.mock.calls[0]?.[0];
-    expect(intent && "resolvedLora" in intent).toBe(false);
+    expect(mockTransport).toHaveBeenCalledTimes(1);
+    expect(mockTransport.mock.calls[0]?.[0].controlInput).not.toHaveProperty("lora_weights");
   });
 });
 
 describe("a scene render without one", () => {
-  it("sends an intent with no LoRA key at all", async () => {
+  it("sends no LoRA weights", async () => {
     await renderResolvedScene(input());
-    const intent = mockIntent.mock.calls[0]?.[0];
-    expect(intent && "resolvedLora" in intent).toBe(false);
+    expect(mockTransport).toHaveBeenCalledTimes(1);
+    expect(mockTransport.mock.calls[0]?.[0].controlInput).not.toHaveProperty("lora_weights");
   });
 
   it("writes no lora key on the row", async () => {

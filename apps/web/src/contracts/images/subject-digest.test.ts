@@ -6,7 +6,7 @@ import {
   qwenImage2512Dialect,
   selectImagePositiveClaims,
   type ImageWorldFact,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
 import { describe, expect, it } from "vitest";
 import { affordancePerceptionView, toUnitInterval } from "../affordances/core";
 import { visualAttentionContextFixture, visualAttentionSnapshotFixture } from "../affordances/recognition";
@@ -65,7 +65,7 @@ import {
  *
  * What is deliberately NOT here: which segment kind a feature belongs to
  * (`visual-digest.test.ts` owns that classification), how a claim is worded
- * (`@vesper/image-core`'s dialect owns that), and whether a negative block fires
+ * (`@vesper/image-system`'s dialect owns that), and whether a negative block fires
  * (the package's collision table owns that). Asserting any of them here would be
  * two layers proving one claim. The one deliberate exception is the
  * exposure-fragment composition case, which asserts the JOIN between the

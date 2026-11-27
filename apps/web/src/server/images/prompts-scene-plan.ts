@@ -15,7 +15,7 @@ import { cameraFromCommittedFacts, type CommittedSceneFacts } from "@/contracts/
 import { sceneStagingById, stagingEvidenceFromContacts, type SceneStaging } from "@/contracts/images/scene-staging";
 import type { ScenePosture } from "@/contracts/affordances/scene/vocabulary";
 import { viewerBodyPartById, type ViewerBodyPartId } from "@/contracts/images/viewer-body";
-import type { SceneCaptureMode } from "@vesper/image-core";
+import type { SceneCaptureMode } from "@vesper/image-system/authoring";
 import {
   sceneEvidenceCorpus,
   type SceneComposerContext,

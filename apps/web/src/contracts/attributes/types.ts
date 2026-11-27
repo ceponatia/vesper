@@ -6,12 +6,12 @@ import {
   type ImageAppearancePhraseGroup,
   type ImageAppearancePhraseRole,
   type ImageAppearancePhraseValue,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
 import { z } from "zod";
 import { attributeCategories, attributeCategorySchema, type AttributeCategory } from "./category-ids";
 
 /**
- * The phrase vocabulary is `@vesper/image-core`'s: the registry declares which
+ * The phrase vocabulary is `@vesper/image-system`'s: the registry declares which
  * group and role an attribute's phrase takes, the engine's dialects compose in
  * those terms, and one closed list keeps the two from drifting. Re-exported so
  * the rest of the app reads them off the attribute barrel like every other
@@ -86,7 +86,7 @@ export const imageAppearancePhraseRoleSchema = z.enum(imageAppearancePhraseRoles
  *
  * The registry owns the wording and the engine owns the grammar. Nothing
  * downstream invents words an attribute did not declare, and no dialect learns
- * an attribute id: the group/role vocabulary is `@vesper/image-core`'s, and the
+ * an attribute id: the group/role vocabulary is `@vesper/image-system`'s, and the
  * fragment is authored here beside the values it words.
  *
  * **Templates** interpolate the resolved value two ways:

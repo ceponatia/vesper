@@ -27,16 +27,11 @@ const RESTRICT_PACKAGE_SUBPATH = {
     "src/ is a workspace package's internals, never its API. Import the package's root (@vesper/<name>) or a subpath its exports map declares.",
 };
 
-// The Replicate transport is a SERVER package: it holds the provider credential
-// and performs network IO. While it lived under `apps/web/src/server/**` the path name
-// was the protection; now that it is a package, the ban has to be stated. Server
-// modules, route handlers and root scripts reach it through the configured
-// application runtime (`apps/web/src/server/ai/replicate-runtime.ts`).
-// (monorepo-image-core.spec.replicate.md §"Server-only application boundary".)
+// Image execution and provider transport are available to server code only.
 const RESTRICT_TRANSPORT_PACKAGE = {
-  group: ["@vesper/image-replicate"],
+  group: ["@vesper/image-system/server", "@vesper/image-system/server/**"],
   message:
-    "@vesper/image-replicate is server-only — it carries the provider credential. Client-importable layers must not import it; reach the provider through a route handler and @/server/ai.",
+    "Image execution is server-only. Client-importable layers reach it through a route handler.",
 };
 
 const NAMING_CONVENTION = [
@@ -53,15 +48,16 @@ const NAMING_CONVENTION = [
 ];
 
 export default defineConfig([
-  globalIgnores(["**/.next/**", "**/node_modules/**", "drizzle/**", "coverage/**", "eslint.config.mjs", ".claude/**"]),
+  globalIgnores([
+    "**/.next/**", "**/node_modules/**", "drizzle/**", "coverage/**", "eslint.config.mjs", ".claude/**",
+  ]),
   ...nextPlugin,
 
   // The Next application is no longer the repository root, so eslint-config-next
   // has to be TOLD where it lives — its rules resolve pages/app directories and
   // Next-specific conventions from `settings.next.rootDir`, and without this they
-  // quietly stop applying to the moved application while the run stays green
-  // (monorepo-image-core.spec.apps-web.md §"Tell Next-aware ESLint where the app
-  // moved"). `scripts/next-eslint-scope.test.ts` fails if this drifts.
+  // quietly stop applying to the moved application while the run stays green.
+  // `scripts/next-eslint-scope.test.ts` fails if this drifts.
   {
     settings: { next: { rootDir: "apps/web" } },
   },
@@ -117,11 +113,8 @@ export default defineConfig([
   // Each zone carries the provider-gateway ban except apps/web/src/server/ai itself.
   // ---------------------------------------------------------------------------
 
-  // 0. Workspace packages: the one-way boundary. `@vesper/image-core` is the
-  //    provider-neutral image engine — it may not reach back into the
-  //    application for ANYTHING, which is the rule that makes it a package
-  //    rather than a folder with a different name. It keeps the package
-  //    extractable to its own repository later without untangling imports first.
+  // 0. Workspace packages depend on each other through declared entry points.
+  //    The application passes configuration and data into packages.
   //
   //    TWO patterns, because there are two ways to name the app. `@/*` is its
   //    alias, and banning the alias bans the database, routes, characters, chats
@@ -244,7 +237,7 @@ export default defineConfig([
   // publishes. With `export *` a helper added to an internal domain barrel
   // becomes public through a chain of wildcards, in a diff that shows only the
   // helper. Internal folder barrels keep their wildcards — they are reading
-  // aids, not publication. (monorepo-image-core.spec.guardrails.md.)
+  // aids, not publication.
   {
     files: ["packages/*/src/index.ts"],
     rules: {

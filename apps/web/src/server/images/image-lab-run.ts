@@ -44,10 +44,12 @@ export async function runImageLabExperiment(
   // already be about. A rerun is a new experiment.
   if (row.status !== "pending") return { experimentId, skipped: row.status, providerOutcome: null };
 
-  await db()
+  const [claimed] = await db()
     .update(imageLabExperiments)
     .set({ status: "running", startedAt: new Date() })
-    .where(and(eq(imageLabExperiments.id, experimentId), eq(imageLabExperiments.ownerId, ownerId)));
+    .where(and(eq(imageLabExperiments.id, experimentId), eq(imageLabExperiments.ownerId, ownerId), eq(imageLabExperiments.status, "pending")))
+    .returning({ id: imageLabExperiments.id });
+  if (!claimed) return { experimentId, skipped: "not_claimed", providerOutcome: null };
 
   try {
     return await runExperimentOfKind(row, sink);

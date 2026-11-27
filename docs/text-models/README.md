@@ -191,18 +191,10 @@ What each registered model is asked for, and why, is its own page under [models/
 
 ## Package boundary
 
-`@vesper/text-models` imports nothing in the workspace. `@vesper/contracts` is the only package it is permitted to reach. It must not import the web application, Next.js, database code, environment state, a generation SDK, a provider client, or its peers `@vesper/image-core` and `@vesper/simulation-core`.
+`@vesper/text-models` imports nothing in the workspace. `@vesper/contracts` is the only package it is permitted to reach. It must not import the web application, Next.js, database code, environment state, a generation SDK, a provider client, or its peers `@vesper/image-system` and `@vesper/simulation-core`.
 
-```text
-                    @vesper/contracts
-              ▲            ▲            ▲
- @vesper/text-models  @vesper/image-core  @vesper/simulation-core
-              ▲            ▲            ▲
-              └────────────┼────────────┘
-                     @vesper/web
-```
 
-Equal rank means no peer may import another. This package says how a model is asked, the image engine says what a render should be, the simulation owns world state; the application is the only workspace above all three and the only place they meet.
+See the [workspace layer rules](../architecture.md).
 
 The generation SDK's call-setting names are stated inside the package as a small string union rather than imported. A provider-neutral description of a model must not pin the application's SDK version, and the union is small and slow-moving enough that restating it costs less than the coupling would.
 

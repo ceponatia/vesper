@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IMAGE_LORA_INCOMPATIBLE, IMAGE_LORA_UNREACHABLE } from "@vesper/image-core";
+import { IMAGE_LORA_INCOMPATIBLE, IMAGE_LORA_UNREACHABLE } from "@vesper/image-system/catalog";
 import { imageGeneratorDiagnosticCode, imageGeneratorFailureCodes } from "@/contracts/images/image-generator";
 import { imageGeneratorFailureExplanation } from "./image-generator-copy";
 

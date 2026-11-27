@@ -1,4 +1,4 @@
-import { imageModelSchema, type ImageModel } from "@vesper/image-core";
+import { imageModelSchema, type ImageModel } from "@vesper/image-system";
 import { describe, expect, it } from "vitest";
 import { benchExecutionPolicy, prepareModelPrompt } from "./model-adapters";
 

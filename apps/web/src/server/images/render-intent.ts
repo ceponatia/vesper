@@ -4,28 +4,26 @@ import {
   effectiveImageLoraSelection,
   evaluateCropLoss,
   evaluateOutputPixels,
-  type ImageInputBinding,
-  type ImageReferenceRole,
   type ImageRenderIntent,
-  type ImageRenderReferenceSpec,
-  pinnedImageModelVersion,
   planImageRender,
+  resolveIntentSeed,
   type PlannedImageRender,
-  type RenderAdvisory,
   type ResolvedImageAttempt,
   type ResolvedImageAttemptShape,
-} from "@vesper/image-core";
+} from "@vesper/image-system/server";
+import type { ImageReferenceRole, ImageRenderReferenceSpec, RenderAdvisory } from "@vesper/image-system";
+import { pinnedImageModelVersion } from "@vesper/image-system/catalog";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { SHARP_DECODE_LIMITS } from "./asset-storage";
 import { resolveImageLoraForRender } from "./image-loras";
 import { withLoraDownloadCredential } from "./lora-credentials";
 import { imageRenderRuntimeFacts } from "./model-adapters";
-import { renderWithModel, type RenderWithModelResult } from "./models";
+import { renderWithModel, type RenderWithModelInput, type RenderWithModelResult } from "./models";
 
 /**
  * THE production render entry point — the IO half of the render path.
  *
- * The planning half is `planImageRender` in `@vesper/image-core`: pure,
+ * The planning half is `planImageRender` in `@vesper/image-system`: pure,
  * database-free, deployment-free. What is left here is everything that is not —
  * resolving the LoRA binding against the library, resolving the seed (the one
  * place randomness may enter a plan), resolving the deployment facts and the
@@ -39,7 +37,7 @@ import { renderWithModel, type RenderWithModelResult } from "./models";
  */
 
 /** The intent a plan will be built from, or the refusal that stops the render. */
-type PreparedIntent = { ok: true; intent: ImageRenderIntent } | { ok: false; error: string };
+export type PreparedIntent = { ok: true; intent: ImageRenderIntent } | { ok: false; error: string };
 
 /**
  * Resolve the LoRA this render is asking for, if any, BEFORE anything is planned.
@@ -116,59 +114,6 @@ function withLoraCredential(intent: ImageRenderIntent): ImageRenderIntent {
   return completed === binding ? intent : { ...intent, resolvedLora: completed };
 }
 
-/**
- * The ceiling of the generated-seed range when the version's binding declares
- * no maximum: 2^31 − 1, the widest span every seed-taking provider input in the
- * probed set accepts (signed 32-bit), and comfortably within the normalized
- * contract's non-negative integer.
- */
-const DEFAULT_SEED_MAX = 2 ** 31 - 1;
-
-/**
- * A uniform random integer inside the binding's declared range, floored at zero
- * (the normalized contract refuses a negative seed — some providers use `-1` as
- * a second spelling of "random", and two spellings of random is how a replayed
- * attempt stops being reproducible). Null when the declared range admits no
- * such integer — then nothing is generated and the run is honestly unseeded.
- */
-function randomSeedWithin(binding: ImageInputBinding): number | null {
-  const minimum = Math.max(0, Math.ceil(binding.minimum ?? 0));
-  const maximum = Math.floor(Math.min(binding.maximum ?? DEFAULT_SEED_MAX, Number.MAX_SAFE_INTEGER));
-  if (maximum < minimum) return null;
-  return minimum + Math.floor(Math.random() * (maximum - minimum + 1));
-}
-
-/**
- * Resolve the seed this render runs under — the ONE place randomness enters the
- * render path, kept here because the compile step is pure and a plan that
- * rolled its own dice could never be fingerprinted or replayed.
- *
- * An explicit `controls.seed` always wins, whatever the policy: it is either a
- * caller replaying a stored composition or a request that deserves to be
- * honoured verbatim. Otherwise a `random`-policy profile draws a fresh seed —
- * but only when the active version's probed bindings declare a seed field,
- * because a generated number the mapper would immediately drop records a seed
- * the provider never saw as if it shaped the image. An explicitly PINNED render
- * (`intent.versionId`) draws nothing either: the row's probed bindings describe
- * the ACTIVE version, not the pin, so a drawn number would be validated against
- * a range the pinned version never declared. `reuse_source` and `caller`
- * resolve nothing here (the source seed and the caller's seed both arrive as
- * the explicit value when they exist at all); unresolved, they surface as the
- * compile step's `seedPolicy` drop.
- */
-function resolveIntentSeed(intent: ImageRenderIntent): { intent: ImageRenderIntent; seed: number | null } {
-  const explicit = intent.controls?.seed;
-  if (explicit !== undefined) return { intent, seed: explicit };
-  if (intent.versionId) return { intent, seed: null };
-  const { profile, model } = intent.profile;
-  if (profile.controlDefaults.seedPolicy !== "random") return { intent, seed: null };
-  const binding = model.advancedCapabilities.controls.seed;
-  if (!binding) return { intent, seed: null };
-  const seed = randomSeedWithin(binding);
-  if (seed === null) return { intent, seed: null };
-  return { intent: { ...intent, controls: { ...intent.controls, seed } }, seed };
-}
-
 /** What `renderImageIntent` returns: the render result plus, when a plan existed, its provenance. */
 export interface RenderImageIntentResult extends RenderWithModelResult {
   /**
@@ -222,7 +167,7 @@ function resolvedAttemptShape(plan: PlannedImageRender, result: RenderWithModelR
  *
  * Deliberately narrower than `pinnedImageModelVersion` (which also honours a
  * PROBED version): `replicatePredictionTarget`
- * (`packages/image-replicate/src/prediction.ts`) sends an explicit
+ * (`packages/image-system/src/server/providers/replicate/prediction.ts`) sends an explicit
  * `versionId` or a slug pin to `/predictions`, and otherwise reaches
  * `/models/<owner>/<name>/predictions` — the provider's floating latest,
  * ignoring the probed id entirely. Recording the probed id here as
@@ -342,9 +287,9 @@ export async function renderImageIntent(
   sink?: DiagnosticSink,
   recordWiroTask?: (token: string) => Promise<boolean>,
 ): Promise<RenderImageIntentResult> {
-  const prepared = await resolveIntentLora(intent, sink);
+  const prepared = await prepareImageIntentLora(intent, sink);
   if (!prepared.ok) return { ok: false, error: prepared.error };
-  const seeded = resolveIntentSeed(withLoraCredential(prepared.intent));
+  const seeded = resolveIntentSeed(prepared.intent, Math.random);
   // The deployment facts, with this model family's dialect joined to them. Read
   // immediately before planning rather than cached, because that is where the
   // payload builder reads the same environment too.
@@ -354,7 +299,23 @@ export async function renderImageIntent(
     sink?.push(diag("warn", code, message, { path: "image_model_profiles", context }));
     return { ok: false, error: message };
   }
-  const { plan } = planned;
+  return executeImageRenderPlan(seeded.intent, planned.plan, seeded.seed, sink, { recordWiroTask });
+}
+
+/** Resolve the host's catalog selection and complete its download locator before planning. */
+export async function prepareImageIntentLora(intent: ImageRenderIntent, sink?: DiagnosticSink): Promise<PreparedIntent> {
+  const prepared = await resolveIntentLora(intent, sink);
+  return prepared.ok ? { ok: true, intent: withLoraCredential(prepared.intent) } : prepared;
+}
+
+/** Execute a compiled plan through the existing production transport and provenance path. */
+export async function executeImageRenderPlan(
+  intent: ImageRenderIntent,
+  plan: PlannedImageRender,
+  seed: number | null,
+  sink?: DiagnosticSink,
+  lifecycle?: Pick<RenderWithModelInput, "recordWiroTask" | "recordPaidOutput" | "observeAttempts">,
+): Promise<RenderImageIntentResult> {
   if (plan.dropped.length > 0) {
     sink?.push(
       diag("info", "image_profile.references_trimmed", "this render will not send every reference it was offered", {
@@ -429,11 +390,13 @@ export async function renderImageIntent(
       // a default here would silently move every player-facing render onto
       // two-phase budgets and startup retries.
       ...(intent.executionPolicy ? { executionPolicy: intent.executionPolicy } : {}),
-      ...(recordWiroTask ? { recordWiroTask } : {}),
+      ...(lifecycle?.observeAttempts ? { observeAttempts: true } : {}),
+      ...(lifecycle?.recordWiroTask ? { recordWiroTask: lifecycle.recordWiroTask } : {}),
+      ...(lifecycle?.recordPaidOutput ? { recordPaidOutput: lifecycle.recordPaidOutput } : {}),
     },
     sink,
   );
-  const attempt = resolvedAttempt(seeded.intent, plan, seeded.seed, result);
+  const attempt = resolvedAttempt(intent, plan, seed, result);
   const advisories = await measureRenderAdvisories(attempt, result, sink);
   return { ...result, attempt, advisories };
 }

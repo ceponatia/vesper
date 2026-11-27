@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { pinnedImageModelVersion } from "@vesper/image-core";
+import { pinnedImageModelVersion } from "@vesper/image-system/catalog";
 import { db, images } from "@/server/db";
 import {
   PORTRAIT_IMAGE_KINDS,

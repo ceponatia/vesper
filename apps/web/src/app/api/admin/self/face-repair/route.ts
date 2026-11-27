@@ -113,7 +113,7 @@ export const POST = withOwnerAdmin(async (user, req: NextRequest) => {
       return jsonError(faceRepairDiagnosticCode("source_unavailable"), message, 400);
     }
 
-    const resolvedProfile = await resolveImageProfileForTask("variant", modelId ?? null, sink);
+    const resolvedProfile = await resolveImageProfileForTask("variant", modelId ?? null, sink, "faceRepair");
     if (!resolvedProfile) {
       const message = "no image model profile is offered for a face repair";
       sink.push(faceRepairDiagnostic("model_unavailable", message));

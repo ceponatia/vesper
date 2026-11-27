@@ -1,30 +1,27 @@
 import { and, eq } from "drizzle-orm";
+import { compileProfileRenderPlan, type ImageRenderDimensionFacts } from "@vesper/image-system/server";
+import { IMAGE_TARGET_ASPECT, pinnedImageModelVersion, providerVersionsDisagree } from "@vesper/image-system/catalog";
 import {
-  compileProfileRenderPlan,
-  IMAGE_TARGET_ASPECT,
   type ImageIdentityPackTrialCellSpec,
   imageIdentityPackTrialCellSpecSchema,
   imageIdentityPackTrialDiagnosticCode,
   type ImageIdentityPackTrialRefusalCode,
   type ImageIdentityPackTrialResult,
   type ImageIdentityPackV1,
-  type ImageModel,
-  type ImageModelProfile,
-  type ImageRenderDimensionFacts,
-  pinnedImageModelVersion,
-  providerVersionsDisagree,
   type TrialCellStatus,
   trialPromptFixtureById,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
+import type { ImageModel, ImageModelProfile } from "@vesper/image-system";
 import { diag, DiagnosticCollector, type DiagnosticSink, teeSink } from "@/contracts/diagnostics";
 import { classifyImageFailure, disableSafetyChecker } from "../ai";
 import { db, imageIdentityPackTrialCells, images } from "../db";
 import { createImageAsset, imageMeta, readImageBytes, saveImageBuffer } from "./asset-storage";
 import { deleteOwnedImage } from "./asset-deletion";
+import { runPinnedEvaluationImage } from "./evaluation-image-system";
 import { ensureIdentityPack } from "./identity-pack-ensure";
 import { getIdentityPackRevisionForTrial } from "./identity-pack-read";
 import { preparePromptFor } from "./model-adapters";
-import { renderWithModel, type RenderWithModelResult } from "./models";
+import type { RenderWithModelResult } from "./models";
 import {
   type ExecutedTrialCell,
   type IdentityPackTrialCellRow,
@@ -69,6 +66,7 @@ const RESERVED_FIELD_IGNORED_DIAGNOSTIC = "image_model.reserved_field_ignored";
  * for must be stated here or the seam would hide part of the payload.
  */
 export interface TrialCellRenderInput {
+  cellId: string;
   /** The EFFECTIVE model — post safety resolution, as the provider sees it. */
   model: ImageModel;
   /** The final compiled text, role preamble included. Hashed as `positivePromptHash`. */
@@ -96,7 +94,7 @@ export interface TrialCellRenderInput {
    */
   timeoutMs: number;
   /** The pinned provider version this cell must execute. */
-  versionId: string | null;
+  versionId: string;
 }
 
 export type TrialCellRenderer = (
@@ -113,30 +111,16 @@ export function setTrialRendererForTesting(renderer: TrialCellRenderer | null): 
   injectedRenderer = renderer;
 }
 
-/**
- * The real renderer maps the compiled plan straight onto `renderWithModel` —
- * field for field, no interpretation. That is deliberate: the moment this seam
- * starts deciding anything, the captured input stops being evidence of what the
- * provider was sent.
- */
+/** Dispatch the fingerprint-checked trial plan through the pinned binding. */
 export function trialRenderer(): TrialCellRenderer {
-  return (
-    injectedRenderer ??
-    ((input, sink) =>
-      renderWithModel(
-        {
-          model: input.model,
-          prompt: input.prompt,
-          references: input.references,
-          targetRatio: input.targetRatio,
-          dimensionFacts: input.dimensionFacts,
-          controlInput: input.controlInput,
-          timeoutMs: input.timeoutMs,
-          versionId: input.versionId,
-        },
-        sink,
-      ))
-  );
+  return injectedRenderer ?? (({ cellId, model, versionId, ...payload }, sink) =>
+    runPinnedEvaluationImage({
+      runId: cellId,
+      model,
+      versionId,
+      operation: payload.dimensionFacts.operation,
+      payload: { mode: "trial", ...payload },
+    }, sink));
 }
 
 type ClaimedTrialSpecRead =
@@ -578,6 +562,10 @@ async function executeOneTrialCell(
     );
   }
   const plan = recompiled.plan;
+  const versionId = plan.versionId;
+  if (versionId !== modelVersion) {
+    return refuseTrialCell(cell, context, "cell_conflict", "the compiled provider version differs from the cell's pin");
+  }
   const compiled = trialCellCompiledIdentity(plan, profile, spec.orderedReferenceRoles);
   if (compiled.positivePromptHash !== spec.positivePromptHash) {
     return refuseTrialCell(cell, context, "cell_conflict", "the compiled prompt text changed since planning");
@@ -626,6 +614,7 @@ async function executeOneTrialCell(
   const startedMs = Date.now();
   const rendered = await context.render(
     {
+      cellId: cell.id,
       // The EFFECTIVE model and the COMPILED prompt: what crosses this seam is
       // exactly what the profile compiled and exactly what the hashes cover.
       model: plan.effectiveModel,
@@ -637,7 +626,7 @@ async function executeOneTrialCell(
       dimensionFacts: plan.dimensionFacts,
       controlInput: plan.controlInput,
       timeoutMs: plan.timeoutMs,
-      versionId: plan.versionId,
+      versionId,
     },
     sink ? teeSink(sink, renderDiagnostics) : renderDiagnostics,
   );

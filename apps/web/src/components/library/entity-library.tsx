@@ -150,7 +150,7 @@ const configs: Record<LibraryEntity, EntityConfig> = {
         ? { ok: true, data: result.data.map((c) => ({ ...c, imageId: c.avatarImageId })) }
         : result;
     },
-    create: ({ name }) => charactersApi.create({ name }),
+    create: ({ name }) => charactersApi.createBlankWithPrefill(name),
     facets: characterFacetDefs<LibraryCard>(),
     cardChips: characterCardChips,
     // The Chats-hub entry point:

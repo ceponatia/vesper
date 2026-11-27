@@ -1,5 +1,9 @@
 # API, jobs, and code map
 
+The routes here serve the owner-admin bench. Portrait Studio reads canonical avatar evidence directly
+from the [owner-scoped portrait endpoints](../images/pipelines/avatars.md#the-job-and-the-studio).
+Applications integrating image execution start with the [image-system package API](../../packages/image-system/README.md).
+
 ## Routes
 
 | Route                                                                  | Wrapper                  | Methods              |
@@ -9,7 +13,9 @@
 | `/api/admin/self/image-generator/uploads/[imageId]`                    | `withOwnerAdmin`         | DELETE               |
 | `/api/admin/self/image-generator/runs`                                 | `withOwnerAdmin`         | GET list, POST (201) |
 | `/api/admin/self/image-generator/runs/delete`                          | `withOwnerAdmin`         | POST bulk delete     |
+| `/api/admin/self/image-generator/runs/layerize`                        | `withOwnerAdmin`         | POST (201)           |
 | `/api/admin/self/image-generator/runs/[runId]`                         | `withOwnerAdminResource` | GET detail, DELETE   |
+| `/api/admin/self/image-generator/runs/[runId]/layerize/manifest`       | `withOwnerAdminResource` | GET                  |
 | `/api/admin/self/image-generator/runs/[runId]/outputs/[index]/recover` | `withOwnerAdminResource` | POST                 |
 | `/api/admin/self/owned-images`                                         | `withOwnerAdmin`         | GET                  |
 
@@ -60,6 +66,12 @@ applies, storage reservation skipped), creates the pending row, then starts the 
 job from the route — a refused job slot deletes the just-created row rather than stranding a
 `pending` record that never runs. The page's `?run=<id>` parameter deep-links one run's detail.
 
+The layer split POST takes `sourceImageId`, an optional `prompt`, and an optional
+`maxOutputs`. It returns 503 when Layerize is unavailable. When enabled, it
+checks provider admission using the requested maximum and starts a
+`generator_image` job. The manifest GET downloads `layers.json` for an
+owned successful run with a saved manifest. See [Split into layers](runs.md#split-into-layers).
+
 The recover POST takes no body; `[index]` is the output's own 1-based `index` exactly as the wire
 and the stored record both carry it, and a value that is not a positive integer answers the same
 404 as a missing output. It never submits a workflow and never charges — see
@@ -76,11 +88,11 @@ the same shape the detail GET returns; `not_found` answers 404 and every other r
 | `apps/web/src/contracts/images/image-generator-outputs.ts`    | the per-prediction output record and its reader                                         |
 | `apps/web/src/server/images/image-generator-store.ts`         | run row↔wire, create/list/detail/delete/settle, and the standalone-upload list/delete   |
 | `apps/web/src/server/images/image-generator-run.ts`           | atomic claim and prepare-to-settle coordination                                         |
-| `apps/web/src/server/images/image-generator-request.ts`       | request validation, version, profile and pre-spend planning                             |
+| `apps/web/src/server/images/image-generator-request.ts`       | request validation, exact version, bench profile and persisted preview                    |
 | `apps/web/src/server/images/image-generator-provenance.ts`    | capability snapshot and sanitized effective request                                     |
 | `apps/web/src/server/images/image-generator-settle.ts`        | sequential renders, output storage and deletion-race cleanup                            |
 | `apps/web/src/server/images/image-generator-recovery.ts`      | recovering one output's paid Civitai render, with no new prediction                     |
-| `apps/web/src/server/images/image-generator-render.ts`        | injectable render seam (`renderImageIntent`)                                            |
+| `apps/web/src/server/images/image-generator-render.ts`        | shared image-system preview, provider binding and dispatch                              |
 | `apps/web/src/server/images/upload.ts`                        | shared safe data-URL decode plus Generator upload storage                               |
 | `apps/web/src/server/images/owned-image-reads.ts`             | shared owner-scoped byte readers                                                        |
 | `apps/web/src/app/api/admin/self/image-generator/…`           | run and upload routes                                                                   |
@@ -90,6 +102,9 @@ the same shape the detail GET returns; `not_found` answers 404 and every other r
 | `apps/web/src/components/settings/image-generator-form/`      | model view data, request assembly, prefill interpretation, reference and control fields |
 | `apps/web/src/components/settings/owned-image-picker.tsx`     | general owned-image picker                                                              |
 
-The request planner builds a synthetic in-memory profile per run — a pass-through prompt strategy, a caller
-seed policy, and the run's advanced values as provider overrides — so `compileProfileRenderPlan`
-stays the only control mapper and no production profile is consulted.
+The Generator builds an in-memory bench profile for the exact selected endpoint. The profile
+supplies a pass-through prompt strategy, a caller seed policy and the advanced values as provider
+overrides. The image-system server API compiles the preview, and the transport's request builder
+assembles the dry payload with reference placeholders. Vesper validates and records its sanitized
+projection before dispatching the same prepared plan. The preview invokes zero submissions and
+writes zero provider receipts. The run POST owns admission and starts the existing job.

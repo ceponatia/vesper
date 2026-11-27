@@ -1,10 +1,9 @@
 # Image-model onboarding
 
 Start with `docs/image-models/README.md` and `docs/image-models/models/README.md`,
-then read the relevant existing per-model page: it owns the captured provider API
-and drift evidence. Follow `docs/images/providers/README.md` when transport or
-probing changes. Inspect current source at the affected seams below; catalog-only
-work does not require reading every adapter and transport implementation.
+then read the relevant per-model page for provider API and drift evidence.
+For implementation, use `packages/image-system/README.md` and the affected
+reference under `docs/images/providers/`.
 
 ## Required capabilities
 
@@ -32,7 +31,7 @@ not belong in a second code list. If a built-in row must exist on a fresh
 database, follow the repository's schema and migration workflow rather than
 teaching seed code a second catalog.
 
-`packages/image-replicate/src/probe.ts` and the application version flow in
+`packages/image-system/src/server/providers/replicate/probe.ts` and the application version flow in
 `apps/web/src/server/images/model-versions.ts` own provider schema discovery,
 candidate comparison, smoke testing, and activation. Record the exact provider
 version. `latest` and the Vesper row's active pin are different facts, and a
@@ -51,28 +50,34 @@ authorized by the task, and report the others as unverified.
 
 ## Family behavior and package boundaries
 
-`packages/image-models/` owns provider-neutral model-family features,
+`packages/image-system/src/models/` owns provider-neutral model-family features,
 validations, execution hints, and base-slug adapter registration. Add an adapter
 only when Vesper has family-specific behavior to encode; `null` is the normal
 generic path. A version-pinned `owner/name:version` row must still resolve the
 base-slug adapter, while similarly prefixed sibling endpoints must not inherit it.
 
 Provider field names and active-version capability remain in the probed row.
-Prompt wording belongs to the prompt-program dialects in
-`packages/image-core/`. Credentialed HTTP and prediction mechanics remain in
-server-only `packages/image-replicate/`. These peer packages do not import one
-another. `apps/web/src/server/images/model-adapters.ts` is the application join;
-verify planning and sending resolve the same idempotent prompt preparation and
-the same adapter behavior.
+Prompt wording lives in the prompt-program dialects. Credentialed HTTP and
+prediction mechanics live under the server-only image-system source tree.
+Verify that planning and sending resolve the same idempotent prompt preparation.
+
+Wiro Seedream 5.5 uses one family adapter and exact endpoint bindings, with a
+standard resolution-tier shape and an advanced explicit-dimensions shape. Read
+each endpoint's own signed Tool Detail before exposing controls; matching
+schemas do not establish matching policy or checkpoint weights. Layerize is a
+separate multi-artifact operation: preserve its base, layers, and manifest;
+never infer placement from output array order or delete upstream files before
+the host confirms the complete set is stored. See
+`docs/image-models/README.md` for the distinction between synthetic and live
+evidence.
 
 An endpoint advertising a field does not prove the behavior it names. For
 example, a negative-prompt input is a mechanical provider capability until a
 controlled image comparison shows it steers output. Keep unreviewed behavior
 unknown and avoid advertising it as a semantic feature.
 
-Potential coverage lives near the provider probe and version-flow tests,
-`packages/image-models` composer/registry tests, `packages/image-core` prompt or
-render planning tests, and the application join or lane that consumes the
+Potential coverage lives in the image-system probe, adapter registry, and
+planning suites, and the application version or render flow that uses the
 behavior. Invoke `vesper-testing` to select the smallest owner. For deployed
 proof, use `verify` to confirm the active row/version, the offered surface or
 profile, the provider's executed version when available, and the requested

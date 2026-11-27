@@ -1,29 +1,32 @@
 import { and, eq } from "drizzle-orm";
 import {
   chooseDimensions,
-  controlReferenceTransport,
-  effectiveImageLoraSelection,
   imageAspectInputField,
   imageModelEditSizesFromReference,
-  type ImageModel,
-  type ImageModelProfile,
   type ImageProviderInputDescriptor,
-  type ImageReferenceRole,
-  type ImageRenderControls,
-  type ImageRenderIntent,
-  type ImageRenderReference,
   parseAspectValue,
   pinnedImageModelVersion,
-  planImageRender,
-  type PlannedImageRender,
   profileEligibility,
   providerDefaultDimensions,
   referenceCapacity,
   reviewedImageProfilePinnedFields,
+  withReviewedProfileDefaults,
+  imageModelProvider,
+} from "@vesper/image-system/catalog";
+import {
+  controlReferenceTransport,
+  effectiveImageLoraSelection,
+  type PlannedImageRender,
   MAX_TRIAL_PREDICTION_MS,
   TRIAL_FALLBACK_PREDICTION_MS,
-  withReviewedProfileDefaults,
-} from "@vesper/image-core";
+} from "@vesper/image-system/server";
+import type {
+  ImageModel,
+  ImageModelProfile,
+  ImageReferenceRole,
+  ImageRenderControls,
+  ImageRenderReference,
+} from "@vesper/image-system";
 import {
   IMAGE_GENERATOR_MAX_PRIMARY,
   imageGeneratorCapabilitySnapshotSchema,
@@ -36,15 +39,14 @@ import {
   imageGeneratorRunInputsSchema,
   type ImageGeneratorRunInputs,
 } from "@/contracts/images/image-generator";
-import { imageModelProvider } from "@vesper/image-models";
-import { providerInputViolations } from "@vesper/image-replicate";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { parseOrNull } from "@/lib/parse";
-import { loadWiroGeneratorModels, previewImageModelRequest, providerInputRequest, wiroInputProblem } from "../ai";
+import { benchWorkflowProblem, loadImageCatalog } from "./image-model-catalog";
 import { db, imageGeneratorRuns } from "../db";
 import { imageMeta } from "./asset-storage";
 import {
   generatorRunMeta,
+  type GeneratorSettleExtras,
   type ImageGeneratorRunPayload,
   type ImageGeneratorRunRow,
   type ImageGeneratorVersionRequest,
@@ -52,11 +54,10 @@ import {
   settleGeneratorRunFailed,
   storedVersionRequest,
 } from "./image-generator-store";
-import { resolveImageLoraForRender } from "./image-loras";
-import { adapterRequestRefusals, benchExecutionPolicy, imageRenderRuntimeFacts } from "./model-adapters";
-import { loadImageModels } from "./models";
+import { adapterRequestRefusals, benchExecutionPolicy } from "./model-adapters";
 import { readOwnedImageBytes } from "./owned-image-reads";
 import { capabilitySnapshotOf, effectiveRequestRecord, type PlannedShape } from "./image-generator-provenance";
+import { previewGeneratorImage, previewGeneratorProviderRequest } from "./image-generator-render";
 import type { GeneratorFanOut } from "./image-generator-settle";
 
 /**
@@ -97,10 +98,17 @@ export async function prepareGeneratorRequest(
   sink?: DiagnosticSink,
 ): Promise<PreparedGeneratorRequest> {
   const refuse = async (
-    ...args: Parameters<typeof settleGeneratorRunFailed>
+    refusedRow: ImageGeneratorRunRow,
+    code: string,
+    message: string,
+    diagnosticSink?: DiagnosticSink,
+    extras: GeneratorSettleExtras = {},
   ): Promise<Extract<PreparedGeneratorRequest, { ok: false }>> => ({
     ok: false,
-    result: await settleGeneratorRunFailed(...args),
+    result: await settleGeneratorRunFailed(refusedRow, code, message, diagnosticSink, {
+      ...extras,
+      meta: { result: { spent: false, submission: "not_sent" }, ...extras.meta },
+    }),
   });
   // 1. The stored bags, fail-closed. A bag that no longer parses must REFUSE
   // rather than degrade to empty: an empty-because-failed inputs bag would run
@@ -167,9 +175,7 @@ export async function prepareGeneratorRequest(
   // accepts the base-slug spelling for typed input; a Generator row snapshots
   // the registry's own spelling at create, so anything but an exact hit means
   // the registration is gone.
-  const models = imageModelProvider(row.modelSlug) === "wiro"
-    ? await loadWiroGeneratorModels()
-    : await loadImageModels(sink);
+  const models = await loadImageCatalog(sink, imageModelProvider(row.modelSlug) === "wiro");
   const registered = models.find((candidate) => candidate.slug === row.modelSlug);
   if (!registered) {
     return await refuse(
@@ -179,11 +185,12 @@ export async function prepareGeneratorRequest(
       sink,
     );
   }
-  if (!registered.forImageGenerator) {
+  const unavailable = benchWorkflowProblem(registered, "generator", { deferGeneratorPin: true });
+  if (unavailable) {
     return await refuse(
       row,
       imageGeneratorDiagnosticCode("model_disabled"),
-      `${registered.slug} is disabled for Image Generator`,
+      `${registered.slug} is unavailable for Image Generator. ${unavailable}`,
       sink,
     );
   }
@@ -336,8 +343,6 @@ export async function prepareGeneratorRequest(
     );
   }
 
-  // 9. Resolve the LoRA FIRST when one is asked for, so a library refusal
-  // settles pre-spend under the layer's own verbatim `image_lora.*` code.
   const renderControls = imageGeneratorRenderControls(controls);
   const selection = effectiveImageLoraSelection(profile.controlDefaults, renderControls);
 
@@ -359,47 +364,41 @@ export async function prepareGeneratorRequest(
     );
   }
 
-  let intent: ImageRenderIntent = {
-    profile: { profile, model },
+  // The facade plans the exact endpoint this run resolved. The approved plan is
+  // also the one dispatched during fan-out, including its resolved LoRA.
+  const prepared = await previewGeneratorImage({
+    runId: row.id,
+    endpoint: { provider: imageModelProvider(model.slug), profile: { profile, model } },
+    requestedSelection: row.modelSlug,
+    operation,
     prompt: row.prompt,
-    references: references.list,
+    references: references.list.map(({ buffer, ...reference }) => ({ ...reference, bytes: buffer })),
     target: { aspectRatio: shape.aspectRatio },
     policy: IMAGE_GENERATOR_RENDER_POLICY,
     controls: renderControls,
     ...(versionId ? { versionId } : {}),
-    // Two-phase budgets and one startup retry, narrowed by whatever this
-    // model's adapter has observed. A bench can afford to wait out a cold-boot
-    // queue and a player-facing lane cannot, which is why the policy is put on
-    // the intent HERE rather than defaulted anywhere shared: production lanes
-    // pass none and keep today's single budget.
     executionPolicy: benchExecutionPolicy(model),
-  };
-  if (selection) {
-    // `generator_bench`, and this is the change that makes a LoRA runnable here
-    // at all. The bench serves no player-facing job, so the row's `allowedTasks`
-    // curation does not apply — before contexts existed this call had to borrow
-    // the synthetic profile's nominal `item` task, and a mechanically perfect
-    // LoRA was refused `image_lora.incompatible` for failing a curation rule
-    // about a lane the bench is not in. The mechanical checks — model,
-    // version, scale, bindings, locator — still all run.
-    const resolved = await resolveImageLoraForRender(
-      selection,
-      { model, versionId, execution: { kind: "generator_bench" } },
-      sink,
-    );
-    if (!resolved.ok) {
-      return await refuse(row, resolved.code, resolved.message, sink, { columns });
+  }, sink);
+  if (!prepared.ok) {
+    const { details, failure, planRefusal } = prepared;
+    if (failure.code === "image.endpoint_unavailable") {
+      return await refuse(
+        row,
+        imageGeneratorDiagnosticCode("model_missing"),
+        `no active image model matches ${model.slug}`,
+        sink,
+        { columns },
+      );
     }
-    intent = { ...intent, resolvedLora: resolved.binding };
+    return await refuse(
+      row,
+      details?.loraRefusal ?? planRefusal?.code ?? failure.code,
+      details?.error ?? planRefusal?.message ?? failure.message,
+      sink,
+      { columns },
+    );
   }
-
-  // 10. Plan, and refuse ANY planner refusal verbatim — the `image_profile.*`
-  // vocabulary belongs to the layer that refused.
-  const planned = planImageRender(intent, imageRenderRuntimeFacts(model));
-  if (!planned.ok) {
-    return await refuse(row, planned.refusal.code, planned.refusal.message, sink, { columns });
-  }
-  const plan = planned.plan;
+  const { plan } = prepared;
 
   // Every reference was marked `required`, so the planner refuses a drop
   // itself; this net catches only a planner whose drop vocabulary widened.
@@ -482,19 +481,7 @@ export async function prepareGeneratorRequest(
   // own builder rather than predicted here. It is both what the pre-spend gate
   // judges and what the record reports, so the two can never describe different
   // requests.
-  const preview = previewImageModelRequest({
-    model: sentModel,
-    prompt: finalPrompt,
-    referenceCount: plan.references.length,
-    controlReferences: plan.controlReferences.map((control) => ({
-      field: control.field,
-      arity: control.arity,
-      count: control.buffers.length,
-    })),
-    aspect: plannedShape.value,
-    controlInput: plan.controlInput,
-    policy: IMAGE_GENERATOR_RENDER_POLICY,
-  });
+  const preview = previewGeneratorProviderRequest(prepared, plannedShape.value);
   if (!preview) {
     return await refuse(
       row,
@@ -504,8 +491,7 @@ export async function prepareGeneratorRequest(
       { columns },
     );
   }
-  const sentRequest = preview.request;
-  const dimensionProblem = wiroInputProblem(sentModel, sentRequest);
+  const { request: sentRequest, dimensionProblem, violations } = preview;
   if (dimensionProblem) {
     return await refuse(row, imageGeneratorDiagnosticCode("provider_input_rejected"), dimensionProblem, sink, {
       columns,
@@ -529,12 +515,12 @@ export async function prepareGeneratorRequest(
       versionRequest,
       inputs,
       plan,
-      planReferences: references.list,
+      planReferences: prepared.intent.references,
       shape,
       plannedShape: recordedShape,
       sentRequest,
       finalPrompt,
-      policy: IMAGE_GENERATOR_RENDER_POLICY,
+      policy: plan.policy,
     }),
     ...(snapshot ? { capabilitySnapshot: snapshot } : {}),
   });
@@ -556,27 +542,20 @@ export async function prepareGeneratorRequest(
   // wrong. It catches what the raw-bag gate structurally cannot: a REQUIRED
   // field that is reserved to a normalized control and has no provider default,
   // which the bag may not fill and the render path did not.
-  const violations = providerInputViolations(sentModel, providerInputRequest(sentModel, sentRequest), [
-    ...plan.controlReferences.map((control) => control.field),
-    // Typed semantic-control fields share the dedicated fields' trust: a
-    // curated LoRA's probed weights field may carry its URI here, while the
-    // same shape arriving through the raw advanced bag stays refused.
-    ...plan.typedControlFields,
-  ]);
   if (violations.length > 0) {
     return await refuse(
       rowWithOutcome,
       imageGeneratorDiagnosticCode("provider_input_rejected"),
       `${sentModel.slug} would reject this request: ${violations.map((violation) => violation.detail).join("; ")}`,
       sink,
-      { columns: columnsWithPrompt, meta: { result: { spent: false, providerInputViolations: violations } } },
+      { columns: columnsWithPrompt, meta: { result: { spent: false, submission: "not_sent", providerInputViolations: violations } } },
     );
   }
 
   return {
     ok: true,
     row: rowWithOutcome,
-    request: { intent, imageCount, finalPrompt, plannedPrimaryCount: plan.references.length },
+    request: { prepared, imageCount },
     columns: columnsWithPrompt,
   };
 }

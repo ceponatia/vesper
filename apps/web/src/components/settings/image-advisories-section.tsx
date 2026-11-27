@@ -2,7 +2,7 @@
 
 import { imageAdvisoriesApi } from "@/lib/client/api/images";
 import { renderAdvisoryCodeCopy } from "@/components/images/advisory-copy";
-import { renderAdvisoryCodes, type RenderAdvisoryCode } from "@vesper/image-core";
+import { renderAdvisoryCodes, type RenderAdvisoryCode } from "@vesper/image-system";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";

@@ -1,4 +1,4 @@
-import type { ImageWorldFact } from "@vesper/image-core";
+import type { ImageWorldFact } from "@vesper/image-system/authoring";
 import { attributeRegistry } from "../attributes";
 import type { HairOcclusion } from "../items/hair-occlusion";
 import { VISUAL_STATE_PRESENTATION_HAIRSTYLE_KIND_ID } from "../visual-state";

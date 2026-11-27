@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { classifyImageFailureMessage, declaresNonAutomaticRetry, isBillingFailureMessage, providerWorkSpent } from "@vesper/image-core";
+import {
+  classifyImageFailureMessage,
+  declaresNonAutomaticRetry,
+  isBillingFailureMessage,
+  providerWorkSpent,
+} from "@vesper/image-system/server";
 import { civitaiAsyncFailure, civitaiGetRetryDelay, civitaiHttpFailure, civitaiPollDeadlineFailure, civitaiInsufficientBuzzFailure, civitaiOutputFailure, civitaiOutputUndeliveredFailure, civitaiSubmitUnconfirmedFailure, civitaiTransportFailure, civitaiReasonCodes, civitaiValidationDetails, civitaiValidationPaths } from "./civitai-errors";
 
 describe("Civitai error contract", () => {
@@ -119,6 +124,7 @@ describe("Civitai error contract", () => {
     const insufficient = civitaiInsufficientBuzzFailure();
     expect(insufficient).toMatchObject({ code: "civitai_async_insufficient_buzz", retry: "never" });
     expect(insufficient.message).toContain("Insufficient yellow Buzz");
+    expect(isBillingFailureMessage(insufficient.message)).toBe(true);
     expect(civitaiAsyncFailure("failed", ["expired"])).toMatchObject({
       code: "civitai_async_timeout", retry: "deliberate",
     });
@@ -348,7 +354,7 @@ describe("Civitai error contract", () => {
    * content rejection, both of which
    * `classifyImageFailureMessage`/`isBillingFailureMessage` check BEFORE the
    * retry-disposition marker this failure relies on
-   * (`packages/image-core/src/provider-interface/failures.ts`). The blob id
+   * (`packages/image-system/src/core/provider-interface/failures.ts`). The blob id
    * rides the structured `outputId` field, never the message text (review
    * P3-5): a provider-supplied id is untrusted, and embedding it in text a
    * keyword classifier scans would let an unlucky id reclassify this failure.

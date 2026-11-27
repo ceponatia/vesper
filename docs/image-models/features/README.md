@@ -1,10 +1,10 @@
 # Image model features
 
-Features are the semantic vocabulary used by `@vesper/image-models` adapters. They describe
+Features are the semantic vocabulary used by image model adapters. They describe
 **what a model family can express**, while the probed image-model record remains
 authoritative for **which provider input fields carry it**.
 
-Source: [`packages/image-models/src/features`](../../../packages/image-models/src/features).
+Source: [`packages/image-system/src/models/features`](../../../packages/image-system/src/models/features).
 The thirteen feature constructors under `src/features/` are documented below, one `##` section
 per module.
 
@@ -15,7 +15,7 @@ per module.
 - **Does not own:** which provider field carries a capability, or what a specific pinned
   version measured — that is the probed record and
   [the model pages](../models/README.md). Nor the final-wire invariants, which are
-  `@vesper/image-core`'s.
+  `@vesper/image-system`'s.
 
 ## Feature contract
 
@@ -61,7 +61,7 @@ reference image on a model that cannot generate from nothing, and rejects one ab
 normalized maximum; and `lora` rejects a LoRA-bearing request when the active model record
 carries no usable LoRA weights/scale pair — missing, or the two fields disagreeing on shape.
 
-These are model/request compatibility checks. They do not replace `@vesper/image-core`'s
+These are model/request compatibility checks. They do not replace `@vesper/image-system`'s
 final-wire invariants, which verify the payload that is actually going to the provider. Nor are
 they the first line: the Image Generator's own operation and capacity gates settle a missing or
 excess reference before the adapter is asked, so the reference validators are the family-level
@@ -82,11 +82,11 @@ name — and, when a length is curated for it, how long a prompt the model answe
 ([providers/registry.md](../../images/providers/registry.md) §Probe-owned columns). Older or
 unprobed rows can lack that binding even though the provider still accepts a prompt, and
 treating the missing record as proof that the model has no prompt would create false
-refusals. Prompt-length fitting remains `@vesper/image-core`'s responsibility.
+refusals. Prompt-length fitting remains `@vesper/image-system`'s responsibility.
 
 The prompt feature is provider-neutral and performs no rewriting, and no adapter in this
 package prepares prompt text: the Qwen family's numbered-reference wording is a prompt-program
-dialect in `@vesper/image-core`.
+dialect in `@vesper/image-system`.
 
 ## References
 
@@ -96,7 +96,7 @@ dialect in `@vesper/image-core`.
 **Semantic:** the model can accept several reference images in one render, so references may
 carry distinct roles such as character identity and scene/location guidance. The feature
 does not identify the provider field that carries references. Capacity is read through
-`@vesper/image-core`'s normalized `referenceCapacity(model)` helper, which reconciles the
+`@vesper/image-system`'s normalized `referenceCapacity(model)` helper, which reconciles the
 model row's edit ability, arity, and stored reference cap.
 
 **Binding:** true when the normalized reference capacity is greater than one. A model that
@@ -182,7 +182,7 @@ so the feature layer never needs to know whether a provider spells guidance `gui
   be asked to slow **down**, not merely to hurry. Both answers are real requests; absence of
   the control is the only way to say nothing. Composition is a statement about what the
   endpoint can express, never about what Vesper should ask for — the reviewed per-model
-  quality rulings live in `@vesper/image-core` and are stated on
+  quality rulings live in `@vesper/image-system` and are stated on
   [the model pages](../models/README.md).
 - **`negativePrompt`** — `negativePromptFeature()`. The model accepts a negative prompt **and
   actually acts on it**, so exclusions genuinely steer output. Bound when the active record
@@ -210,7 +210,7 @@ and `.loraScale`: **scalar**, where the active version's schema declares
 where it declares `lora_weights`/`lora_scales` as two singleton-capable lists (a FLUX.2
 klein `-base-lora` endpoint). Which shape a version uses is a probed fact, never an adapter
 choice — see [providers/loras.md](../../images/providers/loras.md) for how the probe tells
-the two apart and [`@vesper/image-core`'s capabilities module](../../../packages/image-core/src/capabilities/image-model-capabilities.ts)
+the two apart and [`@vesper/image-system`'s capabilities module](../../../packages/image-system/src/core/capabilities/image-model-capabilities.ts)
 for `resolveImageLoraBindingPair`, the one shared reading of a usable pair that this feature,
 the render-side control mapper, the final-wire invariant, and the library's mechanical
 compatibility check all consult — a version whose two fields disagree on shape is exactly as
@@ -227,7 +227,7 @@ refusal naming the specific problem — the missing side, or the shape mismatch 
 `lora_weights` beside a scalar `lora_scale`, say) — rather than one generic sentence, and
 says the active version should be re-probed or replaced with a model that exposes a matching
 pair. This is the cheap model/request compatibility check; it does not replace
-`@vesper/image-core`'s final-wire LoRA invariant, which verifies that the resolved LoRA
+`@vesper/image-system`'s final-wire LoRA invariant, which verifies that the resolved LoRA
 locator and scale actually reach the payload unchanged — as a scalar value for a scalar
 binding, or as the single element of a one-item list for an array one.
 
@@ -308,7 +308,7 @@ keeps them apart.
 
 ## FLUX.2 klein composition
 
-klein (`packages/image-models/src/families/flux/klein.ts`) registers three variant compositions from the
+klein (`packages/image-system/src/models/families/flux/klein.ts`) registers three variant compositions from the
 captured schemas recorded on each endpoint's model page ([FLUX.2 klein 4B](../models/flux-2-klein-4b.md),
 [4B Base](../models/flux-2-klein-4b-base.md), [4B Base LoRA](../models/flux-2-klein-4b-base-lora.md)) rather
 than one union: a distilled endpoint, a base endpoint, and a base-lora endpoint, each a genuinely different
@@ -348,7 +348,7 @@ whatever adapters the lookup can resolve for its slug.
 
 ## FLUX.1 Kontext composition
 
-The FLUX.1 Kontext family (`packages/image-models/src/families/flux/kontext.ts`) registers one endpoint,
+The FLUX.1 Kontext family (`packages/image-system/src/models/families/flux/kontext.ts`) registers one endpoint,
 the DEV tier, composed directly from its captured Input schema
 ([model page](../models/flux-kontext-dev.md)):
 
@@ -374,4 +374,4 @@ not a guarantee that the safety checker can be fully disabled. No adapter in thi
 for this endpoint. The Qwen and FLUX.2 klein compositions above are unchanged by this addition and compose
 neither `sourceImage` nor `steps`.
 
-[Back to `@vesper/image-models`](../README.md).
+[Back to image model adapters](../README.md).

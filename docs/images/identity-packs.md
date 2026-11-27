@@ -74,7 +74,7 @@ Automatic derivation is therefore the deterministic `heuristic_v1` crop for port
 `detector` by inference — and it **fails closed with `no_usable_face`** on any other shape rather than guessing a
 rectangle out of a group shot. Face-box expansion, lost-padding refusal and the multi-face `ambiguous_faces` refusal
 (never the biggest or most central face) are implemented and proven against injected test detectors. Every tunable
-number lives in `packages/image-core/src/identity/identity-pack-policy.ts` behind `derive_v1` (bump when crop **bytes** would change) and
+number lives in `packages/image-system/src/core/identity/identity-pack-policy.ts` behind `derive_v1` (bump when crop **bytes** would change) and
 `policy_v1` (bump when a **threshold** re-judges stored measurements), with golden fixtures pinning the geometry so "the
 crop moved" is always deliberate. The v1 values are conservative placeholders; blur and occlusion
 thresholds are `null` — defined, not armed.
@@ -234,8 +234,11 @@ identity-critical task) into at most 96 cells, resolves each through `ensureIden
 detector-method cells (no detector exists in v1). Execution is bounded (1–20 renders per click, single-flight per run;
 the daily budget + storage backpressure are charged inside the run lock for exactly the cells the pass picked, through
 a route-supplied guard, so a refused or empty pass is never billed); each cell re-verifies its pinned fixture, model
-version, pack revision and controls hash before rendering, refusing on drift; outputs land as the hidden kind
-`identity_trial_output` — in `HIDDEN_IMAGE_KINDS` beside the face crop, owner-viewable for review, deleted with the run
+version, pack revision, and compiled prompt and control fingerprints before rendering. The trial dispatches
+the checked payload on the [pinned image-system binding](providers/render-intents.md#the-workspace-split),
+with its ordered pack references and bounded prediction deadline. A stale fingerprint refuses before submission.
+A returned image with a conflicting provider version or transport-trimmed inputs stays available for audit
+and its cell is ineligible for comparison. Outputs land as the hidden kind `identity_trial_output` — in `HIDDEN_IMAGE_KINDS` beside the face crop, owner-viewable for review, deleted with the run
 and swept with the character. Review is blinded pairwise (left/right from sha256 parity of run + pair id, persisted on
 the grade row; grades stored unblinded), aggregated per profile/strategy pair, and closed by a recorded verdict with
 actor, reason and policy version. The harness measures packs through the same evaluation the lanes consume, and runs

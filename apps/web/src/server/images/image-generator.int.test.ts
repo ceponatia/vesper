@@ -1,28 +1,43 @@
+import fs from "node:fs/promises";
 import { afterAll, afterEach, beforeEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { resolveImageLoraArtifactLocator, type RenderAdvisory, type ResolvedImageAttempt } from "@vesper/image-core";
-import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
+import { resolveImageLoraArtifactLocator, type ResolvedImageAttempt } from "@vesper/image-system/server";
+import type { RenderAdvisory } from "@vesper/image-system";
+import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
 import { and, eq, inArray } from "drizzle-orm";
+import { POST as recoverOutputRoute } from "@/app/api/admin/self/image-generator/runs/[runId]/outputs/[index]/recover/route";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import {
   type ImageGeneratorControls,
   type ImageGeneratorCreateRunRequest,
   imageGeneratorDiagnosticCode,
+  type ImageGeneratorRun,
   type ImageGeneratorRunPurpose,
 } from "@/contracts/images/image-generator";
 import {
   imageGeneratorRunOutputImageIds,
+  imageGeneratorRunOutputs,
   imageGeneratorRunOutputsOf,
 } from "@/contracts/images/image-generator-outputs";
 import {
+  apiRequest,
+  bindAuthUser,
   endTestPool,
+  expectJson,
   probeIntegrationDb,
   purgeOwnerRows,
+  routeCtx,
   seedTestUser,
   testPngBuffer,
   testPngDataUrl,
+  withAuthUser,
   withTempDataRoot,
   type TempDataRoot,
 } from "@/server/test-support";
+
+const authState = vi.hoisted(() => ({
+  user: { id: "", email: "", name: "Generator recovery", role: "admin" as const },
+}));
+vi.mock("@/server/auth", async () => (await import("@/server/test-support")).routeAuthModule(authState));
 
 // The recovery suite's own fetch replacement (#682/#686) — every other export
 // of `../ai` stays real, exactly as `reference-view-recovery.int.test.ts`
@@ -34,7 +49,7 @@ vi.mock("../ai", async (importOriginal) => {
 
 import { CIVITAI_QWEN_IMAGE_21_VERSION_ID, disableSafetyChecker, recoverCivitaiOutput } from "../ai";
 import { db, imageGeneratorRuns, imageLoras, imageModels, images } from "../db";
-import { createImageAsset, imageMeta, saveImageBuffer, type ImageKind } from "./asset-storage";
+import { createImageAsset, imageMeta, readImageBytes, saveImageBuffer, type ImageKind } from "./asset-storage";
 import { recoverImageGeneratorOutput } from "./image-generator-recovery";
 import { setImageGeneratorRendererForTesting, type GeneratorRenderRequest } from "./image-generator-render";
 import { runImageGeneratorRun } from "./image-generator-run";
@@ -49,13 +64,12 @@ import {
   listImageGeneratorUploads,
   type ImageGeneratorRunRow,
 } from "./image-generator-store";
+import { imagesDirectoryPath } from "./paths";
 import { importAdminFilesImageReference, uploadImageGeneratorReference } from "./upload";
 
 /**
  * The Image Generator's server half end to end against DATABASE_URL and a
- * sandboxed DATA_ROOT. The renderer seam is always injected — Replicate is
- * never called —
- * so what is under test is the Generator's own machinery: the run lifecycle,
+ * sandboxed DATA_ROOT. The provider is replaced so the suite can exercise the run lifecycle,
  * every pre-spend refusal with its exact code, the provider-vs-storage failure
  * distinction, output cleanup, and owner scoping.
  *
@@ -143,8 +157,10 @@ let captured: GeneratorRenderRequest[] = [];
 beforeAll(async () => {
   if (!ready) return;
   temp = await withTempDataRoot("vesper-image-generator-int");
-  ownerId = (await seedTestUser("image-generator-int")).id;
-  otherOwnerId = (await seedTestUser("image-generator-int-b")).id;
+  const owner = await seedTestUser("image-generator-int", { role: "admin" });
+  ownerId = owner.id;
+  bindAuthUser(authState, owner);
+  otherOwnerId = (await seedTestUser("image-generator-int-b", { role: "admin" })).id;
 
   await db().delete(imageModels).where(inArray(imageModels.id, FIXTURE_MODEL_IDS));
   await db()
@@ -2028,7 +2044,7 @@ describe.skipIf(!ready)("image generator over the seeded FLUX.2 klein 4B rows", 
         {
           // A second row, carrying a trigger word the existing fixture leaves
           // empty, so the prompt-addition mechanism
-          // (`applyImageLoraPromptAdditions`, packages/image-core/src/loras/image-loras.ts)
+          // (`applyImageLoraPromptAdditions`, packages/image-system/src/core/loras/image-loras.ts)
           // has something to weave. A synthetic HTTPS locator like its sibling.
           id: KLEIN_LORA_TRIGGER_ID,
           label: "Klein Base LoRA Trigger Fixture",
@@ -2140,7 +2156,7 @@ describe.skipIf(!ready)("image generator over the seeded FLUX.2 klein 4B rows", 
     // The #563 join: this version declares `lora_weights`/`lora_scales` as
     // LISTS, so the pair resolves with `arity: "array"` and the mapper wraps
     // each resolved value in a singleton. The literal wire shape is proven in
-    // packages/image-replicate/src/lora-final-wire.test.ts; what this asserts is
+    // packages/image-system/src/server/providers/replicate/lora-final-wire.test.ts; what this asserts is
     // that the seeded row's stored bindings are enough to resolve the LoRA at
     // all, on the one klein endpoint that has them.
     stubVersionEchoingRenderer();
@@ -2302,10 +2318,10 @@ describe.skipIf(!ready)("image generator over the seeded FLUX.2 klein 4B rows", 
     // (stubbed) render seam would have been handed regardless of adapter, so
     // what this proves is that nothing in the Generator's own request
     // construction rewrites it. The klein adapter composes no `preparePrompt`
-    // (packages/image-models/src/families/flux/klein.ts), so nothing deeper
+    // (packages/image-system/src/models/families/flux/klein.ts), so nothing deeper
     // has a hook to rewrite it either; the literal wire-level guarantee —
     // that the fully compiled prompt reaches the provider unchanged — is
-    // proven end to end in packages/image-replicate/src/render.test.ts,
+    // proven end to end in packages/image-system/src/server/providers/replicate/render.test.ts,
     // which runs the real transport against a stubbed `fetch` rather than a
     // stubbed renderer.
     stubVersionEchoingRenderer();
@@ -2354,7 +2370,7 @@ describe.skipIf(!ready)("image generator over the seeded FLUX.2 klein 4B rows", 
     // seam is ever reached — stubbing the renderer only replaces the provider
     // call, not the compile step. `finalPrompt` is therefore the real output
     // of `applyImageLoraPromptAdditions`
-    // (packages/image-core/src/loras/image-loras.ts), the library's existing
+    // (packages/image-system/src/core/loras/image-loras.ts), the library's existing
     // prompt-addition mechanism, not something this test recomputes.
     stubVersionEchoingRenderer();
     const prompt = "A lighthouse keeper's cottage on a wind-scoured cliff.";
@@ -2493,7 +2509,7 @@ describe.skipIf(!ready)("image generator over the seeded FLUX.1 Kontext Dev row"
     expect(run?.requestedVersionId).toBe(KONTEXT_VERSION);
     expect(captured[0]?.intent.references.map((reference) => reference.role)).toEqual(["reference"]);
     // No adapter execution hint exists for this family
-    // (packages/image-models/src/families/flux/kontext.ts), so the bench's own
+    // (packages/image-system/src/models/families/flux/kontext.ts), so the bench's own
     // numbers govern untouched.
     expect(captured[0]?.intent.executionPolicy).toEqual({
       startupBudgetMs: 8 * 60_000,
@@ -2601,10 +2617,10 @@ describe.skipIf(!ready)("image generator over the seeded FLUX.1 Kontext Dev row"
     const row = await storedRow(id);
     expect(row?.status).toBe("failed");
     // NOT the strict final gate (`providerInputViolations`,
-    // packages/image-replicate/src/strict-request.ts), which never sees this
+    // packages/image-system/src/server/providers/replicate/strict-request.ts), which never sees this
     // value at all: the `steps` CONTROL binds `num_inference_steps` with the
     // same declared minimum, and `mapImageRenderControls`
-    // (packages/image-core/src/capabilities/image-control-mapping.ts) drops an
+    // (packages/image-system/src/core/capabilities/image-control-mapping.ts) drops an
     // out-of-range control as `invalid` before the payload is even built — its
     // own "drops an out-of-range value instead of clamping it" case pins
     // exactly this. `refusedDroppedControl` (image-generator-request.ts) turns
@@ -2756,7 +2772,7 @@ describe.skipIf(!ready)("image generator over the seeded FLUX.1 Kontext Dev row"
 
   it("refuses a curated LoRA selection before spend, on a version with no LoRA input at all", async () => {
     // The adapter composes no `loraFeature`
-    // (packages/image-models/src/families/flux/kontext.ts), so this version
+    // (packages/image-system/src/models/families/flux/kontext.ts), so this version
     // binds neither a weights nor a scale field. Which layer settles the
     // refusal — the mechanical LoRA evaluator's own `image_lora.*`
     // vocabulary, ahead of the render, or a later `image_generator.*` gate —
@@ -2894,7 +2910,7 @@ describe.skipIf(!ready)("image generator over the seeded Civitai Qwen Image 2.1 
           // Same lane, same scale band — curated for a slug this row never
           // names, so the mechanical `compatibleModelSlugs` gate
           // (`evaluateImageLoraForRender`,
-          // packages/image-core/src/loras/image-loras.ts) is the only thing
+          // packages/image-system/src/core/loras/image-loras.ts) is the only thing
           // the refusal case below can be testing.
           id: CIVITAI_QWEN21_LORA_INCOMPATIBLE_ID,
           label: "Civitai Qwen 2.1 Fixture LoRA (wrong model)",
@@ -2936,7 +2952,7 @@ describe.skipIf(!ready)("image generator over the seeded Civitai Qwen Image 2.1 
     expect(payload.status).toBe("succeeded");
 
     // The exact address `compileProfileRenderPlan`
-    // (packages/image-core/src/render-kernel/compile-profile-plan.ts) copies
+    // (packages/image-system/src/core/render-kernel/compile-profile-plan.ts) copies
     // verbatim into `controlInput.civitai_lora_version` — the field this row's
     // `advancedCapabilities.controls.loraWeights` binds
     // (drizzle/0151_civitai-qwen-image-2-1.sql) — is exactly what
@@ -2954,30 +2970,28 @@ describe.skipIf(!ready)("image generator over the seeded Civitai Qwen Image 2.1 
     });
     expect(captured[0]?.intent.references).toHaveLength(2);
     // Raw, unrewritten: this family composes no `preparePrompt`
-    // (packages/image-models/src/families/qwen/image-2-1.ts).
+    // (packages/image-system/src/models/families/qwen/image-2-1.ts).
     expect(captured[0]?.intent.prompt).toBe(prompt);
 
     const run = await getImageGeneratorRunDetail(id, ownerId, sink);
     expect(run?.failureCode).toBeNull();
-    // The persisted provenance names the LoRA and the reference count.
-    // `appliedControls`/`primaryInputs`, not `providerRequest`, are this
-    // case's provenance evidence: `providerRequest` runs through
-    // `sanitizedProviderRequest`'s generic object catch-all
-    // (`image-generator-provenance.test.ts`'s "existing catch-all,
-    // unregressed"), which — pre-existing and by design, not something this
-    // lane broke — collapses this lane's nested Civitai workflow envelope
-    // (`steps`, `loraAirResolution`) to `"[omitted]"` rather than reporting
-    // its fields.
     const effectiveRequest = imageMeta((await storedRow(id))?.meta)["effectiveRequest"] as
-      | { appliedControls?: Record<string, unknown>; primaryInputs?: unknown[] }
+      | { appliedControls?: Record<string, unknown>; primaryInputs?: unknown[]; providerRequest?: unknown }
       | undefined;
     expect(effectiveRequest?.appliedControls).toMatchObject({ lora: { id: CIVITAI_QWEN21_LORA_ID, scale: 0.8 } });
     expect(effectiveRequest?.primaryInputs).toHaveLength(2);
+    expect(effectiveRequest?.providerRequest).toMatchObject({
+      prompt, operation: "editImage", images: "[2 images]", currencies: ["yellow"], upgradeMode: "manual",
+    });
+    expect(effectiveRequest?.providerRequest).not.toHaveProperty("externalId");
+    // Keep the numeric model setting, not the private workflow's array of steps.
+    expect(effectiveRequest?.providerRequest).toHaveProperty("steps", 40);
+    expect(effectiveRequest?.providerRequest).not.toHaveProperty("loraAirResolution");
   });
 
   it("refuses a curated LoRA whose library row does not name this slug, before spend (#660)", async () => {
     // The mechanical `compatibleModelSlugs` gate (`evaluateImageLoraForRender`,
-    // packages/image-core/src/loras/image-loras.ts) runs before any render —
+    // packages/image-system/src/core/loras/image-loras.ts) runs before any render —
     // a mis-curated row must never reach the renderer under a record naming a
     // LoRA that was never sent.
     stubCivitaiQwen21Renderer();
@@ -3074,15 +3088,19 @@ function civitaiRecoveryAttempt(
  * every other Civitai pass in this suite does; `"undelivered"` fails the way
  * a real render that succeeded and was billed, but never delivered its
  * output, does (#682) — `attempt.undeliveredOutputId` is what the settle
- * loop's `!rendered.ok` branch now records onto `meta.outputs`.
+ * loop records onto `meta.outputs`. A `"refused"` pass returns without creating
+ * a provider prediction.
  */
-function stubCivitaiRecoveryRenderer(passes: readonly ("ok" | "undelivered")[]): void {
+function stubCivitaiRecoveryRenderer(passes: readonly ("ok" | "undelivered" | "refused")[]): void {
   let pass = 0;
   setImageGeneratorRendererForTesting(async (request) => {
     captured.push(request);
     const outcome = passes[pass] ?? "ok";
     pass += 1;
     const predictionId = `pred_generator_recovery_${String(pass)}`;
+    if (outcome === "refused") {
+      return { ok: false, error: "The first pass was refused before submission", submission: "not_sent" };
+    }
     if (outcome === "undelivered") {
       return {
         ok: false,
@@ -3109,19 +3127,24 @@ async function ownedGeneratorOutputRows(): Promise<{ id: string }[]> {
 }
 
 describe.skipIf(!ready)("recovering a paid Civitai bench output (#682/#686)", () => {
-  it("records a failed pass's undelivered output id, and keeps every other pass's null", async () => {
+  it("stores the failed pass's paid receipt privately and projects only its recovery offer", async () => {
     stubCivitaiRecoveryRenderer(["ok", "undelivered", "ok"]);
     const { id, sink } = await createRun({ modelId: CIVITAI_QWEN21_ID, controls: { imageCount: 3 } });
 
     const payload = await runImageGeneratorRun(id, ownerId, sink);
     expect(payload.status).toBe("succeeded");
 
+    const storedOutputs = imageGeneratorRunOutputs(imageMeta((await storedRow(id))?.meta).outputs);
+    expect(storedOutputs.map((output) => output.undeliveredOutputId)).toEqual([null, RECOVERY_BLOB_ID, null]);
     const run = await getImageGeneratorRunDetail(id, ownerId, sink);
-    const outputs = imageGeneratorRunOutputsOf({ result: run?.result ?? null });
-    expect(outputs.map((output) => output.undeliveredOutputId)).toEqual([null, RECOVERY_BLOB_ID, null]);
+    if (!run) throw new Error("The owner could not read the settled run");
+    const outputs = imageGeneratorRunOutputsOf(run);
+    expect(outputs.map((output) => output.recoverable)).toEqual([false, true, false]);
+    expect(outputs.map((output) => output.undeliveredOutputId)).toEqual([null, null, null]);
+    expect(JSON.stringify(run)).not.toContain(RECOVERY_BLOB_ID);
   });
 
-  it("recovers a failed one-image run's paid output with no new render, keeping the original failure", async () => {
+  it("retries a failed local save of a paid output without a new render, keeping the original failure", async () => {
     stubCivitaiRecoveryRenderer(["undelivered"]);
     const { id, sink } = await createRun({ modelId: CIVITAI_QWEN21_ID });
     const payload = await runImageGeneratorRun(id, ownerId, sink);
@@ -3132,29 +3155,64 @@ describe.skipIf(!ready)("recovering a paid Civitai bench output (#682/#686)", ()
     expect(before?.resultImageId).toBeNull();
     const originalFailureCode = before?.failureCode ?? null;
     expect(originalFailureCode).toBe(imageGeneratorDiagnosticCode("render_failed"));
+    const paidOutput = { workflowId: "pred_generator_recovery_1", blobId: RECOVERY_BLOB_ID };
+    expect(imageMeta(before?.meta).attempt).toMatchObject({
+      predictionId: paidOutput.workflowId,
+      undeliveredOutputId: paidOutput.blobId,
+    });
+    const recovery = () => recoverOutputRoute(
+      apiRequest(`/api/admin/self/image-generator/runs/${id}/outputs/1/recover`, { method: "POST" }),
+      routeCtx({ runId: id, index: "1" }),
+    );
+    const foreign = await withAuthUser(authState, { id: otherOwnerId }, recovery);
+    expect(foreign.status).toBe(404);
+    expect(mockRecoverCivitaiOutput).not.toHaveBeenCalled();
 
     mockRecoverCivitaiOutput.mockResolvedValue({ ok: true, image: await testPngBuffer(900, 1000) });
-    const result = await recoverImageGeneratorOutput({ runId: id, ownerId, index: 1 });
+    const blockedStorage = await withTempDataRoot("vesper-generator-recovery-write-failure");
+    try {
+      await fs.writeFile(imagesDirectoryPath(), "Blocks writes to the images directory");
+      expect(await expectJson<{ error: { code: string } }>(await recovery(), 409)).toMatchObject({
+        error: { code: "unavailable" },
+      });
+      expect(await ownedGeneratorOutputRows()).toHaveLength(0);
+      expect(await storedRow(id)).toEqual(before);
+    } finally {
+      await blockedStorage.cleanup();
+    }
+    const offer = await getImageGeneratorRunDetail(id, ownerId, sink);
+    expect(imageGeneratorRunOutputsOf({ result: offer?.result ?? null })[0]?.recoverable).toBe(true);
+    expect(offer?.attempt?.predictionId).toBe(paidOutput.workflowId);
+    expect(JSON.stringify(offer)).not.toContain(RECOVERY_BLOB_ID);
 
-    // The renderer seam (the provider) was never asked again — only the
-    // original failed pass reached it.
+    const result = await expectJson<{ run: ImageGeneratorRun }>(await recovery(), 200);
     expect(captured).toHaveLength(1);
-    expect(mockRecoverCivitaiOutput).toHaveBeenCalledTimes(1);
-    expect(result.status).toBe("recovered");
-    if (result.status !== "recovered") return;
+    expect(await expectJson<{ error: { code: string } }>(await recovery(), 409)).toMatchObject({
+      error: { code: "ineligible" },
+    });
+    expect(mockRecoverCivitaiOutput.mock.calls).toEqual([[paidOutput], [paidOutput]]);
     expect(result.run.status).toBe("succeeded");
     expect(result.run.failureCode).toBeNull();
-    expect(result.run.resultImageId).not.toBeNull();
-    const [recoveredOutput] = imageGeneratorRunOutputsOf({ result: result.run.result ?? null });
-    expect(recoveredOutput?.imageId).toBe(result.run.resultImageId);
+    const imageId = result.run.resultImageId;
+    if (imageId === null) throw new Error("The recovered run did not point to its saved image");
+    const [recoveredOutput] = imageGeneratorRunOutputsOf(result.run);
+    expect(recoveredOutput?.imageId).toBe(imageId);
     expect(recoveredOutput?.recoverable).toBe(false);
     expect(recoveredOutput?.recoveredAt).not.toBeNull();
+    expect(JSON.stringify(result.run)).not.toContain(RECOVERY_BLOB_ID);
+
+    const [asset] = await db().select().from(images).where(eq(images.id, imageId)).limit(1);
+    if (!asset) throw new Error("The recovered image row is missing");
+    expect(asset).toMatchObject({
+      ownerId, kind: "generator_output", status: "ready", meta: { width: 900, height: 1000 },
+    });
+    expect((await readImageBytes(asset))?.byteLength).toBeGreaterThan(0);
 
     const after = await storedRow(id);
     const recoveries = imageMeta(after?.meta).recoveries;
     expect(Array.isArray(recoveries)).toBe(true);
     expect(recoveries).toMatchObject([
-      { index: 1, previous: { status: "failed", failureCode: originalFailureCode } },
+      { index: 1, ...paidOutput, previous: { status: "failed", failureCode: originalFailureCode } },
     ]);
   });
 
@@ -3176,6 +3234,7 @@ describe.skipIf(!ready)("recovering a paid Civitai bench output (#682/#686)", ()
     // Unchanged: the run already had a first stored image through pass one,
     // so recovering pass two's output never touches the thumbnail pointer.
     expect(result.run.resultImageId).toBe(firstResultImageId);
+    expect(result.run.result).toMatchObject({ submission: "confirmed", predictionId: settled?.predictionId });
     const [outputOne, outputTwo, outputThree] = imageGeneratorRunOutputsOf({ result: result.run.result ?? null });
     expect(outputOne?.imageId).toBe(firstResultImageId);
     expect(outputTwo?.imageId).not.toBeNull();
@@ -3187,8 +3246,6 @@ describe.skipIf(!ready)("recovering a paid Civitai bench output (#682/#686)", ()
   // `resultImageId` naming the recovered pass while `predictionId` still
   // names the untouched first one — the same "two stories about one render"
   // split `settleGeneratorRender` itself avoids (`image-generator-settle.ts`).
-  // `attempt`/`result` are deliberately left as pass one's own record; the
-  // appended `meta.recoveries[]` entry is what names which pass was promoted.
   it("moves predictionId to the recovered pass's own workflow when every pass in a fan-out failed", async () => {
     stubCivitaiRecoveryRenderer(["undelivered", "undelivered"]);
     const { id, sink } = await createRun({ modelId: CIVITAI_QWEN21_ID, controls: { imageCount: 2 } });
@@ -3215,6 +3272,33 @@ describe.skipIf(!ready)("recovering a paid Civitai bench output (#682/#686)", ()
     // `attempt` is untouched: it is still pass one's own account, exactly as
     // the original settle wrote it, never reassigned to the recovered pass.
     expect(result.run.attempt?.predictionId).toBe("pred_generator_recovery_1");
+  });
+
+  it("promotes the recovered result after an earlier pass was refused before submission", async () => {
+    stubCivitaiRecoveryRenderer(["refused", "undelivered"]);
+    const { id, sink } = await createRun({ modelId: CIVITAI_QWEN21_ID, controls: { imageCount: 2 } });
+    expect((await runImageGeneratorRun(id, ownerId, sink)).status).toBe("failed");
+    const before = await storedRow(id);
+    const originalResult = imageMeta(before?.meta).result;
+    expect(originalResult).toMatchObject({ submission: "not_sent", spent: false, predictionId: null });
+
+    mockRecoverCivitaiOutput.mockResolvedValue({ ok: true, image: await testPngBuffer(600, 800) });
+    const result = await recoverImageGeneratorOutput({ runId: id, ownerId, index: 2 });
+
+    if (result.status !== "recovered") throw new Error("Expected the second pass to be recovered");
+    expect(result.run.status).toBe("succeeded");
+    expect(result.run.resultImageId).not.toBeNull();
+    expect(result.run.result).toMatchObject({
+      submission: "confirmed", spent: true, predictionId: "pred_generator_recovery_2",
+      outputDimensions: { width: 600, height: 800 },
+    });
+    const [first, second] = imageGeneratorRunOutputsOf(result.run);
+    expect(first).toMatchObject({ submission: "not_sent", imageId: null, failureCode: before?.failureCode });
+    expect(second).toMatchObject({ submission: "confirmed", imageId: result.run.resultImageId });
+    expect(imageMeta((await storedRow(id))?.meta).recoveries).toMatchObject([
+      { index: 2, previous: { failureCode: before?.failureCode, error: before?.error, result: originalResult } },
+    ]);
+    expect(captured).toHaveLength(2);
   });
 
   it("withdraws the offer on a permanent fetch failure, after which it answers expired with no further fetch", async () => {
@@ -3313,7 +3397,7 @@ describe.skipIf(!ready)("recovering a paid Civitai bench output (#682/#686)", ()
  * The synthetic bench profile is now the ONLY way Vesper's reviewed corrections
  * for a known model reach a Generator run: the slug-keyed rewrite of the model
  * row's `extraInput` that used to run at the transport boundary is gone
- * (`packages/image-core` `withReviewedProfileDefaults` replaces it, seeded into
+ * (`packages/image-system` `withReviewedProfileDefaults` replaces it, seeded into
  * `imageGeneratorProfile`).
  *
  * Two defects live here and nowhere else, because both functions are private to

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { diag, DiagnosticCollector } from "@/contracts/diagnostics";
 import {
@@ -10,12 +10,14 @@ import {
   type ImageIdentityPackTrialCreateRequest,
   type ImageIdentityPackTrialResult,
   imageIdentityPackTrialResultSchema,
-  perTrialGradeDimension,
-  REPLICATE_VERSION_UNDISCLOSED,
-  TRIAL_FALLBACK_PREDICTION_MS,
   type TrialPairGrades,
   trialPromptFixtureById,
-} from "@vesper/image-core";
+  perTrialGradeDimension,
+} from "@vesper/image-system/identity";
+import {
+  TRIAL_FALLBACK_PREDICTION_MS,
+} from "@vesper/image-system/server";
+import { REPLICATE_VERSION_UNDISCLOSED } from "@vesper/image-system/catalog";
 import {
   endTestPool,
   probeIntegrationDb,
@@ -25,6 +27,7 @@ import {
   withTempDataRoot,
   type TempDataRoot,
 } from "@/server/test-support";
+import { replicateClient } from "../ai";
 import {
   characters,
   db,
@@ -69,9 +72,8 @@ import {
 
 /**
  * The trial service end to end against DATABASE_URL and a sandboxed DATA_ROOT.
- * The renderer seam is
- * always injected — Replicate is never called — so what is under test is the
- * service's own machinery: plan resolution and per-cell refusal codes, bounded
+ * Mock render results and mock registry transport responses exercise the
+ * service's plan resolution, per-cell refusal codes, bounded
  * execution with settled-cell terminality, the derived-and-persisted blind
  * mapping, grade unblinding, verdict-driven completion, and the delete sweep.
  *
@@ -79,6 +81,11 @@ import {
  * `purgeOwnerRows` — so this suite plants its own by id, delete-first, exactly
  * like `model-profiles.int.test.ts`.
  */
+
+vi.mock("../ai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../ai")>();
+  return { ...actual, replicateClient: vi.fn(actual.replicateClient) };
+});
 
 const ready = await probeIntegrationDb("identity pack trial.int.test", "image_identity_pack_trial_runs");
 
@@ -213,14 +220,16 @@ beforeAll(async () => {
       forVariant: true,
       maxReferences: 4,
       probedVersionId: CONTROLS_MODEL_VERSION,
+      supportedAspects: ["1:1", "3:4"],
       advancedCapabilities: {
         controls: {
           negativePrompt: { field: "negative_prompt", type: "string" },
           guidance: { field: "guidance_scale", type: "number", minimum: 0, maximum: 20 },
+          seed: { field: "seed", type: "integer", minimum: 0, maximum: 100 },
         },
         // Deliberately NO `steps` binding: the profile below asks for steps, and
         // the drop it earns is the "nothing is silently ignored" proof.
-        knownInputFields: ["negative_prompt", "guidance_scale", "scheduler"],
+        knownInputFields: ["negative_prompt", "guidance_scale", "scheduler", "seed"],
       },
     },
     {
@@ -354,6 +363,7 @@ afterEach(() => {
   // One case's scripted renderer must never leak into the next: a case that
   // forgets to inject would otherwise silently call a previous case's fake.
   setTrialRendererForTesting(null);
+  vi.mocked(replicateClient).mockReset();
 });
 
 afterAll(async () => {
@@ -550,6 +560,14 @@ function capturingRenderer(predictionId?: string): { renderer: TrialCellRenderer
     },
     inputs,
   };
+}
+
+/** Keep the real image-system and reference preparation in the path. */
+function mockTrialTransport() {
+  const runModel = vi.fn<ReturnType<typeof replicateClient>["runRegistryImageModel"]>();
+  runModel.mockRejectedValue(new Error("unexpected trial provider submission"));
+  vi.mocked(replicateClient).mockReturnValue({ ...replicateClient(), runRegistryImageModel: runModel });
+  return runModel;
 }
 
 function sha256(text: string): string {
@@ -1484,8 +1502,7 @@ describe.skipIf(!ready)("trial execution", () => {
 
   it("refuses a cell whose resolved model/profile controls changed since planning", async () => {
     const runId = await createdRunId({ label: "controls drift run", strategies: ["canonical_only"] });
-    const { renderer, calls } = countingRenderer();
-    setTrialRendererForTesting(renderer);
+    const runModel = mockTrialTransport();
 
     // Change a hashed control field after planning: the execute-time re-check
     // recomputes the controls hash from the rows in force and must refuse.
@@ -1495,9 +1512,12 @@ describe.skipIf(!ready)("trial execution", () => {
       expect(result?.ok).toBe(true);
       if (!result?.ok) return;
       expect(result.executed.map((cell) => cell.status)).toEqual(["refused"]);
-      expect(calls()).toBe(0);
+      expect(runModel).not.toHaveBeenCalled();
       const [cell] = await cellRows(runId);
-      expect(cell?.resultJson).toMatchObject({ failureCode: "cell_conflict" });
+      expect(cell?.resultJson).toMatchObject({
+        failureCode: "cell_conflict",
+        failureMessage: "the resolved model/profile controls changed since planning",
+      });
     } finally {
       await db().update(imageModelProfiles).set({ timeoutMs: null }).where(eq(imageModelProfiles.id, TRIAL_PROFILE_ID));
     }
@@ -1505,14 +1525,11 @@ describe.skipIf(!ready)("trial execution", () => {
 
   it("fails a cell whose references were trimmed in transport, keeping the output for audit", async () => {
     const runId = await createdRunId({ label: "trimmed run", strategies: ["canonical_only"] });
-    // The seam replaces the real renderer, so the trim is reproduced the way
-    // the render path reports it: the warn diagnostic pushed into the sink the
-    // renderer receives (`image_model.references_trimmed`, replicate.ts).
-    setTrialRendererForTesting(async (input, sink) => {
+    const runModel = mockTrialTransport().mockImplementationOnce(async (model, request, sink) => {
       sink?.push(
         diag("warn", "image_model.references_trimmed", "dropped references that did not fit the inline byte budget", {
           path: "image_models",
-          context: { slug: input.model.slug, sent: 0, requested: input.references.length },
+          context: { slug: model.slug, sent: 0, requested: request.references?.length },
         }),
       );
       return { ok: true, image: await testPngBuffer(96, 128) };
@@ -1522,6 +1539,7 @@ describe.skipIf(!ready)("trial execution", () => {
     expect(result?.ok).toBe(true);
     if (!result?.ok) return;
     expect(result.executed.map((cell) => cell.status)).toEqual(["failed"]);
+    expect(runModel).toHaveBeenCalledTimes(1);
 
     const [cell] = await cellRows(runId);
     expect(cell?.status).toBe("failed");
@@ -1566,12 +1584,13 @@ describe.skipIf(!ready)("trial execution", () => {
     // let a provider-side re-point pass the execute-time re-check untouched —
     // the cell would claim evidence for a version that never ran.
     const runId = await createdRunId({ label: "version echo run", strategies: ["canonical_only"] });
-    setTrialRendererForTesting(async () => ({
+    const runModel = mockTrialTransport();
+    runModel.mockResolvedValueOnce({
       ok: true,
       image: await testPngBuffer(96, 128),
       predictionId: "pred-echo",
       executedVersionId: TRIAL_MODEL_VERSION,
-    }));
+    });
     const matched = await executeIdentityPackTrialCells({ runId, ownerId, chargeBudget: admitCharge });
     expect(matched?.ok).toBe(true);
     if (!matched?.ok) return;
@@ -1582,11 +1601,11 @@ describe.skipIf(!ready)("trial execution", () => {
     });
 
     const mismatchedRunId = await createdRunId({ label: "version mismatch run", strategies: ["canonical_only"] });
-    setTrialRendererForTesting(async () => ({
+    runModel.mockResolvedValueOnce({
       ok: true,
       image: await testPngBuffer(96, 128),
       executedVersionId: "trialversionsomethingels",
-    }));
+    });
     const mismatched = await executeIdentityPackTrialCells({
       runId: mismatchedRunId,
       ownerId,
@@ -1603,6 +1622,8 @@ describe.skipIf(!ready)("trial execution", () => {
     // Kept for audit, and unpairable: the image was paid for and an operator
     // investigating a re-pinned model needs to see it.
     expect(mismatchedCell?.outputImageId).not.toBeNull();
+    expect(runModel).toHaveBeenCalledTimes(2);
+    expect(runModel.mock.calls[1]?.[1].versionId).toBe(TRIAL_MODEL_VERSION);
     expect((await nextUnreviewedTrialPair(mismatchedRunId, ownerId))?.pair).toBeNull();
   });
 
@@ -1648,18 +1669,15 @@ describe.skipIf(!ready)("trial execution", () => {
 
   it("contains a thrown render inside its cell and continues the batch", async () => {
     const runId = await createdRunId({ label: "throwing run" });
-    let renders = 0;
-    setTrialRendererForTesting(async () => {
-      renders += 1;
-      if (renders === 1) throw new Error("socket hang up");
-      return { ok: true, image: await testPngBuffer(96, 128) };
-    });
+    const runModel = mockTrialTransport()
+      .mockRejectedValueOnce(new Error("socket hang up"))
+      .mockResolvedValueOnce({ ok: true, image: await testPngBuffer(96, 128) });
 
     const sink = new DiagnosticCollector();
-    const result = await executeIdentityPackTrialCells({ runId, ownerId, maxRenders: 5, chargeBudget: admitCharge, sink });
+    const budget = recordingCharge();
+    const result = await executeIdentityPackTrialCells({ runId, ownerId, maxRenders: 5, chargeBudget: budget.chargeBudget, sink });
     expect(result?.ok).toBe(true);
     if (!result?.ok) return;
-    // The throw cost its own cell, not the batch: the second cell still ran.
     expect(result.executed.map((cell) => cell.status)).toEqual(["failed", "rendered"]);
     expect(result.remainingPlanned).toBe(0);
     expect(sink.items.map((d) => d.code)).toContain("images.identity_pack.trial.cell_degraded");
@@ -1667,52 +1685,69 @@ describe.skipIf(!ready)("trial execution", () => {
     const cells = await cellRows(runId);
     expect(cells.map((cell) => cell.status)).toEqual(["failed", "rendered"]);
     expect(cells[0]?.resultJson).toMatchObject({ failureCode: "other", failureMessage: "socket hang up" });
-    // Nothing was stored before this throw, so the settle carries no output —
-    // the null arm of the stored-output holder.
     expect(cells[0]?.outputImageId).toBeNull();
-    // Settled means settled: a fresh pass finds nothing planned to re-render.
-    const again = await executeIdentityPackTrialCells({ runId, ownerId, chargeBudget: admitCharge });
-    expect(again?.ok).toBe(true);
-    if (!again?.ok) return;
-    expect(again.executed).toEqual([]);
+
+    const again = await executeIdentityPackTrialCells({ runId, ownerId, chargeBudget: budget.chargeBudget });
+    expect(again).toMatchObject({ ok: true, executed: [] });
+    expect(runModel).toHaveBeenCalledTimes(2);
+    expect(budget.charges).toEqual([2]);
   });
 
-  it("sends the profile's compiled controls to the provider seam and records exactly what it sent", async () => {
+  it("sends the trial's fingerprinted prompt and controls to the pinned model", async () => {
     const runId = await createdRunId({
       label: "profile controls run",
       profileIds: [CONTROLS_PROFILE_ID],
-      strategies: ["canonical_only"],
+      strategies: ["canonical_then_face_detail"],
     });
-    const { renderer, inputs } = capturingRenderer();
-    setTrialRendererForTesting(renderer);
+    const spec = await storedSpec(runId);
+    const runModel = mockTrialTransport().mockResolvedValueOnce({
+      ok: true, image: await testPngBuffer(96, 128), executedVersionId: CONTROLS_MODEL_VERSION,
+    });
 
     const result = await executeIdentityPackTrialCells({ runId, ownerId, chargeBudget: admitCharge });
-    expect(result?.ok).toBe(true);
-    if (!result?.ok) return;
-    expect(result.executed.map((cell) => cell.status)).toEqual(["rendered"]);
+    expect(result).toMatchObject({ ok: true, executed: [{ status: "rendered" }] });
+    expect(runModel).toHaveBeenCalledTimes(1);
 
-    // The controls reached the request under the PROVIDER's field names, mapped
-    // through the version's probed bindings — never a guessed key.
-    const captured = inputs[0];
-    expect(captured?.controlInput).toEqual({
+    const [model, sent] = runModel.mock.calls[0] ?? [];
+    if (!model || !sent) throw new Error("missing the trial provider request");
+    expect(model).toMatchObject({ id: CONTROLS_MODEL_ID, slug: spec.modelSlug });
+    expect(sent.prompt).toContain("Image 1: the canonical identity reference");
+    expect(sent.prompt).toContain("Image 2: a close facial-detail reference");
+    expect(sha256(sent.prompt)).toBe(spec.positivePromptHash);
+    expect(sent.controlInput).toEqual({
       negative_prompt: "blurry, watermark",
       guidance_scale: 6,
       scheduler: "KarrasDPM",
     });
-    expect(captured?.timeoutMs).toBe(90_000);
-    expect(captured?.versionId).toBe(CONTROLS_MODEL_VERSION);
+    expect(spec.negativePromptHash).toBe(sha256(String(sent.controlInput?.negative_prompt)));
+    expect(sent.timeoutMs).toBe(90_000);
+    expect(sent.versionId).toBe(CONTROLS_MODEL_VERSION);
+    expect(sent.versionId).toBe(spec.modelVersion);
+    expect(sent.aspect).toBe("3:4");
+    expect(sent.executionPolicy).toBeUndefined();
+    expect(spec.requestedSeed).toBeNull();
+    expect(spec.orderedReferenceRoles).toEqual(["canonical_identity", "face_detail"]);
+    expect(sent.references?.map(({ mediaType }) => mediaType)).toEqual(["image/webp", "image/webp"]);
 
-    // And the cell's own record matches, field for field. A hash over controls
-    // the render never sent would be provenance for a render nobody made.
-    const spec = await storedSpec(runId);
-    expect(spec.resolvedControls?.controlInput).toEqual(captured?.controlInput);
-    expect(spec.resolvedControls?.timeoutMs).toBe(90_000);
-    expect(spec.resolvedControls?.operation).toBe("edit");
-    // `steps` has no binding on this version, so it is DROPPED with a reason —
-    // not quietly omitted, and not guessed onto a plausible field name.
-    expect(spec.resolvedControls?.droppedControls).toEqual([{ control: "steps", reason: "no_binding" }]);
-    expect(Object.keys(captured?.controlInput ?? {})).not.toContain("num_inference_steps");
-    expect(spec.negativePromptHash).toBe(sha256("blurry, watermark"));
+    const pack = await ensureIdentityPack({ ownerId, characterId: spec.characterId, purpose: "admin_trial" });
+    if (pack.status !== "ready" || !pack.pack.source.imageId || !pack.pack.faceDetail.imageId) {
+      throw new Error("missing the trial's planned pack");
+    }
+    const expectedReferences = await Promise.all(
+      [pack.pack.source.imageId, pack.pack.faceDetail.imageId].map(async (imageId) => {
+        const [image] = await db().select().from(images).where(eq(images.id, imageId));
+        if (!image) throw new Error("missing the trial reference asset");
+        return fs.readFile(absoluteImagePath(image));
+      }),
+    );
+    expect(sent.references?.map(({ bytes }) => bufferDigest(bytes))).toEqual(expectedReferences.map(bufferDigest));
+
+    expect(spec.resolvedControls).toEqual({
+      controlInput: sent.controlInput,
+      timeoutMs: sent.timeoutMs,
+      operation: "edit",
+      droppedControls: [{ control: "steps", reason: "no_binding" }],
+    });
   });
 
   it("pins the provider version on the request and refuses when it moves between plan and execute", async () => {

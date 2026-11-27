@@ -37,6 +37,8 @@ See [Generating and reviewing control fixtures](generating-control-fixtures.md) 
 2. A background job starts the kind-specific runner.
 3. The runner re-validates the stored row. Lab evidence is refused before provider spend when required inputs, fixture provenance, subject bindings, capacity, or an exact model version cannot be established.
 4. The runner records the exact prompt and, for pinned kinds, the requested provider version before rendering.
+   Profiled experiments record the prompt and reference outcome from the same prepared image-system plan
+   they dispatch. The prepared plan carries any resolved seed and the bench execution budget.
 5. The result is saved as a hidden `lab_output` image and the experiment settles `succeeded` or `failed`.
 6. Experiment kinds with a defined visual question can receive a verdict and required note. Baselines intentionally have no verdict vocabulary.
 
@@ -44,18 +46,19 @@ The create form (`apps/web/src/components/settings/image-lab-experiment-form.tsx
 
 Generic owner-image pickers in the Lab — including fixture extraction sources, optional object references, and staged-location references — also offer **Choose from Files**. A Files choice is not stored in the experiment as a path or URL. `POST /api/admin/self/files/import-image` first copies the selected PNG/JPEG/WebP/AVIF into the ordinary owner image registry, preserving composition and recording Files provenance; the Lab receives only the resulting `imageId`. The original Files entry can then be renamed or deleted without changing the experiment or its historical inputs.
 
-All experiment kinds dispatch through `apps/web/src/server/images/image-lab-run.ts`. Shared contracts live in `packages/image-core/src/lab/image-lab.ts`; controlled recipe profiles live in `packages/image-core/src/lab/image-lab-recipes.ts`.
+All experiment kinds dispatch through `apps/web/src/server/images/image-lab-run.ts`. Shared contracts live in `packages/image-system/src/core/lab/image-lab.ts`; controlled recipe profiles live in `packages/image-system/src/core/lab/image-lab-recipes.ts`.
 
 ## Model/version behavior at a glance
 
 Models must be enabled for Image Lab. See [admin tool availability](../images/providers/registry.md#admin-tool-availability).
 
-For the model-selecting kinds the create form uses a registry-backed Model picker. `Default` keeps the experiment kind's normal model choice, registered pinnable rows can be selected directly, and `Other` accepts an alternate provider-path spelling. Rows that cannot supply an exact version pin are visible but disabled.
+For the model-selecting kinds the create form uses a registry-backed Model picker. `Default` keeps the experiment kind's normal model choice, registered pinnable rows can be selected directly, and `Other` accepts an alternate provider-path spelling. The picker offers endpoints compatible with the experiment. Settings shows the reason an endpoint is unavailable.
 
 The Model slot does **not** mean the same thing for every experiment kind:
 
 - `control_probe`, controlled experiments, `two_character_scene`, `finishing_pass`, and `staged_scene` resolve the selected/default registered model and require an exact provider version before spending.
-- `baseline_portrait` and `baseline_scene` show no picker at all: the Model slot is read-only copy stating that the model resolves from the active production profile when the run starts, and the form sends no model slug. The baseline runner records and executes that profile's model.
+- The portrait baseline's **Production baseline** choice uses the active variant profile. An explicit [portrait comparison](baseline-portrait.md#portrait-comparison) uses the selected endpoint with one accepted reference.
+- The scene baseline uses the conversation's production scene profile.
 - Production baselines do not pin a provider version, because their purpose is to reproduce production model/profile selection rather than controlled evidence against one frozen version.
 
 Baselines therefore do not serve as selected-model smoke tests; a selected-model smoke test is an [Image Generator](../image-generator/README.md) run.
@@ -71,7 +74,7 @@ The lab is a collection of specialized experiment instruments, not a general-pur
 - **No lab kind means "run this model with this prompt."** Every kind carries required evidence, stated on its own page's Required setup. A request with no evidence requirement is an [Image Generator](../image-generator/README.md) run.
 - **General controls and provider-specific inputs are not exposed in the form.** `ImageLabSettings` supports normalized render controls and a raw provider-shaped `controlInput` bag, but the experiment form offers no general editor for either layer; curated LoRA controls on finishing and staged experiments are the main exception. A model-specific input such as the Vesper SDXL renderer's `recipe` field can exist in the provider schema and still be unreachable from the lab UI. The Image Generator's capability-driven form is where bound controls and probed provider inputs are editable.
 - **Repeatability controls are limited.** The lab form has no seed control and no clone/rerun-with-one-change workflow. Even when a selected model exposes a seed input, an admin cannot hold that seed constant across a lab A/B comparison. Those affordances live on the Image Generator: an explicit seed control where the model binds one, and duplicate runs with recorded lineage.
-- **A staged prompt is fitted to the pinned endpoint's own prompt budget.** The compiled program is budgeted from the model's probed prompt binding (`imagePromptBudgetFromBinding`, `@vesper/image-core`) — the same budget a chat scene compiles under, not a bench-local ceiling. The fitter trims optional detail first and never the mandatory floor, and a program that cannot express a required fact refuses before spend rather than sending a prompt Vesper already knows is incomplete.
+- **A staged prompt is fitted to the pinned endpoint's own prompt budget.** The compiled program is budgeted from the model's probed prompt binding (`imagePromptBudgetFromBinding`, `@vesper/image-system`) — the same budget a chat scene compiles under, not a bench-local ceiling. The fitter trims optional detail first and never the mandatory floor, and a program that cannot express a required fact refuses before spend rather than sending a prompt Vesper already knows is incomplete.
 
 ## Failure records
 

@@ -18,6 +18,7 @@ import {
   recoverPaidOutput,
   type PaidOutputLaneShape,
 } from "./paid-output";
+import type { ShapedProviderOutput } from "./provider-output-shape";
 
 /**
  * **RECOVERING A PAID BENCH OUTPUT** — the image one Image Generator pass
@@ -164,7 +165,7 @@ async function recover(input: RecoverImageGeneratorOutputInput, sink: Diagnostic
     return { status: "unavailable" };
   }
 
-  return install(row, input, written.id, offer, sink);
+  return install(row, input, written.id, offer, recovered.shaped, sink);
 }
 
 /** What one install's re-check decided, before the copy is reconciled and the final answer is read back. */
@@ -183,6 +184,7 @@ async function install(
   input: RecoverImageGeneratorOutputInput,
   copyId: string,
   offer: { workflowId: string; blobId: string },
+  shaped: Pick<ShapedProviderOutput, "crop" | "returned">,
   sink: DiagnosticSink,
 ): Promise<ImageGeneratorRecoveryResult> {
   const now = new Date();
@@ -205,7 +207,11 @@ async function install(
     }
 
     const patchedOutputs = outputs.map((output, i) =>
-      i === position ? { ...output, imageId: copyId, failureCode: null, recoveredAt: now.toISOString() } : output);
+      i === position
+        ? { ...output, imageId: copyId, failureCode: null, submission: "confirmed" as const, recoveredAt: now.toISOString() }
+        : output);
+    const previousResult = imageMeta(locked.meta)["result"] ?? null;
+    const promotesResult = locked.resultImageId === null;
     const recoveries = [
       ...previousRecoveries(locked.meta),
       {
@@ -218,6 +224,7 @@ async function install(
           failureCode: locked.failureCode,
           error: locked.error,
           finishedAt: locked.finishedAt?.toISOString() ?? null,
+          ...(promotesResult ? { result: previousResult } : {}),
         },
       },
     ];
@@ -232,16 +239,27 @@ async function install(
     // about one render" split the ordinary settle avoids
     // (`image-generator-settle.ts`). `executedVersionId` is unchanged: every
     // pass of one fan-out runs the same compiled plan and the same version.
-    // `attempt`/`result` stay the ORIGINAL representative pass's record —
-    // the recovery entry just appended above is what names which pass this
-    // recovery actually promoted.
-    const columns: Partial<typeof imageGeneratorRuns.$inferInsert> = locked.resultImageId === null
+    // The original attempt stays in the run history. The result follows the
+    // recovered pass when it becomes the representative image.
+    const columns: Partial<typeof imageGeneratorRuns.$inferInsert> = promotesResult
       ? { resultImageId: copyId, status: "succeeded", failureCode: null, error: null, predictionId: offer.workflowId }
       : {};
+    const result = {
+      ...(locked.predictionId === offer.workflowId ? imageMeta(previousResult) : {}),
+      submission: "confirmed",
+      spent: true,
+      predictionId: offer.workflowId,
+      executedVersionId: locked.executedVersionId,
+      outputDimensions: shaped.returned,
+      postprocess: { cropTarget: shaped.crop?.targetRatio ?? null },
+    };
 
     await tx
       .update(imageGeneratorRuns)
-      .set({ ...columns, meta: generatorRunMeta(locked, { outputs: patchedOutputs, recoveries }) })
+      .set({
+        ...columns,
+        meta: generatorRunMeta(locked, { outputs: patchedOutputs, recoveries, ...(promotesResult ? { result } : {}) }),
+      })
       .where(eq(imageGeneratorRuns.id, locked.id));
 
     sink.push(

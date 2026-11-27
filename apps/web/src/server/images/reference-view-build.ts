@@ -25,13 +25,9 @@ import { standaloneCharacterReadToken } from "@/contracts/images/subject-digest"
 import { diag, DiagnosticCollector, teeSink, type DiagnosticSink } from "@/contracts/diagnostics";
 import { parseOr } from "@/lib/parse";
 import { log, logDiagnostics } from "@/server/log";
-import {
-  classifyImageFailureMessage,
-  IMAGE_TARGET_ASPECT,
-  type ImageLoraRenderBinding,
-  type ImageRenderReference,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
+import { classifyImageFailureMessage, type ImageLoraRenderBinding } from "@vesper/image-system/server";
+import { IMAGE_TARGET_ASPECT } from "@vesper/image-system/catalog";
+import type { ImageRenderReference, ResolvedImageProfile } from "@vesper/image-system";
 import { characters, db } from "../db";
 import {
   hasAnyImageProvider,
@@ -55,7 +51,7 @@ import {
 import { identityPackRenderReferences } from "./identity-pack-consume";
 import { resolveImageProfileForTask } from "./model-profiles";
 import { resolveIntimateRoute } from "./nsfw-lora";
-import { renderAttemptMeta, renderImageIntent } from "./render-intent";
+import { portraitWithoutProviderMeta, runPortraitEdit } from "./portrait-image-system";
 import { buildStandaloneSubjectCut, standaloneSubjectPromptCut, type StandaloneSubjectCut } from "./standalone-subject-visual";
 import { loadConsumableReferenceView, REFERENCE_VIEW_DROPPED_FOR_CAPACITY } from "./reference-view-consume";
 import {
@@ -735,29 +731,28 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
       },
     },
     failedPrecondition: precondition,
+    preconditionMeta: (asset) =>
+      portraitWithoutProviderMeta(asset.id, undefined, resolved, "refused", resolved?.profile.operation ?? "edit"),
     produce: async (asset) => {
       // Every no-answer above already failed the row, so a production render
       // reaches the provider only with a compiled program on a resolved model.
       if (resolved === null || compiled === null) return { ok: false, error: "no compiled prompt program for this view" };
-      const edit = await renderImageIntent(
+      const edit = await runPortraitEdit(
         {
+          runId: asset.id,
           profile: resolved,
           ...characterPromptTransport(compiled),
           // Exactly the list the prompt was compiled against: a body image the
           // resolved dialect cannot word was dropped before planning, and must
           // not reach the payload the prompt does not describe.
-          references: [...compiled.sentReferences],
+          references: compiled.sentReferences,
           target: { aspectRatio: IMAGE_TARGET_ASPECT },
           ...(bareRoute?.ok === true && bareRoute.binding !== null ? { resolvedLora: bareRoute.binding } : {}),
         },
         sink,
       );
-      if (!edit.ok || !edit.image) {
-        const error = edit.error ?? `${resolved.model.slug} returned no image`;
-        failure = error;
-        return { ok: false, error, ...renderAttemptMeta(edit.attempt, edit.advisories) };
-      }
-      return { ok: true, image: edit.image, ...renderAttemptMeta(edit.attempt, edit.advisories) };
+      if (!edit.ok) failure = edit.error;
+      return edit;
     },
     onThrown: ({ message }) => {
       failure = message;

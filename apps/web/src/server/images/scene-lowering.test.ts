@@ -3,12 +3,14 @@ import {
   imageModelProfileSchema,
   imageModelSchema,
   imageReferencePolicySchema,
+  type ImageRenderReference,
+  type ResolvedImageProfile,
+} from "@vesper/image-system";
+import {
   QWEN_2511_MULTI_REFERENCE_IDENTITY_LOCK,
   QWEN_2511_MULTI_REFERENCE_IDENTITY_LOCK_HAIR_CONCEALED,
   QWEN_2511_SINGLE_REFERENCE_IDENTITY_LOCK,
-  type ImageRenderReference,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
 import {
   emptyGarmentCueState,
   visualStateGarmentFixture,

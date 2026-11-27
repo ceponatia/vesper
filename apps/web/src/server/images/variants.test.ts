@@ -1,11 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  type ImageLoraRenderBinding,
-  imageModelProfileSchema,
-  imageModelSchema,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
-import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
+import type { ImageLoraRenderBinding } from "@vesper/image-system/server";
+import { imageModelProfileSchema, imageModelSchema, type ResolvedImageProfile } from "@vesper/image-system";
+import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import { INTIMATE_SCENE_LORA_ID, INTIMATE_SCENE_LORA_MODEL_SLUG } from "@/contracts/images/intimate-scene-lora";
 import { IMAGE_SUBJECT_INTIMATE_ANATOMY_CONCEPT } from "@/contracts/images/subject-reveal";
@@ -57,13 +53,13 @@ vi.mock("./assets", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./assets")>();
   return { ...actual, runImagePipeline: vi.fn() };
 });
-vi.mock("./render-intent", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./render-intent")>();
-  return { ...actual, renderImageIntent: vi.fn() };
+vi.mock("./portrait-image-system", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./portrait-image-system")>();
+  return { ...actual, runPortraitEdit: vi.fn() };
 });
 vi.mock("./models", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./models")>();
-  return { ...actual, loadImageModels: vi.fn() };
+  return { ...actual, loadImageModels: vi.fn(), renderWithModel: vi.fn() };
 });
 vi.mock("./image-loras", () => ({ resolveImageLoraForRender: vi.fn() }));
 vi.mock("@/server/log", () => ({
@@ -83,8 +79,8 @@ import {
 import { identityPackRenderReferences, type IdentityPackRenderReferencesResult } from "./identity-pack-consume";
 import { resolveImageLoraForRender } from "./image-loras";
 import { resolveImageProfileForTask } from "./model-profiles";
-import { loadImageModels } from "./models";
-import { renderImageIntent } from "./render-intent";
+import { loadImageModels, renderWithModel } from "./models";
+import { runPortraitEdit } from "./portrait-image-system";
 import {
   activeVariantProgram,
   generateVariant,
@@ -289,7 +285,7 @@ describe("the nsfw_test bench asks the seam for the anatomy it tests (#430)", ()
 // ---------------------------------------------------------------------------
 
 const mockPipeline = vi.mocked(runImagePipeline);
-const mockIntent = vi.mocked(renderImageIntent);
+const mockIntent = vi.mocked(runPortraitEdit);
 const mockPack = vi.mocked(identityPackRenderReferences);
 const mockModels = vi.mocked(loadImageModels);
 const mockResolveLora = vi.mocked(resolveImageLoraForRender);
@@ -441,6 +437,25 @@ describe("the nsfw_test bench's age gate, on every model", () => {
     expect(call.failedPrecondition).not.toBe(NSFW_TEST_AGE_REFUSAL);
     expect(call.asset.meta?.intimateRoute).toEqual(route);
     expect(sink.items.some((item) => item.code === VARIANT_NSFW_TEST_AGE_GATED)).toBe(false);
+  });
+
+  it("submits the paired model and completed LoRA binding through the image system", async () => {
+    const picked = resolvedImageProfileFixture({ slug: "wan-video/wan-2.7-image-pro", task: "variant", key: "variant-standard" });
+    const { runPortraitEdit: actualEdit } = await vi.importActual<typeof import("./portrait-image-system")>("./portrait-image-system");
+    mockIntent.mockImplementationOnce(actualEdit);
+    vi.mocked(renderWithModel).mockResolvedValueOnce({ ok: true, image: Buffer.from("rendered") });
+
+    const { call } = await bench(picked, "late_twenties");
+
+    expect(picked.model.id).not.toBe(INTIMATE_MODEL.id);
+    expect(mockResolveLora).toHaveBeenCalledTimes(1);
+    expect(renderWithModel).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(renderWithModel).mock.calls[0]?.[0]).toMatchObject({
+      model: { id: INTIMATE_MODEL.id },
+      prompt: call.asset.prompt,
+      targetRatio: 3 / 4,
+      controlInput: { lora_weights: expect.stringContaining("token=civitai-test-token-value"), lora_scale: NSFW_LORA_BINDING.scale },
+    });
   });
 
   it("never gates an ordinary variant kind, whatever the character's age", async () => {

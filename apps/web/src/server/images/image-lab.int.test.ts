@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import {
@@ -10,10 +10,9 @@ import {
   imageLabDiagnosticCode,
   type ImageLabInput,
   type ImageLabStaging,
-  registerImagePromptBinding,
-  REPLICATE_VERSION_UNDISCLOSED,
-} from "@vesper/image-core";
-import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
+} from "@vesper/image-system/lab";
+import { registerImagePromptBinding } from "@vesper/image-system/authoring";
+import { REPLICATE_VERSION_UNDISCLOSED, CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
 import { sceneStagingById, type SceneStaging } from "@/contracts/images/scene-staging";
 import type { CharacterProfile } from "@/contracts/world/profile";
 import {
@@ -36,6 +35,7 @@ import {
   withTempDataRoot,
   type TempDataRoot,
 } from "@/server/test-support";
+import { replicateClient } from "../ai";
 import {
   characterChats,
   characters,
@@ -47,9 +47,9 @@ import {
   images,
   jobs,
 } from "../db";
-import { createImageAsset, HIDDEN_IMAGE_KINDS, imageMeta, saveImageBuffer, type ImageKind } from "./asset-storage";
+import { createImageAsset, HIDDEN_IMAGE_KINDS, imageMeta, readImageBytes, saveImageBuffer, type ImageKind } from "./asset-storage";
 import { createImageLabExperiment } from "./image-lab-create";
-import { setImageLabRendererForTesting, type ImageLabRenderRequest } from "./image-lab-render";
+import { labRenderer, setImageLabRendererForTesting, type ImageLabRenderRequest } from "./image-lab-render";
 import { runImageLabExperiment } from "./image-lab-run";
 import { STAGED_AGE_REFUSAL, STAGED_PROGRAM_UNBOUND } from "./image-lab-staged";
 import {
@@ -74,11 +74,9 @@ import { qwenImageEdit2511NegativePack, qwenImageEdit2511PositivePack } from "./
 
 /**
  * The Advanced Image Lab's services end to end against DATABASE_URL and a
- * sandboxed DATA_ROOT. Both provider seams are always injected — Replicate is
- * never called —
- * so what is under test is the lab's own machinery: the experiment lifecycle,
- * every refusal the lane can settle on, and the fixture extraction
- * path including its decode gate.
+ * sandboxed DATA_ROOT with mocked provider responses. The suite exercises
+ * prepared render dispatch, experiment settlement and fixture extraction
+ * through the services.
  *
  * Every degradation case asserts BOTH halves docs/resilience.md demands: the
  * degraded OUTCOME (a settled row, an absent asset) and the exact diagnostic
@@ -94,6 +92,11 @@ import { qwenImageEdit2511NegativePack, qwenImageEdit2511PositivePack } from "./
  * the real image guard (whether an edge-only batch spends a budget unit is only
  * observable as a usage counter).
  */
+
+vi.mock("../ai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../ai")>();
+  return { ...actual, replicateClient: vi.fn(actual.replicateClient) };
+});
 
 const ready = await probeIntegrationDb("image lab.int.test", "image_lab_experiments");
 
@@ -167,6 +170,7 @@ beforeAll(async () => {
         canEdit: true,
         maxReferences: 4,
         probedVersionId: PINNED_VERSION,
+        advancedCapabilities: { controls: { seed: { field: "sample_seed", type: "integer", minimum: 10, maximum: 19 } } },
         // On the scene surface, so the scene profile planted below is OFFERED
         // (`imageProfileOffered` reads the legacy toggle) and the staged bench
         // binds on it.
@@ -360,6 +364,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   setImageLabRendererForTesting(null);
+  vi.mocked(replicateClient).mockReset();
   setImageLabPreprocessorForTesting(null);
   // Lane health is process-global and in memory by design, so a test that drove
   // the breaker must not leave a tripped lane shedding the next one's guard.
@@ -1385,6 +1390,99 @@ describe.skipIf(!ready)("image lab experiment runs", () => {
     expect(captured).toHaveLength(0);
   });
 
+  it("sends the prepared scene baseline recorded on the experiment", async () => {
+    const chatId = await seedOwnedChat();
+    await db().update(characterChats).set({ sceneModel: PINNED_SCENE_PROFILE_ID }).where(eq(characterChats.id, chatId));
+
+    const look = await createImageAsset({ ownerId, chatId, kind: "chat_look" });
+    const place = await createImageAsset({ ownerId, chatId, kind: "chat_place" });
+    await saveImageBuffer(look.id, await testPngBuffer(96, 128));
+    await saveImageBuffer(place.id, await testPngBuffer(128, 96));
+    const lookBytes = await readImageBytes(look);
+    const placeBytes = await readImageBytes(place);
+    if (!lookBytes || !placeBytes) throw new Error("baseline reference fixtures were not saved");
+
+    const instruction = "Two people talking outside a station.";
+    const created = await createImageLabExperiment({
+      ownerId,
+      request: { kind: "baseline_scene", chatId, instruction, inputs: [] },
+    });
+    if (!created.ok) throw new Error(`unexpected baseline create refusal: ${created.refusal.code}`);
+    const { id } = created.experiment;
+
+    const attempts = [
+      { predictionId: "bench-first", outcome: "aborted_before_start" as const, queuedMs: 480_000 },
+      { predictionId: "bench-second", outcome: "succeeded" as const, renderMs: 100 },
+    ];
+    const runModel = vi.fn<ReturnType<typeof replicateClient>["runRegistryImageModel"]>().mockResolvedValue({
+      ok: true,
+      image: await testPngBuffer(96, 128),
+      executedVersionId: "baseline-provider-version",
+      predictionId: "bench-second",
+      attempts,
+      sentReferenceCount: 2,
+    });
+    vi.mocked(replicateClient).mockReturnValue({ ...replicateClient(), runRegistryImageModel: runModel });
+    const dispatch = labRenderer();
+    setImageLabRendererForTesting(async (request, sink) => {
+      captured.push(request);
+      const row = await getImageLabExperimentDetail(id, ownerId);
+      if (request.mode !== "intent") throw new Error("baseline did not prepare a profiled render");
+      expect(row?.finalPrompt).toBe(request.prepared.plan.prompt);
+      // An accidental second preparation must draw a different seed.
+      const random = vi.spyOn(Math, "random").mockReturnValue(request.prepared.seed === 19 ? 0 : 0.999);
+      try {
+        return await dispatch(request, sink);
+      } finally {
+        random.mockRestore();
+      }
+    });
+
+    await db().update(imageModelProfiles).set({
+      promptStrategy: "multi_reference_compose",
+      controlDefaults: { seedPolicy: "random" },
+    }).where(eq(imageModelProfiles.id, PINNED_SCENE_PROFILE_ID));
+    try {
+      expect((await runImageLabExperiment(id, ownerId)).status).toBe("succeeded");
+      expect(runModel).toHaveBeenCalledTimes(1);
+      const request = captured[0];
+      if (request?.mode !== "intent") throw new Error("missing prepared baseline");
+      const [model, sent] = runModel.mock.calls[0] ?? [];
+      expect(model?.slug).toBe(PINNED_SLUG);
+      expect(sent?.prompt).toBe(request.prepared.plan.prompt);
+      expect(sent?.prompt).toContain("Image 2:");
+      expect(sent?.prompt).toContain(instruction);
+      const seed = request.prepared.seed;
+      if (seed === null) throw new Error("the baseline did not resolve the profile's seed");
+      expect(seed).toBeGreaterThanOrEqual(10);
+      expect(seed).toBeLessThanOrEqual(19);
+      expect(sent?.controlInput?.sample_seed).toBe(seed);
+      expect(sent?.versionId).toBeUndefined();
+      expect(sent?.executionPolicy).toEqual({ startupBudgetMs: 480_000, renderBudgetMs: 180_000, maxStartupRetries: 1 });
+      expect(sent?.references?.map(({ role }) => role)).toEqual(["identity", "location"]);
+      expect(sent?.references?.map(({ bytes }) => bytes)).toEqual([lookBytes, placeBytes]);
+
+      const experiment = await getImageLabExperimentDetail(id, ownerId);
+      expect(experiment).toMatchObject({
+        profileId: PINNED_SCENE_PROFILE_ID,
+        finalPrompt: sent?.prompt,
+        requestedVersionId: null,
+        executedVersionId: "baseline-provider-version",
+        predictionId: "bench-second",
+        outcome: { sentRoles: ["identity", "location"], dropped: [] },
+      });
+      const [row] = await db().select({ meta: imageLabExperiments.meta }).from(imageLabExperiments).where(eq(imageLabExperiments.id, id));
+      expect(row?.meta).toMatchObject({ providerAttempts: attempts });
+      expect((await runImageLabExperiment(id, ownerId)).skipped).toBe("succeeded");
+      expect(runModel).toHaveBeenCalledTimes(1);
+    } finally {
+      await db().update(imageModelProfiles).set({
+        promptStrategy: "instruction_edit",
+        controlDefaults: {},
+      }).where(eq(imageModelProfiles.id, PINNED_SCENE_PROFILE_ID));
+    }
+  });
+
   it("settles a profile baseline when its resolved model is disabled for Image Lab", async () => {
     stubSuccessfulRenderer();
     const [offered] = await loadImageModelProfilesForTask("variant");
@@ -1449,10 +1547,10 @@ describe.skipIf(!ready)("image lab controlled runs", () => {
     const request = captured[0];
     expect(request?.mode).toBe("intent");
     if (request?.mode === "intent") {
-      expect(request.intent.versionId).toBe(PINNED_VERSION);
-      expect(request.intent.profile.profile.key).toBe("controlled_portrait/pose");
-      expect(request.intent.profile.profile.id).toBe("image-lab/controlled_portrait/pose");
-      expect(request.intent.references).toHaveLength(2);
+      expect(request.prepared.intent.versionId).toBe(PINNED_VERSION);
+      expect(request.prepared.intent.profile.profile.key).toBe("controlled_portrait/pose");
+      expect(request.prepared.intent.profile.profile.id).toBe("image-lab/controlled_portrait/pose");
+      expect(request.prepared.intent.references).toHaveLength(2);
     }
 
     expect(experiment?.outcome).toEqual({
@@ -1606,14 +1704,14 @@ describe.skipIf(!ready)("image lab two-character scenes", () => {
     const request = captured[0];
     expect(request?.mode).toBe("intent");
     if (request?.mode === "intent") {
-      expect(request.intent.versionId).toBe(PINNED_VERSION);
-      expect(request.intent.profile.profile.key).toBe("two_character_scene/pose");
-      expect(request.intent.profile.profile.id).toBe("image-lab/two_character_scene/pose");
-      expect(request.intent.references).toHaveLength(3);
+      expect(request.prepared.intent.versionId).toBe(PINNED_VERSION);
+      expect(request.prepared.intent.profile.profile.key).toBe("two_character_scene/pose");
+      expect(request.prepared.intent.profile.profile.id).toBe("image-lab/two_character_scene/pose");
+      expect(request.prepared.intent.references).toHaveLength(3);
       // Both identities are REQUIRED, so neither can be trimmed away by a policy
       // that would still find an `identity` reference present.
-      expect(request.intent.references.filter((reference) => reference.role === "identity")).toHaveLength(2);
-      expect(request.intent.references.map((reference) => reference.subject)).toEqual([CAST_A, CAST_B, undefined]);
+      expect(request.prepared.intent.references.filter((reference) => reference.role === "identity")).toHaveLength(2);
+      expect(request.prepared.intent.references.map((reference) => reference.subject)).toEqual([CAST_A, CAST_B, undefined]);
     }
 
     expect(experiment?.outcome).toEqual({
@@ -1991,12 +2089,12 @@ describe.skipIf(!ready)("image lab staged scenes", () => {
     const request = captured[0];
     expect(request?.mode).toBe("intent");
     if (request?.mode === "intent") {
-      expect(request.intent.versionId).toBe(PINNED_VERSION);
-      expect(request.intent.profile.profile.key).toBe(`staged_scene/${STAGED_ID}`);
-      expect(request.intent.references.map((reference) => reference.role)).toEqual(["identity"]);
+      expect(request.prepared.intent.versionId).toBe(PINNED_VERSION);
+      expect(request.prepared.intent.profile.profile.key).toBe(`staged_scene/${STAGED_ID}`);
+      expect(request.prepared.intent.references.map((reference) => reference.role)).toEqual(["identity"]);
       // Required, because the likeness is what the whole render is an edit of.
-      expect(request.intent.references[0]?.required).toBe(true);
-      expect(request.intent.references[0]?.subject).toBeUndefined();
+      expect(request.prepared.intent.references[0]?.required).toBe(true);
+      expect(request.prepared.intent.references[0]?.subject).toBeUndefined();
     }
     expect(experiment?.outcome).toEqual({
       recipeKey: `staged_scene/${STAGED_ID}`,
@@ -2166,8 +2264,8 @@ describe.skipIf(!ready)("image lab staged scenes", () => {
     const request = captured[0];
     expect(request?.mode).toBe("intent");
     if (request?.mode === "intent") {
-      expect(request.intent.resolvedLora?.id).toBe(FIXTURE_SCENE_LORA_ID);
-      expect(request.intent.resolvedLora?.scale).toBe(FIXTURE_LORA_SCALE);
+      expect(request.prepared.intent.resolvedLora?.id).toBe(FIXTURE_SCENE_LORA_ID);
+      expect(request.prepared.intent.resolvedLora?.scale).toBe(FIXTURE_LORA_SCALE);
     }
   });
 
@@ -2363,8 +2461,8 @@ describe.skipIf(!ready)("image lab finishing passes", () => {
     const request = captured[0];
     expect(request?.mode).toBe("intent");
     if (request?.mode === "intent") {
-      expect(request.intent.versionId).toBe(PINNED_VERSION);
-      expect(request.intent.references.map((reference) => reference.role)).toEqual(["before", "identity"]);
+      expect(request.prepared.intent.versionId).toBe(PINNED_VERSION);
+      expect(request.prepared.intent.references.map((reference) => reference.role)).toEqual(["before", "identity"]);
     }
   });
 
@@ -2477,11 +2575,11 @@ describe.skipIf(!ready)("image lab finishing passes", () => {
     const request = captured[0];
     expect(request?.mode).toBe("intent");
     if (request?.mode === "intent") {
-      expect(request.intent.references.map((reference) => reference.role)).toEqual(["before"]);
-      expect(request.intent.versionId).toBe(PINNED_VERSION);
+      expect(request.prepared.intent.references.map((reference) => reference.role)).toEqual(["before"]);
+      expect(request.prepared.intent.versionId).toBe(PINNED_VERSION);
       // Pre-resolved by the shared recipe runner, exactly as on the identity arm.
-      expect(request.intent.resolvedLora?.id).toBe(FIXTURE_LORA_ID);
-      expect(request.intent.resolvedLora?.scale).toBe(FIXTURE_LORA_SCALE);
+      expect(request.prepared.intent.resolvedLora?.id).toBe(FIXTURE_LORA_ID);
+      expect(request.prepared.intent.resolvedLora?.scale).toBe(FIXTURE_LORA_SCALE);
     }
     expect(codes(sink)).not.toContain(imageLabDiagnosticCode("identity_unavailable"));
   });

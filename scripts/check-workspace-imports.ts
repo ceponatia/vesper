@@ -45,10 +45,8 @@ export interface WorkspacePolicy {
   readonly applicationWorkspaces: readonly string[];
   /**
    * Layer rank per workspace package. An import is legal only from a HIGHER
-   * rank to a LOWER one, so `image-core -> image-replicate` fails even though
-   * it would be acyclic. Packages that do not exist yet are listed on purpose:
-   * the rank is the architectural decision, and making it up at extraction time
-   * is how a boundary drifts.
+   * rank to a LOWER one. Equal ranks keep independently reusable domains
+   * from taking on each other's dependencies.
    */
   readonly layers: Readonly<Record<string, number>>;
   /** Rank of the application/root workspace — above every package. */
@@ -71,35 +69,20 @@ export const VESPER_WORKSPACE_POLICY: WorkspacePolicy = {
   applicationWorkspaces: ["@vesper/web"],
   layers: {
     "@vesper/contracts": 10,
-    // 20 three times, deliberately: the image engine, the simulation domain
-    // and the text-model adapters are PEERS. Equal rank means none may import
-    // another (the rule is strictly higher-to-lower), which is the
-    // architectural statement — a render must not reach into world state, the
-    // simulation must not learn what a provider can draw, and a description of
-    // how a text model is asked must not learn either. If any two ever need to
-    // meet, the application joins them; it is the only workspace above them.
-    "@vesper/image-core": 20,
+    // Image, simulation and text are independent domains above contracts.
+    "@vesper/image-system": 20,
     "@vesper/simulation-core": 20,
     "@vesper/text-models": 20,
-    // 30 three times, deliberately: the SD recipe/training layer, the Replicate
-    // transport and the model-family adapters are PEERS above image-core. Equal
-    // rank means none may import another — the adapters define how a family
-    // behaves, the SD package defines what a render should be, the transport
-    // executes predictions; the application is where an SD recipe becomes a
-    // Replicate call and where an adapter's dialect reaches the render kernel.
+    // SD recipes use the browser-safe image contracts.
     "@vesper/image-sd": 30,
-    "@vesper/image-replicate": 30,
-    "@vesper/image-models": 30,
   },
   applicationLayer: 100,
   runtimes: {
     "@vesper/contracts": "universal",
-    "@vesper/image-core": "universal",
     "@vesper/simulation-core": "universal",
     "@vesper/text-models": "universal",
     "@vesper/image-sd": "universal",
-    "@vesper/image-models": "universal",
-    "@vesper/image-replicate": "server",
+    "@vesper/image-system": "universal",
   },
   serverOnlyModules: ["next", "sharp", "pg", "drizzle-orm", "better-auth", "replicate", "server-only"],
   singleRuntimeGlobals: ["process", "Buffer", "require", "__dirname", "__filename", "document", "window", "localStorage", "navigator"],
@@ -145,6 +128,8 @@ export interface PackageExport {
   readonly subpath: string;
   /** Package-relative target, exactly as the manifest spells it. */
   readonly target: string;
+  /** Conditional export explicitly unavailable to a browser resolver. */
+  readonly browserBlocked?: true;
 }
 
 /** An `exports` entry that cannot be honoured as public API, and why. */
@@ -169,6 +154,7 @@ interface Workspace {
   readonly dir: string;
   readonly manifest: Manifest;
   readonly isRoot: boolean;
+  readonly excluded: boolean;
 }
 
 type FileRole = "runtime" | "test" | "tooling";
@@ -346,7 +332,10 @@ function readExports(exportsField: unknown): { entries: PackageExport[]; defects
       continue;
     }
 
-    entries.push({ key, subpath: key === "." ? "" : key.slice(1), target });
+    entries.push({
+      key, subpath: key === "." ? "" : key.slice(1), target,
+      ...(asRecord(value).browser === null ? { browserBlocked: true as const } : {}),
+    });
   }
 
   return { entries, defects };
@@ -428,14 +417,21 @@ function expandWorkspacePattern(repoRoot: string, pattern: string): string[] {
 }
 
 function loadWorkspaces(repoRoot: string): Workspace[] {
+  const patterns = readWorkspacePatterns(repoRoot);
+  const excludedDirs = new Set(patterns.filter((pattern) => pattern.startsWith("!"))
+    .flatMap((pattern) => expandWorkspacePattern(repoRoot, pattern.slice(1)))
+    .map((directory) => realpathSync(directory)));
   const byDir = new Map<string, Workspace>();
-  for (const pattern of readWorkspacePatterns(repoRoot)) {
+  for (const pattern of patterns) {
+    if (pattern.startsWith("!")) continue;
     for (const directory of expandWorkspacePattern(repoRoot, pattern)) {
       const dir = realpathSync(directory);
       if (byDir.has(dir)) continue;
       const manifest = readManifest(dir);
       if (manifest === null) continue;
-      byDir.set(dir, { dir, manifest, isRoot: dir === repoRoot });
+      // Keep excluded directories as filesystem boundaries so their source
+      // is neither attributed to the root nor reachable by a relative import.
+      byDir.set(dir, { dir, manifest, isRoot: dir === repoRoot, excluded: excludedDirs.has(dir) });
     }
   }
   // Deepest first, so "the workspace owning this file" is a first match.
@@ -470,7 +466,8 @@ export function listWorkspacePackages(
   policy: WorkspacePolicy = VESPER_WORKSPACE_POLICY,
 ): WorkspacePackage[] {
   return loadWorkspaces(realpathSync(repoRoot))
-    .filter((workspace) => !isApplicationWorkspace(workspace, policy) && workspace.manifest.name.startsWith(`${policy.scope}/`))
+    .filter((workspace) => !workspace.excluded && !isApplicationWorkspace(workspace, policy) &&
+      workspace.manifest.name.startsWith(`${policy.scope}/`))
     .map((workspace) => ({
       name: workspace.manifest.name,
       dir: workspace.dir,
@@ -754,7 +751,8 @@ export function checkWorkspaceImports(
 ): BoundaryViolation[] {
   const repoRoot = realpathSync(repoRootInput);
   const workspaces = loadWorkspaces(repoRoot);
-  const byName = new Map(workspaces.filter((workspace) => workspace.manifest.name !== "").map((w) => [w.manifest.name, w]));
+  const activeWorkspaces = workspaces.filter((workspace) => !workspace.excluded);
+  const byName = new Map(activeWorkspaces.filter((workspace) => workspace.manifest.name !== "").map((w) => [w.manifest.name, w]));
   const violations: BoundaryViolation[] = [];
   const edges: PackageEdge[] = [];
 
@@ -776,8 +774,18 @@ export function checkWorkspaceImports(
     return rank ?? null;
   };
 
-  for (const workspace of workspaces) {
+  for (const workspace of activeWorkspaces) {
     const name = workspace.manifest.name;
+    const packageRuntime = isApplication(workspace) ? "server" : (policy.runtimes[name] ?? "server");
+    const browserBlockedFiles = workspace.manifest.exports
+      .filter((entry) => entry.browserBlocked)
+      .map((entry) => canonicalize(join(workspace.dir, entry.target)));
+    const serverDirectory = canonicalize(join(workspace.dir, "src", "server"));
+    const hasServerDirectory = browserBlockedFiles.some((file) => contains(serverDirectory, file));
+    const isServerSource = (file: string): boolean =>
+      (hasServerDirectory && contains(serverDirectory, file)) ||
+      browserBlockedFiles.some((entry) => entry === file || entry.replace(/\.[cm]?tsx?$/, "") ===
+        file.replace(/\.[cm]?[jt]sx?$/, ""));
 
     // A package that no layer policy mentions has no defined position in the
     // graph, so no import of it can be judged. Deciding its rank is the point.
@@ -806,6 +814,10 @@ export function checkWorkspaceImports(
       const audited = new Set<string>();
       for (const entry of workspace.manifest.exports) {
         const entryFile = join(workspace.dir, entry.target);
+        if (packageRuntime === "universal" && !entry.browserBlocked && isServerSource(canonicalize(entryFile))) {
+          report(manifestFile, 1, "universal-runtime-dependency", entry.key,
+            "An export backed by server-only source must be blocked by the browser condition.");
+        }
         if (!isExistingFile(entryFile)) {
           // A stale exports map is a broken package, and waiting for the
           // resolution smoke check to load it means the manifest is the last
@@ -838,13 +850,16 @@ export function checkWorkspaceImports(
 
     for (const [dependency] of [...workspace.manifest.dependencies, ...workspace.manifest.devDependencies]) {
       if (dependency.startsWith(`${policy.scope}/`)) {
+        if (!byName.has(dependency)) {
+          report(join(workspace.dir, "package.json"), 1, "unknown-workspace-package", dependency,
+            `No workspace publishes ${dependency}.`);
+        }
         edges.push({ from: name, to: dependency, file: join(workspace.dir, "package.json"), line: 1 });
       }
     }
 
-    const runtime = isApplication(workspace) ? "server" : (policy.runtimes[name] ?? "server");
-
     for (const file of collectSourceFiles(workspace, workspaces)) {
+      const runtime = isServerSource(canonicalize(file)) ? "server" : packageRuntime;
       const role = classifyFile(workspace, file);
       const source = readFileSync(file, "utf8");
       const refs = collectImports(file, source);
@@ -920,6 +935,9 @@ export function checkWorkspaceImports(
               specifier,
               `"${specifier}" resolves to nothing. If the target moved to another workspace, import it by package name (or, for the application, through its alias) rather than repairing the path.`,
             );
+          } else if (runtime === "universal" && role === "runtime" && !ref.typeOnly && isServerSource(target)) {
+            report(file, ref.line, "universal-runtime-dependency", specifier,
+              "A browser-safe module may not load an entry excluded by the browser export condition.");
           }
           continue;
         }
@@ -991,6 +1009,10 @@ export function checkWorkspaceImports(
               );
             }
             continue;
+          }
+          if (runtime === "universal" && role === "runtime" && !ref.typeOnly && entry.browserBlocked) {
+            report(file, ref.line, "universal-runtime-dependency", specifier,
+              "A browser-safe module may not load an entry excluded by the browser export condition.");
           }
           const targetRank = policy.layers[packageName];
           const sourceRank = rankOf(workspace);

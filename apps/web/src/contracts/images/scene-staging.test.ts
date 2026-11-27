@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { findSceneStagingSurfaceDigestMismatches } from "@vesper/image-core";
+import { findSceneStagingSurfaceDigestMismatches } from "@vesper/image-system/authoring";
 import { describe, expect, it } from "vitest";
 import { FULLY_COVERED } from "../items/visibility";
 import {
@@ -326,7 +326,7 @@ describe("contact as staging evidence", () => {
  * So a wording edit that leaves the revision alone is not a small thing: the name silently
  * comes to mean different bytes, and every measurement filed under it becomes a claim about a
  * sentence that no longer exists. The digest is what makes that loud — the hash is handed in
- * from here because `@vesper/image-core` is browser-portable and may not evaluate
+ * from here because `@vesper/image-system` is browser-portable and may not evaluate
  * `node:crypto`, and this is where the rule is executed rather than described: SHA-256 over
  * the UTF-8 bytes of the template, `{name}` intact, and nothing else.
  */

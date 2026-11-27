@@ -1,15 +1,10 @@
 import { and, desc, eq } from "drizzle-orm";
-import {
-  IMAGE_TARGET_ASPECT,
-  type ImageProfileTask,
-  type ImageRenderIntent,
-  type ImageRenderReference,
-  planImageRender,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
+import { IMAGE_TARGET_ASPECT } from "@vesper/image-system/catalog";
+import type { ImageProfileTask, ImageRenderReference, ResolvedImageProfile } from "@vesper/image-system";
+import type { ImageRenderIntent } from "@vesper/image-system/server";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { characterChats, characters, db, imageLabExperiments, images } from "../db";
-import { resolveImageProfileForTask } from "./model-profiles";
+import { previewLabImage } from "./evaluation-image-system";
 import {
   labFailure,
   labRenderer,
@@ -18,13 +13,17 @@ import {
   settleFailed,
   storeLabRender,
 } from "./image-lab-render";
-import { benchExecutionPolicy, imageRenderRuntimeFacts } from "./model-adapters";
+import { benchExecutionPolicy } from "./model-adapters";
 import {
   type ImageLabExperimentRow,
   type ImageLabRunPayload,
   LAB_PROFILE_UNAVAILABLE,
   primaryChatCharacterId,
+  ownedExperiment,
 } from "./image-lab-store";
+import { benchWorkflowProblem, loadImageCatalog } from "./image-model-catalog";
+import { cleanImportedLabWiroTask, labComparisonProfile, labComparisonSlug, recordLabWiroTask } from "./image-lab-wiro";
+import { resolveImageProfileForTask } from "./model-profiles";
 
 /**
  * The two baseline lanes — the ones that deliberately run the production lane's
@@ -39,7 +38,7 @@ import {
  *
  * Settings parity is achieved by construction rather than by copying numbers:
  * the same `resolveImageProfileForTask` call the lane makes, the same reference
- * choice, and the same `renderImageIntent` entry point — which is where the
+ * choice, and the shared planner and transport — where the
  * profile's controls, prompt strategy, negative, aspect negotiation and
  * provider overrides are all compiled. Anything the lane sends, this sends,
  * because it is the same code compiling the same profile.
@@ -62,7 +61,8 @@ export async function runBaseline(
   task: Extract<ImageProfileTask, "variant" | "scene">,
   sink?: DiagnosticSink,
 ): Promise<ImageLabRunPayload> {
-  const resolvedSubject = await resolveBaselineSubject(row, task, sink);
+  const comparison = task === "variant" ? labComparisonSlug(row) : null;
+  const resolvedSubject = await resolveBaselineSubject(row, task, comparison, sink);
   if (!resolvedSubject.ok) return await settleFailed(row, resolvedSubject.code, resolvedSubject.message, sink);
 
   const subject = resolvedSubject.subject;
@@ -81,7 +81,8 @@ export async function runBaseline(
     profile: resolved,
     prompt: row.instruction,
     references: subject.references,
-    target: { aspectRatio: IMAGE_TARGET_ASPECT },
+    target: { aspectRatio: comparison ? null : IMAGE_TARGET_ASPECT },
+    ...(comparison ? { policy: { references: "require_all" as const, providerInputs: "strict" as const } } : {}),
     // A baseline reproduces the lane's CONFIGURATION — its profile, model,
     // prompt strategy and controls — not the lane's patience. This is still an
     // admin-triggered bench render nobody is waiting on a chat for, and a
@@ -89,43 +90,43 @@ export async function runBaseline(
     // that says nothing about the configuration under test.
     executionPolicy: benchExecutionPolicy(resolved.model),
   };
-  // Planned first purely to CAPTURE the compiled prompt: `renderImageIntent`
-  // does not report it, and a baseline whose recorded text is the admin's raw
-  // instruction would claim parity it cannot show. The render's own plan is NOT
-  // byte-identical to this one: `renderImageIntent` may resolve a drawn seed
-  // into the plan it executes (a `random` seed policy). Everything this
-  // baseline STORES from the plan — `finalPrompt`, the `planOutcome` reference
-  // record — is seed-independent, which is what keeps the capture honest.
-  const planned = planImageRender(intent, imageRenderRuntimeFacts(resolved.model));
-  if (!planned.ok) return await settleFailed(row, LAB_PROFILE_UNAVAILABLE, planned.refusal.message, sink);
-
-  const finalPrompt = planned.plan.prompt;
   const columns = {
-    profileId: resolved.profile.id,
-    // The resolved model, overwriting whatever slug the request carried: a
-    // baseline runs what the LANE runs, and recording the request's guess would
-    // describe a render that did not happen.
+    profileId: comparison ? null : resolved.profile.id,
     modelSlug: resolved.model.slug,
-    // Deliberately no `requestedVersionId`: `renderImageIntent` pins nothing,
-    // because production does not, and a baseline that pinned would stop being
-    // a baseline. What actually ran arrives as the provider's own echo.
-    finalPrompt,
   };
+  // A baseline uses the lane's endpoint without adding a separate version pin.
+  const prepared = await previewLabImage(row.id, intent, sink);
+  if (!prepared.ok) {
+    if (prepared.render) return await storeLabRender(row, prepared.render, { finalPrompt: row.instruction, columns, sink });
+    return await settleFailed(row, LAB_PROFILE_UNAVAILABLE, (prepared.planRefusal ?? prepared.failure).message, sink);
+  }
+
+  const finalPrompt = prepared.plan.prompt;
+  const columnsWithPrompt = { ...columns, finalPrompt };
   await db()
     .update(imageLabExperiments)
-    .set(columns)
+    .set(columnsWithPrompt)
     .where(and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId)));
 
-  const rendered = await labRenderer()({ mode: "intent", intent }, sink);
-  return await storeLabRender(row, rendered, {
+  const rendered = await labRenderer()({
+    mode: "intent",
+    prepared,
+    ...(comparison ? { recordWiroTask: (token) => recordLabWiroTask(row, token) } : {}),
+  }, sink);
+  const result = await storeLabRender(row, rendered, {
     finalPrompt,
     sourceImageId: subject.references[0]?.sourceImageId,
-    columns,
+    columns: columnsWithPrompt,
     sink,
     // Recorded for baselines too — no recipe key, but the same "what was sent,
     // what was dropped" honesty, so the two arms of a comparison read alike.
-    outcome: planOutcome(planned.plan),
+    outcome: planOutcome(prepared.plan),
   });
+  if (comparison && result.status === "succeeded") {
+    const settled = await ownedExperiment(row.id, row.ownerId);
+    if (settled) await cleanImportedLabWiroTask(settled);
+  }
+  return result;
 }
 
 interface BaselineSubject {
@@ -146,6 +147,7 @@ type BaselineSubjectResult = { ok: true; subject: BaselineSubject } | { ok: fals
 async function resolveBaselineSubject(
   row: ImageLabExperimentRow,
   task: Extract<ImageProfileTask, "variant" | "scene">,
+  comparison: string | null,
   sink?: DiagnosticSink,
 ): Promise<BaselineSubjectResult> {
   const references = task === "scene" ? await sceneBaselineReferences(row) : await portraitBaselineReferences(row);
@@ -155,6 +157,14 @@ async function resolveBaselineSubject(
       code: labFailure("input_missing"),
       message: "the lane's reference anchor could not be read for this subject",
     };
+  }
+
+  if (comparison) {
+    const model = (await loadImageCatalog(sink)).find(({ slug }) => slug === comparison);
+    if (!model) return { ok: false, code: LAB_PROFILE_UNAVAILABLE, message: "The comparison model is missing" };
+    const problem = benchWorkflowProblem(model, "labComparison");
+    if (problem) return { ok: false, code: LAB_PROFILE_UNAVAILABLE, message: problem };
+    return { ok: true, subject: { profile: { model, profile: labComparisonProfile(model.id) }, references } };
   }
 
   const stored = task === "scene" ? await chatSceneSelection(row.chatId) : null;

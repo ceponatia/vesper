@@ -1,14 +1,26 @@
-import { imageModelProvider, type ImageModelProvider } from "@vesper/image-models";
+import { catalogDescription, catalogProviderName, type ImageCatalogModel } from "@/contracts/images/image-model-catalog";
 import type { ImageModel, ImageModelProfile, ImageProfileTask } from "@/lib/client/api";
 
 export type CatalogTask = "all" | ImageProfileTask;
+export type CatalogSort = "alphabetical" | "provider";
 
-const PROVIDER_LABELS: Record<ImageModelProvider, string> = {
-  civitai: "Civitai",
-  fal: "Fal.ai",
-  replicate: "Replicate",
-  wiro: "Wiro",
-};
+const catalogCollator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+
+/** Order only the Settings list; never mutate the registry shared with other consumers. */
+export function sortModelCatalog<T extends ImageCatalogModel>(
+  models: readonly T[],
+  sort: CatalogSort,
+): T[] {
+  return [...models].sort((a, b) => {
+    if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
+    if (sort === "provider") {
+      const providerOrder = catalogCollator.compare(catalogProviderName(a.slug), catalogProviderName(b.slug));
+      if (providerOrder !== 0) return providerOrder;
+    }
+    return catalogCollator.compare(catalogDescription(a), catalogDescription(b)) ||
+      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  });
+}
 
 export interface ModelCatalogSummary {
   provider: string;
@@ -40,25 +52,25 @@ export function summarizeModelCatalog(
           : "No detected image capability";
 
   return {
-    provider: PROVIDER_LABELS[imageModelProvider(model.slug)],
+    provider: catalogProviderName(model.slug),
     enabledProfiles,
     defaultTasks,
     capability,
   };
 }
 
-export function filterModelCatalog(
-  models: readonly ImageModel[],
+export function filterModelCatalog<T extends ImageModel>(
+  models: readonly T[],
   profilesByModel: ReadonlyMap<string, readonly ImageModelProfile[]>,
   search: string,
   task: CatalogTask,
-): ImageModel[] {
+): T[] {
   const query = search.trim().toLocaleLowerCase();
   return models.filter((model) => {
-    const provider = PROVIDER_LABELS[imageModelProvider(model.slug)].toLocaleLowerCase();
+    const provider = catalogProviderName(model.slug).toLocaleLowerCase();
     const searchMatches =
       query.length === 0 ||
-      model.label.toLocaleLowerCase().includes(query) ||
+      catalogDescription(model).toLocaleLowerCase().includes(query) ||
       model.slug.toLocaleLowerCase().includes(query) ||
       provider.includes(query);
     if (!searchMatches) return false;

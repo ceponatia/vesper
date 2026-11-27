@@ -7,20 +7,16 @@ import {
 } from "@/contracts/images/image-generator";
 import {
   imageRenderRejection,
-  jobCapRejection,
   jsonError,
   jsonOk,
   readBody,
-  startJob,
   withOwnerAdmin,
 } from "@/server/api";
 import {
   createImageGeneratorRun,
-  deleteImageGeneratorRun,
   listImageGeneratorRuns,
-  runImageGeneratorRun,
-  toWireImageGeneratorRun,
 } from "@/server/images";
+import { enqueueImageGeneratorRun } from "./enqueue";
 
 /**
  * The Image Generator's run collection. Owner-admin and self-scoped: the
@@ -68,22 +64,5 @@ export const POST = withOwnerAdmin(async (user, req: NextRequest) => {
   const created = await createImageGeneratorRun({ ownerId: user.id, request: body.value });
   if (!created.ok) return jsonError(created.refusal.code, created.refusal.message, 400);
 
-  const { run } = created;
-  const job = await startJob({
-    type: "generator_image",
-    ownerId: user.id,
-    payload: { runId: run.id },
-    run: async ({ reportProviderOutcome }) => {
-      const result = await runImageGeneratorRun(run.id, user.id);
-      reportProviderOutcome(result.providerOutcome);
-      return result;
-    },
-  });
-  if (!job.ok) {
-    // Undone through the service's own owner-scoped delete. Nothing rendered,
-    // so there is no output to sweep.
-    await deleteImageGeneratorRun(run.id, user.id);
-    return jobCapRejection(job, user, req);
-  }
-  return jsonOk({ run: toWireImageGeneratorRun(run) }, 201);
+  return enqueueImageGeneratorRun(user, req, created.run);
 });

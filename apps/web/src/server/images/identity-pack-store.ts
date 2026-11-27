@@ -18,7 +18,7 @@ import {
   INTRINSIC_POLICY_V1,
   type SourceDimensions,
   sourcePixelCropSchema,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { parseOr, parseOrNull } from "@/lib/parse";
 import { db, imageIdentityPacks, JOB_STALE_MS } from "../db";

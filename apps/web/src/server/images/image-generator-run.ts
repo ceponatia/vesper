@@ -1,3 +1,5 @@
+import { IMAGE_GENERATOR_LAYERIZE_MODEL } from "@/contracts/images/image-generator-layerize";
+import { runImageGeneratorLayerize } from "./image-generator-layerize";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import {
   claimGeneratorRun,
@@ -25,9 +27,7 @@ import { settleGeneratorRender } from "./image-generator-settle";
  * repeats, because every registered model returns exactly one image per
  * prediction — the count is the bench's own loop, never a provider input.
  *
- * Deliberately parallel to — never importing — the Lab's render kernel: the
- * two benches share the pure planner, the LoRA resolver, and the byte readers,
- * and nothing else.
+ * The Generator prepares and executes its endpoint through the image-system API.
  */
 
 /**
@@ -50,6 +50,7 @@ export async function runImageGeneratorRun(
   }
 
   try {
+    if (row.modelSlug === IMAGE_GENERATOR_LAYERIZE_MODEL) return await runImageGeneratorLayerize(row, sink);
     const prepared = await prepareGeneratorRequest(row, sink);
     if (!prepared.ok) return prepared.result;
     return await settleGeneratorRender(prepared.row, prepared.request, prepared.columns, sink);

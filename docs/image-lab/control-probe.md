@@ -21,7 +21,7 @@ The declared fixture must appear exactly once among the ordered inputs under `po
 
 The Model picker lists registered image-model rows. `Default` keeps the experiment kind's normal default (`qwen/qwen-image-edit-2511` for a probe), and `Other` allows an alternate provider-path spelling. Rows with no exact version available to pin are shown but disabled.
 
-At run time the selected/default model must still resolve through the registry and must have an exact provider version. A floating version is refused as `image_lab.version_unpinned` before any provider spend.
+The probe uses a pinned image-system binding that forwards the raw prompt, ordered references, and provider-shaped settings through the existing transport. At run time the selected/default model must still resolve through the registry and must have an exact provider version. A floating version is refused as `image_lab.version_unpinned` before any provider spend.
 
 Reference capacity is also checked before rendering. Unlike production-shaped controlled recipes, a probe refuses an over-capacity request rather than trimming it, because a probe whose record says a fixture was sent when the transport dropped it would be invalid evidence.
 

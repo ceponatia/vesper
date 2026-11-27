@@ -70,7 +70,13 @@ writer. A skill grants no authority beyond the user's request.
    failed, inaccessible, or unverified checks unchecked with the reason and
    next action. If legitimately not applicable, record why without calling
    it passed; get a scope ruling if removing a required condition.
-4. **Done** only when the saved checklist and evidence cover all applicable
+4. **Close out Git by default:** once implementation and required review are
+   complete, all applicable agent checks and any required pre-merge human
+   acceptance pass, and CI is green on the exact mergeable head, follow
+   [Git delivery](references/git-delivery.md) to merge, clean the delivered
+   task branch, and synchronize local main. Respect a user hold or stricter
+   repository protection. This workflow does not deploy.
+5. **Done** only when the saved checklist and evidence cover all applicable
    agent and human requirements, relevant docs are current, and agreed
    delivery is complete. Otherwise leave ready work **In Review** and name
    what's pending; if implementation isn't ready, keep or return it to

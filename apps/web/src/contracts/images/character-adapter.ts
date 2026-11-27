@@ -5,7 +5,7 @@ import {
   type ImageSubjectPronounSet,
   type ImageWorldFact,
   type ImageWorldSuppression,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
 import { AFFORDANCE_UNIT_ONE } from "../affordances/core";
 import {
   activeLocatedFacts,
@@ -168,7 +168,7 @@ import { revealSurfaces } from "./subject-reveal";
  *    attribute with no declared phrase keeps its label form. A committed
  *    hairstyle travels the same way, as the hair trailer it replaces
  *    ({@link hairstyleValue}). The wording is the registry's and the grammar is
- *    the dialect's; no attribute id ever reaches `@vesper/image-core`.
+ *    the dialect's; no attribute id ever reaches `@vesper/image-system`.
  * 5. **Hair the worn headwear fully hides** is selected truth the render may not
  *    say. Visual state selects hair facts by camera visibility and knows nothing
  *    of the hair-occlusion band the wardrobe seam resolved, so at `full` this
@@ -1107,9 +1107,9 @@ const activeConditionValue: CharacterKindRenderer = (input) => {
 /**
  * `a`, `a and b`, `a, b and c` — never `a and b and c`, which reads wrong once
  * a third item joins. Mirrors the dialects' own `listWords`
- * (`@vesper/image-core`'s `dialect-qwen-prose.ts`) exactly; not imported
+ * (`@vesper/image-system`'s `dialect-qwen-prose.ts`) exactly; not imported
  * because that function is not re-exported across the package boundary
- * (`packages/image-core/src/index.ts`), so the same shape is restated here
+ * (`packages/image-system/src/core/index.ts`), so the same shape is restated here
  * rather than reached into the package's internals.
  */
 function joinWithAnd(parts: readonly string[]): string {

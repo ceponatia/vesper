@@ -8,7 +8,7 @@ import {
   type ImageIdentityPackV1,
   type ImageIdentityPackWarningCode,
   sourcePixelCropSchema,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { parseOr } from "@/lib/parse";
 import { characters, db, imageIdentityPacks } from "../db";

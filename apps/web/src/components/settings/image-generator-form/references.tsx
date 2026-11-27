@@ -1,4 +1,4 @@
-import type { ImageReferenceRole } from "@vesper/image-core";
+import type { ImageReferenceRole } from "@vesper/image-system";
 import { IMAGE_GENERATOR_MAX_PRIMARY, type ImageGeneratorDedicatedRole } from "@/contracts/images/image-generator";
 import { IMAGE_GENERATOR_UPLOAD_DATA_URL_MAX_CHARS } from "@/contracts/images/image-generator-upload";
 import { imageGeneratorApi, imageUrl } from "@/lib/client/api";

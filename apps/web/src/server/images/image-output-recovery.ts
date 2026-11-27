@@ -1,5 +1,5 @@
 import { and, eq, gt, inArray, sql, type SQL } from "drizzle-orm";
-import { IMAGE_TARGET_ASPECT } from "@vesper/image-core";
+import { IMAGE_TARGET_ASPECT } from "@vesper/image-system/catalog";
 import { diag, DiagnosticCollector, teeSink, type DiagnosticSink } from "@/contracts/diagnostics";
 import { newId } from "@/lib/ids";
 import { log, logDiagnostics } from "@/server/log";

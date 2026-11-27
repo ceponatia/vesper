@@ -28,7 +28,7 @@ import {
   toSourceSpace,
   type ViewPoint,
   zoomedDisplayScale,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 import {
   identityPackConflictSummary,
   identityPackRejectionCode,

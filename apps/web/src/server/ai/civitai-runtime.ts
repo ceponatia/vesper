@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { declaresNonAutomaticRetry, type ImageModel } from "@vesper/image-core";
-import { CIVITAI_FLUX2_KLEIN4B_SLUG } from "@vesper/image-models";
-import type { RegistryModelRequest, ReplicateImageResult } from "@vesper/image-replicate";
+import { declaresNonAutomaticRetry } from "@vesper/image-system/server";
+import type { ImageModel } from "@vesper/image-system";
+import { CIVITAI_FLUX2_KLEIN4B_SLUG } from "@vesper/image-system/catalog";
+import type { RegistryModelRequest, ReplicateImageResult } from "@vesper/image-system/server/replicate";
 import { log } from "@/server/log";
 import { civitaiApiToken } from "../images/lora-credentials";
 import { recordPaidRenderOutput } from "./paid-render-output";
@@ -757,6 +758,20 @@ async function sendWorkflow(body: CivitaiWorkflow, token: string, whatif: boolea
   }, token, whatif ? "preflight" : "submit", undefined, civitaiWorkflowPostTimeoutMs(referenceCount));
 }
 
+/** Validate the exact hosted lane on this account; this branch can only send what-if. */
+export async function canRegisterCivitaiWorkflow(workflow: CivitaiWorkflow): Promise<boolean> {
+  const token = civitaiApiToken();
+  if (!token) return false;
+  try {
+    const actual = parseCivitaiWorkflow(await sendWorkflow(workflow, token, true), "Civitai model check");
+    const expected = workflow.steps[0].input;
+    return !FAILED_STATUSES.has(actual.status) && actual.errors.length === 0 && !actual.blocked &&
+      ["engine", "ecosystem", "model", "modelVersion", "operation"].every((key) => actual.input?.[key] === expected[key]);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Whether a submit failure already PROVES Civitai did not accept the
  * workflow — a plain 4xx, including 429 — so no lookup is warranted (#673).
@@ -1178,6 +1193,7 @@ export async function runCivitaiLane(
   const token = civitaiApiToken();
   if (!token) return { ok: false, error: "CIVITAI_API_TOKEN not configured" };
   let predictionId: string | undefined;
+  let submission: "not_sent" | "unknown" = "not_sent";
   try {
     lane.validate(model, request);
     if ((request.controlReferences?.length ?? 0) > 0) throw new Error(`${lane.name} does not expose dedicated structural image inputs`);
@@ -1194,7 +1210,9 @@ export async function runCivitaiLane(
       throw civitaiAsyncFailure(preflight.status, preflight.errors, preflight.blocked);
     }
     const refusal = validateCivitaiPreflightEcho(preflight, preflightRequest, lane);
-    if (refusal) return { ok: false, error: refusal };
+    if (refusal) {
+      return { ok: false, error: refusal, ...(request.observeAttempts ? { submission } : {}) };
+    }
 
     // Only the externalId changes here: generation inputs and the payment
     // policy stay identical to the preflight. A fresh id rather than the
@@ -1207,10 +1225,11 @@ export async function runCivitaiLane(
     const submitStartedAt = Date.now();
     let result: CivitaiWorkflowResult;
     try {
+      submission = "unknown";
       const submitted = await sendWorkflow(submitWorkflow, token, false);
       // Recorded BEFORE parsing (second correction round, #673), restoring
       // the pre-#673 contract (see `ReplicateImageResult.predictionId`,
-      // packages/image-replicate/src/prediction.ts): a 2xx body that carries
+      // packages/image-system/src/server/providers/replicate/prediction.ts): a 2xx body that carries
       // an id but fails to parse must keep that id even though `result` is
       // never assigned here — including if the lookup below then cannot
       // read the list and the render ends as civitai_submit_unconfirmed.
@@ -1226,7 +1245,10 @@ export async function runCivitaiLane(
       // read of the answer failing, so it is looked up read-only, by this
       // submit's own externalId, before the render is declared failed. The
       // paid POST above is never resent on any path through this catch.
-      if (isDefinitelyRejectedSubmit(submitError)) throw submitError;
+      if (isDefinitelyRejectedSubmit(submitError)) {
+        submission = "not_sent";
+        throw submitError;
+      }
       const originalCode = submitError instanceof CivitaiError ? submitError.code : "civitai_submit_response_invalid";
       const outcome = await lookupUnconfirmedSubmit(token, submitWorkflow.externalId, submitStartedAt);
       if (!outcome.match) {
@@ -1274,9 +1296,23 @@ export async function runCivitaiLane(
     // it will download — retried for up to ~8 minutes. Its ids go to whatever
     // record the render belongs to BEFORE that starts, so a process that dies
     // mid-download leaves a paid output to recover rather than nothing at all.
-    // Best-effort and bounded (`recordPaidRenderOutput`): it never fails the
-    // render and never holds the download back for long.
-    await recordPaidRenderOutput({ predictionId: result.id, outputId: image.id, modelSlug: model.slug });
+    // The host's strict checkpoint must acknowledge the write. Other callers
+    // retain the existing bounded, best-effort recorder.
+    if (request.recordPaidOutput) {
+      const recorded = await request.recordPaidOutput({ predictionId: result.id, outputId: image.id }).catch(() => false);
+      if (!recorded) {
+        return {
+          ok: false,
+          predictionId: result.id,
+          undeliveredOutputId: image.id,
+          ...(lane.executedVersionId === undefined ? {} : { executedVersionId: lane.executedVersionId }),
+          sentReferenceCount: references.length,
+          error: "Civitai paid output receipt could not be recorded (retry=reconcile). Recover the existing output.",
+        };
+      }
+    } else {
+      await recordPaidRenderOutput({ predictionId: result.id, outputId: image.id, modelSlug: model.slug });
+    }
     return {
       ok: true,
       image: await downloadOutput(image.id, token),
@@ -1317,6 +1353,7 @@ export async function runCivitaiLane(
       ok: false,
       ...(predictionId ? { predictionId } : {}),
       ...(undeliveredOutputId ? { undeliveredOutputId } : {}),
+      ...(request.observeAttempts ? { submission: predictionId ? "confirmed" : submission } : {}),
       error: final,
     };
   }

@@ -1,4 +1,4 @@
-import { buildImageWorldDigest, type ImageSubjectDigest, type ImageWorldFact } from "@vesper/image-core";
+import { buildImageWorldDigest, type ImageSubjectDigest, type ImageWorldFact } from "@vesper/image-system/authoring";
 import { describe, expect, it } from "vitest";
 import { visualAttentionContextFixture, visualAttentionSnapshotFixture } from "../affordances/recognition";
 import { crookedNoseAttributes, freckleClusterFact, missingFingerState, projectFixture } from "../appearance-features";

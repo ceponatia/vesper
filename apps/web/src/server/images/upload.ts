@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { and, eq } from "drizzle-orm";
 import { characters, db } from "../db";
 import { logEvent } from "../events";
-import { AVATAR_HEIGHT, AVATAR_WIDTH } from "@vesper/image-core";
+import { AVATAR_HEIGHT, AVATAR_WIDTH } from "@vesper/image-system/identity";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { createImageAsset, failImage, saveImageBuffer } from "./asset-storage";
 import { promoteVariant } from "./variants";

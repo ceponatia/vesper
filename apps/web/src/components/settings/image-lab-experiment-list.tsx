@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { ImageLabExperiment } from "@vesper/image-core";
+import type { AppImageLabExperiment } from "@/contracts/images/image-lab-comparison";
 import { imageUrl, type ApiError } from "@/lib/client/api";
 import { cx } from "@/components/ui/cx";
 import { ErrorState } from "@/components/ui/error-state";
@@ -27,7 +27,7 @@ import {
  */
 
 export interface ImageLabExperimentListProps {
-  experiments: ImageLabExperiment[];
+  experiments: AppImageLabExperiment[];
   loading: boolean;
   error: ApiError | null;
   /** A create was accepted and its row has not surfaced in a refetch yet. */
@@ -38,7 +38,7 @@ export interface ImageLabExperimentListProps {
   onSelect: (experimentId: string) => void;
 }
 
-function ExperimentThumb({ experiment }: { experiment: ImageLabExperiment }) {
+function ExperimentThumb({ experiment }: { experiment: AppImageLabExperiment }) {
   const shell = "size-16 shrink-0 overflow-hidden rounded-card border border-ink-600 bg-ink-950";
   if (experiment.resultImageId !== null) {
     return (
@@ -117,7 +117,7 @@ export function ImageLabExperimentList({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm font-medium text-paper-200">
-                  {imageLabExperimentKindLabel(experiment.kind)}
+                  {experiment.comparisonModelSlug ? "Portrait comparison" : imageLabExperimentKindLabel(experiment.kind)}
                 </h3>
                 <Tag tone={chip.tone}>{chip.label}</Tag>
                 {experiment.controlKind !== null ? (

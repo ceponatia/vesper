@@ -133,16 +133,30 @@ export async function stageWebp(absolutePath: string, buffer: Buffer): Promise<S
     .webp({ quality: WEBP_QUALITY })
     .toBuffer({ resolveWithObject: true });
 
-  const { targetPath, stagedPath } = await freshStagingPaths(checkedTargetPath);
+  return {
+    ...(await stageEncodedImage(checkedTargetPath, data)),
+    width: info.width,
+    height: info.height,
+  };
+}
+
+/** Stage a raster whose encoding and dimensions the caller has already validated. */
+export async function stageEncodedImage(absolutePath: string, data: Uint8Array): Promise<StagedFileInfo> {
+  const { targetPath, stagedPath } = await freshStagingPaths(absolutePath);
   const flags = constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW;
   const handle = await fs.open(stagedPath, flags, 0o600);
   try {
-    await handle.writeFile(data);
-    await handle.sync();
-  } finally {
-    await handle.close();
+    try {
+      await handle.writeFile(data);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+  } catch (error) {
+    await fs.unlink(stagedPath).catch(() => undefined);
+    throw error;
   }
-  return { stagedPath, targetPath, width: info.width, height: info.height, bytes: info.size };
+  return { stagedPath, targetPath, bytes: data.byteLength };
 }
 
 /**

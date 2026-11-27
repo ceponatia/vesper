@@ -1,12 +1,11 @@
 import { and, asc, count, eq, inArray, lt } from "drizzle-orm";
+import { compareTrialCellKeys, MAX_TRIAL_PREDICTION_MS } from "@vesper/image-system/server";
 import {
-  compareTrialCellKeys,
   type ImageIdentityPackTrialCellSpec,
   imageIdentityPackTrialDiagnosticCode,
-  MAX_TRIAL_PREDICTION_MS,
   type TrialRunStatus,
-} from "@vesper/image-core";
-import { OUTPUT_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "@vesper/image-replicate";
+} from "@vesper/image-system/identity";
+import { OUTPUT_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "@vesper/image-system/server/replicate";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { newId } from "@/lib/ids";
 import { db, imageIdentityPackTrialCells } from "../db";
@@ -15,6 +14,7 @@ import { db, imageIdentityPackTrialCells } from "../db";
 // the chat coordinator and deletion owner, which import `@/server/images` — naming the barrel here
 // would close a real import cycle. `keyed-lock.ts` itself imports nothing.
 import { tryKeyedLock } from "../engine/keyed-lock";
+import { modelAvailabilityProblem } from "./image-model-catalog";
 import { loadImageModels } from "./models";
 import { loadImageModelProfiles } from "./model-profiles";
 import {
@@ -206,7 +206,7 @@ async function runTrialExecutionPass<TReject>(
     runId,
     ownerId,
     claimToken,
-    modelsBySlug: new Map(models.map((model) => [model.slug, model])),
+    modelsBySlug: new Map(models.filter((model) => !modelAvailabilityProblem(model)).map((model) => [model.slug, model])),
     profilesById: new Map(profiles.map((profile) => [profile.id, profile])),
     render: trialRenderer(),
     sink,

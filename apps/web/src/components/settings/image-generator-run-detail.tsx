@@ -2,13 +2,13 @@
 
 import { useState, type ReactNode } from "react";
 import { z } from "zod";
-import {
-  isUndisclosedProviderVersion,
-  providerVersionsDisagree,
-  type ImageModel,
-  type ImageRenderControls,
-} from "@vesper/image-core";
+import { isUndisclosedProviderVersion, providerVersionsDisagree } from "@vesper/image-system/catalog";
+import type { ImageModel, ImageRenderControls } from "@vesper/image-system";
 import type { ImageGeneratorRun } from "@/contracts/images/image-generator";
+import {
+  IMAGE_GENERATOR_LAYERIZE_MODEL,
+  type ImageGeneratorLayerizeManifest,
+} from "@/contracts/images/image-generator-layerize";
 import {
   type ImageGeneratorRunOutput,
   imageGeneratorRunOutputImageIds,
@@ -26,6 +26,7 @@ import { Tag } from "@/components/ui/tag";
 import { useToast } from "@/components/ui/toast";
 import {
   imageGeneratorFailureExplanation,
+  imageGeneratorLayerizeModelLabel,
   imageGeneratorRecoverableHint,
   imageGeneratorRecoverActionLabel,
   imageGeneratorRecoverFailedTitle,
@@ -48,7 +49,7 @@ import { imageModelLabelForSlug } from "@/lib/image-model-option-label";
  *
  * The final prompt is shown ONLY when it differs from the authored prompt: the
  * only layer allowed to rewrite it is the model family's own dialect, applied
- * by the adapter the render was compiled against (`@vesper/image-models`,
+ * by the adapter the render was compiled against (the image-system model registry,
  * injected app-side), so identical text is the common case and a second copy of
  * it would bury the one time the dialect actually changed something.
  *
@@ -109,6 +110,7 @@ const attemptViewSchema = z.object({
  * a run, read on the same lenient terms as the attempt record.
  */
 const effectiveRequestViewSchema = z.object({
+  providerRequest: z.record(z.string(), z.unknown()).optional().catch(undefined),
   providerControls: z
     .record(z.string(), z.unknown())
     .catch(() => ({}))
@@ -151,6 +153,7 @@ const effectiveRequestViewSchema = z.object({
 
 /** What actually came back, on the same terms. */
 const runResultViewSchema = z.object({
+  submission: z.enum(["not_sent", "confirmed", "unknown"]).optional().catch(undefined),
   spent: z.boolean().catch(true).default(true),
   outputDimensions: z
     .object({ width: z.number().catch(0), height: z.number().catch(0) })
@@ -262,10 +265,12 @@ const MISSING_IMAGE_TILE =
 function RecordedImage({
   imageId,
   label,
+  lazy = false,
   onEnlarge,
 }: {
   imageId: string;
   label: string;
+  lazy?: boolean;
   onEnlarge: (imageId: string) => void;
 }) {
   const [missingId, setMissingId] = useState<string | null>(null);
@@ -286,10 +291,86 @@ function RecordedImage({
       <img
         alt={label}
         src={imageUrl(imageId)}
+        loading={lazy ? "lazy" : undefined}
         className="aspect-[3/4] w-full bg-ink-950 object-contain"
         onError={() => setMissingId(imageId)}
       />
     </button>
+  );
+}
+
+const DOWNLOAD_CLASS = "touch-target inline-flex h-7 items-center rounded-md px-2.5 text-xs text-paper-300 hover:bg-ink-800 hover:text-paper-100";
+
+function LayerizeFile({
+  imageId,
+  label,
+  onEnlarge,
+}: {
+  imageId: string;
+  label: string;
+  onEnlarge: (imageId: string) => void;
+}) {
+  return (
+    <>
+      <RecordedImage imageId={imageId} label={label} onEnlarge={onEnlarge} lazy />
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <h3 className="min-w-0 flex-1 text-xs break-words text-paper-300">{label}</h3>
+        <a href={imageUrl(imageId)} download className={DOWNLOAD_CLASS} aria-label={`Download ${label}`}>
+          Download
+        </a>
+      </div>
+    </>
+  );
+}
+
+function LayerizeResults({
+  runId,
+  manifest,
+  live,
+  onEnlarge,
+}: {
+  runId: string;
+  manifest: ImageGeneratorLayerizeManifest | null;
+  live: boolean;
+  onEnlarge: (imageId: string) => void;
+}) {
+  return (
+    <section className="flex flex-col gap-3 sm:col-span-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="prose-display text-lg">Layerize results</h2>
+        {manifest !== null ? (
+          <a href={imageGeneratorApi.runs.layerizeManifestUrl(runId)} download className={DOWNLOAD_CLASS}>
+            Download manifest (JSON)
+          </a>
+        ) : null}
+      </div>
+      {manifest === null ? (
+        <p role="status" className="text-sm text-paper-400">
+          {live ? "Waiting for the base image and layers…" : "No layer set is available."}
+        </p>
+      ) : (
+        <>
+          <p className="text-xs text-paper-400">
+            {`Canvas ${String(manifest.canvas.width)} × ${String(manifest.canvas.height)} px`}
+          </p>
+          <ol className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <li className="flex min-w-0 flex-col gap-1">
+              <LayerizeFile imageId={manifest.baseImageId} label="Base image" onEnlarge={onEnlarge} />
+            </li>
+            {manifest.layers.map((layer) => (
+              <li key={layer.imageId} className="flex min-w-0 flex-col gap-1">
+                <LayerizeFile
+                  imageId={layer.imageId}
+                  label={`Layer ${String(layer.order)}${layer.name ? ` · ${layer.name}` : ""}`}
+                  onEnlarge={onEnlarge}
+                />
+                {layer.description ? <p className="text-xs break-words text-paper-400">{layer.description}</p> : null}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -379,6 +460,9 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
   const effectiveView =
     run.effectiveRequest === null ? null : effectiveRequestViewSchema.safeParse(run.effectiveRequest);
   const resultView = run.result === null ? null : runResultViewSchema.safeParse(run.result);
+  const submission = resultView?.data?.submission;
+  const hasSentEvidence = submission === "confirmed" || (submission === undefined && run.predictionId !== null);
+  const effectiveFields = effectiveView?.data?.providerRequest ?? effectiveView?.data?.providerControls ?? {};
   // Element by element, so one unreadable record costs its own line rather than
   // the whole list — the same reading every other stored bag on this page gets.
   const providerAttempts = (run.providerAttempts ?? []).flatMap((entry) => {
@@ -388,8 +472,19 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
   // A run that asked for several images recorded one entry per prediction. One
   // entry — or none, which is every run written before the count existed — is a
   // single-image run, and it keeps exactly the panel it has always had.
-  const outputs: ImageGeneratorRunOutput[] = imageGeneratorRunOutputsOf(run);
-  const storedOutputIds = imageGeneratorRunOutputImageIds(outputs);
+  const isLayerize = run.modelSlug === IMAGE_GENERATOR_LAYERIZE_MODEL;
+  const layerizeFailureDetail = isLayerize && (
+    run.failureCode?.startsWith("image_generator.layerize_") ||
+    run.failureCode === "image_generator.output_store_failed"
+  ) ? run.error : null;
+  const modelLabel = isLayerize
+    ? imageGeneratorLayerizeModelLabel
+    : imageModelLabelForSlug(run.modelSlug, models);
+  const manifest = run.layerize?.manifest ?? null;
+  const outputs: ImageGeneratorRunOutput[] = isLayerize ? [] : imageGeneratorRunOutputsOf(run);
+  const storedOutputIds = manifest
+    ? [manifest.baseImageId, ...manifest.layers.map((layer) => layer.imageId)]
+    : imageGeneratorRunOutputImageIds(outputs);
   // A single-image run's own result area reads this one entry rather than the
   // grid; absent on every run written before `meta.outputs` existed.
   const soleOutput = outputs.length === 1 ? outputs[0] : undefined;
@@ -470,7 +565,7 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <BackButton onBack={onBack} />
         <div className="flex items-center gap-2">
-          {settled ? <Button size="sm" onClick={duplicate}>Duplicate</Button> : null}
+          {settled && !isLayerize ? <Button size="sm" onClick={duplicate}>Duplicate</Button> : null}
           {canDiscard ? (
             <Button size="sm" variant="quiet" onClick={() => setConfirmRemoval("discard")}>
               Discard failed run
@@ -486,7 +581,7 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
       <header className="mb-5">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="prose-display text-xl">
-            {imageModelLabelForSlug(run.modelSlug, models)}
+            {modelLabel}
           </h1>
           <Tag tone={chip.tone}>{chip.label}</Tag>
           {run.sourceRunId !== null ? <Tag>variant</Tag> : null}
@@ -506,7 +601,10 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-paper-300">
             {wiroCleanup.pending > 0 ? (
               <>
-                <span>Wiro file deletion is pending. Saved images are available below.</span>
+                <span>
+                  Wiro file deletion is pending.
+                  {storedOutputIds.length > 0 || run.resultImageId !== null ? " Saved images are available below." : null}
+                </span>
                 <Button size="sm" busy={retryingWiroCleanup} onClick={() => void retryCleanup()}>
                   Retry Wiro cleanup
                 </Button>
@@ -523,7 +621,9 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
       </header>
 
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        {outputs.length > 1 ? (
+        {isLayerize ? (
+          <LayerizeResults runId={run.id} manifest={manifest} live={live} onEnlarge={setEnlarged} />
+        ) : outputs.length > 1 ? (
           <figure className="flex flex-col gap-1 sm:col-span-3">
             <figcaption className="text-[11px] tracking-wide text-paper-500 uppercase">
               {`Results (${String(storedOutputIds.length)} of ${String(outputs.length)})`}
@@ -561,13 +661,16 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
                       )}
                     </div>
                   )}
-                  <p className="text-[11px] text-paper-500">{`Image ${String(output.index)}`}</p>
+                  <p className="text-[11px] text-paper-500">
+                    {`Image ${String(output.index)}`}
+                    {output.submission === "unknown" ? " · Submission unconfirmed" : null}
+                    {output.submission === "not_sent" ? " · No prediction created" : null}
+                  </p>
                 </li>
               ))}
             </ol>
             <figcaption className="text-xs text-paper-500">
-              {"One prediction per image — every model here renders exactly one — so each tile is its own paid "}
-              {"attempt against the same compiled request. A run keeps whatever it managed to render."}
+              Each tile records one pass through the same prepared request.
             </figcaption>
           </figure>
         ) : (
@@ -584,7 +687,7 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
               />
             ) : (
               <div className={MISSING_IMAGE_TILE}>
-                {run.status === "failed" ? "the run failed before an image existed" : "no result yet"}
+                {submission === "unknown" ? "Submission unconfirmed" : run.status === "failed" ? "No image was saved" : "No result yet"}
               </div>
             )}
           </figure>
@@ -614,10 +717,12 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
       {run.failureCode !== null ? (
         <section className="mb-6 rounded-card border border-danger-500/40 bg-ink-850 p-4">
           <h2 className="text-xs font-medium tracking-wide text-danger-300 uppercase">Failure</h2>
-          <p className="mt-1 text-sm text-paper-300">{imageGeneratorFailureExplanation(run.failureCode)}</p>
+          <p className="mt-1 text-sm text-paper-300">
+            {layerizeFailureDetail ?? imageGeneratorFailureExplanation(run.failureCode)}
+          </p>
           <p className="mt-1 text-[11px] text-paper-600">
             code <code className="break-all">{run.failureCode}</code>
-            {run.error !== null ? (
+            {run.error !== null && layerizeFailureDetail === null ? (
               <>
                 {" · detail "}
                 <code className="break-all">{run.error}</code>
@@ -630,7 +735,7 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
       <section className="mb-6 rounded-card border border-ink-600 bg-ink-850 p-4">
         <h2 className="text-xs font-medium tracking-wide text-paper-400 uppercase">Recorded request</h2>
         <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Fact label="Model" value={imageModelLabelForSlug(run.modelSlug, models)} />
+          <Fact label="Model" value={modelLabel} />
           <Fact label="Endpoint" value={<code className="break-all">{run.modelSlug}</code>} />
           <Fact
             label="Requested version"
@@ -655,10 +760,14 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
               </>
             }
           />
-          <Fact
-            label="Explicit controls"
-            value={controls.length > 0 ? controls.join(" · ") : "— none; the model’s own defaults ruled"}
-          />
+          {isLayerize ? (
+            <Fact label="Maximum output files" value={run.layerize?.maxOutputs ?? "—"} />
+          ) : (
+            <Fact
+              label="Explicit controls"
+              value={controls.length > 0 ? controls.join(" · ") : "— none; the model’s own defaults ruled"}
+            />
+          )}
           <Fact
             label="Advanced model inputs"
             value={
@@ -708,20 +817,20 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
 
         <div className="mt-4">
           <h3 className="text-[11px] tracking-wide text-paper-500 uppercase">
-            Ordered inputs ({run.inputs.primary.length + run.inputs.dedicated.length})
+            {isLayerize ? "Source image" : `Ordered inputs (${String(run.inputs.primary.length + run.inputs.dedicated.length)})`}
           </h3>
           {run.inputs.primary.length === 0 && run.inputs.dedicated.length === 0 ? (
-            <p className="mt-1 text-xs text-paper-500">None — a prompt-only run.</p>
+            <p className="mt-1 text-xs text-paper-500">{isLayerize ? "No source image was recorded." : "None — a prompt-only run."}</p>
           ) : (
             <ol className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {run.inputs.primary.map((input, index) => {
-                const slot = `Image ${String(index + 1)}`;
+                const slot = isLayerize ? "Layerize source image" : `Image ${String(index + 1)}`;
                 return (
                   <li key={`primary-${String(index)}`} className="flex flex-col gap-1">
                     <RecordedImage imageId={input.imageId} label={slot} onEnlarge={setEnlarged} />
                     <p className="text-[11px] text-paper-300">
                       <span className="text-paper-500">{slot}</span>
-                      {" — plain reference"}
+                      {isLayerize ? null : " — plain reference"}
                       {input.purpose !== undefined
                         ? ` · recorded purpose: ${imageGeneratorRoleLabel(input.purpose)}`
                         : ""}
@@ -745,7 +854,7 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
               })}
             </ol>
           )}
-          {run.inputs.primary.length > 0 ? (
+          {!isLayerize && run.inputs.primary.length > 0 ? (
             <p className="mt-2 text-xs text-paper-500">
               {"Primary references are sent under the neutral reference role in this order; a recorded purpose is "}
               {"provenance only and never changed the request."}
@@ -758,41 +867,39 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
         <div>
           <h2 className="text-xs font-medium tracking-wide text-paper-400 uppercase">Prompt (as written)</h2>
           <p className="mt-1 rounded-card border border-ink-600 bg-ink-950/40 px-3 py-2 text-sm whitespace-pre-wrap text-paper-300">
-            {run.prompt}
+            {isLayerize && run.prompt === "" ? "No prompt provided" : run.prompt}
           </p>
         </div>
         {promptTransformed ? (
           <div>
-            <h2 className="text-xs font-medium tracking-wide text-paper-400 uppercase">Final prompt (as sent)</h2>
+            <h2 className="text-xs font-medium tracking-wide text-paper-400 uppercase">Prepared prompt</h2>
             <p className="mt-1 rounded-card border border-ink-600 bg-ink-950/40 px-3 py-2 text-sm whitespace-pre-wrap text-paper-300">
               {run.finalPrompt}
             </p>
             <p className="mt-1 text-[11px] text-paper-500">
-              The shared model boundary transformed the authored text — the only layer allowed to — and this is what
-              the provider actually received.
+              The model adapter prepared this text before submission.
             </p>
           </div>
         ) : run.finalPrompt !== null ? (
-          <p className="text-[11px] text-paper-500">Sent verbatim — the shared boundary changed nothing.</p>
+          <p className="text-[11px] text-paper-500">The prepared prompt matches the authored text.</p>
         ) : null}
       </section>
 
       {effectiveView !== null && effectiveView.success ? (
         <details className="mb-6 rounded-card border border-ink-600 bg-ink-850 p-4">
           <summary className="cursor-pointer text-xs font-medium tracking-wide text-paper-400 uppercase">
-            Effective request (as sent)
+            Effective request
           </summary>
           <p className="mt-2 text-xs text-paper-500">
-            {"The provider-facing request, written down before the spend: the real field names and values, the shape "}
-            {"that was asked for, and which image occupied which provider slot. Recorded here so this run still "}
-            {"describes itself after the model is re-probed. No bytes, addresses, or credentials are kept."}
+            The preview records the provider fields, requested shape, and planned reference slots before submission.
+            The result below shows any submission evidence.
           </p>
           <div className="mt-3 flex flex-col gap-3">
             <div>
               <h3 className="text-[11px] tracking-wide text-paper-500 uppercase">Shape</h3>
               <p className="mt-1 text-xs text-paper-300">
                 {effectiveView.data.shape.field === null || effectiveView.data.shape.value === null
-                  ? "No shape field was sent — the model answered at its own default."
+                  ? "The preview omits a provider shape field."
                   : `${effectiveView.data.shape.field} = ${JSON.stringify(effectiveView.data.shape.value)}`}
                 {effectiveView.data.postprocess.cropTarget === null
                   ? " No crop was planned."
@@ -801,15 +908,15 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
             </div>
             <div>
               <h3 className="text-[11px] tracking-wide text-paper-500 uppercase">
-                Provider fields ({Object.keys(effectiveView.data.providerControls).length})
+                Provider fields ({Object.keys(effectiveFields).length})
               </h3>
-              {Object.keys(effectiveView.data.providerControls).length === 0 ? (
+              {Object.keys(effectiveFields).length === 0 ? (
                 <p className="mt-1 text-xs text-paper-500">
-                  None — every control was left at the model’s own default.
+                  No provider fields were recorded.
                 </p>
               ) : (
                 <ul className="mt-1 flex flex-col gap-0.5 text-xs text-paper-300">
-                  {Object.entries(effectiveView.data.providerControls).map(([field, value]) => (
+                  {Object.entries(effectiveFields).map(([field, value]) => (
                     <li key={field}>
                       <span className="text-paper-500">{field}</span> — <code>{JSON.stringify(value)}</code>
                     </li>
@@ -825,7 +932,7 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
                     <li key={`${input.imageId}-${String(input.requestedPosition)}`}>
                       <span className="text-paper-500">{`#${String(input.requestedPosition)} →`}</span>{" "}
                       {input.providerPosition === null
-                        ? "not sent"
+                        ? "unassigned"
                         : `${input.providerField}[${String(input.providerPosition)}]`}{" "}
                       <code className="break-all">{input.imageId}</code>
                     </li>
@@ -848,17 +955,19 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
             ) : null}
             {resultView !== null && resultView.success ? (
               <div>
-                <h3 className="text-[11px] tracking-wide text-paper-500 uppercase">Result</h3>
+                <h3 className="text-[11px] tracking-wide text-paper-500 uppercase">
+                  {outputs.length > 1 ? "Representative result" : "Result"}
+                </h3>
                 <p className="mt-1 text-xs text-paper-300">
-                  {!resultView.data.spent
-                    ? "Refused before the provider was called — nothing was spent."
-                    : resultView.data.outputDimensions === null
-                      ? "The returned image’s size could not be read."
-                      : `Returned ${String(resultView.data.outputDimensions.width)}×${String(resultView.data.outputDimensions.height)}.`}
-                  {resultView.data.spent
-                    ? resultView.data.postprocess.cropTarget === null
-                      ? " Vesper did not crop it."
-                      : ` Vesper cropped it to ${String(resultView.data.postprocess.cropTarget)}.`
+                  {resultView.data.submission === "unknown"
+                    ? "The provider did not confirm submission."
+                    : resultView.data.submission === "not_sent" || !resultView.data.spent
+                      ? "No prediction was created."
+                      : resultView.data.outputDimensions === null
+                        ? "No output dimensions were recorded."
+                        : `Returned ${String(resultView.data.outputDimensions.width)}×${String(resultView.data.outputDimensions.height)}.`}
+                  {resultView.data.outputDimensions !== null && resultView.data.postprocess.cropTarget !== null
+                    ? ` Vesper cropped it to ${String(resultView.data.postprocess.cropTarget)}.`
                     : ""}
                 </p>
               </div>
@@ -876,8 +985,7 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
             Attempt inspector
           </summary>
           <p className="mt-2 text-xs text-paper-500">
-            What the planner decided at run time — which controls actually reached the payload, which were dropped
-            and why, and which reference roles were sent.
+            Controls and reference roles recorded for this attempt, including any controls the planner dropped.
           </p>
           {attemptView !== null && attemptView.success ? (
             <div className="mt-3 flex flex-col gap-3">
@@ -911,22 +1019,24 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
                   </ul>
                 </div>
               ) : null}
-              <div>
-                <h3 className="text-[11px] tracking-wide text-paper-500 uppercase">
-                  Sent reference roles ({attemptView.data.sentReferenceRoles.length})
-                </h3>
-                {attemptView.data.sentReferenceRoles.length === 0 ? (
-                  <p className="mt-1 text-xs text-paper-500">None — a prompt-only payload.</p>
-                ) : (
-                  <ol className="mt-1 flex flex-col gap-0.5 text-xs text-paper-300">
-                    {attemptView.data.sentReferenceRoles.map((role, index) => (
-                      <li key={`${String(index)}-${role}`}>
-                        <span className="text-paper-500">Image {index + 1} —</span> {role}
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </div>
+              {hasSentEvidence ? (
+                <div>
+                  <h3 className="text-[11px] tracking-wide text-paper-500 uppercase">
+                    Sent reference roles ({attemptView.data.sentReferenceRoles.length})
+                  </h3>
+                  {attemptView.data.sentReferenceRoles.length === 0 ? (
+                    <p className="mt-1 text-xs text-paper-500">None — a prompt-only payload.</p>
+                  ) : (
+                    <ol className="mt-1 flex flex-col gap-0.5 text-xs text-paper-300">
+                      {attemptView.data.sentReferenceRoles.map((role, index) => (
+                        <li key={`${String(index)}-${role}`}>
+                          <span className="text-paper-500">Image {index + 1} —</span> {role}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              ) : null}
               {attemptView.data.seed !== null ? (
                 <p className="text-xs text-paper-500">{`Resolved seed ${String(attemptView.data.seed)}.`}</p>
               ) : null}
@@ -948,9 +1058,11 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
       >
         {confirmRemoval === "discard"
           ? "This deletes remaining input and output files on Wiro. Once Wiro confirms cleanup for every task, the run is removed from history. Vesper keeps local images."
-          : storedOutputIds.length > 1
-            ? `The record and the ${String(storedOutputIds.length)} hidden images it rendered are removed. Input images are not touched.`
-            : "The record and the hidden image it rendered are removed. Input images are not touched."}
+          : isLayerize && storedOutputIds.length === 0 && run.resultImageId === null
+            ? "This removes the run record."
+            : storedOutputIds.length > 1
+              ? `The record and the ${String(storedOutputIds.length)} hidden images it rendered are removed. Input images are not touched.`
+              : "The record and the hidden image it rendered are removed. Input images are not touched."}
       </ConfirmDialog>
 
       {/* The prompt rides the lightbox only for an image this run PRODUCED —

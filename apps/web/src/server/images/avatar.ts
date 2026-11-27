@@ -9,14 +9,14 @@ import { parseOr } from "@/lib/parse";
 import { outfitItems, type SceneCameraSpec } from "@/contracts";
 import {
   IMAGE_PROMPT_PROGRAM_META_KEY,
-  IMAGE_TARGET_ASPECT,
   imagePromptProgramProvenanceSchema,
-  pinnedImageModelVersion,
   type ImageSourceRevision,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
+import { IMAGE_TARGET_ASPECT, pinnedImageModelVersion } from "@vesper/image-system/catalog";
+import type { ResolvedImageProfile } from "@vesper/image-system";
 import { resolveImageProfileForTask } from "./model-profiles";
-import { renderAttemptMeta, renderImageIntent } from "./render-intent";
+import { renderAttemptMeta } from "./render-intent";
+import { portraitWithoutProviderMeta, runAvatarImage } from "./portrait-image-system";
 import { characterProfileSchema, emptyCharacterProfile } from "@/contracts/world/profile";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { standaloneCharacterReadToken } from "@/contracts/images/subject-digest";
@@ -268,8 +268,7 @@ function avatarProgramPrecondition(
  * prompt at all.
  *
  * The profile is resolved BEFORE the pipeline reserves a row so the row's meta
- * can record which model produced it. A pick that is no longer offered degrades
- * to the portrait task's default rather than failing (owner ruling 5).
+ * can record which model produced it. An unavailable explicit pick refuses the render.
  *
  * The cut's `meta.visualState` provenance is attached at RESERVE time, beside
  * `style`/`model`/`demo`: a thrown produce carries no meta, and the visual
@@ -504,6 +503,7 @@ export async function generateAvatar(input: GenerateAvatarInput): Promise<Genera
         },
       },
       failedPrecondition,
+      preconditionMeta: (asset) => portraitWithoutProviderMeta(asset.id, input.modelId, resolved, "refused", "generate"),
       // Text-to-image at Vesper's 3:4, with no references — the simplest intent
       // there is. A failure still THROWS (this lane's ruled failure shape: the
       // shell's warn diagnostic plus the error-carrying event line), as an
@@ -513,17 +513,20 @@ export async function generateAvatar(input: GenerateAvatarInput): Promise<Genera
       // when the output was actually undelivered — an attempt record replaces
       // the ids the transport recorded before its download. The cut provenance
       // already landed at reserve time.
-      produce: async () => {
-        if (demo || !resolved) return { ok: true, image: monogramSvg(monogramLabel) };
+      produce: async (asset) => {
+        if (demo || !resolved) {
+          return { ok: true, image: monogramSvg(monogramLabel), meta: portraitWithoutProviderMeta(asset.id, input.modelId, resolved, "skipped", "generate") };
+        }
         // Every other answer failed the row above, so a production render reaches
         // the provider only with a compiled program.
         if (compiled === null) throw new Error("avatar render reached the provider with no compiled prompt program");
         const transport = characterPromptTransport(compiled);
-        const result = await renderImageIntent(
+        const result = await runAvatarImage(
           {
+            runId: asset.id,
             profile: resolved,
+            requestedSelection: input.modelId,
             ...transport,
-            references: [],
             target: { aspectRatio: IMAGE_TARGET_ASPECT },
             // The one seed this lane ever sends explicitly: a same-composition
             // replay's recorded value, merged over whatever controls the
@@ -541,13 +544,16 @@ export async function generateAvatar(input: GenerateAvatarInput): Promise<Genera
           },
           input.sink,
         );
-        if (!result.ok || !result.image) {
-          throw new ImageProduceError(
-            result.error ?? `${resolved.model.slug} returned no image`,
-            renderAttemptMeta(result.attempt, result.advisories).meta,
-          );
+        const meta = {
+          ...renderAttemptMeta(result.details?.attempt, result.details?.advisories).meta,
+          runReport: result.report,
+        };
+        if (!result.ok) {
+          throw new ImageProduceError(result.details?.error ?? result.failure.message, meta);
         }
-        return { ok: true, image: result.image, ...renderAttemptMeta(result.attempt, result.advisories) };
+        const image = result.artifacts[0];
+        if (!image) throw new ImageProduceError(`${resolved.model.slug} returned no image`, meta);
+        return { ok: true, image: Buffer.isBuffer(image.bytes) ? image.bytes : Buffer.from(image.bytes), meta };
       },
       // The CANDIDATE pointer, and nothing else — and only for a single-candidate
       // request. A two-candidate request claims NOTHING: the player chooses

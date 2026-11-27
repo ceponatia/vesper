@@ -1,5 +1,5 @@
+import { effectiveImageLoraSelection } from "@vesper/image-system/server";
 import {
-  effectiveImageLoraSelection,
   IMAGE_LAB_FINISHING_IDENTITY_STRATEGY,
   type ImageLabFailureCode,
   imageLabFinishingInstruction,
@@ -7,9 +7,8 @@ import {
   type ImageLabFinishingVariant,
   type ImageLabInputList,
   type ImageLabSettings,
-  type ImageModelProfile,
-  type ImageRenderReference,
-} from "@vesper/image-core";
+} from "@vesper/image-system/lab";
+import type { ImageModelProfile, ImageRenderReference } from "@vesper/image-system";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { evaluateIdentityPackForProfile } from "./identity-pack-references";
 import {
@@ -87,7 +86,7 @@ export async function runFinishingPass(row: ImageLabExperimentRow, sink?: Diagno
     return await settleFailed(row, labFailure("source_invalid"), refusal?.message ?? "the source experiment is gone", sink);
   }
 
-  const resolved = await resolvePinnedLabModel(row.modelSlug, "a finishing pass", sink);
+  const resolved = await resolvePinnedLabModel(row.modelSlug, "a finishing pass", sink, { ...row, loraOnly: variant === "lora_only" });
   if (!resolved.ok) {
     return await settleFailed(row, resolved.code, resolved.message, sink);
   }

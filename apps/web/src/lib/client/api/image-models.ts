@@ -1,4 +1,10 @@
 import { z } from "zod";
+import { imageCatalogModelSchema } from "@/contracts/images/image-model-catalog";
+import {
+  imageRegisteredModelSchema,
+  imageRegistrationResponseSchema,
+  type ImageRegistrationRequest,
+} from "@/contracts/images/image-model-registration";
 
 import {
   IMAGE_LORA_MAX_SCALE,
@@ -13,20 +19,22 @@ import {
   imageLoraLocatorTypes,
   imageLoraSchema,
   type ImageLoraUpdateRequest,
-  type ImageModel,
-  type ImageModelProfile,
   type ImageModelProfileCreateRequest,
   imageModelProfileFindingsSchema,
-  imageModelProfileSchema,
   type ImageModelProfileUpdateRequest,
-  imageModelSchema,
   type ImageModelSurface,
-  type ImageProfileTask,
   type ImageReferenceTransport,
   imageReferenceTransports,
   isValidImageLoraLocator,
   redactImageLoraLocator,
-} from "@vesper/image-core";
+} from "@vesper/image-system/catalog";
+import {
+  type ImageModel,
+  type ImageModelProfile,
+  imageModelProfileSchema,
+  imageModelSchema,
+  type ImageProfileTask,
+} from "@vesper/image-system";
 
 import { apiDelete, apiGet, apiPatch, apiPost } from "./http";
 import { arrayOf, listOf, textOr } from "./shared";
@@ -36,12 +44,12 @@ import { arrayOf, listOf, textOr } from "./shared";
 // pure, so it is re-exported here for component imports.
 export {
   imageModelSchema,
+  type ImageModelSurface,
   imageReferenceTransports,
   type ImageModel,
   type ImageModelProfile,
   type ImageModelProfileCreateRequest,
   type ImageModelProfileUpdateRequest,
-  type ImageModelSurface,
   type ImageProfileTask,
   type ImageReferenceTransport,
 };
@@ -58,6 +66,7 @@ export const imageProfileOptionSchema = z.object({
   task: textOr(""),
   isDefault: z.boolean().catch(false),
   modelId: textOr(""),
+  modelSlug: z.string().optional(),
   modelLabel: textOr(""),
   tier: z.enum(["fast", "standard", "quality", "specialized"]).catch("standard"),
   purpose: textOr("Create an image for this task."),
@@ -90,10 +99,10 @@ const imageProfilesResponseSchema = z.object({
 
 export const imageProfilesApi = {
   /** The offered profiles for one task — exactly what resolution would accept. */
-  list: (task: ImageProfileTask) =>
+  list: (task: ImageProfileTask, workflow?: "faceRepair") =>
     apiGet(
       listOf(imageProfileOptionSchema, "profiles"),
-      `/api/image-profiles?task=${task}`,
+      `/api/image-profiles?task=${task}${workflow ? "&workflow=faceRepair" : ""}`,
     ),
   /** The same list plus the server's resolution of a saved/default selection. */
   describe: (task: ImageProfileTask, stored?: string) =>
@@ -182,7 +191,8 @@ export const imageVersionBlockedBodySchema = z.object({
  * an operator needs to fix it from.
  */
 const adminImageRegistrySchema = z.object({
-  models: listOf(imageModelSchema, "models"),
+  layerizeAvailable: z.boolean().optional(),
+  models: listOf(imageCatalogModelSchema, "models"),
   profiles: listOf(imageModelProfileSchema, "profiles"),
 });
 export type AdminImageRegistry = z.infer<typeof adminImageRegistrySchema>;
@@ -193,23 +203,15 @@ export const adminImageModelsApi = {
     adminImageRegistrySchema,
     surface ? "/api/admin/self/image-models?surface=imageGenerator" : "/api/admin/self/image-models",
   ),
-  create: (body: {
-    slug: string;
-    label?: string;
-    surfaces?: Exclude<ImageModelSurface, "imageGenerator" | "imageLab">[];
-    forImageGenerator?: boolean;
-    forImageLab?: boolean;
-    maxReferences?: number;
-  }) =>
-    apiPost(
-      z.object({ model: imageModelSchema }),
-      "/api/admin/self/image-models",
-      body,
-    ),
+  inspectRegistration: (body: Extract<ImageRegistrationRequest, { action: "inspect" }>) =>
+    apiPost(imageRegistrationResponseSchema, "/api/admin/self/image-models", body),
+  register: (body: Extract<ImageRegistrationRequest, { action: "register" }>) =>
+    apiPost(imageRegisteredModelSchema, "/api/admin/self/image-models", body),
   update: (
     modelId: string,
     body: {
       label?: string;
+      enabled?: boolean;
       maxReferences?: number;
       referenceTransport?: ImageReferenceTransport;
       /** Reviewed judgments a re-probe never overwrites (see the PATCH route). */
@@ -230,7 +232,7 @@ export const adminImageModelsApi = {
   ) =>
     apiPatch(
       z.object({ model: imageModelSchema }),
-      `/api/admin/self/image-models/${modelId}`,
+      `/api/admin/self/image-models/${encodeURIComponent(modelId)}`,
       body,
     ),
   remove: (modelId: string) =>
@@ -288,7 +290,7 @@ export const adminImageModelProfilesApi = {
 };
 
 // The curated LoRA library is data too, and its rules — the locator shapes, the
-// scale band, the redaction — are decided in `packages/image-core/src/loras/image-loras.ts`.
+// scale band, the redaction — are decided in `packages/image-system/src/core/loras/image-loras.ts`.
 // Re-exported here so the settings section reads the SAME rules the routes save
 // under, rather than a second, looser spelling of them in the UI.
 export {

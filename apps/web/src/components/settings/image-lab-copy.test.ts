@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { IMAGE_LORA_INCOMPATIBLE, IMAGE_LORA_UNREACHABLE } from "@vesper/image-system/catalog";
 import {
-  IMAGE_LORA_INCOMPATIBLE,
-  IMAGE_LORA_UNREACHABLE,
   imageLabDiagnosticCode,
   imageLabExperimentKinds,
   imageLabFailureCodes,
@@ -10,7 +9,7 @@ import {
   imageLabTwoCharacterVerdicts,
   imageLabVerdictOptions,
   imageLabVerdicts,
-} from "@vesper/image-core";
+} from "@vesper/image-system/lab";
 import { sceneStagingList } from "@/contracts/images/scene-staging";
 import {
   imageLabDropReasonExplanation,

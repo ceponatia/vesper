@@ -13,7 +13,7 @@ regenerate replaces the old one, one image per entity, no orphans.
 
 `buildEntityPromptProgram` (`server/images/entity-prompt-program.ts`) reads the row, projects it
 into an immutable world digest through `contracts/images/entity-digest.ts`, and compiles that
-digest through `@vesper/image-core`'s prompt-program pipeline against the profile's bound dialect
+digest through `@vesper/image-system`'s prompt-program pipeline against the profile's bound dialect
 and prompt packs — see [../prompt-programs.md](../prompt-programs.md).
 
 The projection makes the shot decisions as **facts**:

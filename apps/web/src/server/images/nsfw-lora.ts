@@ -1,12 +1,11 @@
 import {
   baseImageModelSlug,
-  type ImageLoraRenderBinding,
-  type ImageModel,
   pinnedImageModelVersion,
   profileEligibility,
   redactImageLoraLocator,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
+} from "@vesper/image-system/catalog";
+import type { ImageLoraRenderBinding } from "@vesper/image-system/server";
+import type { ImageModel, ResolvedImageProfile } from "@vesper/image-system";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import {
   INTIMATE_SCENE_LORA_ID,
@@ -17,6 +16,7 @@ import {
 } from "@/contracts/images/intimate-scene-lora";
 import { resolveImageLoraForRender } from "./image-loras";
 import { civitaiApiToken, loraLocatorNeedsCivitaiToken } from "./lora-credentials";
+import { modelAvailabilityProblem } from "./image-model-catalog";
 import { loadImageModels } from "./models";
 
 /**
@@ -132,7 +132,7 @@ export async function pairProfileWithNsfwLora(
   profile: ResolvedImageProfile,
   sink?: DiagnosticSink,
 ): Promise<NsfwLoraPairing> {
-  const models = await loadImageModels(sink);
+  const models = (await loadImageModels(sink)).filter((model) => !modelAvailabilityProblem(model));
   // Exact spelling first, base slug only as a fallback — the same two steps
   // `resolveLabModel` takes. Registry uniqueness is on the FULL slug and the
   // sort is an admin-editable field, so a pinned `…-2511:<version>` row sitting

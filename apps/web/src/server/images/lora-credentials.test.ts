@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type ImageLoraRenderBinding, redactImageLoraLocator } from "@vesper/image-core";
+import type { ImageLoraRenderBinding } from "@vesper/image-system/server";
+import { redactImageLoraLocator } from "@vesper/image-system/catalog";
 import { civitaiApiToken, loraLocatorNeedsCivitaiToken, withLoraDownloadCredential } from "./lora-credentials";
 
 /**

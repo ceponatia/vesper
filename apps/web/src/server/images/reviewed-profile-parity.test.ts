@@ -1,18 +1,20 @@
 import {
   chooseDimensions,
-  compileProfileRenderPlan,
   IMAGE_TARGET_ASPECT,
+  reviewedImageProfileControls,
+  reviewedImageQualityControlFields,
+  reviewedImageQualityPolicy,
+  reviewedImageQualitySlugs,
+} from "@vesper/image-system/catalog";
+import { compileProfileRenderPlan } from "@vesper/image-system/server";
+import {
   type ImageModel,
   type ImageModelProfile,
   type ImageRenderControls,
   imageModelProfileSchema,
   imageModelSchema,
-  reviewedImageProfileControls,
-  reviewedImageQualityControlFields,
-  reviewedImageQualityPolicy,
-  reviewedImageQualitySlugs,
-} from "@vesper/image-core";
-import { buildRegistryModelInput, overlayControlInput } from "@vesper/image-replicate";
+} from "@vesper/image-system";
+import { buildRegistryModelInput, overlayControlInput } from "@vesper/image-system/server/replicate";
 import { describe, expect, it } from "vitest";
 
 /**

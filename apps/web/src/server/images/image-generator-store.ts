@@ -26,15 +26,15 @@ import {
   type ImageGeneratorUpload,
   imageGeneratorUploadSourceSchema,
 } from "@/contracts/images/image-generator-upload";
-import { imageModelProvider } from "@vesper/image-models";
+import { IMAGE_GENERATOR_LAYERIZE_MODEL, imageGeneratorLayerizeRunSchema } from "@/contracts/images/image-generator-layerize";
+import { imageModelProvider } from "@vesper/image-system/catalog";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { parseOr, parseOrNull } from "@/lib/parse";
-import { loadWiroGeneratorModels } from "../ai";
+import { benchWorkflowProblem, loadImageCatalog } from "./image-model-catalog";
 import { db, imageGeneratorRuns, images } from "../db";
 import { deleteOwnedImages, purgeImagesWhere } from "./asset-deletion";
 import { imageMeta } from "./asset-storage";
-import { generatorRunDeletable, wiroCleanupSummary } from "./image-generator-wiro-cleanup";
-import { loadImageModel } from "./models";
+import { generatorRunDeletable, isWiroGeneratorRun, wiroCleanupSummary } from "./image-generator-wiro-cleanup";
 import { undeliveredRenderOutput } from "./paid-output";
 
 /**
@@ -96,10 +96,12 @@ const storedAttemptListSchema = z.array(storedAttemptSchema);
  */
 export function toWireImageGeneratorRun(row: ImageGeneratorRunRow, sink?: DiagnosticSink): ImageGeneratorRun {
   const wiroCleanup = wiroCleanupSummary(row);
+  const layerize = imageGeneratorLayerizeRunSchema.safeParse(imageMeta(row.meta)["layerize"]);
   return {
     id: row.id,
     status: row.status,
     ...(wiroCleanup ? { wiroCleanup } : {}),
+    ...(row.modelSlug === IMAGE_GENERATOR_LAYERIZE_MODEL && layerize.success ? { layerize: layerize.data } : {}),
     modelSlug: row.modelSlug,
     requestedVersionId: row.requestedVersionId,
     executedVersionId: row.executedVersionId,
@@ -164,7 +166,18 @@ export function storedRunProviderInputs(
  * fact. Absent stays a quiet null; unparseable costs the field, never the row.
  */
 function storedRunAttempt(row: ImageGeneratorRunRow, sink?: DiagnosticSink): Record<string, unknown> | null {
-  return storedMetaRecord(row, "attempt", sink);
+  const attempt = storedMetaRecord(row, "attempt", sink);
+  if (!attempt) return null;
+  const visible = { ...attempt };
+  delete visible["undeliveredOutputId"];
+  const submission = imageMeta(imageMeta(row.meta)["result"])["submission"];
+  if (submission === "not_sent" || submission === "unknown") {
+    delete visible["sentReferenceRoles"];
+    if (attempt["shape"] !== null && typeof attempt["shape"] === "object") {
+      visible["shape"] = { ...imageMeta(attempt["shape"]), sentField: null, sentValue: null };
+    }
+  }
+  return visible;
 }
 
 /**
@@ -198,7 +211,16 @@ function storedRunResult(row: ImageGeneratorRunRow, sink?: DiagnosticSink): Reco
   const result = storedMetaRecord(row, "result", sink);
   const outputs = imageGeneratorRunOutputs(imageMeta(row.meta)["outputs"]);
   if (outputs.length === 0) return result;
-  const projected = outputs.map((output) => ({ ...output, recoverable: imageGeneratorOutputRecoverable(row, output) }));
+  const projected = outputs.map((output) => ({
+    index: output.index,
+    imageId: output.imageId,
+    failureCode: output.failureCode,
+    predictionId: output.predictionId,
+    submission: output.submission,
+    recoveryUnavailableAt: output.recoveryUnavailableAt,
+    recoveredAt: output.recoveredAt,
+    recoverable: imageGeneratorOutputRecoverable(row, output),
+  }));
   return { ...result, outputs: projected };
 }
 
@@ -370,9 +392,11 @@ export async function createImageGeneratorRun(
   input: CreateImageGeneratorRunInput,
 ): Promise<CreateImageGeneratorRunResult> {
   const { ownerId, request, sink } = input;
-  const model = imageModelProvider(request.modelId) === "wiro"
-    ? (await loadWiroGeneratorModels()).find(({ id }) => id === request.modelId)
-    : await loadImageModel(request.modelId);
+  if (request.modelId === IMAGE_GENERATOR_LAYERIZE_MODEL) {
+    return { ok: false, refusal: { code: "model_disabled", message: "Use Split into layers to run Layerize." } };
+  }
+  const catalog = await loadImageCatalog(sink, imageModelProvider(request.modelId) === "wiro");
+  const model = catalog.find(({ id }) => id === request.modelId);
   if (!model) {
     sink?.push(
       diag("warn", "image_generator.model_missing", "no registered image model matches the requested id", {
@@ -381,7 +405,8 @@ export async function createImageGeneratorRun(
     );
     return { ok: false, refusal: { code: "model_missing", message: "no registered image model matches that id" } };
   }
-  if (!model.forImageGenerator) {
+  const unavailable = benchWorkflowProblem(model, "generator", { deferGeneratorPin: true });
+  if (unavailable) {
     sink?.push(
       diag("warn", "image_generator.model_disabled", "the requested image model is disabled for Image Generator", {
         context: { modelId: request.modelId, modelSlug: model.slug },
@@ -389,7 +414,7 @@ export async function createImageGeneratorRun(
     );
     return {
       ok: false,
-      refusal: { code: "model_disabled", message: `${model.slug} is disabled for Image Generator` },
+      refusal: { code: "model_disabled", message: unavailable === "Disabled for Image Generator" ? `${model.slug} is disabled for Image Generator` : `${model.slug} is unavailable for Image Generator. ${unavailable}` },
     };
   }
 
@@ -518,7 +543,7 @@ export async function settleGeneratorRunFailed(
 
 /** Keep the private Wiro task map written after the run was loaded. */
 export function mergeWiroRunMeta(row: ImageGeneratorRunRow, written: Record<string, unknown>) {
-  return imageModelProvider(row.modelSlug) === "wiro"
+  return isWiroGeneratorRun(row.modelSlug)
     ? sql`${imageGeneratorRuns.meta} || ${JSON.stringify(written)}::jsonb`
     : generatorRunMeta(row, written);
 }
@@ -545,8 +570,14 @@ export interface DeleteImageGeneratorRunsResult {
  * to describe itself costs the sweep those ids, and the periodic image sweep
  * reconciles what is left rather than the delete refusing.
  */
-function runOutputImageIds(row: { resultImageId: string | null; meta: unknown }): string[] {
-  const siblings = imageGeneratorRunOutputImageIds(imageGeneratorRunOutputs(imageMeta(row.meta)["outputs"]));
+function runOutputImageIds(row: Pick<ImageGeneratorRunRow, "modelSlug" | "resultImageId" | "meta">): string[] {
+  const meta = imageMeta(row.meta);
+  const siblings = imageGeneratorRunOutputImageIds(imageGeneratorRunOutputs(meta["outputs"]));
+  if (row.modelSlug === IMAGE_GENERATOR_LAYERIZE_MODEL) {
+    const layerize = imageGeneratorLayerizeRunSchema.safeParse(meta["layerize"]);
+    const manifest = layerize.success ? layerize.data.manifest : null;
+    if (manifest) return [manifest.baseImageId, ...manifest.layers.map(({ imageId }) => imageId)];
+  }
   return row.resultImageId === null ? siblings : [row.resultImageId, ...siblings];
 }
 
@@ -576,6 +607,7 @@ export async function deleteImageGeneratorRuns(
   const owned = await db()
     .select({
       id: imageGeneratorRuns.id,
+      modelSlug: imageGeneratorRuns.modelSlug,
       resultImageId: imageGeneratorRuns.resultImageId,
       meta: imageGeneratorRuns.meta,
     })
@@ -590,7 +622,11 @@ export async function deleteImageGeneratorRuns(
   const removed = await db()
     .delete(imageGeneratorRuns)
     .where(and(inArray(imageGeneratorRuns.id, ownedIds), eq(imageGeneratorRuns.ownerId, ownerId), generatorRunDeletable()))
-    .returning({ resultImageId: imageGeneratorRuns.resultImageId, meta: imageGeneratorRuns.meta });
+    .returning({
+      modelSlug: imageGeneratorRuns.modelSlug,
+      resultImageId: imageGeneratorRuns.resultImageId,
+      meta: imageGeneratorRuns.meta,
+    });
 
   // A render that settled BETWEEN the read above and this delete attached
   // outputs the read could not see, and its own settle succeeded (the row was

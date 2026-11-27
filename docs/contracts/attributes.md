@@ -153,7 +153,7 @@ a noun phrase, and a prose dialect can compose several into a single clause.
 | `standalone`      | The standalone noun phrase, overriding the form derived from the role.                                           |
 | `order`           | Where the fragment sits among its group's pieces of the same role; an integer, 0 without one.                    |
 
-The group and role vocabulary is `@vesper/image-core`'s
+The group and role vocabulary is `@vesper/image-system`'s
 (`prompt-program/appearance-phrase.ts`); the registry owns the words and the
 engine owns the grammar, so no attribute id reaches a dialect.
 

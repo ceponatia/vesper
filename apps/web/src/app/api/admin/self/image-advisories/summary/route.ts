@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { renderAdvisoryCodes } from "@vesper/image-core";
+import { renderAdvisoryCodes } from "@vesper/image-system";
 import { db, images } from "@/server/db";
 import { jsonOk, withOwnerAdmin } from "@/server/api";
 import { imageMeta } from "@/server/images";

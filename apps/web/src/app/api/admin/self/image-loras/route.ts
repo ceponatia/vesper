@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { imageLoraCreateRequestSchema } from "@vesper/image-core";
+import { imageLoraCreateRequestSchema } from "@vesper/image-system/catalog";
 import { jsonOk, readBody, withOwnerAdmin } from "@/server/api";
 import { createImageLora, listImageLoras } from "@/server/images";
 

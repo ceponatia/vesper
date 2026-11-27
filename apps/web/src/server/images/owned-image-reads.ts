@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
-import type { ImageLabInput, ImageLabInputList } from "@vesper/image-core";
+import type { ImageLabInput, ImageLabInputList } from "@vesper/image-system/lab";
 import { db, images } from "../db";
 import { type ImageKind, type ImageRow, readImageBytes } from "./asset-storage";
 

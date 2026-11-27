@@ -1,5 +1,6 @@
-import { emptyImageModelAdvancedCapabilities, type ImageModel } from "@vesper/image-core";
-import type { ReplicateImageResult } from "@vesper/image-replicate";
+import { emptyImageModelAdvancedCapabilities } from "@vesper/image-system/catalog";
+import type { ImageModel } from "@vesper/image-system";
+import type { ReplicateImageResult } from "@vesper/image-system/server/replicate";
 import { hasReplicate, replicateClient } from "@/server/ai";
 
 /**

@@ -22,17 +22,22 @@ point to the storage and chat-file owners; route code uses owner-scoped adapters
 
 ## Rows and files
 
-File path: `data/images/<ownerId>/<imageId>.webp` — always webp, converted on save. The `images`
-row carries `kind`, entity linkage, `prompt`, `source_image_id` (edit lineage), `status`
+Images use canonical files under `data/images/<ownerId>/<imageId>.<format>`. The ordinary save
+path encodes WebP. [Layerize outputs](../image-generator/runs.md#split-into-layers) keep their
+validated native PNG or JPEG encoding. The `images` row carries `kind`, entity linkage, `prompt`,
+`source_image_id` (edit lineage), `status`
 (`pending`/`ready`/`failed`), and `meta` (model, dimensions, timings; render-attempt provenance
 under `meta.render`, and — on the character-fact lanes — visual provenance under
 `meta.visualState`, both in [pipelines/README.md](pipelines/README.md)).
 
-**Row before file**: insert the row as `pending` → encode to
-`<imageId>.<attemptId>.pending.webp` → fsync → admit the exact encoded bytes → rename → update the
-row to `ready`. Encoding is outside database and advisory locks. Each attempt cleans up only its own
-staging path; it never removes a canonical file that later work may own. A crash-left staging file
-is swept after the ordinary pending-file grace period.
+The ordinary file lifecycle starts by inserting a `pending` row. It stages the encoded bytes in an
+attempt-specific file, fsyncs them, admits their exact size, renames the file to its canonical path,
+and updates the row to `ready`. Staging files use a `.pending.webp` suffix, including staged PNG
+and JPEG outputs. Encoding is outside database and advisory locks. Each attempt cleans up its own
+staging path. A crash-left staging file is swept after the ordinary pending-file grace period.
+
+Layerize stages the entire stack before installing its `ready` rows in the run's settlement
+transaction. The sweep reclaims any promoted files left without committed rows.
 
 For a user-visible kind, exact admission takes `pg_advisory_xact_lock` on the owner, sums visible
 `images.bytes`, and applies the replacement delta (`used - old bytes + new bytes`). An existing-row
@@ -47,7 +52,7 @@ and WebP encoding stay outside it.
 
 ## Serving
 
-`GET /api/images/:id/file`, with immutable cache headers, since content never changes for an id.
+`GET /api/images/:id/file` serves the stored encoding's content type and sets immutable cache headers.
 
 **The gate is owner-first:** you always get your own images. A cross-owner read is allowed only
 when the image's `entity_kind` / `entity_id` name a **public** shareable entity **owned by the same

@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { imageIdentityPackTrialCreateRequestSchema } from "@vesper/image-core";
+import { imageIdentityPackTrialCreateRequestSchema } from "@vesper/image-system/identity";
 import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
 import {
   createIdentityPackTrialRun,

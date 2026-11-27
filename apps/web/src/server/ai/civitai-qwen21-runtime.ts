@@ -1,6 +1,6 @@
-import type { ImageModel } from "@vesper/image-core";
-import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-models";
-import type { RegistryModelRequest, ReplicateImageResult } from "@vesper/image-replicate";
+import type { ImageModel } from "@vesper/image-system";
+import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
+import type { RegistryModelRequest, ReplicateImageResult } from "@vesper/image-system/server/replicate";
 import {
   CIVITAI_CFG_SCALE_FIELD,
   CIVITAI_LORA_STRENGTH_FIELD,
@@ -312,7 +312,7 @@ export function civitaiQwen21Workflow(
   // (#663/#664). An edit sends no size — the provider sizes it from the
   // reference and ignores an explicit width/height — so a chosen shape here
   // would be neither sent nor applied while the run record still claimed it.
-  // `chooseDimensions` (`@vesper/image-core`, `imageModelEditSizesFromReference`)
+  // `chooseDimensions` (`@vesper/image-system`, `imageModelEditSizesFromReference`)
   // now asks for no shape at all on this lane's edit whenever a render names a
   // non-null target ratio, and `renderWithModel` crops the RETURNED pixels
   // toward that target instead of expecting the provider to honor a shape it

@@ -1,7 +1,9 @@
 "use client";
 
+import { imageModelOptionLabel } from "@/lib/image-model-option-label";
 import { useState } from "react";
-import { type ImageProfileTask, imageProfileTasks } from "@vesper/image-core";
+import type { ImageProfileTask } from "@vesper/image-system";
+import { imageProfileTasks } from "@vesper/image-system/catalog";
 import {
   IMAGE_LORA_MAX_SCALE,
   IMAGE_LORA_MAX_TRIGGER_WORDS,
@@ -111,7 +113,7 @@ const DEFAULT_ALLOWED_TASKS: readonly ImageProfileTask[] = ["variant", "scene"];
 
 /**
  * A slug without its `:version` pin — what `compatibleModelSlugs` is compared
- * against (the evaluator's own base-slug rule, `packages/image-core/src/loras/image-loras.ts`).
+ * against (the evaluator's own base-slug rule, `packages/image-system/src/core/loras/image-loras.ts`).
  * A pinned registry row must offer the bare slug here, or every row an operator
  * ticks would refuse the model they ticked it for.
  */
@@ -140,7 +142,7 @@ export function ImageLoraLibrary({ models }: { models: ImageModel[] }) {
   const [pendingDelete, setPendingDelete] = useState<ImageLora | null>(null);
 
   const rows = loras.data ?? [];
-  const modelSlugs = [...new Set(models.map((model) => baseModelSlug(model.slug)))].sort((a, b) => a.localeCompare(b));
+  const modelLabels = new Map(models.map((model) => [baseModelSlug(model.slug), imageModelOptionLabel(model)]));
 
   const toggleEnabled = async (lora: ImageLora) => {
     setBusyId(lora.id);
@@ -188,7 +190,7 @@ export function ImageLoraLibrary({ models }: { models: ImageModel[] }) {
         <ImageLoraForm
           key={editing === "new" ? "new" : editing.id}
           lora={editing === "new" ? null : editing}
-          modelSlugs={modelSlugs}
+          modelLabels={modelLabels}
           onCancel={() => setEditing(null)}
           onSaved={(title) => {
             setEditing(null);
@@ -342,13 +344,13 @@ function PromptField({
  */
 function ImageLoraForm({
   lora,
-  modelSlugs,
+  modelLabels,
   onCancel,
   onSaved,
 }: {
   lora: ImageLora | null;
   /** Base slugs of every registered model — what the compatibility list offers. */
-  modelSlugs: string[];
+  modelLabels: ReadonlyMap<string, string>;
   onCancel: () => void;
   onSaved: (title: string) => void;
 }) {
@@ -379,7 +381,7 @@ function ImageLoraForm({
   // Registered models first, plus anything this row already names: a LoRA may be
   // curated BEFORE the model it is for is registered, and an edit that silently
   // dropped an unregistered slug would quietly narrow the row's rules.
-  const slugOptions = [...new Set([...modelSlugs, ...slugs])].sort((a, b) => a.localeCompare(b));
+  const slugOptions = [...new Set([...modelLabels.keys(), ...slugs])].sort((a, b) => a.localeCompare(b));
 
   const toggleSlug = (slug: string) => {
     setSlugs((current) => (current.includes(slug) ? current.filter((entry) => entry !== slug) : [...current, slug]));
@@ -520,9 +522,9 @@ function ImageLoraForm({
                 slugOptions.map((slug) => (
                   <CheckOption
                     key={slug}
-                    label={slug}
+                    label={modelLabels.get(slug) ?? slug}
                     checked={slugs.includes(slug)}
-                    title={modelSlugs.includes(slug) ? "A registered model" : "Not registered here yet"}
+                    title={slug}
                     onToggle={() => toggleSlug(slug)}
                   />
                 ))

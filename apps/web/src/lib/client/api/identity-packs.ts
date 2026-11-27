@@ -26,7 +26,7 @@ import {
   trialRunStatusSchema,
   trialVerdictSchema,
   type TrialVerdictValue,
-} from "@vesper/image-core";
+} from "@vesper/image-system/identity";
 
 import { apiDelete, apiGet, apiPost, type ApiError } from "./http";
 import { arrayOf, idSchema, listOf } from "./shared";

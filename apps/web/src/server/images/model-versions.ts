@@ -5,21 +5,19 @@ import {
   diffImageModelCapabilities,
   IMAGE_TARGET_ASPECT,
   type ImageCapabilityDiffEntry,
-  type ImageModel,
-  type ImageModelProfile,
   type ImageModelProfileFindings,
-  type ImageReferenceRole,
-  type ImageRenderIntent,
-  type ImageRenderReference,
   pinnedImageModelVersion,
   validateImageProfileForCandidate,
-} from "@vesper/image-core";
-import type { ProbeResult } from "@vesper/image-replicate";
-import { imageModelProvider } from "@vesper/image-models";
+  imageModelProvider,
+} from "@vesper/image-system/catalog";
+import type { ImageModel, ImageModelProfile, ImageReferenceRole, ImageRenderReference } from "@vesper/image-system";
+import type { ImageRenderIntent } from "@vesper/image-system/server";
+import type { ProbeResult } from "@vesper/image-system/server/replicate";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { replicateClient } from "../ai";
 import { db, imageModels } from "../db";
 import { imageModelReprobeFields } from "./identity-trial-model-versions";
+import { profileWorkflowProblem } from "./image-model-catalog";
 import { loadImageModelProfileById, loadImageModelProfiles } from "./model-profiles";
 import { loadImageModel } from "./models";
 import { renderImageIntent, type RenderImageIntentResult } from "./render-intent";
@@ -40,7 +38,7 @@ import { renderImageIntent, type RenderImageIntentResult } from "./render-intent
  *   and probe-owned capability columns in one atomic update.
  *
  * The judgment calls (the diff, the blocking/warning rules) are pure and live
- * in `@vesper/image-core`; the write set is `imageModelReprobeFields`, the
+ * in `@vesper/image-system`; the write set is `imageModelReprobeFields`, the
  * single answer to "what does a re-probe own" — reviewed judgments (`editKind`,
  * `identityPreservation`, `operatorWarning`), the owner-set reference cap and
  * transport, the curated `supportedAspects` list, the surface toggles and sort
@@ -182,7 +180,7 @@ export type SmokeTestCandidateResult =
     }
   | {
       ok: false;
-      code: "not_found" | "profile_not_found" | "smoke_failed" | "provider_operation_unsupported";
+      code: "not_found" | "profile_not_found" | "profile_unavailable" | "smoke_failed" | "provider_operation_unsupported";
       message: string;
       predictionId?: string;
       durationMs?: number;
@@ -248,6 +246,9 @@ export async function smokeTestCandidate(
     return { ok: false, code: "profile_not_found", message: "image model profile not found" };
   }
 
+  const problem = profileWorkflowProblem(model, profile, "versionSmoke");
+  if (problem) return { ok: false, code: "profile_unavailable", message: problem };
+
   const intent: ImageRenderIntent = {
     profile: { profile, model },
     prompt: SMOKE_TEST_PROMPT,
@@ -310,7 +311,7 @@ export type ActivateCandidateVersionResult =
  * 2. when it does not AND the bare model record's `latest_version.id` IS the
  *    candidate, that record's schema — verified to exist for official models,
  *    which expose no versions list (their per-version endpoint is NOT verified,
- *    see `REPLICATE_VERSION_UNDISCLOSED` in `@vesper/image-core`), yet still
+ *    see `REPLICATE_VERSION_UNDISCLOSED` in `@vesper/image-system`), yet still
  *    accept an explicit version pin at prediction time.
  *
  * Neither resolving means the candidate cannot be described, so it must not be

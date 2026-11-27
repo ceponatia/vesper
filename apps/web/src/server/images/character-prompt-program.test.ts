@@ -5,10 +5,6 @@ import {
   IMAGE_WORLD_STATE_META_KEY,
   parseImagePromptProgramProvenance,
   parseImageWorldStateProvenance,
-  type ImageRenderReference,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
-import {
   QWEN_2511_APPEARANCE_MOVED_NOTICE,
   QWEN_2511_GROUPED_REFERENCE_CURRENT_LOOK_LOCK,
   QWEN_2511_MULTI_REFERENCE_CURRENT_LOOK_LOCK,
@@ -16,7 +12,8 @@ import {
   QWEN_2511_SINGLE_REFERENCE_CURRENT_LOOK_LOCK,
   QWEN_2511_SINGLE_REFERENCE_IDENTITY_LOCK,
   QWEN_2511_SINGLE_REFERENCE_IDENTITY_LOCK_HAIR_CONCEALED,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
+import type { ImageRenderReference, ResolvedImageProfile } from "@vesper/image-system";
 import type { AttributeValue } from "@/contracts/attributes";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import { APPEARANCE_REVISION_META_KEY, appearanceRevisionOf } from "@/contracts/images/appearance-revision";
@@ -355,7 +352,7 @@ describe("compiling a bound lane", () => {
     expectDiagnostic(sink, "image_prompt_program.missing_required_fact");
 
     const strict = buildCharacterPromptProgram(programInput({ cuts, refuseOnMissingRequired: true }));
-    // The compile's own refusal code (image-core `compile-program.ts`).
+    // The compile's own refusal code (image-system’s `compile-program.ts`).
     expect(strict).toMatchObject({ kind: "refused", code: "image_prompt_program.missing_required_fact" });
   });
 
@@ -1036,7 +1033,7 @@ describe("the lane's subject-naming policy", () => {
     // about somebody the payload carries nothing of; the sole-subject form would
     // claim the whole picture for one of two people. The dialect owns both
     // wordings and pins them
-    // (`packages/image-core/src/prompt-program/prompt-program.test.ts`); what
+    // (`packages/image-system/src/core/prompt-program/prompt-program.test.ts`); what
     // this owns is that the production seam hands it this cast.
     expect(program.prompt).toContain(QWEN_2511_SINGLE_REFERENCE_IDENTITY_LOCK);
     expect(program.prompt).not.toContain(QWEN_2511_MULTI_REFERENCE_IDENTITY_LOCK);
@@ -1251,7 +1248,7 @@ describe("the lanes beside the scene", () => {
  * two Qwen rows, and the seam is the one place a row's number becomes a fitting
  * decision (`imagePromptBudgetFromBinding` over
  * `profile.model.advancedCapabilities.prompt`). The fitter's own two-phase rule
- * has its owner in `packages/image-core`; what no test anywhere covered is that
+ * has its owner in `packages/image-system`; what no test anywhere covered is that
  * this seam passes the row's number through as an ADVISORY — a limit that eats
  * optional claims and never touches the sentences a variant edit IS.
  *
@@ -1577,7 +1574,7 @@ describe("the preservation contract the reference's own stamp decides", () => {
    * A TWO-PERSON CAST, BOTH ANCHORED ON AN IDENTITY REFERENCE — the shape the
    * Codex finding is about. The dialect's several-people lock is one clause for
    * the whole bound cast
-   * (`packages/image-core/src/prompt-program/prompt-program.test.ts` pins that
+   * (`packages/image-system/src/core/prompt-program/prompt-program.test.ts` pins that
    * it widens only when EVERY anchored subject's own verdict is `matches`), so
    * this seam must decide which subject's hair and build to drop from the TEXT
    * by the identical rule — never by one subject's own verdict alone, which is

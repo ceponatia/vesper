@@ -96,7 +96,7 @@ trial results and future post-render identity checks are a separate concern.
 ## Quality policy in the task profiles
 
 The provider defaults `go_fast` to `true`. The reviewed policy
-(`packages/image-core/src/models/reviewed-profile-controls.ts`) pins it off, and
+(`packages/image-system/src/core/models/reviewed-profile-controls.ts`) pins it off, and
 this model's task profiles are what carry it — as the normalized **`fastMode`
 control**, which the probed row binds to `go_fast`:
 
@@ -133,10 +133,10 @@ Diagnostics and provenance report the final payload, not infer it from the row.
 Qwen's guidance for this family asks a caller to identify which image supplies
 which subject or element, to say what changes and what stays fixed, and to write
 connected sentences rather than a list. Vesper words all of that in the Qwen 2511
-delta-edit dialect (`dialect-qwen-2511.ts`, `@vesper/image-core`) under the
+delta-edit dialect (`dialect-qwen-2511.ts`, `@vesper/image-system`) under the
 dialect id `qwen_2511_delta_edit`, which carries this endpoint's own bindings and
 packs. The dialect is the only source of the wording — no adapter in
-`@vesper/image-models` touches prompt text, so a prompt reaches this endpoint
+the model registry touches prompt text, so a prompt reaches this endpoint
 exactly as it was compiled and hashed.
 
 **The reference is authoritative for face, skin tone and apparent age; the text

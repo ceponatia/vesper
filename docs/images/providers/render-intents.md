@@ -12,18 +12,45 @@ survive, in what order, and on which provider field (`planIntentReferences`).
 ## The workspace split
 
 The path is split across the workspace boundary at exactly that line. Planning and profile
-compilation are `@vesper/image-core` (`planImageRender`, `compileProfileRenderPlan`): no
+compilation are `@vesper/image-system` (`planImageRender`, `compileProfileRenderPlan`): no
 database, no provider, no environment.
 
 The application half (`server/images/render-intent.ts`) resolves the LoRA binding against the
 library, resolves the deployment facts the planner may not read — today just whether the
 provider's safety checker is bypassed — reports the diagnostics below, and calls the transport.
 
-A lane renders through `renderImageIntent` and never touches the planner directly. The Advanced
-Image Lab is the one exception, because it needs the compiled prompt before it renders. The
-[Image Generator](../../image-generator/README.md) renders through `renderImageIntent` too, with
-a synthetic per-run profile and an explicit version pin — it is the consumer the `providerInputs`
-descriptors and the dedicated-input bindings exist to drive.
+Canonical avatars, New Variant, and generated reference views call
+[the image-system API](../../../packages/image-system/README.md) through
+`server/images/portrait-image-system.ts`. Vesper supplies the resolved endpoint, compiled
+prompt, selected reference bytes and controls. Native Civitai downloads wait for acknowledgement
+of the private receipt on the pending image row. The façade plans the request and uses the same
+plan execution code as `renderImageIntent`. The
+[Image Generator](../../image-generator/README.md) uses the same public API to preview a
+synthetic bench profile at its resolved endpoint and to dispatch that prepared plan for each
+output. The Generator owns the saved preview, strict input gates and run lifecycle.
+
+Scenes and selfies, chat look and place anchors, and item and location images use
+`server/images/gameplay-image-system.ts` to dispatch one chosen attempt through the public API.
+The lane supplies the reserved asset ID, operation, resolved endpoint, prompt, and ordered
+references. A scene rung supplies its compiled program's send list. The gameplay binding
+resolves LoRA settings and executes the shared plan through the existing transport under the
+production budget. Scene fallback and retry stay with the scene executor.
+
+The scene lane supplies the rung's operation separately from the saved profile's operation.
+The saved settings govern profile eligibility and compilation, including when the app approves
+an alternate scene model for those settings. The image system checks the selected model's input
+capability and uses the rung's operation for edit reference checks and reporting.
+
+Gameplay stores the transport's existing attempt record on the asset and uses its failure
+details for the lane's established diagnostics. The image-system result stays on the server.
+Native Civitai gameplay renders use the pending-row recorder at the transport's existing
+checkpoint before output download. That recorder retains its bounded wait and uses a
+rung-specific write fence for scenes. The evaluation binding in
+`server/images/evaluation-image-system.ts` executes both
+[Image Lab](../../image-lab/README.md) renders and
+[identity-pack trials](../identity-packs.md#the-fixed-trial-harness). It uses
+the prepared-plan API for profiled Lab renders and the pinned API for
+host-compiled requests.
 
 ## Which references survive is the profile's policy
 
@@ -116,7 +143,7 @@ declares one (no seeded profile does), and otherwise `REPLICATE_PREDICTION_TIMEO
 
 ## Seeds and the render record
 
-**Seeds are resolved app-side and recorded, never drawn in the pure planner.** An explicit
+**The execution entry point resolves and records seeds before calling the pure planner.** An explicit
 `controls.seed` always wins; otherwise a `random`-policy profile draws a uniform integer inside
 the active version's probed seed binding — only when that binding exists (an unseeded run stays
 honestly unseeded), and never on a render carrying an explicit version pin, whose schema the
@@ -169,7 +196,7 @@ arise on this lane — there is nothing to go missing.
 
 ## Selection stays fail-visible
 
-`routeSceneAttempts` (`packages/image-core/src/provider-interface/attempts.ts`) orders one model's
+`routeSceneAttempts` (`packages/image-system/src/core/provider-interface/attempts.ts`) orders one model's
 degradation ladder — multi-reference edit → single-reference edit, with a bare-prompt generate
 rung only when no usable reference exists **and** the model can generate.
 

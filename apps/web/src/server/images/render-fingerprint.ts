@@ -3,12 +3,12 @@ import {
   profileRenderControlsFingerprintJson,
   type ProfileRenderControlsFingerprintInput,
   type ProfileRenderPlan,
-} from "@vesper/image-core";
+} from "@vesper/image-system/server";
 
 /**
  * The application's half of the render fingerprint: Node SHA-256 execution.
  *
- * Deciding WHAT represents a configuration is `@vesper/image-core`'s job — it
+ * Deciding WHAT represents a configuration is `@vesper/image-system`'s job — it
  * reads the compiled plan and produces one deterministic string. Hashing that
  * string is Node work, and the package stays browser/server portable, so the
  * execution stays here: the package constructs, the application hashes.

@@ -1,4 +1,4 @@
-import type { ImageWorldFact } from "@vesper/image-core";
+import type { ImageWorldFact } from "@vesper/image-system/authoring";
 import { attributeRegistry, formatAttribute, type AttributeValue } from "../attributes";
 import { isIntimateAttributeCategory } from "../body/locations";
 import type { RegionExposure } from "../items/visibility";

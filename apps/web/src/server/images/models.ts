@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { and, asc, eq, notInArray } from "drizzle-orm";
 import sharp from "sharp";
 import type { output as ZodOutput, ZodType } from "zod";
@@ -10,23 +11,26 @@ import {
   type CropRect,
   type ImageFocalBox,
   type ImageFocalSource,
-  type ImageModel,
-  imageModelSchema,
-  type ImageProfileTask,
-  type ImageRenderDimensionFacts,
-  type ImageRenderPolicy,
-  type PlannedControlReference,
   providerDefaultDimensions,
-  type ProviderExecutionPolicy,
-} from "@vesper/image-core";
-import { FAL_QWEN3_EDIT_SLUG, FAL_QWEN3_TEXT_SLUG, imageModelProvider } from "@vesper/image-models";
+  FAL_QWEN3_EDIT_SLUG,
+  FAL_QWEN3_TEXT_SLUG,
+  imageModelProvider,
+} from "@vesper/image-system/catalog";
+import { type ImageModel, imageModelSchema, type ImageProfileTask } from "@vesper/image-system";
+import type {
+  ImageRenderDimensionFacts,
+  ImageRenderPolicy,
+  PlannedControlReference,
+  ProviderExecutionPolicy,
+} from "@vesper/image-system/server";
 import type {
   ProviderInputViolation,
   RegistryModelRequest,
   RenderControlReference,
+  ReplicateImageResult,
   ReplicatePredictionAttempt,
   UnsentReferenceReport,
-} from "@vesper/image-replicate";
+} from "@vesper/image-system/server/replicate";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { db, imageModels } from "../db";
 import { imageModelSentShape, replicateClient, runWiroImageModel } from "../ai";
@@ -94,11 +98,16 @@ export function activeImageModelCondition() {
 }
 
 /** Every active registered model, sort-ordered. Rows are parsed at the trust boundary. */
-export async function loadImageModels(sink?: DiagnosticSink): Promise<ImageModel[]> {
+const storedImageModelSchema = imageModelSchema.extend({ enabled: z.boolean().default(true) });
+export type StoredImageModel = z.infer<typeof storedImageModelSchema>;
+
+// Real rows always carry the parsed flag. Loaders used as test seams can also
+// return the portable model shape, where an omitted flag is treated as enabled.
+export async function loadImageModels(sink?: DiagnosticSink): Promise<Array<ImageModel & { enabled?: boolean }>> {
   const rows = await db().select().from(imageModels).where(activeImageModelCondition()).orderBy(asc(imageModels.sort));
   return parseRegistryRows(
     rows,
-    imageModelSchema,
+    storedImageModelSchema,
     {
       code: "image_model.row_invalid",
       message: "an image_models row failed to parse and was skipped",
@@ -109,14 +118,14 @@ export async function loadImageModels(sink?: DiagnosticSink): Promise<ImageModel
 }
 
 /** One active model by id, with unparseable rows treated as missing. */
-export async function loadImageModel(id: string): Promise<ImageModel | null> {
+export async function loadImageModel(id: string): Promise<StoredImageModel | null> {
   const [row] = await db()
     .select()
     .from(imageModels)
     .where(and(eq(imageModels.id, id), activeImageModelCondition()))
     .limit(1);
   if (!row) return null;
-  const parsed = imageModelSchema.safeParse(row);
+  const parsed = storedImageModelSchema.safeParse(row);
   return parsed.success ? parsed.data : null;
 }
 
@@ -215,6 +224,8 @@ export interface RenderWithModelInput {
    */
   executionPolicy?: ProviderExecutionPolicy;
   recordWiroTask?: (token: string) => Promise<boolean>;
+  recordPaidOutput?: RegistryModelRequest["recordPaidOutput"];
+  observeAttempts?: boolean;
 }
 
 export interface RenderWithModelResult {
@@ -273,10 +284,9 @@ export interface RenderWithModelResult {
   /** The returned image's own pixel dimensions, when they could be read. */
   outputDimensions?: { width: number; height: number };
   /**
-   * Every prediction this render created, oldest first — passed through
-   * untouched from `ReplicateImageResult`, where the rule is recorded: present
-   * ONLY when the caller supplied an `executionPolicy`, because only then can
-   * one render create more than one prediction.
+   * Observed predictions, oldest first, passed through from
+   * `ReplicateImageResult`. Available under an execution policy or by explicit
+   * request under the existing single budget.
    *
    * `predictionId`/`executedVersionId` above keep describing the FINAL attempt,
    * so every existing consumer reads exactly what it always did. A bench that
@@ -284,6 +294,7 @@ export interface RenderWithModelResult {
    * model ran and failed" tellable apart after the fact.
    */
   attempts?: ReplicatePredictionAttempt[];
+  submission?: ReplicateImageResult["submission"];
 }
 
 /** The crop this render actually performed, or null when it needed none. */
@@ -357,7 +368,7 @@ export interface RenderShapeOutcome {
  * a version pin nor a forced budget. Only the identity trial pins.
  *
  * The prompt crosses the model family's own dialect step here
- * (`prepareModelPrompt` → the `@vesper/image-models` adapter) even when the
+ * (`prepareModelPrompt` → the model-family adapter) even when the
  * caller already compiled it. That is safe because a preparer is contractually
  * IDEMPOTENT, so a pre-compiled prompt arrives at the provider exactly as it
  * was hashed. No seeded family declares a preparer today — the Qwen editors'
@@ -424,6 +435,8 @@ export async function renderWithModel(
   }
   const request: RegistryModelRequest = {
     prompt,
+    ...(input.observeAttempts ? { observeAttempts: true } : {}),
+    ...(input.recordPaidOutput ? { recordPaidOutput: input.recordPaidOutput } : {}),
     ...(references ? { references } : {}),
     ...(controlReferences.length ? { controlReferences } : {}),
     aspect: typeof aspectValue === "string" ? aspectValue : null,
@@ -478,6 +491,7 @@ export async function renderWithModel(
     // execution policy, which is every production render, so a stored result
     // gains no new key it did not have.
     ...(result.attempts ? { attempts: result.attempts } : {}),
+    ...(result.submission ? { submission: result.submission } : {}),
   };
   if (!result.ok || !result.image) {
     return { ok: false, ...provenance, shape: shape(null, null), error: result.error ?? `${model.slug} returned no image` };

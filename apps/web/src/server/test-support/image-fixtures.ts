@@ -1,9 +1,8 @@
 import { newId } from "@/lib/ids";
 
 /**
- * Build an `images` row that satisfies the `images_path_canonical` CHECK
- * constraint (`scripts/db-hardening.ts`), which requires the stored path to be
- * exactly `images/<owner_id>/<id>.webp`.
+ * Build an `images` row with the canonical WebP path accepted for every kind
+ * by the check in `scripts/db-hardening.ts`.
  *
  * Fixtures used to hand-write a readable filename (`images/<owner>/scene.webp`)
  * back when `path` was free-form text. The constraint made every one of those a

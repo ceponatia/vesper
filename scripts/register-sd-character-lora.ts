@@ -2,12 +2,8 @@ import "dotenv/config";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import {
-  type ImageProfileTask,
-  imageLoraCreateRequestSchema,
-  imageProfileTasks,
-  isValidImageLoraLocator,
-} from "@vesper/image-core";
+import type { ImageProfileTask } from "@vesper/image-system";
+import { imageLoraCreateRequestSchema, imageProfileTasks, isValidImageLoraLocator } from "@vesper/image-system/catalog";
 import { sdTrainingRecipeRevision } from "@vesper/image-sd";
 import { z } from "zod";
 import { createIdentityLoraBinding, createImageLora, setIdentityLoraBindingState } from "@/server/images";

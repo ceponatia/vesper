@@ -9,7 +9,7 @@ import {
   type ImagePositivePackVersion,
   type ImagePromptEvidence,
   type ImagePromptProfileBinding,
-} from "@vesper/image-core";
+} from "@vesper/image-system/authoring";
 
 /**
  * The seeded packs and bindings for `civitai/qwen-image-2.1` — version 1 of
@@ -21,7 +21,7 @@ import {
  * module's own doc states its scope: it seeds "every character-image endpoint
  * OUTSIDE the two Qwen rows". This dialect speaks the Qwen family's numbered-
  * reference convention (owner ruling 2026-08-24,
- * `packages/image-core/src/prompt-program/dialect-qwen-21.ts`), so it belongs
+ * `packages/image-system/src/core/prompt-program/dialect-qwen-21.ts`), so it belongs
  * beside `packs-qwen-2511.ts`, not inside the non-Qwen seed — even though,
  * unlike that file, this seed is simple enough to need none of its chat-look
  * pack fork or reference-authority-aspect declarations.

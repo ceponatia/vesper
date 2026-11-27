@@ -2,20 +2,18 @@ import { imageGeneratorRoleLabel } from "../image-generator-copy";
 import {
   baseImageModelSlug,
   chooseAspect,
-  imageResolutionTiers,
   isImageControlReferenceRole,
   parseAspectValue,
   pinnedImageModelVersion,
   referenceCapacity,
   reviewedImageQualityPolicy,
   type ImageInputBinding,
-  type ImageModel,
   type ImageModelControlBindings,
   type ImageProviderInputDescriptor,
-  type ImageResolutionTier,
   type ImageUriBinding,
   type ReviewedImageControlDefaults,
-} from "@vesper/image-core";
+} from "@vesper/image-system/catalog";
+import { imageResolutionTiers, type ImageModel, type ImageResolutionTier } from "@vesper/image-system";
 import { IMAGE_GENERATOR_MAX_PRIMARY, type ImageGeneratorDedicatedRole } from "@/contracts/images/image-generator";
 
 /**

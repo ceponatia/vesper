@@ -5,10 +5,10 @@ description: Handle Vesper PR CI failures, review comments, review freshness, an
 
 # Vesper PR review
 
-Start by reading the PR's current state. Preserve authorization already given
-in the session: do not ask again for an action the user already approved. The
-owner marks drafts ready and merges by default, while an explicit user
-instruction to do either action overrides that default.
+Start by reading the PR's current state. Routine Vesper delivery includes an
+eligible squash merge, branch cleanup, and local sync. Respect an explicit
+draft, user hold, or stricter review or branch-protection requirement. Do not
+assume a draft is ready or deploy as part of delivery.
 
 Use the helpers from this skill directory:
 
@@ -62,8 +62,9 @@ merge is authorized.
 
 ## Completion
 
-A PR is ready for owner acceptance when the current head is mergeable,
-`wait-ci.sh` exits 0, review status has no unresolved actionable result, and
-every addressed thread carries a commit-naming reply and is resolved. If the
-user authorized merging, recheck those conditions immediately before the
-squash merge and verify GitHub reports the PR merged.
+A PR is eligible to merge when the current head is mergeable, `wait-ci.sh`
+exits 0, required reviews and any pre-merge owner acceptance are satisfied,
+there are no unresolved actionable findings, and addressed threads are
+resolved with commit-naming replies. Recheck immediately before the squash
+merge and verify GitHub reports it merged. Follow the Linear delivery skill
+for branch cleanup and local sync; do not deploy.

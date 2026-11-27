@@ -23,12 +23,9 @@ import {
 } from "@/server/visual-state";
 import { hasImageProviderForModel, isDemoMode, qualifiedImageModelIdentity } from "../ai";
 import { db, images } from "../db";
-import {
-  IMAGE_TARGET_ASPECT,
-  type IdentityReferenceProvenance,
-  type ImageRenderReference,
-  type ResolvedImageProfile,
-} from "@vesper/image-core";
+import { IMAGE_TARGET_ASPECT } from "@vesper/image-system/catalog";
+import type { IdentityReferenceProvenance } from "@vesper/image-system/identity";
+import type { ImageRenderReference, ResolvedImageProfile } from "@vesper/image-system";
 import { imageMeta, readImageBytes } from "./asset-storage";
 import { purgeImagesWhere } from "./asset-deletion";
 import { ImageProduceError, runImagePipeline } from "./assets";
@@ -44,7 +41,8 @@ import {
 } from "@/contracts/images/character-digest";
 import { identityPackRenderReferences } from "./identity-pack-consume";
 import { resolveImageProfileForTask } from "./model-profiles";
-import { renderAttemptMeta, renderImageIntent } from "./render-intent";
+import { runGameplayImage } from "./gameplay-image-system";
+import { renderAttemptMeta } from "./render-intent";
 
 /**
  * Chat reference images: the two cached anchors
@@ -614,10 +612,12 @@ export async function renderChatLookImage(input: RenderChatLookInput): Promise<s
           ...program.meta,
         },
       },
-      produce: async () => {
-        const edit = await renderImageIntent(
+      produce: async (asset) => {
+        const edit = await runGameplayImage(
+          asset.id,
           {
             profile: resolved,
+            operation: "edit",
             ...transport,
             references: identity.references,
             target: { aspectRatio: IMAGE_TARGET_ASPECT },
@@ -701,10 +701,11 @@ export async function renderChatPlaceImage(input: RenderChatPlaceInput): Promise
         prompt,
         meta: { placeName: input.placeName, model: qualifiedImageModelIdentity(model) },
       },
-      produce: async () => {
+      produce: async (asset) => {
         // 3:2 landscape — an establishing shot, not a portrait.
-        const shot = await renderImageIntent(
-          { profile: resolved, prompt, references: [], target: { aspectRatio: 3 / 2 } },
+        const shot = await runGameplayImage(
+          asset.id,
+          { profile: resolved, operation: "generate", prompt, references: [], target: { aspectRatio: 3 / 2 } },
           sink,
         );
         // A failure still THROWS (this lane's ruled failure shape), as an

@@ -1,9 +1,5 @@
-import {
-  IMAGE_LORA_INCOMPATIBLE,
-  IMAGE_LORA_UNREACHABLE,
-  type ImageLoraRefusalCode,
-  type ImageReferenceRole,
-} from "@vesper/image-core";
+import { IMAGE_LORA_INCOMPATIBLE, IMAGE_LORA_UNREACHABLE, type ImageLoraRefusalCode } from "@vesper/image-system/catalog";
+import type { ImageReferenceRole } from "@vesper/image-system";
 import {
   type ImageGeneratorFailureCode,
   imageGeneratorDiagnosticCode,
@@ -17,6 +13,8 @@ import {
   imageRecoverFailedTitle,
   imageRecoveredToastTitle,
 } from "@/components/images/recovery-copy";
+
+export const imageGeneratorLayerizeModelLabel = "Seedream 5.5 Layerize";
 
 /**
  * The Image Generator's vocabulary in English, following the lab's precedent:
@@ -146,6 +144,9 @@ export function imageGeneratorFailureExplanation(code: string): string {
   const parsed = imageGeneratorFailureCodeFromDiagnostic(code);
   if (parsed !== null) return generatorFailureCopy(parsed);
   if (code === IMAGE_LORA_INCOMPATIBLE || code === IMAGE_LORA_UNREACHABLE) return LORA_FAILURE_COPY[code];
+  if (code === "image.receipt_unacknowledged") {
+    return "Reconcile the existing Wiro task before buying a replacement.";
+  }
   return code;
 }
 

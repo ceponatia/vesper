@@ -3,11 +3,10 @@ import {
   type ImageLabControlKind,
   type ImageLabInput,
   imageLabTwoCharacterRecipeProfile,
-  type ImageRenderReference,
   isImageLabControlRole,
-  referenceCapacity,
-  withReviewedProfileDefaults,
-} from "@vesper/image-core";
+} from "@vesper/image-system/lab";
+import type { ImageRenderReference } from "@vesper/image-system";
+import { referenceCapacity, withReviewedProfileDefaults } from "@vesper/image-system/catalog";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { db, images } from "../db";
 import {
@@ -115,7 +114,7 @@ export async function runTwoCharacterScene(row: ImageLabExperimentRow, sink?: Di
     return await settleFailed(row, labFailure("subject_invalid"), named.message, sink);
   }
 
-  const resolved = await resolvePinnedLabModel(row.modelSlug, "a two-character scene", sink);
+  const resolved = await resolvePinnedLabModel(row.modelSlug, "a two-character scene", sink, row);
   if (!resolved.ok) {
     return await settleFailed(row, resolved.code, resolved.message, sink);
   }
