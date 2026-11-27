@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import {
   characterProfileSchema,
+  allReferenceViews,
   emptyCharacterProfile,
   normalizeReferenceViewTargets,
   outfitItems,
@@ -50,8 +51,7 @@ import {
   type CharacterPromptReference,
 } from "./character-prompt-program";
 import { identityPackRenderReferences } from "./identity-pack-consume";
-import { resolveImageProfileForTask } from "./model-profiles";
-import { resolveIntimateRoute } from "./nsfw-lora";
+import { configuredReferenceProfile, loadReferenceOverrides, resolveReferenceViewDefault } from "./image-workflow-defaults";
 import { portraitWithoutProviderMeta, runPortraitEdit } from "./portrait-image-system";
 import { buildStandaloneSubjectCut, standaloneSubjectPromptCut, type StandaloneSubjectCut } from "./standalone-subject-visual";
 import { loadConsumableReferenceView, REFERENCE_VIEW_DROPPED_FOR_CAPACITY } from "./reference-view-consume";
@@ -367,45 +367,31 @@ type BareRoute =
     }
   | { ok: false; error: string };
 
-/**
- * A bare view's intimate route, exactly the `nsfw_test` variant kind's
- * (`resolveNsfwTestRoute` in `variants.ts`) and failing for its reason: a
- * reference the consumers cannot reproduce is worse than a missing one, so a
- * missing leg of the intimate-model pairing fails THIS view — regenerable later
- * — and leaves the clothed views untouched. A model the intimate-route policy
- * lists has no leg to miss: it renders on the resolved profile either way.
- */
-async function resolveBareRoute(profile: ResolvedImageProfile, sink: DiagnosticSink): Promise<BareRoute> {
-  const route = await resolveIntimateRoute(profile, sink);
-  if (!route.ok) return { ok: false, error: `the anatomy LoRA is unavailable (${route.leg}): ${route.message}` };
-  return { ok: true, profile: route.profile, binding: route.binding, provenance: route.provenance };
-}
-
-/**
- * Whether a build started now would SEND body images to dressed and to
- * undressed views — the profile and the bare route the build itself resolves
- * (`resolveImageProfileForTask("variant")`, then {@link resolveBareRoute}),
- * judged by the prompt seam's own rule (`characterPromptSendsBodyReferences`:
- * the role policy, and a dialect that words the role).
- *
- * A fact about the deployment's current image model, not about the character
- * and not about staleness: an admin who switches the `variant` default to a
- * model that takes no body image, or a bare view routed to an anatomy-LoRA
- * model, sends none — and the studio must say so rather than claim the images
- * are in use. Read once per sheet read, outside the character lock. Never
- * throws: a route that does not resolve sends nothing, and a read that failed
- * outright is null — unknown, which the studio says nothing about.
- */
+/** Whether any configured slot in each wardrobe can send body images. */
 export async function referenceViewBodyRoutes(): Promise<BodyReferenceRoutes | null> {
   // The routes' own diagnostics belong to a build, not to a read of the sheet.
   const quiet = new DiagnosticCollector();
   try {
-    const picked = await resolveImageProfileForTask("variant", undefined, quiet);
-    if (picked === null) return { clothed: false, bare: false };
-    const sends = (profile: ResolvedImageProfile): boolean =>
-      characterPromptSendsBodyReferences({ profile, task: "variant", bindingProfileKey: profile.profile.key });
-    const bare = await resolveBareRoute(picked, quiet);
-    return { clothed: sends(picked), bare: bare.ok && sends(bare.profile) };
+    const overrides = await loadReferenceOverrides();
+    const pending = new Map<string, ReturnType<typeof resolveReferenceViewDefault>>();
+    const routes = await Promise.all(allReferenceViews().map(async (view) => {
+      const key = JSON.stringify([view.wardrobe, configuredReferenceProfile(view, overrides)]);
+      let result = pending.get(key);
+      if (!result) {
+        result = resolveReferenceViewDefault(view, quiet, overrides);
+        pending.set(key, result);
+      }
+      const { profile, bareRoute } = await result;
+      return {
+        wardrobe: view.wardrobe,
+        sends: profile !== null && bareRoute?.ok !== false &&
+          characterPromptSendsBodyReferences({ profile, task: "variant", bindingProfileKey: profile.profile.key }),
+      };
+    }));
+    return {
+      clothed: routes.some(({ wardrobe, sends }) => wardrobe === "clothed" && sends),
+      bare: routes.some(({ wardrobe, sends }) => wardrobe === "bare" && sends),
+    };
   } catch (error) {
     log.warn("images", "the body-image routes could not be resolved for a sheet read", {
       error: error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300),
@@ -567,9 +553,11 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
   if (viewId === null) return false;
 
   const intimate = wardrobeEntry.intimate;
-  const picked = await resolveImageProfileForTask("variant", undefined, sink);
-  const bareRoute = intimate && picked ? await resolveBareRoute(picked, sink) : null;
-  const resolved = bareRoute?.ok === true ? bareRoute.profile : picked;
+  const overrides = await loadReferenceOverrides();
+  const { profile: resolved, bareRoute: route, problem } = await resolveReferenceViewDefault(view, sink, overrides);
+  const bareRoute: BareRoute | null = route?.ok === false
+    ? { ok: false, error: `the anatomy LoRA is unavailable (${route.leg}): ${route.message}` }
+    : route;
 
   const cut = tryBuildViewCut(context, view, angle.camera, angle.cameraId, intimate);
   const packIdentity =
@@ -673,7 +661,7 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
     }
   }
 
-  const precondition = viewPrecondition({ cut, resolved, bareRoute, packIdentity, program });
+  const precondition = problem ?? viewPrecondition({ cut, resolved, bareRoute, packIdentity, program });
   let failure: string | null = precondition;
 
   const { imageId, status } = await runImagePipeline({

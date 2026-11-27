@@ -3,7 +3,7 @@ import { pinnedImageModelVersion, CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/ima
 import { createReplicateClient } from "@vesper/image-system/server/replicate";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { characterChats, characterReferenceViews, characters, db, imageGeneratorRuns, images, items, jobs, locations } from "@/server/db";
+import { characterChats, characterReferenceViews, characters, db, imageGeneratorRuns, imageReferenceViewDefaults, images, items, jobs, locations } from "@/server/db";
 import { resetRateLimits } from "@/server/api";
 import { disableSafetyChecker, isDemoMode, replicateClient, type CivitaiWorkflow } from "@/server/ai";
 import {
@@ -1698,7 +1698,12 @@ describe.skipIf(!ready)("Portrait Studio edit submissions", () => {
     ));
     const readSet = async () => (await expectJson<{ set: ReferenceViewSetSummary }>(await read())).set;
 
+    const sharedKey = eq(imageReferenceViewDefaults.key, "reference");
+    const [previousDefault] = await db().select().from(imageReferenceViewDefaults).where(sharedKey);
     try {
+      // Exercise the Civitai receipt/recovery contract, not the rollout model.
+      await db().insert(imageReferenceViewDefaults).values({ key: "reference", profileId: null })
+        .onConflictDoUpdate({ target: imageReferenceViewDefaults.key, set: { profileId: null } });
       const outsider = authState.user.id;
       await withAuthUser(authState, { id: owner.id }, async () => {
         const { views: build } = await expectJson<{ views: ReferenceViewQueueOutcome }>(
@@ -1809,6 +1814,11 @@ describe.skipIf(!ready)("Portrait Studio edit submissions", () => {
       fetchMock.mockRestore();
       demoMode.mockReset();
       civitaiTokenFixture.value = null;
+      if (previousDefault) {
+        await db().update(imageReferenceViewDefaults).set({ profileId: previousDefault.profileId }).where(sharedKey);
+      } else {
+        await db().delete(imageReferenceViewDefaults).where(sharedKey);
+      }
       await purgeOwnerRows([owner.id]);
     }
   }, 40_000);

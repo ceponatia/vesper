@@ -25,13 +25,15 @@ import { TASK_LABELS } from "./image-admin-shared";
 import { filterModelCatalog, sortModelCatalog, summarizeModelCatalog, type CatalogSort, type CatalogTask } from "./image-model-catalog";
 import { ImageModelRegistrationDialog } from "./image-model-registration-dialog";
 import { ImageLoraLibrary } from "./image-lora-library";
+import { ImageWorkflowDefaults } from "./image-workflow-defaults";
 import { ModelRow, type ImageModelPatchBody } from "./image-model-row";
 
-type CatalogTab = "models" | "loras";
+type CatalogTab = "models" | "loras" | "defaults";
 
 const CATALOG_TABS = [
   { id: "models", label: "Models" },
   { id: "loras", label: "LoRA Library" },
+  { id: "defaults", label: "Defaults" },
 ] as const;
 
 /** Admin-only image-model catalog, profiles, and curated LoRA library. */
@@ -166,7 +168,7 @@ export function ImageModelsPage() {
       <header className="mb-6">
         <h1 className="prose-display text-2xl">Image models</h1>
         <p className="mt-1 text-sm text-paper-400">
-          Enable an endpoint to make it available to compatible workflows. Task defaults are configured in Profiles.
+          Enable an endpoint to make it available to compatible workflows. Choose workflow defaults in Defaults.
         </p>
       </header>
 
@@ -295,6 +297,16 @@ export function ImageModelsPage() {
         hidden={catalogTab !== "loras"}
       >
         <ImageLoraLibrary models={models} />
+      </section>
+
+      <section
+        id="image-model-catalog-panel-defaults"
+        role="tabpanel"
+        aria-labelledby="image-model-catalog-tab-defaults"
+        className="pt-5"
+        hidden={catalogTab !== "defaults"}
+      >
+        {catalogTab === "defaults" && <ImageWorkflowDefaults onChanged={() => registry.reload({ silent: true })} />}
       </section>
 
       {addOpen ? <ImageModelRegistrationDialog onClose={closeAdd} onRegistered={onRegistered} /> : null}

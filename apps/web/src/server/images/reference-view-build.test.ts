@@ -15,6 +15,7 @@ import {
   type ReferenceView,
 } from "@/contracts";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
+import { INITIAL_REFERENCE_PROFILE, REFERENCE_MODEL_SLUG } from "@/contracts/images/image-workflow-defaults";
 import { INTIMATE_SCENE_LORA_ID, INTIMATE_SCENE_LORA_MODEL_SLUG } from "@/contracts/images/intimate-scene-lora";
 import {
   identityCandidateFixture as candidate,
@@ -67,6 +68,14 @@ vi.mock("./avatar", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./avatar")>();
   return { ...actual, loadDefaultWardrobeWithRevisions: vi.fn() };
 });
+vi.mock("./image-provider-tasks", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./image-provider-tasks")>();
+  return { ...actual, cleanupImageProviderTasks: vi.fn() };
+});
+vi.mock("./image-workflow-defaults", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./image-workflow-defaults")>();
+  return { ...actual, loadReferenceOverrides: vi.fn(async () => new Map([["reference", null]])) };
+});
 vi.mock("./model-profiles", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./model-profiles")>();
   return { ...actual, resolveImageProfileForTask: vi.fn() };
@@ -114,6 +123,7 @@ import {
 } from "./character-prompt-program";
 import { identityPackRenderReferences, type IdentityPackRenderReferencesResult } from "./identity-pack-consume";
 import { resolveImageLoraForRender } from "./image-loras";
+import { loadReferenceOverrides } from "./image-workflow-defaults";
 import { resolveImageProfileForTask } from "./model-profiles";
 import { loadImageModels } from "./models";
 import {
@@ -434,6 +444,7 @@ beforeEach(() => {
   // Cleared, not reset: the `../ai` stubs keep their deployment answers.
   vi.clearAllMocks();
   pipelineCalls.length = 0;
+  vi.mocked(loadReferenceOverrides).mockResolvedValue(new Map([["reference", null]]));
   savedToken = process.env.CIVITAI_API_TOKEN;
   process.env.CIVITAI_API_TOKEN = "civitai-test-token-value";
   stubCharacter(profileWithAge("late_twenties"));
@@ -463,6 +474,32 @@ beforeEach(() => {
 afterEach(() => {
   if (savedToken === undefined) delete process.env.CIVITAI_API_TOKEN;
   else process.env.CIVITAI_API_TOKEN = savedToken;
+});
+
+describe("configured reference-view defaults", () => {
+  it("submits both wardrobe states through the exact Wiro variant profile without the legacy LoRA fallback", async () => {
+    const profile = {
+      model: { ...SEEDREAM45_VARIANT.model, slug: REFERENCE_MODEL_SLUG },
+      profile: { ...SEEDREAM45_VARIANT.profile, id: INITIAL_REFERENCE_PROFILE },
+    };
+    vi.mocked(loadReferenceOverrides).mockResolvedValue(new Map());
+    mockResolveProfile.mockResolvedValue(profile);
+
+    const report = await build([{ angle: "front_full", wardrobe: "clothed" }, FRONT_BARE]);
+
+    expect(report).toMatchObject({ built: 2, failed: 0 });
+    expect(mockResolveProfile).toHaveBeenCalledWith("variant", INITIAL_REFERENCE_PROFILE, expect.anything());
+    expect(mockIntent.mock.calls.map(([intent]) => intent.profile)).toEqual([profile, profile]);
+    expect(mockResolveLora).not.toHaveBeenCalled();
+  });
+
+  it("does not render or substitute when the selected profile is missing", async () => {
+    vi.mocked(loadReferenceOverrides).mockResolvedValue(new Map());
+    mockResolveProfile.mockResolvedValue(null);
+    expect(await build([FRONT_BARE])).toMatchObject({ built: 0, failed: 1 });
+    expect(pipelineCalls[0]?.failedPrecondition).toContain("Settings");
+    expect(mockIntent).not.toHaveBeenCalled();
+  });
 });
 
 describe("a bare view's intimate route (#663)", () => {

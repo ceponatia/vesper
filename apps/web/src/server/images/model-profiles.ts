@@ -118,7 +118,14 @@ export async function resolveImageProfileForTask(
   workflow?: "faceRepair",
 ): Promise<ResolvedImageProfile | null> {
   const offered = await loadImageModelProfilesForTask(task, sink, workflow);
-  const resolved = selectCatalogProfile(offered, task, stored);
+  const implicit = isDefaultImageProfileSelection(task, stored);
+  const [saved] = implicit && !workflow ? await db().select({ id: imageModelProfiles.id })
+    .from(imageModelProfiles)
+    .where(and(eq(imageModelProfiles.task, task), eq(imageModelProfiles.isDefault, true), eq(imageModelProfiles.enabled, true)))
+    .limit(1) : [];
+  const resolved = saved
+    ? offered.find(({ profile }) => profile.id === saved.id) ?? null
+    : selectCatalogProfile(offered, task, stored);
   if (!resolved) {
     const explicit = !isDefaultImageProfileSelection(task, stored);
     sink?.push(diag(
