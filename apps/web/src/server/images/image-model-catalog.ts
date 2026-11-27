@@ -1,7 +1,7 @@
 import { imageModelSchema, type ImageModel, type ImageModelProfile, type ImageProfileTask, type ResolvedImageProfile } from "@vesper/image-system";
 import { activeImagePromptBinding } from "@vesper/image-system/authoring";
 import { baseImageModelSlug, imageModelProvider, imageProfileOffered, pinnedImageModelVersion, profileEligibility, referenceCapacity } from "@vesper/image-system/catalog";
-import { catalogDescription, catalogWorkflows, type ImageCatalogModel, wiroCatalog } from "@/contracts/images/image-model-catalog";
+import { catalogDescription, isDefaultImageProfileSelection, wiroCatalog, type ImageCatalogModel, type CatalogWorkflow } from "@/contracts/images/image-model-catalog";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { hasImageProviderForModel, hasWiro, loadWiroModels, wiroInputProblem } from "../ai";
 import { previewWiroInput } from "../ai/wiro";
@@ -9,7 +9,6 @@ import { resolveFaceRepairMethod } from "./face-repair";
 import "./character-prompt-program"; // Registers the app’s reviewed prompt bindings.
 import { loadImageModels } from "./models";
 
-type Workflow = keyof typeof catalogWorkflows;
 type CatalogEndpoint = Omit<ImageCatalogModel, "workflows">;
 
 export function modelAvailabilityProblem(model: ImageModel & { enabled?: boolean; unavailable?: string | null }): string | null {
@@ -28,11 +27,13 @@ export function profileWorkflowProblem(
   profile: ImageModelProfile,
   workflow?: "faceRepair" | "identityTrial" | "versionSmoke" | "labBaseline" | "trialSetup",
 ): string | null {
+  const offered = workflow === "versionSmoke" ? profileEligibility(profile, model) : imageProfileOffered(profile, model);
+  // Trial rows and their consumers use the original eligibility tokens.
+  if (workflow === "trialSetup" && !offered.ok) return offered.reason;
   const unavailable = modelAvailabilityProblem(model);
   if (unavailable) return unavailable;
   if (imageModelProvider(model.slug) === "wiro") return "This workflow has no Wiro task tracking";
   if (!profile.enabled) return "Profile disabled";
-  const offered = workflow === "versionSmoke" ? profileEligibility(profile, model) : imageProfileOffered(profile, model);
   if (!offered.ok) return `Profile unavailable (${offered.reason.replaceAll("_", " ")})`;
   if (workflow === "identityTrial" && !pinnedImageModelVersion(model)) return "Requires an immutable provider revision";
   if (!workflow && process.env.AI_FAKE !== "1") {
@@ -96,7 +97,7 @@ export async function loadImageCatalog(sink?: DiagnosticSink, checkWiro = true):
   const [stored, wiro] = await Promise.all([loadImageModels(sink), checkWiro ? loadWiroModels() : []]);
   const models: CatalogEndpoint[] = stored
     .filter((model) => imageModelProvider(model.slug) !== "wiro")
-    .map((model) => ({ ...model, description: catalogDescription(model), unavailable: null }));
+    .map((model) => ({ ...model, enabled: model.enabled ?? true, description: catalogDescription(model), unavailable: null }));
 
   for (const entry of wiroCatalog) {
     const configured = stored.find(({ slug }) => slug === entry.slug);
@@ -144,7 +145,7 @@ export function describeCatalogModel(
   };
   const portraitBaseline = taskProblem("variant");
   const sceneBaseline = taskProblem("scene");
-  const workflows: Record<Workflow, string | null> = {
+  const workflows: Record<CatalogWorkflow, string | null> = {
     generator: benchWorkflowProblem(model, "generator"),
     pinnedLab: benchWorkflowProblem(model, "pinnedLab"),
     labComparison: benchWorkflowProblem(model, "labComparison"),
@@ -169,7 +170,7 @@ export function selectCatalogProfile(
   task: ImageProfileTask,
   stored: string | null | undefined,
 ): ResolvedImageProfile | null {
-  if (!stored || (task === "scene" && stored === "reference")) {
+  if (isDefaultImageProfileSelection(task, stored)) {
     return offered.find(({ profile }) => profile.isDefault) ?? offered[0] ?? null;
   }
   const exactProfile = offered.find(({ profile }) => profile.id === stored);

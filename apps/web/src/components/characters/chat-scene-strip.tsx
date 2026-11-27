@@ -165,6 +165,7 @@ export function SceneStrip({
             offered profiles — exactly what resolution accepts, so a stored pick
             can no longer be silently resolved past (capabilities Slice D). */}
         <ImageProfileSelect
+          task="scene"
           profiles={sceneProfiles.data}
           value={sceneModel}
           onChange={onSceneModelChange}

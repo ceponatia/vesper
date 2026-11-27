@@ -101,7 +101,9 @@ export function activeImageModelCondition() {
 const storedImageModelSchema = imageModelSchema.extend({ enabled: z.boolean().default(true) });
 export type StoredImageModel = z.infer<typeof storedImageModelSchema>;
 
-export async function loadImageModels(sink?: DiagnosticSink): Promise<StoredImageModel[]> {
+// Real rows always carry the parsed flag. Loaders used as test seams can also
+// return the portable model shape, where an omitted flag is treated as enabled.
+export async function loadImageModels(sink?: DiagnosticSink): Promise<Array<ImageModel & { enabled?: boolean }>> {
   const rows = await db().select().from(imageModels).where(activeImageModelCondition()).orderBy(asc(imageModels.sort));
   return parseRegistryRows(
     rows,

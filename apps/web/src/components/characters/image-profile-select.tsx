@@ -1,6 +1,7 @@
 "use client";
 
-import type { ImageProfileOption } from "@/lib/client/api";
+import { isDefaultImageProfileSelection } from "@/contracts/images/image-model-catalog";
+import type { ImageProfileOption, ImageProfileTask } from "@/lib/client/api";
 import { Select } from "@/components/ui/select";
 
 /**
@@ -9,14 +10,9 @@ import { Select } from "@/components/ui/select";
  * sections, the chat scene strip, the scenario modal — renders this, so they
  * agree on what an empty list and a still-loading list look like.
  *
- * The value is a PROFILE id; `""` means "whatever this task's default is",
- * which is what the server resolves when no id is sent — and it is a REAL
- * option ("Task default", always first), so a fresh chat's legacy sentinel
- * (`"reference"`) and a pick that is no longer offered stays visible
- * instead of rendering a blank control. The stored fields the value lands in
- * (`modelId`, `sceneModel`) are unchanged and may still hold legacy MODEL ids
- * — the resolver's step 2 keeps those working — so the picker maps a legacy
- * value onto that model's profile for display (see {@link displayedProfileId}).
+ * An empty selection and known scene default aliases display as Task default.
+ * A saved model ID or slug displays its offered profile, while an unavailable
+ * selection remains visible so the user can replace it.
  *
  * When several profiles use the same model they group under its label, and a
  * selected profile's operator warning renders beneath the control — visible
@@ -25,6 +21,7 @@ import { Select } from "@/components/ui/select";
  */
 export function ImageProfileSelect({
   id,
+  task,
   profiles,
   value,
   onChange,
@@ -34,6 +31,7 @@ export function ImageProfileSelect({
   emptyHint = "No image profile is offered for this.",
 }: {
   id?: string;
+  task: ImageProfileTask;
   /** Null while loading — the picker shows a single placeholder and stays usable. */
   profiles: ImageProfileOption[] | null;
   value: string;
@@ -43,11 +41,11 @@ export function ImageProfileSelect({
   className?: string;
   emptyHint?: string;
 }) {
-  if (profiles !== null && profiles.length === 0 && (!value || value === "reference")) {
+  if (profiles !== null && profiles.length === 0 && isDefaultImageProfileSelection(task, value)) {
     return <p className="text-xs text-paper-500">{emptyHint}</p>;
   }
 
-  const selection = resolveProfileSelection(value, profiles);
+  const selection = resolveProfileSelection(value, profiles, task);
   const displayed = selection.displayedId;
   const selected = selection.profile;
 
@@ -114,7 +112,7 @@ export function ImageProfileSelect({
  * offered profile. An unavailable explicit choice stays selected and disabled until
  * the user chooses an available profile or Task default.
  */
-export function resolveProfileSelection(value: string, profiles: ImageProfileOption[] | null): {
+export function resolveProfileSelection(value: string, profiles: ImageProfileOption[] | null, task: ImageProfileTask): {
   displayedId: string;
   profile: ImageProfileOption | null;
   defaultProfile: ImageProfileOption | null;
@@ -122,7 +120,9 @@ export function resolveProfileSelection(value: string, profiles: ImageProfileOpt
 } {
   if (!profiles) return { displayedId: value, profile: null, defaultProfile: null, substituted: false };
   const defaultProfile = profiles.find((profile) => profile.isDefault) ?? profiles[0] ?? null;
-  if (!value || value === "reference") return { displayedId: "", profile: defaultProfile, defaultProfile, substituted: false };
+  if (isDefaultImageProfileSelection(task, value)) {
+    return { displayedId: "", profile: defaultProfile, defaultProfile, substituted: false };
+  }
   const explicit = profiles.find((profile) => profile.id === value);
   if (explicit) return { displayedId: explicit.id, profile: explicit, defaultProfile, substituted: false };
   const onModel = profiles.filter((profile) => profile.modelId === value || profile.modelSlug === value);

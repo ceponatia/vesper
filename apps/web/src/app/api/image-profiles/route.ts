@@ -1,9 +1,8 @@
 import type { NextRequest } from "next/server";
 import { imageProfileDisclosure, imageProfileTaskSchema } from "@vesper/image-system/catalog";
 import { imageModelOptionLabel } from "@/lib/image-model-option-label";
-import { selectCatalogProfile } from "@/server/images/image-model-catalog";
 import { jsonError, jsonOk, withUser } from "@/server/api";
-import { loadImageModelProfilesForTask } from "@/server/images";
+import { loadImageModelProfilesForTask, selectCatalogProfile } from "@/server/images";
 
 /**
  * The profile list the player-facing pickers read. Ordinary users, not admins:

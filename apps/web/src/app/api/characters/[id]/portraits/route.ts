@@ -1,8 +1,7 @@
-import { resolveImageProfileForTask } from "@/server/images/model-profiles";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { portraitVariantKindSchema } from "@/contracts";
-import { generateVariant } from "@/server/images";
+import { generateVariant, resolveImageProfileForTask } from "@/server/images";
 import { imageRenderRejection, jobCapRejection, jsonError, jsonOk, readBody, startJob, withAuthorizedResource } from "@/server/api";
 import { hasLiveCharacterJob } from "@/server/db";
 import { findOwnedCharacter } from "../owned";

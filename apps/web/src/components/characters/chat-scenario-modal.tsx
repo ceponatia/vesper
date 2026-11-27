@@ -323,6 +323,7 @@ function ScenarioForm({
           Generation otherwise stays yours to trigger.
         </span>
         <ImageProfileSelect
+          task="scene"
           profiles={sceneProfiles.data}
           value={sceneModel}
           onChange={setSceneModel}

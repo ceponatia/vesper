@@ -1,8 +1,7 @@
-import { resolveImageProfileForTask } from "@/server/images/model-profiles";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
-import { generateAvatar } from "@/server/images";
+import { generateAvatar, resolveImageProfileForTask } from "@/server/images";
 import { imageRenderRejection, jobCapRejection, jsonError, jsonOk, readBody, reserveCharacterAuthoringAction, startJobAfterAdmission, withAuthorizedResource } from "@/server/api";
 import { logDiagnostics } from "@/server/log";
 import { findOwnedCharacter } from "../owned";
@@ -28,7 +27,7 @@ const avatarBodySchema = z.object({
    * Registry model id from the portrait picker (image-model-registry). Free
    * text rather than an enum because the model list is DATA now — validating it
    * here would mean the API had to be redeployed to accept a model the admin
-   * page just added. An unknown id degrades to the surface default downstream.
+   * page just added. Omit the field to use the task default.
    */
   modelId: z.string().trim().max(64).optional(),
   /** The saved editor revision the owner chose to render. */

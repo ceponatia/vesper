@@ -1,4 +1,3 @@
-import { resolveImageProfileForTask } from "@/server/images/model-profiles";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import {
@@ -9,6 +8,7 @@ import {
   chatPlansSchema,
   CHAT_PREMISE_MAX_CHARS,
 } from "@/contracts";
+import { isDefaultImageProfileSelection } from "@/contracts/images/image-model-catalog";
 import { calendarStartSchema } from "@/lib/clock";
 import { parseOr } from "@/lib/parse";
 import { jsonError, jsonOk, readBody, withOwnedChat } from "@/server/api";
@@ -20,6 +20,7 @@ import {
   scenarioView,
   seedChatScenario,
 } from "@/server/engine";
+import { resolveImageProfileForTask } from "@/server/images";
 import { chatBusyResponse, loadOwnedChat, type OwnedChat } from "../../owned";
 
 type Params = { chatId: string };
@@ -63,7 +64,7 @@ export const PATCH = withOwnedChat<Params, OwnedChat>(
     const body = await readBody(req, patchSchema);
     if (!body.ok) return body.response;
     const sceneModel = body.value.sceneModel;
-    if (sceneModel && sceneModel !== "reference" && !(await resolveImageProfileForTask("scene", sceneModel))) {
+    if (!isDefaultImageProfileSelection("scene", sceneModel) && !(await resolveImageProfileForTask("scene", sceneModel))) {
       return jsonError("image_profile.pick_unavailable", "The selected scene image model is unavailable. Choose an enabled profile.", 400);
     }
     if (

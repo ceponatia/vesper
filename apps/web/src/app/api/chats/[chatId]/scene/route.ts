@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
+import { isDefaultImageProfileSelection } from "@/contracts/images/image-model-catalog";
 import { imageRenderRejection, jsonError, jsonOk, readBody, withOwnedChat } from "@/server/api";
 import { db, images } from "@/server/db";
 import { isSimRoutedAuthority, loadChatScenario, readChatEngineAuthority } from "@/server/engine";
@@ -97,7 +98,7 @@ export const POST = withOwnedChat<Params, OwnedChat>(
     }
 
     const stored = (await loadChatScenario(chatId))?.sceneModel;
-    if (stored && stored !== "reference" && !(await resolveImageProfileForTask("scene", stored))) {
+    if (!isDefaultImageProfileSelection("scene", stored) && !(await resolveImageProfileForTask("scene", stored))) {
       return jsonError("image_profile.pick_unavailable", "The saved scene image model is unavailable. Choose an enabled profile or Task default.", 409);
     }
     const blocked = await imageRenderRejection(user, req);

@@ -742,20 +742,21 @@ describe.skipIf(!ready)("demo-mode pipelines (AI_FAKE=1)", () => {
 });
 
 /**
- * Run one lane out of demo mode, so its provider call is actually attempted.
- * `src/test/setup.ts` deletes VENICE_API_KEY, so the attempt reports "not
- * configured" without a network hop — which is exactly the two generation
- * failures the ruled normalization added a diagnostic to: the avatar lane's
- * throws, the variant lane's `ok: false`.
+ * Admit the real task profiles and run the lane out of demo mode. Test setup
+ * removes the provider tokens, so the transport still returns its own missing
+ * credential error without a network call. This also lets the variant reach
+ * its identity-pack checks before transport.
  */
 async function outsideDemoMode<T>(run: () => Promise<T>): Promise<T> {
   const fake = process.env.AI_FAKE;
   const openrouter = process.env.OPENROUTER_API_KEY;
   delete process.env.AI_FAKE;
   process.env.OPENROUTER_API_KEY = "int-test-never-called";
+  vi.mocked(hasImageProviderForModel).mockReturnValue(true);
   try {
     return await run();
   } finally {
+    vi.mocked(hasImageProviderForModel).mockReset();
     if (fake === undefined) delete process.env.AI_FAKE;
     else process.env.AI_FAKE = fake;
     if (openrouter === undefined) delete process.env.OPENROUTER_API_KEY;

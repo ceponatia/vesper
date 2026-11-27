@@ -40,12 +40,12 @@ export function summarizeModelCatalog(
   };
 }
 
-export function filterModelCatalog(
-  models: readonly ImageModel[],
+export function filterModelCatalog<T extends ImageModel>(
+  models: readonly T[],
   profilesByModel: ReadonlyMap<string, readonly ImageModelProfile[]>,
   search: string,
   task: CatalogTask,
-): ImageModel[] {
+): T[] {
   const query = search.trim().toLocaleLowerCase();
   return models.filter((model) => {
     const provider = catalogProviderName(model.slug).toLocaleLowerCase();

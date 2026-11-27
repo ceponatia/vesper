@@ -6,8 +6,14 @@ import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
 import { db, imageModels } from "@/server/db";
 import { IMAGE_GENERATOR_LAYERIZE_MODEL } from "@/contracts/images/image-generator-layerize";
 import { isWiroLayerizeAvailable, replicateClient } from "@/server/ai";
-import { imageModelProbeFields, loadImageModelProfiles } from "@/server/images";
-import { describeCatalogModel, loadImageCatalog, profileWorkflowProblem, selectCatalogProfile } from "@/server/images/image-model-catalog";
+import {
+  describeCatalogModel,
+  imageModelProbeFields,
+  loadImageCatalog,
+  loadImageModelProfiles,
+  profileWorkflowProblem,
+  selectCatalogProfile,
+} from "@/server/images";
 import { newId } from "@/lib/ids";
 
 /**

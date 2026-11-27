@@ -13,6 +13,7 @@ import {
   withReviewedProfileDefaults,
 } from "@vesper/image-system/catalog";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
+import { isDefaultImageProfileSelection, LEGACY_SCENE_DEFAULT_ALIAS } from "@/contracts/images/image-model-catalog";
 import { newId } from "@/lib/ids";
 import { db, imageModelProfiles, imageModels } from "../db";
 import { profileWorkflowProblem, selectCatalogProfile } from "./image-model-catalog";
@@ -115,13 +116,18 @@ export async function resolveImageProfileForTask(
   const offered = await loadImageModelProfilesForTask(task, sink, workflow);
   const resolved = selectCatalogProfile(offered, task, stored);
   if (!resolved) {
-    const explicit = Boolean(stored && !(task === "scene" && stored === "reference"));
+    const explicit = !isDefaultImageProfileSelection(task, stored);
     sink?.push(diag(
       "error",
       explicit ? "image_profile.pick_unavailable" : "image_profile.none_offered",
       explicit ? "The selected image model is unavailable. Choose an enabled profile." : "No image model profile is offered for this task.",
       { path: "image_model_profiles", context: { task, stored } },
     ));
+  }
+  if (resolved && task === "scene" && stored === LEGACY_SCENE_DEFAULT_ALIAS) {
+    sink?.push(diag("warn", "image_profile.pick_unavailable", "The legacy scene choice uses the task default.", {
+      path: "image_model_profiles", context: { task, stored, used: resolved.profile.id, model: resolved.model.slug },
+    }));
   }
   return resolved;
 }

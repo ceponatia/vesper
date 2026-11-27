@@ -1,9 +1,6 @@
 import { z } from "zod";
 import { imageModelSchema, type ImageModel } from "@vesper/image-system";
-import {
-  type ImageProviderInputDescriptor,
-  type WIRO_SEEDREAM_55_MODELS,
-} from "@vesper/image-system/catalog";
+import type { ImageProviderInputDescriptor, WIRO_SEEDREAM_55_MODELS } from "@vesper/image-system/catalog";
 import { wiroCatalog } from "@/contracts/images/image-model-catalog";
 import { log } from "@/server/log";
 import { hasWiro, wiroPost } from "./wiro";

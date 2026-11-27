@@ -270,6 +270,7 @@ export function ImageLabExperimentForm({
   // form: Default and Other both still work, and Other never depended on the
   // list — which is what keeps a registry outage from closing the bench.
   const registeredModels = models.data?.models ?? [];
+  const control = controls.find((entry) => entry.imageId === controlImageId) ?? null;
   const labOperation = { kind, controlKind: control?.meta.controlKind ?? null, loraOnly };
   const labModels = registeredModels.filter((model) => model.workflows.pinnedLab === null &&
     !pinnedLabOperationProblem(model, labOperation));
@@ -392,7 +393,6 @@ export function ImageLabExperimentForm({
     setExtraImageId(null);
   }
 
-  const control = controls.find((entry) => entry.imageId === controlImageId) ?? null;
 
   // The render the chosen fixture was extracted from, when it has one (a
   // hand-authored skeleton names none). Sending it in ANY slot hands the model
@@ -590,7 +590,7 @@ export function ImageLabExperimentForm({
               </Field>
             ) : (
               <Field label="Model">
-                <p className="text-sm text-paper-300">Uses the conversation's production scene profile.</p>
+                <p className="text-sm text-paper-300">Uses the conversation&apos;s production scene profile.</p>
               </Field>
             )
           ) : (

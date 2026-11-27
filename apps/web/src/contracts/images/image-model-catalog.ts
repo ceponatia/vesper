@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { imageModelSchema, type ImageModel } from "@vesper/image-system";
+import { imageModelSchema, type ImageModel, type ImageProfileTask } from "@vesper/image-system";
 import {
   baseImageModelSlug,
   FAL_QWEN3_EDIT_SLUG,
@@ -59,6 +59,19 @@ export const catalogWorkflows = {
   identityTrial: "Identity Trials",
   versionSmoke: "Version smoke test",
 } as const;
+
+export type CatalogWorkflow = keyof typeof catalogWorkflows;
+
+// Pre-registry Venice HiDream picks have followed the scene default since the
+// profile migration. "reference" is the stored scene default sentinel.
+export const LEGACY_SCENE_DEFAULT_ALIAS = "venice-hidream";
+
+export function isDefaultImageProfileSelection(
+  task: ImageProfileTask,
+  stored: string | null | undefined,
+): boolean {
+  return !stored || (task === "scene" && (stored === "reference" || stored === LEGACY_SCENE_DEFAULT_ALIAS));
+}
 
 export const imageCatalogModelSchema = imageModelSchema.extend({
   enabled: z.boolean().default(true),

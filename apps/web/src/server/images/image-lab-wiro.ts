@@ -6,9 +6,10 @@ import { deleteWiroTaskFiles } from "../ai";
 import { db, imageLabExperiments } from "../db";
 import { imageMeta } from "./asset-storage";
 import { ownedImageRow, readOwnedImageBytes } from "./owned-image-reads";
-import type { ImageLabExperimentRow } from "./image-lab-store";
 
-export function labComparisonSlug(row: ImageLabExperimentRow): string | null {
+type LabWiroExperiment = Pick<typeof imageLabExperiments.$inferSelect, "id" | "ownerId" | "meta" | "status" | "resultImageId">;
+
+export function labComparisonSlug(row: Pick<LabWiroExperiment, "meta">): string | null {
   const parsed = imageLabComparisonSelectionSchema.safeParse(imageMeta(row.meta).comparisonModelSlug);
   return parsed.success ? parsed.data : null;
 }
@@ -35,7 +36,7 @@ export function labComparisonProfile(modelId: string): ImageModelProfile {
   };
 }
 
-export async function recordLabWiroTask(row: ImageLabExperimentRow, token: string): Promise<boolean> {
+export async function recordLabWiroTask(row: LabWiroExperiment, token: string): Promise<boolean> {
   try {
     const [updated] = await db().update(imageLabExperiments)
       .set({ meta: sql`jsonb_set(${imageLabExperiments.meta}, '{wiroTask}', to_jsonb(${token}::text))` })
@@ -50,7 +51,7 @@ export async function recordLabWiroTask(row: ImageLabExperimentRow, token: strin
 }
 
 /** The complete, committed Lab output must resolve through its canonical storage path first. */
-export async function cleanImportedLabWiroTask(row: ImageLabExperimentRow): Promise<boolean> {
+export async function cleanImportedLabWiroTask(row: LabWiroExperiment): Promise<boolean> {
   const token = imageMeta(row.meta).wiroTask;
   if (typeof token !== "string") return true;
   if (row.status !== "succeeded" || !row.resultImageId) return false;

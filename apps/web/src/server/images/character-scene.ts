@@ -3,6 +3,7 @@ import { resolveAttributes, type AttributeValue } from "@/contracts/attributes";
 import type { ActiveCondition } from "@/contracts/conditions/condition";
 import { resolveImageProfileForTask } from "./model-profiles";
 import type { CommittedSceneFacts } from "@/contracts/images/scene-committed";
+import { isDefaultImageProfileSelection } from "@/contracts/images/image-model-catalog";
 import type { HairOcclusion } from "@/contracts/items/hair-occlusion";
 import { exposedRegions, FULLY_COVERED, intimateRegionsBare, type RegionExposure } from "@/contracts/items/visibility";
 import { realizeBody, speciesLabelPhrase } from "@/contracts/species";
@@ -252,9 +253,9 @@ export async function renderCharacterSceneImage(input: RenderCharacterSceneInput
 
 async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, sink: DiagnosticSink): Promise<string> {
   // A stored model ID still resolves to that model's own scene profile.
-  // The empty selection and the legacy reference sentinel use the task default.
+  // Empty selections and known legacy default aliases use the task default.
   const imageProfile = isDemoMode() ? null : await resolveImageProfileForTask("scene", input.sceneModel, sink);
-  if (!isDemoMode() && input.sceneModel && input.sceneModel !== "reference" &&
+  if (!isDemoMode() && !isDefaultImageProfileSelection("scene", input.sceneModel) &&
       (!imageProfile || !hasImageProviderForModel(imageProfile.model))) {
     throw new Error("The saved scene image model is unavailable. Choose an enabled profile or Task default.");
   }

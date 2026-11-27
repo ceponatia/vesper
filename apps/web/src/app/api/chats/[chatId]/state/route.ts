@@ -1,4 +1,3 @@
-import { resolveImageProfileForTask } from "@/server/images/model-profiles";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import {
@@ -20,9 +19,11 @@ import {
   supportingCastSchema,
   type CharacterProfile,
 } from "@/contracts";
+import { isDefaultImageProfileSelection } from "@/contracts/images/image-model-catalog";
 import { calendarStartSchema } from "@/lib/clock";
 import { parseOr } from "@/lib/parse";
 import { jsonError, jsonOk, readBody, withOwnedChat } from "@/server/api";
+import { resolveImageProfileForTask } from "@/server/images";
 import {
   chatFeelingStateSchema,
   chatStateSnapshot,
@@ -181,7 +182,7 @@ export const PATCH = withOwnedChat<Params, OwnedChat>(
     const body = await readBody(req, editBodySchema);
     if (!body.ok) return body.response;
     const sceneModel = body.value.sceneModel;
-    if (sceneModel && sceneModel !== "reference" && !(await resolveImageProfileForTask("scene", sceneModel))) {
+    if (!isDefaultImageProfileSelection("scene", sceneModel) && !(await resolveImageProfileForTask("scene", sceneModel))) {
       return jsonError("image_profile.pick_unavailable", "The selected scene image model is unavailable. Choose an enabled profile.", 400);
     }
     if (hasInspectorMutation(body.value)) {
