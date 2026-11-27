@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { db, images } from "@/server/db";
-import { absoluteImagePath, isShareableImageKind, type ImageRow } from "@/server/images";
+import { absoluteImagePath, isShareableImageKind, storedImageFormat, type ImageRow } from "@/server/images";
 import { isPublicEntityImage, jsonError, withAuthorizedResource } from "@/server/api";
 
 type Params = { id: string };
@@ -53,10 +53,12 @@ export const GET = withAuthorizedResource<Params, ServableImage>(
     } catch {
       return jsonError("not_found", "image file missing", 404); // sweep will mark the row failed
     }
+    const format = storedImageFormat(row);
     return new Response(new Uint8Array(buffer), {
       status: 200,
       headers: {
-        "Content-Type": "image/webp",
+        "Content-Type": `image/${format}`,
+        ...(format === "webp" ? {} : { "Content-Disposition": `inline; filename="${encodeURIComponent(row.id)}.${format}"` }),
         "Content-Length": String(buffer.byteLength),
         "Cache-Control": `${entityIsPublic ? "public" : "private"}, max-age=31536000, immutable`,
       },

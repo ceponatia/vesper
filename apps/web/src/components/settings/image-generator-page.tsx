@@ -5,8 +5,10 @@ import { adminImageModelsApi, imageGeneratorApi, meApi } from "@/lib/client/api"
 import { useAsyncData } from "@/components/hooks/use-async";
 import { usePollWhile } from "@/components/hooks/use-poll-while";
 import { PageContainer } from "@/components/shell/app-shell";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ImageGeneratorForm, type ImageGeneratorPrefill } from "./image-generator-form";
+import { ImageGeneratorLayerizeForm } from "./image-generator-layerize-form";
 import { ImageGeneratorRunDetail } from "./image-generator-run-detail";
 import { ImageGeneratorRunList } from "./image-generator-run-list";
 import { ImageGeneratorUploadsPanel } from "./image-generator-uploads-panel";
@@ -67,6 +69,7 @@ function AdminImageGeneratorPage({ initialRunId }: { initialRunId: string | unde
   const models = useAsyncData(() => adminImageModelsApi.list("imageGenerator"), []);
 
   const [selectedRunId, setSelectedRunId] = useState<string | null>(initialRunId ?? null);
+  const [layerizeOpen, setLayerizeOpen] = useState(false);
   // Bumped by every accepted create so the form remounts blank.
   const [formGeneration, setFormGeneration] = useState(0);
   // A duplicate pre-fill, versioned so each request mounts a FRESH form seeded
@@ -93,6 +96,15 @@ function AdminImageGeneratorPage({ initialRunId }: { initialRunId: string | unde
   const runRows = runs.data ?? [];
   const anyLive = runRows.some((run) => run.status === "pending" || run.status === "running");
   usePollWhile(anyLive, () => runs.reload({ silent: true }), POLL_MS, { maxPolls: MAX_LIST_POLLS });
+  const layerizeAvailable = models.data?.layerizeAvailable === true;
+  const showLayerize = layerizeAvailable && layerizeOpen;
+
+  const openCreatedRun = (runId: string) => {
+    setPrefill(null);
+    setFormGeneration((generation) => generation + 1);
+    runs.reload({ silent: true });
+    selectRun(runId);
+  };
 
   if (selectedRunId !== null) {
     return (
@@ -113,6 +125,7 @@ function AdminImageGeneratorPage({ initialRunId }: { initialRunId: string | unde
           }}
           onDuplicate={(values) => {
             setPrefill((previous) => ({ id: (previous?.id ?? 0) + 1, values }));
+            setLayerizeOpen(false);
             selectRun(null);
             runs.reload({ silent: true });
           }}
@@ -127,30 +140,43 @@ function AdminImageGeneratorPage({ initialRunId }: { initialRunId: string | unde
   return (
     <PageContainer>
       <header className="mb-6">
-        <h1 className="prose-display text-2xl">Image generator</h1>
-        <p className="mt-1 text-sm text-paper-400">
-          The raw prompt/model bench: run any registered image model with exactly the prompt, references, and
-          controls you choose, and keep the full request on record. Nothing here is an Image Lab experiment, and
-          every run is charged against the daily render budget.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="prose-display text-2xl">Image generator</h1>
+          {layerizeAvailable ? (
+            <Button
+              size="sm"
+              aria-expanded={showLayerize}
+              aria-controls="image-generator-layerize"
+              onClick={() => setLayerizeOpen((open) => !open)}
+            >
+              {showLayerize ? "Back to generation" : "Split into layers"}
+            </Button>
+          ) : null}
+        </div>
+        {!showLayerize ? (
+          <p className="mt-1 text-sm text-paper-400">
+            The raw prompt/model bench: run any registered image model with exactly the prompt, references, and
+            controls you choose, and keep the full request on record. Nothing here is an Image Lab experiment, and
+            every run is charged against the daily render budget.
+          </p>
+        ) : null}
       </header>
 
       <div className="flex flex-col gap-6">
-        <ImageGeneratorForm
-          key={`${String(prefill?.id ?? 0)}-${String(formGeneration)}`}
-          models={models}
-          prefill={prefill?.values ?? null}
-          deletedImageIds={deletedUploadIds}
-          onCreated={(runId) => {
-            // Everything the form was holding is spent the moment the request
-            // is accepted — the pre-fill included. The new run's detail is
-            // where the render lands, so open it; its own poll takes over.
-            setPrefill(null);
-            setFormGeneration((generation) => generation + 1);
-            runs.reload({ silent: true });
-            selectRun(runId);
-          }}
-        />
+        <div hidden={showLayerize}>
+          <ImageGeneratorForm
+            key={`${String(prefill?.id ?? 0)}-${String(formGeneration)}`}
+            models={models}
+            prefill={prefill?.values ?? null}
+            deletedImageIds={deletedUploadIds}
+            onCreated={openCreatedRun}
+          />
+        </div>
+        {layerizeAvailable ? (
+          <div id="image-generator-layerize" hidden={!showLayerize}>
+            <ImageGeneratorLayerizeForm deletedImageIds={deletedUploadIds} onCreated={openCreatedRun} />
+          </div>
+        ) : null}
 
         <ImageGeneratorRunList
           runs={runRows}

@@ -43,10 +43,9 @@ record is provenance and nothing brings it back.
 
 ## Several images from one request
 
-A run asks for **1 to 4 images**, and every extra one is another prediction. No model Vesper
-registers returns more than one image per prediction, so the count is the bench's own loop: one
-compiled plan, one pre-spend record, one strict request gate, then that same plan sent again for
-each image.
+An ordinary render run asks for **1 to 4 images**, and every extra one is another prediction.
+The bench uses one compiled plan, one pre-spend record and one strict request gate, then sends
+the same plan for each image. See [Split into layers](#split-into-layers) for the separate operation.
 
 The predictions run one after another — the two-phase budget is built to wait out a cold queue, and
 four simultaneous startup timeouts would read as an upstream in trouble when they are one bench
@@ -75,10 +74,8 @@ run failed would hide them. Only a run that stored nothing settles `failed` —
 hears a lane failure only when *every* prediction failed; one prediction that came back with pixels
 is proof the upstream is alive.
 
-This count is **not** a provider input, and the difference is the point. A native image set is one
-prediction answering with several pictures; a fan-out is several independent predictions asked for
-together. The image-set controls stay refused ([form.md](form.md)) so a request for the first is
-never quietly answered with the second.
+The count belongs to the bench. It starts independent predictions and the ordinary create form
+refuses native image-set controls. See the [form reference](form.md#what-the-capability-record-decides).
 
 ## Recovering a paid output
 
@@ -174,7 +171,7 @@ underneath.
 
 ## Duplicate and variant
 
-A settled run's detail offers **Duplicate**: the create form remounts seeded with the original's
+An ordinary settled render's detail offers **Duplicate**. The create form opens with the original's
 model (when still registered), prompt, ordered primary references and purposes, dedicated inputs,
 controls including any explicit seed, and advanced provider values, plus `sourceRunId` lineage.
 Nothing runs until submitted, and the original row and output stay untouched.
@@ -205,10 +202,13 @@ The run detail likewise surfaces a requested-versus-executed version disagreemen
 
 The owner-admin Image Generator lists Wiro models when `WIRO_API_KEY` and
 `WIRO_SECRET` are configured and each signed Tool Detail response describes a
-supported request. Wiro runs use the provider's current endpoint. Each task
+supported request. Wiro runs use the provider's current endpoint. An ordinary render task
 asks for one image and can include model-specific references as task-scoped
 multipart uploads. The bench uses separate tasks when the operator requests several
 images. Production profiles and the Advanced Image Lab use their own catalogs.
+
+The [Seedream 5.5 family reference](../image-models/README.md#seedream-55-on-wiro)
+owns the four generation and editing endpoints and their two provider profiles.
 
 Vesper records each task token in private server state and checks the task's
 terminal status. Wiro files become eligible for deletion when the local output
@@ -233,3 +233,38 @@ generated files. CDN availability is a separate observation and can lag.
 Wiro keeps the task record and parameters. Files or copies stored elsewhere
 follow the retention rules of the systems that hold them.
 [Wiro task file deletion](https://wiro.ai/docs/tasks/#post-task-inputoutputdelete).
+
+## Split into layers
+
+**Split into layers** sends one task to the Wiro Seedream 5.5 Layerize endpoint
+from the owner-admin Generator. The action defaults to off. Both the POST and
+the worker require the server setting `WIRO_LAYERIZE_ENABLED=true` and the
+usual Wiro credentials. Enable it only for an explicitly authorized evaluation
+of a representative Wiro response. Wiro bills for this operation and its exact
+manifest wire format remains unverified. Existing runs remain readable, and
+cleanup and discard use the ordinary Wiro credentials.
+
+The source is one existing owned still image. The
+prompt is optional. The maximum returned image count includes the base and
+defaults to 3. The bench sends a 1K resolution request and prepares a static
+PNG upload from the source. It checks the documented minimum area and aspect
+ratio, caps the source at 36,000,000 pixels, and limits both the original and
+upload to 30,000,000 bytes. See the [Wiro Layerize constraints](../image-models/README.md#seedream-55-on-wiro).
+
+The run retains the original source and stores the returned base and
+transparent PNG layers as hidden outputs in their native formats. It limits
+the import to 32 MiB per image and 256 MiB across all images. The run detail
+provides a download for each image and a JSON manifest with the canvas size,
+saved image IDs, stacking order, placement, and any layer names and
+descriptions. Position each layer at its recorded top-left corner on the base
+and draw layers in ascending order. Provider locations stay private. Vesper
+commits the image rows and manifest atomically, then checks each ready file
+against its stored byte count before upstream cleanup. Cleanup retries repeat
+that check. A result needs a base and at least one valid layer. Failed imports
+retain the receipt and Wiro task files for explicit discard. See the
+[Wiro receipt and cleanup lifecycle](#wiro-runs).
+
+The Vesper worker uses the portable [image-system Layerize entry point](../../packages/image-system/README.md#layer-extraction).
+The standalone consumer fixture checks the synthetic file mapping, and Vesper's
+mocked routes cover owned storage, file delivery, and retention. See the
+[provider evidence](../image-models/README.md#seedream-55-on-wiro).

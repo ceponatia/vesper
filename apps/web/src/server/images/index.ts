@@ -18,7 +18,7 @@ installReferenceViewMaintenance();
 // Modules absent below export nothing public: the pack service's derivation and
 // promotion halves, the lab's five lanes and the staged bench's subject cut.
 
-export { absoluteImagePath, dataRoot, imageRelativePath } from "./paths";
+export { absoluteImagePath, dataRoot, imageRelativePath, storedImageFormat } from "./paths";
 export { CHARACTER_MEDIA_JOB_LIMIT, listCharacterMediaJobs } from "./character-media-jobs";
 export {
   type ImageRow,
@@ -327,6 +327,7 @@ export {
   toWireImageGeneratorRun,
 } from "./image-generator-store";
 export { discardFailedWiroGeneratorRun, retryWiroGeneratorCleanup } from "./image-generator-wiro-cleanup";
+export { createImageGeneratorLayerizeRun } from "./image-generator-layerize";
 export { runImageGeneratorRun } from "./image-generator-run";
 export {
   type ImageGeneratorRecoveryResult,

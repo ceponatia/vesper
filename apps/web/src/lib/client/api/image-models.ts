@@ -184,6 +184,7 @@ export const imageVersionBlockedBodySchema = z.object({
  * an operator needs to fix it from.
  */
 const adminImageRegistrySchema = z.object({
+  layerizeAvailable: z.boolean().optional(),
   models: listOf(imageModelSchema, "models"),
   profiles: listOf(imageModelProfileSchema, "profiles"),
 });

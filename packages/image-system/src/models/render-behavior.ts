@@ -49,6 +49,11 @@ export function adapterRequestRefusals(model: ImageModel, facts: ImageModelReque
   return validate ? validate(model, facts) : [];
 }
 
+/** Family constraints that must be checked against the assembled provider payload. */
+export function imageModelProviderInputProblem(model: ImageModel, input: Readonly<Record<string, unknown>>): string | null {
+  return adapterForImageModel(model.slug)?.validateProviderInput?.(model, input) ?? null;
+}
+
 /** Observed model timing for a host that sets its own execution budget. */
 export function imageModelExecutionHints(model: ImageModel) {
   return adapterForImageModel(model.slug)?.executionHints;

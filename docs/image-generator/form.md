@@ -6,7 +6,7 @@
 (`references.tsx`, `controls.tsx`). These owners use the existing Generator contracts and provider
 descriptors; Lab retains its own form.
 
-The create form derives everything past the prompt from the selected model's probed capability
+The model-based create form derives its provider fields from the selected model's probed capability
 record, never from its slug
 ([../images/providers/registry.md](../images/providers/registry.md)). Registering a new model
 changes this form through its capability record alone, with no code edit.
@@ -40,9 +40,8 @@ rules stay with the library row. See the [LoRA library reference](../images/prov
 - **Normalized controls** (seed, negative prompt, guidance, steps, edit strength, thinking mode,
   fast mode, resolution tier, custom dimensions, LoRA) are editable only where the active version
   binds a field for them. The image-set controls — `coherentSet`, `outputCount`, `sequentialMode` —
-  stay deliberately absent, and the server refuses any that arrive: they are **provider** inputs
-  asking one prediction to return a set, no registered version declares one, and the bench's own
-  image count is a different request ([runs.md](runs.md) §Several images from one request).
+  stay absent, and the server refuses any that arrive. The ordinary form's image count asks for
+  separate predictions. See [Several images from one request](runs.md#several-images-from-one-request).
 - **Every normalized control's label is the field it is bound to** in the active version's own
   capability record (owner ruling 2026-09-30), not always the literal wire name a request sends —
   a bound field can be a transport alias (the LoRA pair's `civitai_lora_version` /
@@ -91,9 +90,12 @@ rules stay with the library row. See the [LoRA library reference](../images/prov
   whose schema does not require it, an empty prompt sends no prompt field at all rather than an
   empty string.
 - **Images per run** is the one control that is *not* capability-driven — it is the bench's loop
-  count, so it appears on every model. The form holds the Run button when a seed is set beside a
-  count above one; the runner refuses the same pair pre-spend, because an API caller never passes
-  through the form.
+  count, so it appears on every model in the ordinary create form. The form disables Run when a
+  seed is set with a count above one, and the runner refuses the same pair before spend.
+
+When the Layerize opt-in is enabled, the owner-admin Generator offers **Split into layers**. Select one existing
+owned image and optionally describe which elements to separate. **Maximum output files** includes
+the base. See the [layer split run](runs.md#split-into-layers).
 
 ## Fast mode is three-state
 

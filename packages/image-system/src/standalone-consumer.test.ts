@@ -17,6 +17,7 @@ it("runs a separate consumer with only the public package installed", () => {
     symlinkSync(packageDir, join(scope, "image-system"), "junction");
     const loader = import.meta.resolve("tsx");
     execFileSync(process.execPath, ["--import", loader, "run.mjs"], { cwd: tmp, timeout: 10_000 });
+    execFileSync(process.execPath, ["--import", loader, "layerize.mjs"], { cwd: tmp, timeout: 10_000 });
     execFileSync(process.execPath, ["--conditions=browser", "--import", loader, "browser.mjs"], { cwd: tmp, timeout: 10_000 });
   } finally {
     rmSync(tmp, { recursive: true, force: true });

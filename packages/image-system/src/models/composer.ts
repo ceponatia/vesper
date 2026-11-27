@@ -20,6 +20,9 @@ export type ImagePromptPreparer = (model: ImageModel, prompt: string, referenceC
 /** Reasons this model may not serve this request, in plain English; empty is the normal answer. */
 export type ImageRequestValidator = (model: ImageModel, request: ImageModelRequestFacts) => readonly string[];
 
+/** A family rule over the final provider payload, shared by preview and submission. */
+export type ImageProviderInputValidator = (model: ImageModel, input: Readonly<Record<string, unknown>>) => string | null;
+
 /**
  * What a family knows about how its endpoints BEHAVE under load, as opposed to
  * what they accept.
@@ -58,6 +61,7 @@ export interface ImageModelQuirk {
   readonly id: string;
   readonly preparePrompt?: ImagePromptPreparer;
   readonly validateRequest?: ImageRequestValidator;
+  readonly validateProviderInput?: ImageProviderInputValidator;
   readonly executionHints?: ImageModelExecutionHints;
 }
 
@@ -72,6 +76,7 @@ export interface ImageModelAdapter {
   readonly capabilities: readonly string[];
   readonly preparePrompt?: ImagePromptPreparer;
   readonly validateRequest?: ImageRequestValidator;
+  readonly validateProviderInput?: ImageProviderInputValidator;
   readonly executionHints?: ImageModelExecutionHints;
 }
 
@@ -85,7 +90,7 @@ export interface ImageModelDefinition {
 }
 
 /** The optional adapter members a quirk may claim, spelled once. */
-const QUIRK_HOOKS = ["preparePrompt", "validateRequest", "executionHints"] as const;
+const QUIRK_HOOKS = ["preparePrompt", "validateRequest", "validateProviderInput", "executionHints"] as const;
 type QuirkHook = (typeof QUIRK_HOOKS)[number];
 
 /**
@@ -132,6 +137,9 @@ export function defineImageModel(definition: ImageModelDefinition): ImageModelAd
     family,
     capabilities,
     ...(claims.preparePrompt === undefined ? {} : { preparePrompt: claims.preparePrompt.preparePrompt }),
+    ...(claims.validateProviderInput === undefined
+      ? {}
+      : { validateProviderInput: claims.validateProviderInput.validateProviderInput }),
     ...(featureValidators.length === 0 && quirkValidator === undefined
       ? {}
       : {

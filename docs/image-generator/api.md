@@ -13,7 +13,9 @@ Applications integrating image execution start with the [image-system package AP
 | `/api/admin/self/image-generator/uploads/[imageId]`                    | `withOwnerAdmin`         | DELETE               |
 | `/api/admin/self/image-generator/runs`                                 | `withOwnerAdmin`         | GET list, POST (201) |
 | `/api/admin/self/image-generator/runs/delete`                          | `withOwnerAdmin`         | POST bulk delete     |
+| `/api/admin/self/image-generator/runs/layerize`                        | `withOwnerAdmin`         | POST (201)           |
 | `/api/admin/self/image-generator/runs/[runId]`                         | `withOwnerAdminResource` | GET detail, DELETE   |
+| `/api/admin/self/image-generator/runs/[runId]/layerize/manifest`       | `withOwnerAdminResource` | GET                  |
 | `/api/admin/self/image-generator/runs/[runId]/outputs/[index]/recover` | `withOwnerAdminResource` | POST                 |
 | `/api/admin/self/owned-images`                                         | `withOwnerAdmin`         | GET                  |
 
@@ -63,6 +65,12 @@ The run POST runs the shared admission guard with `outputKind: "generator_output
 applies, storage reservation skipped), creates the pending row, then starts the `generator_image`
 job from the route — a refused job slot deletes the just-created row rather than stranding a
 `pending` record that never runs. The page's `?run=<id>` parameter deep-links one run's detail.
+
+The layer split POST takes `sourceImageId`, an optional `prompt`, and an optional
+`maxOutputs`. It returns 503 when Layerize is unavailable. When enabled, it
+checks provider admission using the requested maximum and starts a
+`generator_image` job. The manifest GET downloads `layers.json` for an
+owned successful run with a saved manifest. See [Split into layers](runs.md#split-into-layers).
 
 The recover POST takes no body; `[index]` is the output's own 1-based `index` exactly as the wire
 and the stored record both carry it, and a value that is not a positive integer answers the same

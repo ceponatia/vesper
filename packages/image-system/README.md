@@ -81,6 +81,39 @@ and dispatch the same prepared plan. Raw Lab probes and fingerprinted
 identity-trial requests use pinned bindings. Each flow owns its authorization,
 prompt and reference selection, and persistence lifecycle.
 
+The Wiro Seedream 5.5 generation and edit endpoints share a family adapter.
+Their two provider profiles and endpoint identities are documented in the
+[image-model reference](../../docs/image-models/README.md#seedream-55-on-wiro).
+Hosts can call `imageModelProviderInputProblem(model, input)` from the server
+entry to check family constraints against the assembled provider payload.
+
+## Layer extraction
+
+Import `runWiroLayerize(request, binding)` from
+`@vesper/image-system/server/layerize` to split one prepared still PNG.
+The request takes source bytes, an optional prompt, and an optional maximum
+image count including the base. It defaults to three output images at 1K.
+
+The binding supplies Wiro submission and polling, allowed and bounded file
+downloads, and a raster decoder. Record any private task receipt inside
+`runTask` before polling. The operation validates the request and complete
+stack and returns base bytes, canvas dimensions, and each ordered layer's
+bytes and placement. The host controls authorization, persistence, and
+provider cleanup. The
+[standalone fixture](fixtures/consumer/layerize.mjs) uses a fake binding with no
+network, application, or storage dependency.
+
+The synthetic manifest has exactly one JSON file listed in Task Detail.
+Each manifest `data[].url` must identify an exact task output URL, and the
+task's name must match that URL's basename. The base has `z_index` zero.
+Each downloaded file must match its declared byte count when supplied.
+Layer order is consecutive and each `bounding_box.absolute` gives
+`[left, top, right, bottom]` in base pixels. Each layer PNG must carry alpha,
+match its rectangle's size, and fit the base. Unknown manifest keys, extra
+files, and missing files fail validation. This contract is fixture evidence.
+See the [provider evidence](../../docs/image-models/README.md#seedream-55-on-wiro)
+and the [Vesper bench opt-in](../../docs/image-generator/runs.md#split-into-layers).
+
 ## Additional entry points
 
 - `@vesper/image-system/catalog` covers model and profile configuration,
@@ -89,13 +122,15 @@ prompt and reference selection, and persistence lifecycle.
   hosts use to project a subject or scene into them.
 - `@vesper/image-system/identity` and `@vesper/image-system/lab` expose their
   browser-safe contracts, geometry, and recipe data.
+- `@vesper/image-system/layerize` exposes the operation's identity and request
+  constants for browser-safe consumers.
 - `@vesper/image-system/server/replicate` is the Replicate host adapter. The
   host supplies credentials and timeouts and owns the submission lifecycle.
   Pinned pose and depth extraction uses its preprocessor method. Vesper runs
   local Sharp extraction in the app.
 
-The root, catalog, authoring, identity, and lab entries are browser-safe.
-Both server entries are blocked by the browser export condition. Applications
+The root, catalog, authoring, identity, lab, and layerize entries are browser-safe.
+The server entries are blocked by the browser export condition. Applications
 import by package name and scripts use the same APIs.
 
 ## Source map

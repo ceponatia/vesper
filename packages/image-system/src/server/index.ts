@@ -77,4 +77,10 @@ export type {
   ProfileRenderControlsFingerprintInput,
   ProfileRenderPlan,
 } from "../core/render-kernel";
-export { adapterRequestRefusals, imageModelExecutionHints, prepareModelPrompt, preparePromptFor } from "../models/render-behavior";
+export {
+  adapterRequestRefusals,
+  imageModelExecutionHints,
+  imageModelProviderInputProblem,
+  prepareModelPrompt,
+  preparePromptFor,
+} from "../models/render-behavior";

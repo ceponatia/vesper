@@ -12,4 +12,5 @@ assert.equal(identityPackManualCropRequestSchema.safeParse({}).success, false);
 assert.ok(imageLabExperimentKinds.includes("control_probe"));
 await assert.rejects(import("@vesper/image-system/server"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
 await assert.rejects(import("@vesper/image-system/server/replicate"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
+await assert.rejects(import("@vesper/image-system/server/layerize"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
 await assert.rejects(import("@vesper/image-system/src/core/models"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });

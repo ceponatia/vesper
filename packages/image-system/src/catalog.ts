@@ -116,6 +116,7 @@ export {
   FAL_QWEN3_EDIT_SLUG,
   FAL_QWEN3_TEXT_SLUG,
   WIRO_IMAGE_MODELS,
+  WIRO_SEEDREAM_55_MODELS,
   imageModelProvider,
 } from "./models/provider";
 export type { ImageModelProvider } from "./models/provider";

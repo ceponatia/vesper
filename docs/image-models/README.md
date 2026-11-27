@@ -26,9 +26,9 @@ Source is under [`src/models`](../../packages/image-system/src/models).
 
 ## Adapter lookup
 
-The **Qwen Image family** (including the Civitai Qwen Image 2.1 lane), the **FLUX.2 klein** bench-onboarding endpoints, the **FLUX.1 Kontext Dev** endpoint, and both **Seedream** endpoints are implemented in the adapter registry. Models without an adapter — including the production Flux checkpoints (`flux-dev`, `flux-2-dev`, `flux-2-pro`, `aisha-ai-official/nsfw-flux-dev`), Wan and SDXL — use the generic path. For those models, `adapterForImageModel(slug)` returns `null`; that is the normal fallback, not an error.
+The **Qwen Image family** (including the Civitai Qwen Image 2.1 lane), the **FLUX.2 klein** bench-onboarding endpoints, the **FLUX.1 Kontext Dev** endpoint, and the **Seedream** endpoints listed below have registered adapters. Models without an adapter — including the production Flux checkpoints (`flux-dev`, `flux-2-dev`, `flux-2-pro`, `aisha-ai-official/nsfw-flux-dev`), Wan and SDXL — use the generic path. For those models, `adapterForImageModel(slug)` returns `null`.
 
-The registry keys adapters by the model's **base slug**, so a reproducibility pin such as `owner/name:version` still receives the behavior registered for `owner/name`. That fallback is for Replicate pins only: a Vesper-owned Civitai or fal identity is registered verbatim, and a `:`-suffixed spelling of one resolves no adapter (`EXACT_ONLY_SLUGS`, `registry.ts`), matching `imageModelProvider`, which already routes such a spelling to Replicate.
+The registry keys Replicate adapters by the model's **base slug**, so a reproducibility pin such as `owner/name:version` still receives the behavior registered for `owner/name`. Civitai, fal and Wiro adapters resolve by exact Vesper-owned endpoint identity. A `:` suffix on one of those identities prevents adapter resolution.
 
 ### Registered Qwen adapters
 
@@ -87,6 +87,50 @@ than feature constants. Neither adapter supplies prompt preparation or an
 execution hint: dialects own wording, and 5 Lite's measured latency fits the
 bench's global budget.
 
+#### Seedream 5.5 on Wiro
+
+Four owner-admin Image Generator endpoints share one Seedream 5.5 adapter. The
+two provider profiles map each exact endpoint to its reference capacity and
+sizing controls. The adapter composes `prompt` and `outputFormat` and checks
+the paired dimension limits for Advanced after the payload is assembled. A
+signed Wiro Tool Detail response must match the endpoint and provide the fields
+needed to serve its documented operation. Wiro serves its current endpoint and
+exposes no immutable revision for Vesper to pin.
+
+- Standard uses an optional single reference, a resolution tier, and an
+  optional aspect ratio. The exact slugs are `wiro/bytedance/seedream-5-5` and
+  `wiro/bytedance/seedream-5-5-uncensored`.
+  [Standard](https://wiro.ai/models/bytedance/seedream-5-5),
+  [Uncensored](https://wiro.ai/models/bytedance/seedream-5-5-uncensored).
+- Advanced accepts up to ten references and requires pixel width and height.
+  The documented output area is 921,600–4,624,220 pixels with a width-to-height
+  ratio of 1:16–16:1. The exact slugs are
+  `wiro/bytedance/seedream-5-5-advanced` and
+  `wiro/bytedance/seedream-5-5-uncensored-advanced`.
+  [Advanced](https://wiro.ai/models/bytedance/seedream-5-5-advanced),
+  [Uncensored Advanced](https://wiro.ai/models/bytedance/seedream-5-5-uncensored-advanced).
+
+Wiro documents a required prompt, optional references, and one generated image
+with JPEG or PNG output for each of these four endpoints. The documents also
+describe background and watermark controls. Account access, mature-content
+behavior, reference behavior, and output quality are unverified in Vesper.
+ByteDance describes a single Seedream 5.5 family release. The correspondence
+between that release's weights and Wiro's four endpoints is unverified.
+[ByteDance Seedream 5.5](https://seed.bytedance.com/en/seedream5_5).
+
+Wiro's sibling `bytedance/seedream-5-5-layerize` decomposes one source image into
+a base and a variable number of PNG layers and supplies a layers file with
+position and stacking metadata. Its documented input minimum is 262,144 total
+pixels, with a width-to-height ratio of 1:16–16:1 and a file cap of 30 MB. The
+documented `maxLayers` control ranges from 2 to 100 and counts the base. A task
+can return fewer images than requested. The public model card describes the
+layers file and the Tasks API shows a generic output file list. Vesper's
+BytePlus-style manifest mapping is a synthetic fixture contract. The exact
+Wiro response shape remains unverified, so Vesper's Layerize operation defaults
+to off. See the [Wiro Layerize model card](https://wiro.ai/models/bytedance/seedream-5-5-layerize),
+[Wiro Tasks API](https://wiro.ai/docs/tasks) and
+[Split into layers workflow](../image-generator/runs.md#split-into-layers).
+
 ## Features
 
 A feature answers a semantic question such as "can this render carry several references?" or "can the caller select guidance strength?" It does not answer "which provider field carries that value?" The latter belongs to the probed model record.
@@ -118,12 +162,13 @@ See [features/README.md](features/README.md) for the `ImageFeature` contract, bi
 - `family` — the checkpoint/model family name;
 - `capabilities` — feature ids in declaration order;
 - optional `preparePrompt`;
-- optional `validateRequest`; and
+- optional `validateRequest`;
+- optional `validateProviderInput`; and
 - optional `executionHints`.
 
 Features may contribute request validation. Those validations accumulate in declaration order so a caller can see every incompatibility at once.
 
-Quirks own behavioral hooks. A prompt preparer, quirk validator, or execution-hint hook may be claimed by only one quirk in a definition; conflicting claims throw when the definition is evaluated instead of silently overriding one another. Duplicate feature ids likewise throw.
+Quirks own behavioral hooks. Each hook may be claimed by one quirk in a definition. The definition throws on conflicting hook claims or duplicate feature ids.
 
 ### Prompt preparation must be idempotent
 
@@ -145,6 +190,10 @@ The validating features are:
 - `lora`, which refuses a LoRA request unless both LoRA weights and LoRA scale are bound on the active probed model version.
 
 The application runs adapter request validation in the **Image Generator bench pre-spend path**, where the request facts are final. Production lanes do not run this validator because their `allow_trim` reference policy can legally reduce the pre-plan reference count; validating the untrimmed count would reject renders the planner can make valid.
+
+`validateProviderInput` checks family constraints on the assembled provider
+payload. The Generator invokes it before submission through
+`imageModelProviderInputProblem` from the image-system server API.
 
 ## Execution hints
 

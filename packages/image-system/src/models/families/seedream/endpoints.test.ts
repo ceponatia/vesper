@@ -1,6 +1,7 @@
 import { imageModelSchema, type ImageModel } from "../../../core/models";
 import { describe, expect, it } from "vitest";
 import { seedream45, seedream5Lite } from "./endpoints";
+import { seedream55DimensionProblem } from "./seedream-55";
 
 /**
  * #336/#337 regression: treating both Seedream endpoints as one composition
@@ -44,4 +45,21 @@ describe("Seedream endpoint composition", () => {
       expect(endpoint.executionHints).toBeUndefined();
     }
   });
+});
+
+describe("Seedream 5.5 custom dimensions", () => {
+  it.each([[960, 960], [240, 3840], [3840, 240], [1132, 4085]])(
+    "accepts %d by %d at the documented limits",
+    (width, height) => expect(seedream55DimensionProblem(width, height)).toBeNull(),
+  );
+
+  it.each([[959, 960], [1132, 4086], [240, 3841], [3841, 240]])(
+    "rejects %d by %d outside the documented limits",
+    (width, height) => expect(seedream55DimensionProblem(width, height)).toMatch(/pixels and a width-to-height ratio/),
+  );
+
+  it.each([[undefined, 1024], [1024, "1024"], [1024, 0], [1024.5, 1024]])(
+    "requires both %s and %s to be positive integers",
+    (width, height) => expect(seedream55DimensionProblem(width, height)).toMatch(/positive integer width and height/),
+  );
 });

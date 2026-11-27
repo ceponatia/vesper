@@ -2,6 +2,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import type { ImageModel } from "@vesper/image-system";
+import { imageModelProviderInputProblem } from "@vesper/image-system/server";
 import type { RegistryModelRequest, ReplicateImageResult } from "@vesper/image-system/server/replicate";
 
 const API = "https://api.wiro.ai/v1";
@@ -27,6 +28,10 @@ const imageOutputs = z.array(z.object({
 
 export function hasWiro(): boolean {
   return Boolean(process.env.WIRO_API_KEY?.trim() && process.env.WIRO_SECRET?.trim());
+}
+
+export function isWiroLayerizeAvailable(): boolean {
+  return process.env.WIRO_LAYERIZE_ENABLED === "true" && hasWiro();
 }
 
 /** Strip provider bodies and network exception details at the transport boundary. */
@@ -102,17 +107,16 @@ export function previewWiroInput({
 }
 
 export function wiroInputProblem(model: ImageModel, fields: Record<string, unknown>): string | null {
-  if (model.slug !== "wiro/bytedance/seedream-5-5-uncensored-advanced") return null;
-  const { width, height } = fields;
-  if (typeof width !== "number" || typeof height !== "number") return "Seedream 5.5 requires width and height.";
-  if (width * height < 921_600 || width * height > 4_624_220 || width / height < 1 / 16 || width / height > 16) {
-    return "Seedream 5.5 requires 921,600 to 4,624,220 pixels and a width-to-height ratio from 1:16 to 16:1.";
-  }
-  return null;
+  return imageModelProviderInputProblem(model, fields);
 }
 
-async function downloadOutput(url: string, signal: AbortSignal): Promise<Buffer | null> {
-  const target = new URL(url);
+export async function downloadWiroOutput(
+  url: string,
+  signal = AbortSignal.timeout(REQUEST_MS),
+  maxBytes = MAX_IMAGE_BYTES,
+): Promise<Buffer | null> {
+  const target = URL.parse(url);
+  if (!target) return null;
   if (
     target.protocol !== "https:" || target.username || target.password || target.port ||
     !/^cdn\d*\.wiro\.ai$/.test(target.hostname)
@@ -120,7 +124,7 @@ async function downloadOutput(url: string, signal: AbortSignal): Promise<Buffer 
 
   try {
     const response = await fetch(target, { redirect: "error", signal });
-    if (!response.ok || !response.body || Number(response.headers.get("content-length")) > MAX_IMAGE_BYTES) {
+    if (!response.ok || !response.body || Number(response.headers.get("content-length")) > maxBytes) {
       await response.body?.cancel();
       return null;
     }
@@ -131,7 +135,7 @@ async function downloadOutput(url: string, signal: AbortSignal): Promise<Buffer 
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_IMAGE_BYTES) {
+      if (size > maxBytes) {
         await reader.cancel();
         return null;
       }
@@ -168,34 +172,50 @@ export async function runWiroImageModel(
     body = form;
   }
   const path = model.slug.slice("wiro/".length);
+  const result = await runWiroTask(path, body, recordTask, request.timeoutMs);
+  const provenance = result.predictionId ? { predictionId: result.predictionId, sentReferenceCount: references.length } : {};
+  if (!result.ok) return { ...provenance, ok: false, error: result.error };
+  const outputs = imageOutputs.safeParse(result.outputs);
+  const output = outputs.success ? outputs.data[0] : undefined;
+  if (!output) return { ...provenance, ok: false, error: "Wiro did not return the requested single image" };
+  const image = await downloadWiroOutput(output.url);
+  return image
+    ? { ...provenance, ok: true, image }
+    : { ...provenance, ok: false, error: "The Wiro output could not be downloaded" };
+}
+
+type WiroTaskResult =
+  | { ok: true; predictionId: string; outputs: unknown }
+  | { ok: false; predictionId?: string; error: string; receiptUnacknowledged?: true };
+
+/** Layerize and single-image endpoints share task submission and receipt handling. */
+export async function runWiroTask(
+  path: string,
+  body: Record<string, unknown> | FormData,
+  recordTask: (token: string) => Promise<boolean>,
+  timeoutMs = 5 * 60_000,
+): Promise<WiroTaskResult> {
   const task = submitted.safeParse(await wiroPost(`/Run/${path}`, body));
   if (!task.success) return { ok: false, error: "Wiro did not confirm task submission" };
 
-  const { taskid, socketaccesstoken } = task.data;
-  const provenance = { predictionId: taskid, sentReferenceCount: references.length };
+  const { taskid: predictionId, socketaccesstoken } = task.data;
   if (!(await recordTask(socketaccesstoken))) {
-    return { ...provenance, ok: false, error: "Vesper could not record the Wiro task for cleanup" };
+    return { predictionId, ok: false, receiptUnacknowledged: true, error: "Vesper could not record the Wiro task for cleanup" };
   }
 
-  const deadline = Date.now() + (request.timeoutMs ?? 5 * 60_000);
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const signal = AbortSignal.timeout(Math.min(REQUEST_MS, Math.max(1, deadline - Date.now())));
     const detail = taskDetail.safeParse(await wiroPost("/Task/Detail", { tasktoken: socketaccesstoken }, signal));
     const state = detail.success ? detail.data.tasklist[0] : undefined;
-    if (state?.id === taskid && state.status === "task_cancel") {
-      return { ...provenance, ok: false, error: "Wiro cancelled the task" };
+    if (state?.id === predictionId && state.status === "task_cancel") {
+      return { predictionId, ok: false, error: "Wiro cancelled the task" };
     }
-    if (state?.id === taskid && state.status === "task_postprocess_end") {
-      if (state.pexit !== "0") return { ...provenance, ok: false, error: "Wiro did not complete the task successfully" };
-      const outputs = imageOutputs.safeParse(state.outputs);
-      const output = outputs.success ? outputs.data[0] : undefined;
-      if (!output) return { ...provenance, ok: false, error: "Wiro did not return the requested single image" };
-      const image = await downloadOutput(output.url, AbortSignal.timeout(REQUEST_MS));
-      return image
-        ? { ...provenance, ok: true, image }
-        : { ...provenance, ok: false, error: "The Wiro output could not be downloaded" };
+    if (state?.id === predictionId && state.status === "task_postprocess_end") {
+      if (state.pexit !== "0") return { predictionId, ok: false, error: "Wiro did not complete the task successfully" };
+      return { predictionId, ok: true, outputs: state.outputs };
     }
     await delay(Math.min(3_000, Math.max(0, deadline - Date.now())));
   }
-  return { ...provenance, ok: false, error: "Timed out waiting for the Wiro task" };
+  return { predictionId, ok: false, error: "Timed out waiting for the Wiro task" };
 }
