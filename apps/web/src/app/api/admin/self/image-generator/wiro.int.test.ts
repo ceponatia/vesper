@@ -291,7 +291,7 @@ describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
       expect(imageModelOptionLabel(endpoint)).toBe(`${endpoint.description} (Wiro)`);
       expect(endpoint.workflows).toMatchObject({
         generator: null, labComparison: null, pinnedLab: "Requires an immutable provider revision",
-        portrait: null, variant: null, scene: "This workflow has no Wiro task tracking",
+        portrait: null, variant: null, scene: "Requires a compatible enabled task profile",
       });
       const labDetail = async (experimentId: string) => expectJson<{ experiment: ImageLabExperiment }>(
         await getLabExperiment(apiRequest(`${labUrl}/${experimentId}`), routeCtx({ experimentId })), 200,

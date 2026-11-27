@@ -105,7 +105,7 @@ describe.runIf(ready)("Wiro portraits use the model catalog and private receipt 
     expect(describeCatalogModel(model, profiles).workflows).toMatchObject({
       portrait: null,
       variant: null,
-      scene: "This workflow has no Wiro task tracking",
+      scene: "Requires a compatible enabled task profile",
       pinnedLab: "Requires an immutable provider revision",
     });
     const portrait = await resolveImageProfileForTask("portrait", model.id);

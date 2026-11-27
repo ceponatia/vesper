@@ -1,7 +1,7 @@
 import { imageModelSchema, type ImageModel, type ImageModelProfile, type ImageProfileTask, type ResolvedImageProfile } from "@vesper/image-system";
 import { activeImagePromptBinding } from "@vesper/image-system/authoring";
 import { baseImageModelSlug, imageModelProvider, imageProfileOffered, pinnedImageModelVersion, profileEligibility, referenceCapacity, WIRO_SEEDREAM_55_MODELS } from "@vesper/image-system/catalog";
-import { catalogDescription, isDefaultImageProfileSelection, wiroCatalog, type ImageCatalogModel, type CatalogWorkflow } from "@/contracts/images/image-model-catalog";
+import { catalogDescription, isDefaultImageProfileSelection, isWiroProfileTask, wiroCatalog, wiroProfileSpecs, wiroProfileTasks, type WiroProfileTask, type ImageCatalogModel, type CatalogWorkflow } from "@/contracts/images/image-model-catalog";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { hasImageProviderForModel, hasWiro, loadWiroModels, wiroInputProblem } from "../ai";
 import { previewWiroInput } from "../ai/wiro";
@@ -10,12 +10,7 @@ import { resolveFaceRepairMethod } from "./face-repair";
 import "./character-prompt-program"; // Registers the app’s reviewed prompt bindings.
 import { loadImageModels } from "./models";
 
-const reviewedWiroPortraitEndpoints: ReadonlySet<string> = new Set(WIRO_SEEDREAM_55_MODELS.map(({ slug }) => slug));
-
-const portraitRequirements = {
-  portrait: { operation: "generate", minimumReferences: 0 },
-  variant: { operation: "edit", minimumReferences: 1 },
-} as const;
+const reviewedWiroEndpoints: ReadonlySet<string> = new Set(WIRO_SEEDREAM_55_MODELS.map(({ slug }) => slug));
 
 type CatalogEndpoint = Omit<ImageCatalogModel, "workflows">;
 
@@ -28,6 +23,43 @@ export function modelAvailabilityProblem(model: ImageModel & { enabled?: boolean
   // application's synthetic mode without real provider credentials.
   if (provider !== "wiro" && process.env.AI_FAKE !== "1" && !hasImageProviderForModel(model)) return "Provider is not configured";
   return null;
+}
+
+function wiroTaskProblem(model: ImageModel & { enabled?: boolean; unavailable?: string | null }, task: WiroProfileTask): string | null {
+  const unavailable = modelAvailabilityProblem(model);
+  if (unavailable) return unavailable;
+  if (!reviewedWiroEndpoints.has(model.slug)) return "Requires a reviewed Wiro endpoint";
+  const { key, operation, promptStrategy, minimumReferences } = wiroProfileSpecs[task];
+  if (operation === "generate" ? !model.canGenerate : !model.canEdit || referenceCapacity(model).max < minimumReferences) {
+    return "Missing the operation or required references for this workflow";
+  }
+  if (model.advancedCapabilities.additionalImageInputs.some(({ binding }) => binding.required && binding.field !== model.referenceField)) {
+    return "Requires a dedicated image control this workflow cannot supply";
+  }
+  if (wiroInputProblem(model, previewWiroInput({ model, prompt: "Preview", referenceCount: minimumReferences }))) {
+    return "Requires inputs this workflow cannot supply";
+  }
+  if (!activeImagePromptBinding({ modelSlug: model.slug, task, profileKey: key, promptStrategy })) {
+    return "Requires an active prompt binding for this workflow";
+  }
+  if (task === "scene" && (!model.canGenerate ||
+    wiroInputProblem(model, previewWiroInput({ model, prompt: "Preview", referenceCount: 0 })) ||
+    !activeImagePromptBinding({ modelSlug: model.slug, task, profileKey: key, promptStrategy: "text_to_image_description" }))) {
+    return "Requires a scene path without references as well as reference editing";
+  }
+  return null;
+}
+
+export function wiroProfileConfigurationProblem(
+  model: ImageModel & { enabled?: boolean; unavailable?: string | null },
+  profile: Pick<ImageModelProfile, "task" | "key" | "operation" | "promptStrategy">,
+): string | null {
+  if (!isWiroProfileTask(profile.task)) return "This workflow has no Wiro task tracking";
+  const spec = wiroProfileSpecs[profile.task];
+  if (profile.key !== spec.key || profile.operation !== spec.operation || profile.promptStrategy !== spec.promptStrategy) {
+    return "Use this Wiro workflow’s reviewed profile key, operation, and prompt strategy";
+  }
+  return wiroTaskProblem(model, profile.task);
 }
 
 export function profileWorkflowProblem(
@@ -43,12 +75,9 @@ export function profileWorkflowProblem(
   const wiro = imageModelProvider(model.slug) === "wiro";
   if (wiro) {
     if (workflow === "identityTrial" || workflow === "trialSetup") return "Requires an immutable provider revision";
-    if (workflow || (profile.task !== "portrait" && profile.task !== "variant")) return "This workflow has no Wiro task tracking";
-    if (!reviewedWiroPortraitEndpoints.has(model.slug)) return "Requires a reviewed Wiro portrait endpoint";
-    const { operation, minimumReferences } = portraitRequirements[profile.task];
-    if (profile.operation !== operation || referenceCapacity(model).max < minimumReferences) return "Missing the portrait operation or required references";
-    const problem = wiroInputProblem(model, previewWiroInput({ model, prompt: "Preview", referenceCount: minimumReferences }));
-    if (problem) return "Requires inputs this portrait workflow cannot supply";
+    if (workflow) return "This workflow has no Wiro task tracking";
+    const problem = wiroProfileConfigurationProblem(model, profile);
+    if (problem) return problem;
   }
   if (!profile.enabled) return "Profile disabled";
   if (!offered.ok) return `Profile unavailable (${offered.reason.replaceAll("_", " ")})`;
@@ -56,12 +85,12 @@ export function profileWorkflowProblem(
   if (!workflow && (wiro || process.env.AI_FAKE !== "1")) {
     const { task, key, operation } = profile;
     if (task === "portrait" || task === "variant" || task === "scene") {
-      const expected = task === "scene" ? "edit" : portraitRequirements[task].operation;
+      const expected = task === "scene" ? "edit" : wiroProfileSpecs[task].operation;
       if (operation !== expected) return `This workflow requires ${expected === "generate" ? "text-to-image generation" : "reference editing"}`;
       if (model.advancedCapabilities.additionalImageInputs.some(({ binding }) => binding.required && binding.field !== model.referenceField)) {
         return "Requires a dedicated image control this workflow cannot supply";
       }
-      if (task !== "scene" && referenceCapacity(model).max < portraitRequirements[task].minimumReferences) {
+      if (task !== "scene" && referenceCapacity(model).max < wiroProfileSpecs[task].minimumReferences) {
         return "Requires reference editing";
       }
       const binding = activeImagePromptBinding({
@@ -140,11 +169,12 @@ export async function loadImageCatalog(sink?: DiagnosticSink, checkWiro = true):
     models.push({
       ...model,
       id: configured?.id ?? model.id,
-      ...(detected && reviewedWiroPortraitEndpoints.has(entry.slug) ? {
+      ...(detected && reviewedWiroEndpoints.has(entry.slug) ? {
         operatorWarning: "Wiro has no fixed model revision. Reference-edit quality can vary by endpoint.",
       } : {}),
       forPortrait: configured?.forPortrait ?? false,
       forVariant: configured?.forVariant ?? false,
+      forScene: reviewedWiroEndpoints.has(entry.slug),
       description: entry.description,
       enabled: configured?.enabled ?? true,
       forImageGenerator: "registered" in entry ? configured?.forImageGenerator ?? false : true,
@@ -169,8 +199,12 @@ export function describeCatalogModel(
   const taskProblem = (task: ImageProfileTask, workflow?: "faceRepair" | "identityTrial" | "labBaseline"): string | null => {
     const unavailable = modelAvailabilityProblem(model);
     if (unavailable) return unavailable;
-    if (imageModelProvider(model.slug) === "wiro" && (workflow || (task !== "portrait" && task !== "variant"))) {
+    if (imageModelProvider(model.slug) === "wiro" && (workflow || !isWiroProfileTask(task))) {
       return workflow === "identityTrial" ? "Requires an immutable provider revision" : "This workflow has no Wiro task tracking";
+    }
+    if (imageModelProvider(model.slug) === "wiro" && isWiroProfileTask(task)) {
+      const problem = wiroTaskProblem(model, task);
+      if (problem) return problem;
     }
     const matching = profiles.filter((profile) => profile.imageModelId === model.id && profile.task === task);
     const issues = matching.map((profile) => profileWorkflowProblem(model, profile, workflow));
@@ -195,7 +229,10 @@ export function describeCatalogModel(
       (imageModelProvider(model.slug) !== "replicate" ? "Requires a Replicate candidate revision" :
         profiles.some((profile) => profile.imageModelId === model.id && !profileWorkflowProblem(model, profile, "versionSmoke")) ? null : "Requires an enabled profile"),
   };
-  return { ...model, workflows };
+  const availableWiroProfileTasks = imageModelProvider(model.slug) === "wiro"
+    ? wiroProfileTasks.filter((task) => !wiroTaskProblem(model, task))
+    : undefined;
+  return { ...model, workflows, ...(availableWiroProfileTasks ? { availableWiroProfileTasks } : {}) };
 }
 
 export function selectCatalogProfile(

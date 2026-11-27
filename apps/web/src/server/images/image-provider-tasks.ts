@@ -8,7 +8,7 @@ import { mergeMetaSql, readImageBytes, type ImageRowExecutor } from "./asset-sto
 export const WIRO_OUTPUT_OFFER_KEY = "wiroOutputOffered";
 const WIRO_SUBMISSION_STARTED = "wiroSubmissionStarted";
 const CLEANUP_RETRY_MS = 15 * 60_000;
-const PORTRAIT_KINDS = ["avatar", "portrait_variant", "reference_view"] as const;
+const TRACKED_IMAGE_KINDS = ["avatar", "portrait_variant", "reference_view", "scene"] as const;
 
 /** In-place retries cannot submit another task for the same asset, even after an ambiguous HTTP response. */
 export async function claimWiroPortraitSubmission(imageId: string): Promise<string | undefined> {
@@ -16,7 +16,7 @@ export async function claimWiroPortraitSubmission(imageId: string): Promise<stri
     .where(and(
       eq(images.id, imageId),
       eq(images.status, "pending"),
-      inArray(images.kind, [...PORTRAIT_KINDS]),
+      inArray(images.kind, [...TRACKED_IMAGE_KINDS]),
       sql`(${images.meta} -> ${WIRO_SUBMISSION_STARTED}::text) IS DISTINCT FROM 'true'::jsonb`,
     ))
     .returning({ ownerId: images.ownerId });
@@ -33,7 +33,7 @@ export async function recordPortraitWiroTask(imageId: string, ownerId: string, t
       if (!recorded) return false;
       const [row] = await tx.update(images).set({ meta: mergeMetaSql({ [WIRO_OUTPUT_OFFER_KEY]: true }) })
         .where(and(eq(images.id, imageId), eq(images.ownerId, ownerId), eq(images.status, "pending"),
-          inArray(images.kind, [...PORTRAIT_KINDS])))
+          inArray(images.kind, [...TRACKED_IMAGE_KINDS])))
         .returning({ id: images.id });
       return row !== undefined;
     });
@@ -43,6 +43,12 @@ export async function recordPortraitWiroTask(imageId: string, ownerId: string, t
     log.warn("images", "Could not record the private provider task receipt", { imageId });
     return false;
   }
+}
+
+/** Shared submission fence and private receipt writer for tracked image lanes. */
+export async function trackWiroImageSubmission(imageId: string) {
+  const ownerId = await claimWiroPortraitSubmission(imageId);
+  return ownerId ? (token: string, taskId: string) => recordPortraitWiroTask(imageId, ownerId, token, taskId) : null;
 }
 
 export async function recoverPortraitWiroImage(imageId: string, ownerId: string) {

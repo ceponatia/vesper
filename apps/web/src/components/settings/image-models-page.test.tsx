@@ -149,3 +149,26 @@ it("places Defaults after LoRA Library and shows the shared and per-slot setting
   const bare = screen.getByRole("combobox", { name: "Front, unclothed" }) as HTMLSelectElement;
   expect(bare.value).toBe("");
 });
+
+
+it("offers a separate Scene profile without changing the Wiro variant", async () => {
+  const wiro = imageCatalogModelSchema.parse({
+    id: "wiro-scene", slug: "wiro/bytedance/seedream-5-5-advanced", label: "Seedream Scene Fixture",
+    description: "Seedream Scene Fixture", canGenerate: true, canEdit: true,
+    availableWiroProfileTasks: ["variant", "scene"],
+  });
+  const variant = imageModelProfileSchema.parse({
+    id: "my-variant", imageModelId: wiro.id, key: "variant-standard", label: "Original Variant",
+    task: "variant", operation: "edit", promptStrategy: "instruction_edit",
+  });
+  mocks.list.mockResolvedValue({ ok: true, data: { models: [wiro], profiles: [variant] } });
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ loras: [] })));
+  render(<ImageModelsPage />);
+  const row = await screen.findByRole("button", { name: /Seedream Scene Fixture/ });
+  fireEvent.click(row);
+  fireEvent.click(screen.getByRole("button", { name: "Add profile" }));
+  const formTask = within(screen.getByRole("dialog")).getByRole("combobox", { name: "Task" });
+  expect(within(formTask).getAllByRole("option").map((option) => option.getAttribute("value"))).toEqual(["scene"]);
+  expect((screen.getByRole("textbox", { name: "Key" }) as HTMLInputElement).value).toBe("scene-standard");
+  expect(screen.getByText("Original Variant")).toBeTruthy();
+});

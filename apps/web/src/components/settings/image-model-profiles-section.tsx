@@ -1,6 +1,6 @@
 "use client";
 
-import { catalogDescription } from "@/contracts/images/image-model-catalog";
+import { catalogDescription, isWiroProfileTask, wiroProfileSpecs, type WiroProfileTask } from "@/contracts/images/image-model-catalog";
 import { useState } from "react";
 import {
   imageProfileOperations,
@@ -121,11 +121,13 @@ export function ImageModelProfilesSection({
   onChanged,
   onSavingChange,
   reviewedOnly = false,
+  wiroTasks,
 }: {
   model: ImageModel;
   /** This model's profiles, in stored sort order (the page groups the one fetch). */
   profiles: ImageModelProfile[];
   reviewedOnly?: boolean;
+  wiroTasks?: readonly WiroProfileTask[];
   /** Silent registry refetch after any mutation — the page owns the one fetch. */
   onChanged: () => void;
   onSavingChange: (saving: boolean) => void;
@@ -135,6 +137,8 @@ export function ImageModelProfilesSection({
   const [editing, setEditing] = useState<ImageModelProfile | "new" | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ImageModelProfile | null>(null);
+  const addableWiroTasks = wiroTasks?.filter((task) => !profiles.some((profile) => profile.key === wiroProfileSpecs[task].key));
+  const canAdd = wiroTasks ? Boolean(addableWiroTasks?.length) : !reviewedOnly && profiles.length > 0;
 
   const toggleEnabled = async (profile: ImageModelProfile) => {
     setBusyId(profile.id);
@@ -165,7 +169,7 @@ export function ImageModelProfilesSection({
     <div className="mt-3 border-t border-ink-600/60 pt-3">
       <div className="flex items-center justify-between gap-3">
         <h4 className="text-[11px] font-medium tracking-wide text-paper-400 uppercase">Profiles</h4>
-        {!reviewedOnly && editing === null && profiles.length > 0 ? (
+        {canAdd && editing === null ? (
           <Button size="sm" variant="quiet" onClick={() => setEditing("new")}>
             Add profile
           </Button>
@@ -176,6 +180,7 @@ export function ImageModelProfilesSection({
         <ImageModelProfileForm
           key={editing === "new" ? "new" : editing.id}
           model={model}
+          wiroTasks={addableWiroTasks}
           profile={editing === "new" ? null : editing}
           saving={saving}
           onSavingChange={(next) => {
@@ -215,7 +220,7 @@ export function ImageModelProfilesSection({
                   variant="quiet"
                   busy={busyId === profile.id}
                   onClick={() => void toggleEnabled(profile)}
-                  title="A switched-off profile leaves every picker; stored picks degrade to the task default"
+                  title="A switched-off profile leaves every picker; a saved explicit pick becomes unavailable"
                 >
                   {profile.enabled ? "Switch off" : "Switch on"}
                 </Button>
@@ -279,8 +284,10 @@ function ImageModelProfileForm({
   onSaved,
   saving,
   onSavingChange,
+  wiroTasks,
 }: {
   model: ImageModel;
+  wiroTasks?: readonly WiroProfileTask[];
   profile: ImageModelProfile | null;
   onCancel: () => void;
   saving: boolean;
@@ -295,11 +302,13 @@ function ImageModelProfileForm({
   // save REPLACES `control_defaults` wholesale: a control the form reads but
   // cannot write back is deleted by an untouched Save (#244).
   const initialControls = imageProfileControlForm(profile?.controlDefaults);
-  const [label, setLabel] = useState(profile?.label ?? "");
-  const [key, setKey] = useState(profile?.key ?? "");
-  const [task, setTask] = useState<ImageProfileTask>(profile?.task ?? "portrait");
-  const [operation, setOperation] = useState<ImageProfileOperation>(profile?.operation ?? "generate");
-  const [strategy, setStrategy] = useState<ImagePromptStrategy>(profile?.promptStrategy ?? "text_to_image_description");
+  const initialTask = wiroTasks?.[0];
+  const initialSpec = initialTask && wiroProfileSpecs[initialTask];
+  const [label, setLabel] = useState(profile?.label ?? (initialTask ? `${catalogDescription(model)} · ${TASK_LABELS[initialTask]}` : ""));
+  const [key, setKey] = useState(profile?.key ?? initialSpec?.key ?? "");
+  const [task, setTask] = useState<ImageProfileTask>(profile?.task ?? initialTask ?? "portrait");
+  const [operation, setOperation] = useState<ImageProfileOperation>(profile?.operation ?? initialSpec?.operation ?? "generate");
+  const [strategy, setStrategy] = useState<ImagePromptStrategy>(profile?.promptStrategy ?? initialSpec?.promptStrategy ?? "text_to_image_description");
   const [timeoutSeconds, setTimeoutSeconds] = useState(
     profile?.timeoutMs == null ? "" : String(profile.timeoutMs / 1000),
   );
@@ -458,21 +467,33 @@ function ImageModelProfileForm({
             maxLength={200}
             onChange={setLabel}
           />
-          <TextField
+          {wiroTasks ? <Field label="Key" hint="Fixed for the reviewed Wiro profile.">
+            {(id) => <Input id={id} value={key} readOnly />}
+          </Field> : <TextField
             label="Key"
             hint="Stable machine key, unique within this model. Lowercase, dashes."
             value={key}
             placeholder="scene-fast"
             maxLength={100}
             onChange={setKey}
-          />
+          />}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Task" hint="The job this profile is offered for.">
             {(id) => (
-              <Select id={id} value={task} onChange={(e) => setTask(e.target.value as ImageProfileTask)}>
-                {imageProfileTasks.map((entry) => (
+              <Select id={id} value={task} disabled={wiroTasks !== undefined && profile !== null} onChange={(e) => {
+                const next = e.target.value as ImageProfileTask;
+                setTask(next);
+                if (wiroTasks && isWiroProfileTask(next)) {
+                  const spec = wiroProfileSpecs[next];
+                  setKey(spec.key);
+                  setOperation(spec.operation);
+                  setStrategy(spec.promptStrategy);
+                  setLabel(`${catalogDescription(model)} · ${TASK_LABELS[next]}`);
+                }
+              }}>
+                {(wiroTasks ? profile ? [profile.task] : wiroTasks : imageProfileTasks).map((entry) => (
                   <option key={entry} value={entry}>
                     {TASK_LABELS[entry]}
                   </option>
@@ -482,7 +503,7 @@ function ImageModelProfileForm({
           </Field>
           <Field label="Operation" hint="From text, or from an existing image. Checked against the model.">
             {(id) => (
-              <Select id={id} value={operation} onChange={(e) => setOperation(e.target.value as ImageProfileOperation)}>
+              <Select id={id} value={operation} disabled={wiroTasks !== undefined} onChange={(e) => setOperation(e.target.value as ImageProfileOperation)}>
                 {imageProfileOperations.map((entry) => (
                   <option key={entry} value={entry}>
                     {entry}
@@ -493,7 +514,7 @@ function ImageModelProfileForm({
           </Field>
           <Field label="Prompt strategy" hint="A registered strategy, never free text.">
             {(id) => (
-              <Select id={id} value={strategy} onChange={(e) => setStrategy(e.target.value as ImagePromptStrategy)}>
+              <Select id={id} value={strategy} disabled={wiroTasks !== undefined} onChange={(e) => setStrategy(e.target.value as ImagePromptStrategy)}>
                 {imagePromptStrategies.map((entry) => (
                   <option key={entry} value={entry}>
                     {entry}
@@ -525,7 +546,7 @@ function ImageModelProfileForm({
           <CheckOption
             label="Enabled"
             checked={enabled}
-            title="A switched-off profile leaves every picker; stored picks degrade to the task default"
+            title="A switched-off profile leaves every picker; a saved explicit pick becomes unavailable"
             onToggle={() => setEnabled(!enabled)}
           />
           <CheckOption
