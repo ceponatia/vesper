@@ -1195,9 +1195,9 @@ export async function executeSceneChain(
       const result = await run(id);
       if (result.ok && result.image) return { attemptId: id, image: result.image };
       failure = result.failure ?? { reason: "other", message: "provider returned no image" };
-      // Replicate may have accepted the POST before its acknowledgement was lost.
+      // Submission may already have cost a provider task. Do not retry or fall back.
       if (failure.submissionUnconfirmed) {
-        sink?.push(diag("warn", "images.scene_render.submit_unconfirmed", `Replicate did not confirm the scene generation request on ${id}`, {
+        sink?.push(diag("warn", "images.scene_render.submit_unconfirmed", `The provider may already be processing the scene request on ${id}`, {
           context: { rung: id },
         }));
         onStop?.(id, "submit_unconfirmed");
@@ -1313,7 +1313,9 @@ async function runSceneProvider(imageId: string, id: SceneAttemptId, ctx: SceneA
       predictionId: result.predictionId ?? null,
       // This is the transport result. The image-system report can also infer
       // "unknown" from missing evidence on an ordinary provider failure.
-      ...(imageModelProvider(ctx.profile.model.slug) === "replicate" && result.submission === "unknown"
+      ...((imageModelProvider(ctx.profile.model.slug) === "replicate" && result.submission === "unknown") ||
+        (imageModelProvider(ctx.profile.model.slug) === "wiro" &&
+          (result.submission === "unknown" || result.submission === "confirmed"))
         ? { submissionUnconfirmed: true }
         : {}),
     },

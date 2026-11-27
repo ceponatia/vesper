@@ -73,10 +73,25 @@ export function isDefaultImageProfileSelection(
   return !stored || (task === "scene" && (stored === "reference" || stored === LEGACY_SCENE_DEFAULT_ALIAS));
 }
 
+/** Reviewed profile shapes exposed for Wiro; each task has its own stable row. */
+export const wiroProfileSpecs = {
+  portrait: { key: "portrait-standard", operation: "generate", promptStrategy: "text_to_image_description", minimumReferences: 0 },
+  variant: { key: "variant-standard", operation: "edit", promptStrategy: "instruction_edit", minimumReferences: 1 },
+  scene: { key: "scene-standard", operation: "edit", promptStrategy: "instruction_edit", minimumReferences: 1 },
+} as const;
+
+export const wiroProfileTasks = ["portrait", "variant", "scene"] as const;
+export type WiroProfileTask = (typeof wiroProfileTasks)[number];
+
+export function isWiroProfileTask(task: ImageProfileTask): task is WiroProfileTask {
+  return wiroProfileTasks.some((entry) => entry === task);
+}
+
 export const imageCatalogModelSchema = imageModelSchema.extend({
   enabled: z.boolean().default(true),
   description: z.string().min(1),
   unavailable: z.string().nullable().default(null),
+  availableWiroProfileTasks: z.array(z.enum(wiroProfileTasks)).optional(),
   workflows: z.record(z.string(), z.string().nullable()).default({}),
 });
 

@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { imageProfileDisclosure, imageProfileTaskSchema } from "@vesper/image-system/catalog";
 import { imageModelOptionLabel } from "@/lib/image-model-option-label";
 import { jsonError, jsonOk, withUser } from "@/server/api";
-import { loadImageModelProfilesForTask, selectCatalogProfile } from "@/server/images";
+import { loadImageModelProfilesForTask, resolveOfferedImageProfile } from "@/server/images";
 
 /**
  * The profile list the player-facing pickers read. Ordinary users, not admins:
@@ -34,7 +34,7 @@ export const GET = withUser(async (user, req: NextRequest) => {
   }
   const offered = await loadImageModelProfilesForTask(requested.data, undefined, repair ? "faceRepair" : undefined);
   const stored = search.get("stored") || null;
-  const resolved = selectCatalogProfile(offered, requested.data, stored);
+  const resolved = await resolveOfferedImageProfile(offered, requested.data, stored, repair);
   return jsonOk({
     profiles: offered.map(({ profile, model }) => {
       const disclosure = imageProfileDisclosure(profile, model);

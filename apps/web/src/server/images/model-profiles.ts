@@ -13,10 +13,10 @@ import {
   withReviewedProfileDefaults,
 } from "@vesper/image-system/catalog";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
-import { isDefaultImageProfileSelection, LEGACY_SCENE_DEFAULT_ALIAS } from "@/contracts/images/image-model-catalog";
+import { isDefaultImageProfileSelection, isWiroProfileTask, LEGACY_SCENE_DEFAULT_ALIAS } from "@/contracts/images/image-model-catalog";
 import { newId } from "@/lib/ids";
 import { db, imageModelProfiles, imageModels } from "../db";
-import { loadImageCatalog, profileWorkflowProblem, selectCatalogProfile } from "./image-model-catalog";
+import { loadImageCatalog, profileWorkflowProblem, selectCatalogProfile, wiroProfileConfigurationProblem } from "./image-model-catalog";
 import { activeImageModelCondition, loadImageModel, loadImageModels, parseRegistryRows } from "./models";
 
 /**
@@ -99,7 +99,9 @@ export async function loadImageModelProfilesForTask(
   workflow?: "faceRepair",
 ): Promise<ResolvedImageProfile[]> {
   const { profiles, models: stored } = await loadProfileRegistry(sink);
-  const models = !workflow && (task === "portrait" || task === "variant") &&
+  const models = !workflow && isWiroProfileTask(task) &&
+    (task !== "scene" || profiles.some((profile) => profile.task === "scene" && profile.enabled &&
+      stored.some((model) => model.id === profile.imageModelId && imageModelProvider(model.slug) === "wiro"))) &&
     stored.some((model) => model.enabled !== false && imageModelProvider(model.slug) === "wiro")
     ? await loadImageCatalog(sink)
     : stored.filter((model) => imageModelProvider(model.slug) !== "wiro");
@@ -110,6 +112,21 @@ export async function loadImageModelProfilesForTask(
   });
 }
 
+/** Use the same exact default resolution in the picker and in production execution. */
+export async function resolveOfferedImageProfile(
+  offered: readonly ResolvedImageProfile[],
+  task: ImageProfileTask,
+  stored: string | null | undefined,
+  specialized = false,
+): Promise<ResolvedImageProfile | null> {
+  if (!specialized && isDefaultImageProfileSelection(task, stored)) {
+    const [saved] = await db().select({ id: imageModelProfiles.id }).from(imageModelProfiles)
+      .where(and(eq(imageModelProfiles.task, task), eq(imageModelProfiles.isDefault, true), eq(imageModelProfiles.enabled, true))).limit(1);
+    if (saved) return offered.find(({ profile }) => profile.id === saved.id) ?? null;
+  }
+  return selectCatalogProfile(offered, task, stored);
+}
+
 /** Resolve an explicit pick exactly. Only an implicit selection follows task defaults. */
 export async function resolveImageProfileForTask(
   task: ImageProfileTask,
@@ -118,14 +135,7 @@ export async function resolveImageProfileForTask(
   workflow?: "faceRepair",
 ): Promise<ResolvedImageProfile | null> {
   const offered = await loadImageModelProfilesForTask(task, sink, workflow);
-  const implicit = isDefaultImageProfileSelection(task, stored);
-  const [saved] = implicit && !workflow ? await db().select({ id: imageModelProfiles.id })
-    .from(imageModelProfiles)
-    .where(and(eq(imageModelProfiles.task, task), eq(imageModelProfiles.isDefault, true), eq(imageModelProfiles.enabled, true)))
-    .limit(1) : [];
-  const resolved = saved
-    ? offered.find(({ profile }) => profile.id === saved.id) ?? null
-    : selectCatalogProfile(offered, task, stored);
+  const resolved = await resolveOfferedImageProfile(offered, task, stored, workflow !== undefined);
   if (!resolved) {
     const explicit = !isDefaultImageProfileSelection(task, stored);
     sink?.push(diag(
@@ -240,15 +250,28 @@ async function profileConflict(profile: ImageModelProfile): Promise<string | nul
  * row assembled from a request that passed the contract schema cannot fail to
  * parse back.
  */
+async function resolveEditableProfileModel(modelId: string, profile: ImageModelProfile) {
+  const stored = await loadImageModel(modelId);
+  if (!stored || imageModelProvider(stored.slug) !== "wiro") return { model: stored, problem: null };
+  const model = (await loadImageCatalog()).find((endpoint) => endpoint.id === stored.id);
+  return { model: model ?? stored, problem: model
+    ? wiroProfileConfigurationProblem(model, profile)
+    : "The Wiro endpoint is not ready" };
+}
+
 export async function createImageModelProfile(
   modelId: string,
   request: ImageModelProfileCreateRequest,
 ): Promise<ImageModelProfileMutation> {
-  const model = await loadImageModel(modelId);
-  if (!model) return { ok: false, code: "not_found", message: "image model not found" };
+  const stored = await loadImageModel(modelId);
+  if (!stored) return { ok: false, code: "not_found", message: "image model not found" };
 
-  const seeded = { ...request, ...withReviewedProfileDefaults(model, request) };
+  const seeded = { ...request, ...withReviewedProfileDefaults(stored, request) };
   const row: ImageModelProfile = { id: newId(), imageModelId: modelId, builtin: false, ...seeded };
+  const { model, problem } = imageModelProvider(stored.slug) === "wiro"
+    ? await resolveEditableProfileModel(modelId, row)
+    : { model: stored, problem: null };
+  if (problem || !model) return { ok: false, code: "invalid", message: problem ?? "image model not found" };
   const issues = validateImageProfileConfiguration(row, model);
   if (issues.length > 0) {
     return { ok: false, code: "invalid", message: issues.map((issue) => issue.message).join("; ") };
@@ -293,8 +316,16 @@ export async function updateImageModelProfile(
   if (Object.keys(request).length === 0) return { ok: true, profile: existing };
 
   const merged: ImageModelProfile = { ...existing, ...request };
+  const changedIdentity = merged.task !== existing.task || merged.key !== existing.key;
+  if (changedIdentity) {
+    const stored = await loadImageModel(merged.imageModelId);
+    if (stored && imageModelProvider(stored.slug) === "wiro") {
+      return { ok: false, code: "invalid", message: "Add a separate Wiro task profile instead of changing its task or key." };
+    }
+  }
   if (merged.enabled) {
-    const model = await loadImageModel(merged.imageModelId);
+    const { model, problem } = await resolveEditableProfileModel(merged.imageModelId, merged);
+    if (problem) return { ok: false, code: "invalid", message: problem };
     if (!model) {
       // Unreachable while the FK cascade holds (a deleted model deletes its
       // profiles), kept because an unparseable model row reads the same here.

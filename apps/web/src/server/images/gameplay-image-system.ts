@@ -12,10 +12,11 @@ import { imageModelProvider, type ImageModelProvider } from "@vesper/image-syste
 import type { ImageRunDiagnosticCode } from "@vesper/image-system";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { disableSafetyChecker } from "../ai";
+import { trackWiroImageSubmission } from "./image-provider-tasks";
 import { executeImageRenderPlan, prepareImageIntentLora, type RenderImageIntentResult } from "./render-intent";
 
 type GameplayDetails = { render: RenderImageIntentResult } | { thrown: unknown };
-type GameplayContext = Pick<ImageRenderIntent, "resolvedLora"> & { sink?: DiagnosticSink };
+type GameplayContext = Pick<ImageRenderIntent, "resolvedLora"> & { sink?: DiagnosticSink; runId: string };
 type GameplayImageRequest = Pick<ImageRenderIntent, "profile" | "prompt" | "target" | "controls" | "references" | "resolvedLora">
   & Pick<RunImageRequest, "operation">;
 
@@ -34,16 +35,30 @@ async function executeGameplayPlan(
   context?: GameplayContext,
 ): Promise<ImageProviderResult<GameplayDetails>> {
   let render: RenderImageIntentResult;
+  const wiro = endpoint.provider === "wiro";
   try {
+    const recordWiroTask = wiro && context && endpoint.profile.profile.task === "scene"
+      ? await trackWiroImageSubmission(context.runId) : null;
+    if (wiro && !recordWiroTask) {
+      return { artifacts: [], submission: "not_sent", failureCode: "image.receipt_required",
+        details: { render: { ok: false, error: "Wiro scene task tracking is unavailable", submission: "not_sent" } } };
+    }
     // Gameplay's pending-row recorder already surrounds each call, with a
     // rung-specific fence for scenes. Keep the transport's existing bounded
     // checkpoint and single production budget.
-    render = await executeImageRenderPlan(intent, plan, seed, context?.sink, { observeAttempts: true });
+    render = await executeImageRenderPlan(intent, plan, seed, context?.sink, {
+      observeAttempts: true,
+      ...(recordWiroTask ? { recordWiroTask, privateWiroTaskId: true } : {}),
+    });
   } catch (thrown) {
+    if (wiro) {
+      return { artifacts: [], submission: "unknown", failureCode: "image.submit_unconfirmed",
+        details: { render: { ok: false, error: "Wiro scene execution could not be confirmed", submission: "unknown" } } };
+    }
     return { artifacts: [], submission: "unknown", details: { thrown } };
   }
   const image = render.ok ? render.image : undefined;
-  const confirmed = Boolean(render.predictionId || image || render.attempts?.length);
+  const confirmed = render.submission === "confirmed" || Boolean(render.predictionId || image || render.attempts?.length);
   const refused = Boolean(render.unsentReferences || render.providerInputViolations || render.error?.endsWith(" not configured"));
   const submission = render.submission ?? (confirmed ? "confirmed" : refused ? "not_sent" : "unknown");
   return {
@@ -107,7 +122,7 @@ export async function runGameplayImage(
     // A selection invokes the API's resolver. The already approved binding
     // stays in host context and skips a second library read.
     controls: resolvedLora ? { ...controls, lora: { id: resolvedLora.id, scale: resolvedLora.scale } } : controls,
-  }, { sink, resolvedLora });
+  }, { sink, resolvedLora, runId });
 
   if (result.details && "thrown" in result.details) throw result.details.thrown;
   const render = result.details?.render;

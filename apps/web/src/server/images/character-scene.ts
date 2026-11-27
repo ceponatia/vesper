@@ -676,7 +676,7 @@ async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, si
   if (firstFailure === null) return first;
   if (firstFailure.submissionUnconfirmed) {
     sink.push(
-      diag("info", "images.selfie.retry_skipped", "Replicate did not confirm the first selfie generation request", {
+      diag("info", "images.selfie.retry_skipped", "The provider may already be processing the first selfie request", {
         context: { skipped: "submit_unconfirmed" },
       }),
     );

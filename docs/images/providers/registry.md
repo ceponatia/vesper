@@ -30,6 +30,15 @@ accepts single-image endpoints with a compatible signed input schema and no
 version pin; new Wiro entries start in Image Generator. Layerize is not registered
 through Add.
 
+Reviewed Seedream 5.5 Wiro endpoints can add a separate **Scene** profile from
+their **Profiles** section. The task list only offers reviewed workflows whose
+input requirements the endpoint can meet. Existing Portrait and New Variant
+profiles stay intact; an enabled Scene profile makes the endpoint available to
+the scene picker and Defaults but does not change the saved default. Scene runs
+track the original provider task for recovery and only clean up provider files
+after the image is saved and readable in Vesper. An uncertain submission is not
+retried or sent to a fallback model.
+
 In **Version**, refreshing the current Replicate schema reads the registered
 endpoint and pin. Comparing the latest published version opens the candidate
 review and activation workflow.

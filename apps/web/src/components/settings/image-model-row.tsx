@@ -148,13 +148,14 @@ export function ModelRow({
             </Field>
           ) : null}
           <p className="mt-3 text-xs text-paper-400">{model.operatorWarning ?? model.unavailable}</p>
-          {profiles.length > 0 ? (
+          {profiles.length > 0 || (model.availableWiroProfileTasks?.length ?? 0) > 0 ? (
             <ImageModelProfilesSection
               model={model}
               profiles={profiles}
               onChanged={onChanged}
               onSavingChange={onProfileSavingChange}
               reviewedOnly
+              wiroTasks={model.availableWiroProfileTasks ?? []}
             />
           ) : null}
         </>

@@ -18,7 +18,7 @@ import {
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { imageModelProvider } from "@vesper/image-system/catalog";
 import { civitaiLaneFor, describeProviderError, disableSafetyChecker, PAID_RENDER_OUTPUT_RECORD_WAIT_MS } from "../ai";
-import { claimWiroPortraitSubmission, recordPortraitWiroTask } from "./image-provider-tasks";
+import { trackWiroImageSubmission } from "./image-provider-tasks";
 import { recordPendingRenderOutput } from "./asset-storage";
 import { ImageProduceError, type ImageProduceResult } from "./assets";
 import { executeImageRenderPlan, prepareImageIntentLora, renderAttemptMeta, type RenderImageIntentResult } from "./render-intent";
@@ -99,8 +99,8 @@ async function executeWiroPortraitPlan(
     };
   }
   const runId = context?.runId;
-  const ownerId = runId ? await claimWiroPortraitSubmission(runId) : undefined;
-  if (!runId || !ownerId) {
+  const recordWiroTask = runId ? await trackWiroImageSubmission(runId) : null;
+  if (!recordWiroTask) {
     return {
       details: { ok: false, error: "Portrait task tracking is unavailable" },
       artifacts: [],
@@ -112,7 +112,7 @@ async function executeWiroPortraitPlan(
     request,
     {
       ...context,
-      recordWiroTask: (token, taskId) => recordPortraitWiroTask(runId, ownerId, token, taskId),
+      recordWiroTask,
     },
   );
 }
