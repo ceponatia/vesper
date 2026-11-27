@@ -252,6 +252,8 @@ describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
     const provider = fakeWiro(await testPngBuffer(), output, "lab");
     provider.allowDeletion();
     const labUrl = "/api/admin/self/image-lab/experiments";
+    const [original] = await db().select({ enabled: imageModels.enabled }).from(imageModels).where(eq(imageModels.slug, MODEL.slug));
+    if (!original) throw new Error("The reviewed Wiro catalog model was not seeded");
     const setEnabled = (enabled: boolean) => updateModel(apiRequest(`${CATALOG}/${encodeURIComponent(MODEL.slug)}`, {
       method: "PATCH", body: { enabled },
     }), routeCtx({ modelId: MODEL.slug }));
@@ -327,7 +329,9 @@ describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
       if (!(submission?.body instanceof FormData)) throw new Error("Expected a reference edit");
       expect(submission.body.getAll("inputImage")).toHaveLength(1);
     } finally {
-      await db().delete(imageModels).where(eq(imageModels.slug, MODEL.slug));
+      // This source-managed row now owns seeded portrait profiles. Restore the
+      // flag without deleting the model (which would cascade-delete those profiles).
+      await db().update(imageModels).set({ enabled: original.enabled }).where(eq(imageModels.slug, MODEL.slug));
     }
   }, 20_000);
 
