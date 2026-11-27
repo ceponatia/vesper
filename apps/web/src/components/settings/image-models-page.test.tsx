@@ -21,7 +21,7 @@ vi.mock("@/lib/client/api", async (importOriginal) => {
   };
 });
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ push: mocks.toast }) }));
-vi.mock("./image-lora-library", () => ({ ImageLoraLibrary: () => null }));
+vi.mock("./image-lora-library", () => ({ ImageLoraLibrary: vi.fn(() => null) }));
 
 import { ImageModelsPage } from "./image-models-page";
 
