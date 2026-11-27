@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableColumns, ne } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, like, ne } from "drizzle-orm";
 import {
   type ImageModelProfile,
   imageModelProfileSchema,
@@ -123,6 +123,17 @@ export async function resolveOfferedImageProfile(
     const [saved] = await db().select({ id: imageModelProfiles.id }).from(imageModelProfiles)
       .where(and(eq(imageModelProfiles.task, task), eq(imageModelProfiles.isDefault, true), eq(imageModelProfiles.enabled, true))).limit(1);
     if (saved) return offered.find(({ profile }) => profile.id === saved.id) ?? null;
+    if (task === "scene") {
+      // Disabling an explicitly chosen Wiro scene profile must not make the
+      // scene silently bill a different provider. Choosing another default
+      // clears this marker along with the rest of the task's defaults.
+      const [disabledWiroDefault] = await db().select({ id: imageModelProfiles.id }).from(imageModelProfiles)
+        .innerJoin(imageModels, eq(imageModels.id, imageModelProfiles.imageModelId))
+        .where(and(eq(imageModelProfiles.task, task), eq(imageModelProfiles.isDefault, true),
+          eq(imageModelProfiles.enabled, false), like(imageModels.slug, "wiro/%")))
+        .limit(1);
+      if (disabledWiroDefault) return null;
+    }
   }
   return selectCatalogProfile(offered, task, stored);
 }

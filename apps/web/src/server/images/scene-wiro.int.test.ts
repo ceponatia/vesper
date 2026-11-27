@@ -169,6 +169,15 @@ describe.runIf(ready)("Wiro scene profiles and tracked renders", () => {
       const [unconfirmed] = await db().select().from(images).where(eq(images.id, ambiguousId));
       expect(imageMeta(unconfirmed?.meta)[SCENE_SUBMISSION_UNCONFIRMED_META_KEY]).toBe(true);
 
+      await expectJson(await editProfile(apiRequest(`${profileBase}/${profileId}`, {
+        method: "PATCH", body: { enabled: false },
+      }), routeCtx({ modelId: model.id, profileId })), 200);
+      expect(await resolveImageProfileForTask("scene", null)).toBeNull();
+      expect(await expectJson(await pick(), 200)).toMatchObject({ resolved: null });
+      await expectJson(await editProfile(apiRequest(`${profileBase}/${profileId}`, {
+        method: "PATCH", body: { enabled: true },
+      }), routeCtx({ modelId: model.id, profileId })), 200);
+
       await db().update(imageModels).set({ enabled: false }).where(eq(imageModels.id, model.id));
       expect(await resolveImageProfileForTask("scene", null)).toBeNull();
       expect(await resolveImageProfileForTask("scene", profileId)).toBeNull();

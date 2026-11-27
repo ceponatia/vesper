@@ -138,7 +138,7 @@ export function ImageModelProfilesSection({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ImageModelProfile | null>(null);
   const addableWiroTasks = wiroTasks?.filter((task) => !profiles.some((profile) => profile.key === wiroProfileSpecs[task].key));
-  const canAdd = wiroTasks ? Boolean(addableWiroTasks?.length) : !reviewedOnly;
+  const canAdd = wiroTasks ? Boolean(addableWiroTasks?.length) : !reviewedOnly && profiles.length > 0;
 
   const toggleEnabled = async (profile: ImageModelProfile) => {
     setBusyId(profile.id);

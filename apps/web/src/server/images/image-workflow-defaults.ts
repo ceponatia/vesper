@@ -109,7 +109,10 @@ export async function readImageWorkflowDefaults() {
       const allowed = choices(state, key);
       const task = ordinaryTask(key);
       const selection = task
-        ? state.profiles.find((profile) => profile.task === task && profile.isDefault && profile.enabled)?.id ?? null
+        ? state.profiles.find((profile) => profile.task === task && profile.isDefault && profile.enabled)?.id ??
+          (task === "scene" ? state.profiles.find((profile) =>
+            profile.task === task && profile.isDefault &&
+            imageModelProvider(state.byId.get(profile.imageModelId)?.slug ?? "") === "wiro")?.id : undefined) ?? null
         : key === SHARED_REFERENCE_DEFAULT ? sharedSelection : state.overrides.get(key) ?? null;
       const effectiveId = selection ?? (task ? null : sharedSelection);
       const effective = effectiveId

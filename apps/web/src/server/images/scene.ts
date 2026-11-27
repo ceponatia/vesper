@@ -1168,6 +1168,7 @@ const MAX_TRANSIENT_RETRIES = 1;
 
 interface SceneProviderFailure extends ImageProviderFailure {
   submissionUnconfirmed?: true;
+  wiroTaskUnsettled?: true;
 }
 
 interface SceneProviderResult extends ProviderRenderResult {
@@ -1196,8 +1197,11 @@ export async function executeSceneChain(
       if (result.ok && result.image) return { attemptId: id, image: result.image };
       failure = result.failure ?? { reason: "other", message: "provider returned no image" };
       // Submission may already have cost a provider task. Do not retry or fall back.
-      if (failure.submissionUnconfirmed) {
-        sink?.push(diag("warn", "images.scene_render.submit_unconfirmed", `The provider may already be processing the scene request on ${id}`, {
+      if (failure.submissionUnconfirmed || failure.wiroTaskUnsettled) {
+        const message = failure.wiroTaskUnsettled
+          ? `The Wiro task did not deliver an image on ${id}; Vesper will not resubmit it automatically`
+          : `Replicate did not confirm the scene generation request on ${id}`;
+        sink?.push(diag("warn", "images.scene_render.submit_unconfirmed", message, {
           context: { rung: id },
         }));
         onStop?.(id, "submit_unconfirmed");
@@ -1313,11 +1317,11 @@ async function runSceneProvider(imageId: string, id: SceneAttemptId, ctx: SceneA
       predictionId: result.predictionId ?? null,
       // This is the transport result. The image-system report can also infer
       // "unknown" from missing evidence on an ordinary provider failure.
-      ...((imageModelProvider(ctx.profile.model.slug) === "replicate" && result.submission === "unknown") ||
-        (imageModelProvider(ctx.profile.model.slug) === "wiro" &&
-          (result.submission === "unknown" || result.submission === "confirmed"))
-        ? { submissionUnconfirmed: true }
-        : {}),
+      ...(imageModelProvider(ctx.profile.model.slug) === "replicate" && result.submission === "unknown"
+        ? { submissionUnconfirmed: true } : {}),
+      ...(imageModelProvider(ctx.profile.model.slug) === "wiro" &&
+        (result.submission === "unknown" || result.submission === "confirmed")
+        ? { wiroTaskUnsettled: true } : {}),
     },
   };
 }
