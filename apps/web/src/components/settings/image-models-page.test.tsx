@@ -61,10 +61,14 @@ function orderedNames() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   mocks.me.mockResolvedValue({ ok: true, data: { role: "admin" } });
   mocks.list.mockResolvedValue({ ok: true, data: { models: rows, profiles } });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("Image Models settings", () => {
   it("adds a Sort by field between Task and the same Replicate add flow", async () => {
