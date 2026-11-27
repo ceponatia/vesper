@@ -35,7 +35,6 @@ afterAll(async () => {
   await endTestPool();
 });
 
-
 type SavedCharacter = { id: string; profile: CharacterProfile; authoringRevision: number };
 
 const createCharacter = async (body: unknown, prefill = false) =>
@@ -77,11 +76,12 @@ describe.skipIf(!ready)("character POST creation", () => {
     expect(saved.profile.intimateRegions).toEqual(baseline.profile.intimateRegions);
     expect(saved.profile.bodyFeatures).toEqual(baseline.profile.bodyFeatures);
     expect(saved.profile.attributes).toEqual(expect.arrayContaining(baseline.profile.attributes));
-    expect(saved.profile.attributes).toHaveLength(baseline.profile.attributes.length + 88);
+    expect(saved.profile.attributes).toHaveLength(baseline.profile.attributes.length + 87);
 
     const byId = new Map(saved.profile.attributes.map((a) => [a.id, a.value]));
     expect(byId.get("hair.color")).toBe("brown");
-    expect(byId.get("hair.arrangement")).toBe("loose");
+    // Hair arrangement has a registry fallback, not a stored blank default.
+    expect(byId.has("hair.arrangement")).toBe(false);
     expect(byId.get("eyes.color")).toBe("brown");
     expect(byId.get("hair.length")).toBe("mid_back");
     expect(byId.get("face.freckles")).toBe("none");
@@ -89,6 +89,7 @@ describe.skipIf(!ready)("character POST creation", () => {
     expect(byId.has("skin.markings")).toBe(false);
     expect(byId.has("hair.style")).toBe(false);
     expect(byId.has("identity.natal_sex")).toBe(false);
+    expect(byId.has("chest.hair")).toBe(false);
     expect(byId.has("penis.size")).toBe(false);
 
     const attributes = saved.profile.attributes

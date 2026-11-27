@@ -8,9 +8,9 @@ character creation. Three agent legs run in parallel: the profile leg
 **New** creates a blank character (create-on-new: `POST /api/characters` with a randomized
 placeholder name) and opens its editing page. Manual New requests the
 [attribute prefill](../guide/creating-characters.md#manual-editing); **Forge** reserves a blank
-without the preset and opens the page with the creation-brief panel expanded (`?forge=1`). Save and autosave on the character page
-([manual-editing.md](manual-editing.md)) are the only save paths; there is no separate creation
-draft.
+without the preset and opens the page with the creation-brief panel expanded (`?forge=1`). Save and
+autosave on the character page ([manual-editing.md](manual-editing.md)) are the only save paths;
+there is no separate creation draft.
 
 ## Owns / does not own
 

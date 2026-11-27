@@ -43,7 +43,6 @@ const femaleHumanPrefill = {
   "neck.throat_prominence": "smooth",
   "shoulders.width": "average",
   "shoulders.slope": "gently_sloped",
-  "chest.hair": "none",
   "waist.definition": "cinched",
   "hips.width": "wide",
   "buttocks.size": "full",
@@ -117,7 +116,7 @@ export function prefillFemaleHumanAttributes(
   const additions: AttributeValue[] = [];
   for (const [id, value] of Object.entries(femaleHumanPrefill)) {
     const def = attributeRegistry.byId(id);
-    if (!def || present.has(id) || !realized.isAttributeApplicable(def)) continue;
+    if (!def || present.has(def.id) || !realized.isAttributeApplicable(def)) continue;
     // Preserve curated defaults and explicit species rules even if the preset
     // or registry changes later. Do not invent new vocabulary.
     if (def.defaultValue !== undefined || realized.defaultValueFor(def) !== undefined) continue;
