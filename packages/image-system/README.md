@@ -56,7 +56,8 @@ applicable poll or download. The receipt travels separately from the report
 and from output storage.
 
 Vesper's canonical avatar, New Variant, generated reference views, and
-admin Image Generator use this API for provider execution. The Generator
-also uses prepared previews for its pre-submission checks and run history.
-Each flow owns its authorization, prompt and reference selection, and
-persistence lifecycle.
+admin Image Generator use this API for provider execution. The gameplay
+binding serves scenes, selfies, chat look and place anchors, and item and
+location images. The Generator also uses prepared previews for its
+pre-submission checks and run history. Each flow owns its authorization,
+prompt and reference selection, and persistence lifecycle.

@@ -12,9 +12,9 @@ vi.mock("./model-profiles", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./model-profiles")>();
   return { ...actual, resolveImageProfileForTask: vi.fn() };
 });
-vi.mock("./render-intent", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./render-intent")>();
-  return { ...actual, renderImageIntent: vi.fn() };
+vi.mock("./models", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./models")>();
+  return { ...actual, renderWithModel: vi.fn() };
 });
 vi.mock("./entity-prompt-program", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./entity-prompt-program")>();
@@ -27,7 +27,7 @@ import type { ImageRow } from "./asset-storage";
 import { generateEntityImage } from "./entity";
 import { buildEntityPromptProgram } from "./entity-prompt-program";
 import { resolveImageProfileForTask } from "./model-profiles";
-import { renderImageIntent } from "./render-intent";
+import { renderWithModel } from "./models";
 import { resolvedImageProfileFixture } from "@/server/test-support";
 
 beforeEach(() => {
@@ -74,10 +74,13 @@ describe("generateEntityImage — the thrown attempt record (#686)", () => {
     ],
   ] as const)("a failed render throws its attempt record with it: %s", async (_label, error, undelivered) => {
     prime();
-    const attempt = { modelSlug: "civitai/qwen-image-2.1", predictionId: "wf-1", ...undelivered, shape: null };
-    vi.mocked(renderImageIntent).mockResolvedValue(
-      { ok: false, error, predictionId: "wf-1", attempt } as unknown as Awaited<ReturnType<typeof renderImageIntent>>,
-    );
+    vi.mocked(renderWithModel).mockResolvedValueOnce({
+      ok: false,
+      error,
+      submission: "confirmed",
+      predictionId: "wf-1",
+      ...undelivered,
+    });
     let thrown: unknown;
     vi.mocked(runImagePipeline).mockImplementation(async (opts) => {
       try {
@@ -90,9 +93,18 @@ describe("generateEntityImage — the thrown attempt record (#686)", () => {
 
     await generateEntityImage({ entityKind: "item", entityId: "itm-1", userId: "u-1" });
 
+    expect(renderWithModel).toHaveBeenCalledTimes(1);
     expect(thrown).toBeInstanceOf(ImageProduceError);
     if (!(thrown instanceof ImageProduceError)) throw new Error("expected an ImageProduceError");
     expect(thrown.message).toBe(error);
-    expect(thrown.meta).toEqual({ render: attempt });
+    expect(thrown.meta?.render).toMatchObject({
+      modelSlug: bound.model.slug,
+      predictionId: "wf-1",
+      sentReferenceRoles: [],
+      ...undelivered,
+    });
+    if (!("undeliveredOutputId" in undelivered)) {
+      expect(thrown.meta?.render).not.toHaveProperty("undeliveredOutputId");
+    }
   });
 });

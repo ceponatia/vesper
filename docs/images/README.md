@@ -104,8 +104,8 @@ Use `generateChecked` for any prompt-composition step; the shell's `saveImageBuf
 write.
 
 Shared leaf helpers, never re-rolled: `unwrapReplicateImage` (a provider result → bytes-or-throw
-with the caller's fallback text), `renderImageIntent` (the production renderer used
-by scenes and other callers listed in [render intents](providers/render-intents.md)),
+with the caller's fallback text),
+`runGameplayImage` (dispatch for gameplay through the [image-system binding](providers/render-intents.md)),
 `readImageBytes` (row bytes
 or null) and `imageMeta` (jsonb narrowing) from `asset-storage.ts`,
 `purgeImagesWhere` from `asset-deletion.ts` (caller-owned delete predicate — see

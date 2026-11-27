@@ -10,7 +10,8 @@ import {
   sceneComposerModelId,
   withPaidRenderOutputRecorder,
 } from "../ai";
-import { renderAttemptMeta, renderImageIntent } from "./render-intent";
+import { runGameplayImage } from "./gameplay-image-system";
+import { renderAttemptMeta } from "./render-intent";
 import { logDiagnostics } from "@/server/log";
 import { diag, DiagnosticCollector, teeSink, type Diagnostic, type DiagnosticSink } from "@/contracts/diagnostics";
 import {
@@ -844,7 +845,7 @@ export async function renderResolvedScene(input: RenderResolvedSceneInput): Prom
    * ONE source for the payload and the prompt. The program numbers its slots
    * from this list, so sending it — rather than re-deriving a list here that
    * happens to reduce to the same order — is what makes "Image 2" name the image
-   * at slot 2 by construction. The transport plans the list once more on the way
+   * at slot 2 by construction. The image system plans the list once more on the way
    * out, and planning an already-planned list is a fixed point, so nothing
    * downstream can move a slot the prompt has named. Empty for the demo rung,
    * which sends nothing.
@@ -1032,7 +1033,7 @@ export async function renderResolvedScene(input: RenderResolvedSceneInput): Prom
           // overwrite the ids of the rung now running. A rung that recorded
           // ids gets no same-rung retry — a failure after the record is
           // undelivered (the chain stops) or final (the chain moves on).
-          return withPaidRenderOutputRecorder(paidOutputRecorderForRow(asset.id, id), () => runSceneProvider(id, ctx));
+          return withPaidRenderOutputRecorder(paidOutputRecorderForRow(asset.id, id), () => runSceneProvider(asset.id, id, ctx));
         };
         const outcome = await executeSceneChain(runnableChain, runRung, sink, (rung) => {
           paidStopRung = rung;
@@ -1257,23 +1258,28 @@ export async function executeSceneChain(
  * offered was already cut to the model's own capacity, and planning trimmed the
  * rest.
  */
-async function runSceneProvider(id: SceneAttemptId, ctx: SceneAttemptContext): Promise<ProviderRenderResult> {
+async function runSceneProvider(imageId: string, id: SceneAttemptId, ctx: SceneAttemptContext): Promise<ProviderRenderResult> {
   if (id === "demo") return { ok: true, image: monogramSvg(ctx.focalName || "Scene") };
   if (!ctx.profile) return { ok: false, failure: { reason: "other", message: "no image model is registered" } };
 
-  const result = await renderImageIntent(
+  const references = [...ctx.referencesFor(id)];
+  // A dual-mode transport uses its bare request shape when the compiled send
+  // list is empty. The rung and its prompt stay the ones the scene chose.
+  const operation = id === "generate" || (references.length === 0 && ctx.profile.model.canGenerate) ? "generate" : "edit";
+  const result = await runGameplayImage(
+    imageId,
     {
       profile: ctx.profile,
+      operation,
       // Prompt and any compiled negative in one decision: every rung that
       // reaches a provider carries a compiled program, so the transport is
       // always that program's positive text and its exclusions.
       ...ctx.transportFor(id),
-      references: [...ctx.referencesFor(id)],
+      references,
       target: { aspectRatio: IMAGE_TARGET_ASPECT },
       // Every rung carries it: the chain is one model's degradation ladder, so a
       // fallback from the multi-reference rung to the single-anchor one is still
-      // the render the LoRA was chosen for. Spread conditionally so a LoRA-free
-      // scene hands the renderer the exact object it always did.
+      // the render the LoRA was chosen for.
       ...(ctx.resolvedLora ? { resolvedLora: ctx.resolvedLora } : {}),
     },
     ctx.sink,
@@ -1282,7 +1288,7 @@ async function runSceneProvider(id: SceneAttemptId, ctx: SceneAttemptContext): P
   if (result.ok && result.image) return { ok: true, image: result.image };
   const message = result.error ?? `${ctx.profile.model.slug} returned no image`;
   // The provider's own id for THIS attempt, when one exists even on a
-  // failure (`RenderImageIntentResult.predictionId`, `render-intent.ts`) —
+  // failure (`RenderImageIntentResult.predictionId`) —
   // so a chain that stops on a paid failure (#685) can name the workflow
   // the diagnostic is about.
   return { ok: false, failure: { reason: classifyImageFailure(message), message, predictionId: result.predictionId ?? null } };

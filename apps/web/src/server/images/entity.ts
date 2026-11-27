@@ -8,7 +8,8 @@ import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { purgeImagesWhere } from "./asset-deletion";
 import { ImageProduceError, runImagePipeline } from "./assets";
 import { resolveImageProfileForTask } from "./model-profiles";
-import { renderAttemptMeta, renderImageIntent } from "./render-intent";
+import { runGameplayImage } from "./gameplay-image-system";
+import { renderAttemptMeta } from "./render-intent";
 import { monogramSvg } from "./monogram";
 import { buildEntityPromptProgram, isEntityPromptRefusal } from "./entity-prompt-program";
 
@@ -95,11 +96,13 @@ export async function generateEntityImage(input: GenerateEntityImageInput): Prom
     // shape), as an `ImageProduceError` carrying the attempt's provenance, so
     // the failed row records it — and an attempt record replaces any paid-output
     // ids the transport recorded before a download that then failed for good.
-    produce: async () => {
+    produce: async (asset) => {
       if (demo || !resolved) return { ok: true, image: monogramSvg(compiled?.name ?? "") };
-      const result = await renderImageIntent(
+      const result = await runGameplayImage(
+        asset.id,
         {
           profile: resolved,
+          operation: "generate",
           prompt,
           references: [],
           target: { aspectRatio: parseAspectValue(ASPECT[input.entityKind]) ?? 1 },
