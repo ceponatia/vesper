@@ -1621,6 +1621,16 @@ export const images = pgTable(
   ],
 );
 
+/**
+ * App-wide reference-view overrides. No foreign key: removing a selected
+ * profile must remain visible as an unavailable preference, not reroute a job.
+ * A stored null for the shared key explicitly selects the New Variant default.
+ */
+export const imageReferenceViewDefaults = pgTable("image_reference_view_defaults", {
+  key: text("key").primaryKey(),
+  profileId: text("profile_id"),
+});
+
 /** Server-only provider receipts. A local asset deletion must not erase cleanup evidence. */
 export const imageProviderTasks = pgTable(
   "image_provider_tasks",

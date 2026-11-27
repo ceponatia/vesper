@@ -1128,6 +1128,13 @@
       "when": 1795801989725,
       "tag": "0160_portrait_provider_tasks",
       "breakpoints": true
+    },
+    {
+      "idx": 161,
+      "version": "7",
+      "when": 1795815495564,
+      "tag": "0161_image_reference_view_defaults",
+      "breakpoints": true
     }
   ]
 }

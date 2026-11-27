@@ -8,6 +8,17 @@ The admin [Image models page](../../ui/pages.md) opens to a searchable catalog. 
 uses enabled profiles. Enabled models are always listed before disabled models. **Sort by**
 orders each group by display name (the default) or by provider, then display name. The list shows the provider, exact endpoint, availability, compatible workflows, and task defaults. Open an endpoint for workflow-specific availability reasons, **Profiles**, and **Version** where supported. The **LoRA Library** is a tab on the same page.
 
+Open **Defaults** after **LoRA Library** to set the existing task defaults for
+New Portrait, New Variant, Scene Images, and supported item, location, and chat
+image workflows. Explicit picks still take precedence. Image Generator requires
+a model selection and pinned Image Lab runs keep their fixed selections.
+
+Reference Views has one shared default and optional overrides for each angle and
+wardrobe state. The initial shared choice is **Seedream 5.5 Uncensored Advanced
+(Wiro)** for both clothed and unclothed views. **Inherit New Variant** restores the
+legacy route without changing the New Variant preference itself. A saved choice
+that can no longer run is shown as unavailable; it is not silently replaced.
+
 Use **Add** to choose Replicate, Civitai, or Wiro. **Check model** reads provider
 metadata or a non-billing capability check; it does not start a generation.
 Review the exact endpoint and revision, enter a display name, and select from the

@@ -1,3 +1,4 @@
+import { REFERENCE_MODEL_SLUG } from "@/contracts/images/image-workflow-defaults";
 import {
   baseImageModelSlug,
   pinnedImageModelVersion,
@@ -109,8 +110,11 @@ export const INTIMATE_ROUTE_NO_ANATOMY_LORA_CODE = "images.intimate_route.no_ana
 export async function resolveIntimateRoute(
   profile: ResolvedImageProfile,
   sink?: DiagnosticSink,
+  { referenceView = false }: { referenceView?: boolean } = {},
 ): Promise<IntimateRoute> {
-  const policy = intimateRoutePolicyFor(profile.model.slug);
+  const policy = referenceView && profile.model.slug === REFERENCE_MODEL_SLUG
+    ? { anatomyLora: "optional" as const, anatomyLoraId: null }
+    : intimateRoutePolicyFor(profile.model.slug);
   if (policy !== null) return resolvePolicyRoute(profile, policy, sink);
   const paired = await pairProfileWithNsfwLora(profile, sink);
   if (!paired.ok) return paired;
