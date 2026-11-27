@@ -1728,7 +1728,9 @@ describe.skipIf(!ready)("trial execution", () => {
     expect(sent.references?.map(({ mediaType }) => mediaType)).toEqual(["image/webp", "image/webp"]);
 
     const pack = await ensureIdentityPack({ ownerId, characterId: spec.characterId, purpose: "admin_trial" });
-    if (pack.status !== "ready" || !pack.pack.faceDetail.imageId) throw new Error("missing the trial's planned pack");
+    if (pack.status !== "ready" || !pack.pack.source.imageId || !pack.pack.faceDetail.imageId) {
+      throw new Error("missing the trial's planned pack");
+    }
     const expectedReferences = await Promise.all(
       [pack.pack.source.imageId, pack.pack.faceDetail.imageId].map(async (imageId) => {
         const [image] = await db().select().from(images).where(eq(images.id, imageId));

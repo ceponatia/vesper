@@ -284,6 +284,16 @@ const pinned = createImageSystem({
 const stalePin = await pinned.runPinnedImage({ ...pinnedRequest, versionId: "older-revision" });
 assert.equal(stalePin.failure.code, "image.version_unpinned");
 assert.equal(stalePin.report.submission.state, "not_sent");
+for (const missingVersion of [null, undefined]) {
+  const noPin = await pinned.runPinnedImage({
+    ...pinnedRequest,
+    model: { ...pinnedModel, probedVersionId: null },
+    versionId: missingVersion,
+  });
+  assert.equal(noPin.failure.code, "image.version_unpinned");
+  assert.equal(noPin.report.submission.state, "not_sent");
+  assert.equal(noPin.report.selection.resolution, "unresolved");
+}
 const missingPinnedBinding = await untracked.runPinnedImage(pinnedRequest);
 assert.equal(missingPinnedBinding.failure.code, "image.endpoint_unavailable");
 assert.equal(pinnedCalls, 0);

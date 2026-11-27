@@ -389,7 +389,7 @@ export function createImageSystem<Details = never, Context = never, PinnedPayloa
     const { runId, provider, model, versionId, operation } = request;
     const report = initialReport(runId, operation, {
       requested: model.slug,
-      requestedRevision: versionId,
+      requestedRevision: versionId ?? null,
       resolution: "unresolved",
       endpointId: null,
       modelId: model.id,
@@ -399,7 +399,8 @@ export function createImageSystem<Details = never, Context = never, PinnedPayloa
     if (!imageRunReportSchema.shape.runId.safeParse(runId).data) return failRun(report, start, "image.run_id_invalid");
     const execute = options.pinnedProviders?.get(provider);
     if (!execute) return failRun(report, start, "image.endpoint_unavailable");
-    if (pinnedImageModelVersion(model) !== versionId) return failRun(report, start, "image.version_unpinned");
+    const catalogPin = pinnedImageModelVersion(model);
+    if (catalogPin === null || catalogPin !== versionId) return failRun(report, start, "image.version_unpinned");
     report.selection.resolution = "honored";
     report.selection.resolved.revision = versionId;
     return dispatchImage(report, start, () => execute(request, context));
