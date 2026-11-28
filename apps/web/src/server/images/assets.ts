@@ -12,7 +12,7 @@ import {
   recordPendingRenderOutput,
   refreshRenderLease,
 } from "./asset-storage";
-import { cleanupImageProviderTasks, WIRO_OUTPUT_OFFER_KEY } from "./image-provider-tasks";
+import { cleanupImageProviderTasks, requiresProviderPublication, WIRO_OUTPUT_OFFER_KEY } from "./image-provider-tasks";
 import { kickImageSweep } from "./asset-maintenance";
 
 /**
@@ -188,11 +188,11 @@ export async function runImagePipeline(opts: ImagePipelineOptions): Promise<Imag
     }
     const saved = await saveImageBuffer(asset.id, produced.image, opts.sink, produced.meta);
     const status: ImagePipelineStatus = saved?.status === "ready" ? "ready" : "failed";
-    if (status === "ready") {
-      if (saved && asset.kind !== "reference_view" && asset.kind !== "entity" && imageMeta(saved.meta)[WIRO_OUTPUT_OFFER_KEY] === true) {
+    if (saved?.status === "ready") {
+      if (!requiresProviderPublication(saved.kind) && imageMeta(saved.meta)[WIRO_OUTPUT_OFFER_KEY] === true) {
         await cleanupImageProviderTasks(asset.id);
       }
-      await opts.onReady?.(asset);
+      await opts.onReady?.(saved);
     }
     opts.onSettled?.({ imageId: asset.id, status, startedMs });
     return { imageId: asset.id, status };

@@ -16,9 +16,9 @@ import { appearanceRevisionOf } from "@/contracts/images/appearance-revision";
 import { parseOr } from "@/lib/parse";
 import { characterChats, characterChatState, characters, chatParticipants, db, items } from "../db";
 import { imageMeta, type ImageRow, type ImageRowExecutor } from "../images/asset-storage";
-import { chatGarmentLookKey } from "./chat-garments";
+import { chatGarmentLookKey } from "./chat-garment-reads";
 import { wornItemIdsSchema } from "./chat-state/store";
-import { seededOutfitMarker } from "./chat-wardrobe";
+import { seededOutfitMarker } from "./chat-outfit-marker";
 
 export interface ChatLookAuthority {
   version: 1;

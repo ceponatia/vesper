@@ -11,6 +11,10 @@ const CLEANUP_RETRY_MS = 15 * 60_000;
 const TRACKED_IMAGE_KINDS = ["avatar", "portrait_variant", "reference_view", "scene", "entity", "chat_look", "chat_place"] as const;
 const LINK_REQUIRED_KINDS: ReadonlySet<typeof images.$inferSelect.kind> = new Set(["reference_view", "entity", "chat_look", "chat_place"]);
 
+export function requiresProviderPublication(kind: typeof images.$inferSelect.kind): boolean {
+  return LINK_REQUIRED_KINDS.has(kind);
+}
+
 /** In-place retries cannot submit another task for the same asset, even after an ambiguous HTTP response. */
 export async function claimWiroPortraitSubmission(imageId: string): Promise<string | undefined> {
   const [row] = await db().update(images).set({ meta: mergeMetaSql({ [WIRO_SUBMISSION_STARTED]: true }) })
@@ -80,7 +84,7 @@ async function cleanup(task: Task): Promise<void> {
   const row = await readAsset(installedId, task.ownerId);
   if (row) {
     // A pending or failed original retains its provider files for recovery.
-    if (LINK_REQUIRED_KINDS.has(row.kind) && task.importedImageId === null) return;
+    if (requiresProviderPublication(row.kind) && task.importedImageId === null) return;
     if (row.status !== "ready" || row.bytes <= 0 || (await readImageBytes(row))?.length !== row.bytes) return;
   } else {
     // Local deletion/retention is the discard decision. Do not delete files

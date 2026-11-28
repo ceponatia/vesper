@@ -33,8 +33,7 @@ import {
   seedChatState,
 } from "@/server/engine";
 import { resolveChatPersona } from "@/server/players";
-import { chatLookKey, normalizeName, renderCharacterSceneImage } from "@/server/images";
-import { lookCharactersWithRetryableReference } from "@/server/images/chat-reference-tracking";
+import { chatLookKey, lookCharactersWithRetryableReference, normalizeName, renderCharacterSceneImage } from "@/server/images";
 import type { VisualStateShadowInput } from "@/server/visual-state";
 import { log, logDiagnostics } from "@/server/log";
 

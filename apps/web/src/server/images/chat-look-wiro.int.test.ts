@@ -65,9 +65,10 @@ describe.runIf(ready)("Wiro looks through the background job", () => {
       { chatId: chat.id, characterId: robin.id },
     ]);
     const png = await testPngBuffer(64, 80);
+    const portrait = await testPngBuffer(1024, 1280);
     const acceptPortrait = async (characterId: string) => {
       const asset = await createImageAsset({ ownerId, entityKind: "character", entityId: characterId, kind: "avatar" });
-      expect((await saveImageBuffer(asset.id, png))?.status).toBe("ready");
+      expect((await saveImageBuffer(asset.id, portrait))?.status).toBe("ready");
       await db().update(characters).set({ acceptedAvatarImageId: asset.id }).where(eq(characters.id, characterId));
       return asset.id;
     };
