@@ -258,9 +258,9 @@ async function readLocalImage(id: string): Promise<ArrayBuffer> {
 }
 
 describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
-  it.each(["good", "discard", "recover"] as const)("applies the shared switch and handles a %s Lab import", async (output) => {
+  it.each(["good", "discard", "discard-no-ack", "recover"] as const)("applies the shared switch and handles a %s Lab import", async (output) => {
     const provider = fakeWiro(await testPngBuffer(), output === "good" ? "good" : "invalid", "lab");
-    provider.allowDeletion();
+    if (output !== "discard-no-ack") provider.allowDeletion();
     const labUrl = "/api/admin/self/image-lab/experiments";
     const [original] = await db().select({ enabled: imageModels.enabled }).from(imageModels).where(eq(imageModels.slug, MODEL.slug));
     if (!original) throw new Error("The reviewed Wiro catalog model was not seeded");
@@ -361,6 +361,16 @@ describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
         await vi.waitFor(() => expect(provider.readableBeforeDeletion).toEqual([true]), { timeout: 10_000 });
         expect((await labDetail(experiment.id)).experiment).toMatchObject({ status: "succeeded", predictionId: null });
         expect(provider.calls).toEqual({ submissions: 1, polls: 2, downloads: 2, deletions: 1 });
+      }
+      if (output === "discard-no-ack") {
+        const ctx = routeCtx({ experimentId: experiment.id });
+        await expectJson(await deleteLabExperiment(apiRequest(experimentUrl, { method: "DELETE" }), ctx), 409);
+        const held = await labDetail(experiment.id);
+        expect(held.experiment).toMatchObject({ status: "failed", wiroRecovery: "unavailable" });
+        expect(JSON.stringify(held)).not.toContain(TOKEN);
+        await expectJson(await recoverLabExperiment(apiRequest(experimentUrl, { method: "POST" }), ctx), 409);
+        await expectJson(await deleteLabExperiment(apiRequest(experimentUrl, { method: "DELETE" }), ctx), 409);
+        expect(provider.calls).toEqual({ submissions: 1, polls: 2, downloads: 1, deletions: 1 });
       }
       const submission = provider.submissions[0];
       expect(submission?.path).toBe(`/v1/Run/${MODEL.slug.slice("wiro/".length)}`);

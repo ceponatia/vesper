@@ -128,16 +128,23 @@ export async function discardFailedLabWiroTask(row: LabWiroExperiment): Promise<
   if (!locked) return false;
 
   const claimed = and(scope, sql`${imageLabExperiments.meta}->>'wiroDiscardClaim' = ${claim}`);
+  let deletionAttempted = false;
   try {
-    if (!(await isWiroTaskTerminal(meta.wiroTask, meta.wiroTaskId)) || !(await deleteWiroTaskFiles(meta.wiroTask))) return false;
+    if (!(await isWiroTaskTerminal(meta.wiroTask, meta.wiroTaskId))) return false;
+    deletionAttempted = true;
+    if (!(await deleteWiroTaskFiles(meta.wiroTask))) return false;
     const [removed] = await db().delete(imageLabExperiments).where(claimed).returning({ id: imageLabExperiments.id });
     return removed !== undefined;
   } catch {
     log.warn("images", "Wiro Lab discard is pending", { experimentId: row.id });
     return false;
   } finally {
-    await db().update(imageLabExperiments)
-      .set({ meta: sql`${imageLabExperiments.meta} - 'wiroDiscardClaim' - 'wiroDiscardAt'` })
-      .where(claimed);
+    // Release only if the provider file deletion never left this process.
+    // After the attempt, retain the fence unless the experiment was removed.
+    if (!deletionAttempted) {
+      await db().update(imageLabExperiments)
+        .set({ meta: sql`${imageLabExperiments.meta} - 'wiroDiscardClaim' - 'wiroDiscardAt'` })
+        .where(claimed);
+    }
   }
 }
