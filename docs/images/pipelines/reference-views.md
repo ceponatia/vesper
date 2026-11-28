@@ -110,6 +110,23 @@ rendered from when one was sent (`meta.referenceView.upstream`), the body images
 (`meta.referenceView.bodyReferences`), the identity provenance, the visual digest and the program's
 own meta.
 
+
+The undressed **right** view may also use the approved, current undressed **left**
+profile as a secondary body reference. The dressed right view still sets camera, pose
+and framing; the left view contributes proportions and silhouette only. The prompt
+asks for a new opposite-side view of the same person, with one-sided features kept on
+their original anatomical sides. Required identity images and the references the
+original plan sends have priority. If the left view is unavailable or cannot fit,
+the renderer uses the existing right-side plan. A sent left view is identified by
+its image, attempt and lineage in `meta.referenceView.secondaryBodyView`. It is not a
+dependency, so replacing or approving it neither invalidates nor rebuilds the right view.
+
+For an optional front-to-left comparison, hold the model, approved clothed-left
+reference, prompt, framing and identity inputs fixed. Compare the existing left
+plan against one with the approved undressed front added for shape only. Score
+both for profile orientation and body consistency; the normal left route uses
+no front reference. This comparison is not run by an ordinary build.
+
 ## Build order
 
 The views share one body because they are built in order, from approved views, rather than as

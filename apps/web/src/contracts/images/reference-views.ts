@@ -459,6 +459,18 @@ export function referenceViewUpstreamBinding(view: ReferenceView): string | null
   return referenceViewWardrobeById(view.wardrobe)?.buildsFromBinding ?? null;
 }
 
+/**
+ * Optional shape evidence, not an upstream dependency: no approval or build
+ * waits on this slot, and replacing it does not invalidate an approved result.
+ */
+export function referenceViewSecondaryBodyView(view: ReferenceView): { view: ReferenceView; description: string } | null {
+  if (view.angle !== "side_right" || view.wardrobe !== "bare") return null;
+  return {
+    view: { angle: "side_left", wardrobe: "bare" },
+    description: "the same person from the left side, for body proportions and silhouette only. Use the dressed right-side reference for camera direction, pose, and framing. Make a new view from the opposite side rather than flipping this image, keeping asymmetric details on their original anatomical side",
+  };
+}
+
 // ---------------------------------------------------------------------------
 // The age gate
 // ---------------------------------------------------------------------------

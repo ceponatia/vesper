@@ -15,7 +15,7 @@ import { regenerateReferenceViews } from "../../app/api/characters/[id]/referenc
 import { createImageAsset, readImageBytes, saveImageBuffer } from "./asset-storage";
 import { absoluteImagePath } from "./paths";
 import { referenceViewSweepPass } from "./reference-view-maintenance";
-import { claimReferenceViewLeases, currentReferenceViewRow, finalizeReferenceView, getReferenceViewSummary, installUploadedReferenceView, readAcceptedPortraitSource, referenceViewHistoryEntries, reserveReferenceView, restoreReferenceView, reviewReferenceView, withReferenceViewLock, REFERENCE_VIEW_RETENTION_MS, REFERENCE_VIEW_UPSTREAM_UNAPPROVED } from "./reference-view-store";
+import { claimReferenceViewLeases, currentReferenceViewRow, finalizeReferenceView, getReferenceViewSummary, installUploadedReferenceView, readAcceptedPortraitSource, referenceViewHistoryEntries, reserveReferenceView, reserveReferenceViewForBuild, restoreReferenceView, reviewReferenceView, withReferenceViewLock, REFERENCE_VIEW_RETENTION_MS, REFERENCE_VIEW_UPSTREAM_UNAPPROVED } from "./reference-view-store";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import { uploadReferenceView } from "./reference-view-upload";
 import { loadConsumableReferenceView } from "./reference-view-consume";
@@ -330,6 +330,30 @@ describe.skipIf(!ready)("reference review and recovery", () => {
       attemptId: pending,
       consumable: false,
     });
+  });
+
+  it.each([false, true])("matches the exact approved secondary under the slot lock (left replaced: %s)", async (replaceLeft) => {
+    const right: ReferenceView = { angle: "side_right", wardrobe: "bare" };
+    const left: ReferenceView = { angle: "side_left", wardrobe: "bare" };
+    const state = await fixture(right);
+    const upload = async (expectedCurrentAttemptId: string | null, expectedCurrentRevision: number) => {
+      const image = await asset(state.input.characterId, "reference_view");
+      const result = await installUploadedReferenceView({
+        ...state.reserve, view: left, imageId: image.id, expectedCurrentAttemptId, expectedCurrentRevision,
+      });
+      if (result.status !== "uploaded" || result.view.attemptId === null) throw new Error("left fixture upload failed");
+      return { attemptId: result.view.attemptId, imageId: image.id, reviewRevision: result.view.reviewRevision };
+    };
+    const original = await upload(null, 0);
+    if (replaceLeft) await upload(original.attemptId, original.reviewRevision);
+
+    const jobId = await state.claimSlot();
+    const reservation = await reserveReferenceViewForBuild({
+      ...state.reserve, jobId, secondaryBodyView: original,
+    });
+    expect(reservation).toMatchObject({ secondaryBodyViewApproved: !replaceLeft });
+    const row = await currentReferenceViewRow(state.input.characterId, right);
+    expect(row).toMatchObject({ id: reservation?.viewId, upstreamViewId: state.upstreamViewId });
   });
 
   // The build order's guard at the storage layer: a view rendered from an

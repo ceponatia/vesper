@@ -51,7 +51,7 @@ vi.mock("./reference-view-store", async (importOriginal) => {
   return {
     ...actual,
     readAcceptedPortraitSource: vi.fn(),
-    reserveReferenceView: vi.fn(),
+    reserveReferenceViewForBuild: vi.fn(),
     finalizeReferenceView: vi.fn(),
     failReferenceView: vi.fn(),
   };
@@ -138,7 +138,7 @@ import {
   failReferenceView,
   finalizeReferenceView,
   readAcceptedPortraitSource,
-  reserveReferenceView,
+  reserveReferenceViewForBuild,
 } from "./reference-view-store";
 import { runPortraitEdit } from "./portrait-image-system";
 
@@ -253,7 +253,7 @@ describe("runReferenceViewBuilds", () => {
 const mockProgram = vi.mocked(buildCharacterPromptProgram);
 const mockIntent = vi.mocked(runPortraitEdit);
 const mockPipeline = vi.mocked(runImagePipeline);
-const mockReserve = vi.mocked(reserveReferenceView);
+const mockReserve = vi.mocked(reserveReferenceViewForBuild);
 const mockResolveProfile = vi.mocked(resolveImageProfileForTask);
 const mockModels = vi.mocked(loadImageModels);
 const mockResolveLora = vi.mocked(resolveImageLoraForRender);
@@ -452,7 +452,9 @@ beforeEach(() => {
   vi.mocked(loadDefaultWardrobeWithRevisions).mockResolvedValue({ wardrobe: [], revisions: [] });
   // No body images unless a case gives the character some.
   vi.mocked(loadBodyReferencesForBuild).mockResolvedValue({ sendable: [], loaded: [] });
-  mockReserve.mockImplementation(async (input) => `view-${input.view.angle}-${input.view.wardrobe}`);
+  mockReserve.mockImplementation(async (input) => ({
+    viewId: `view-${input.view.angle}-${input.view.wardrobe}`, secondaryBodyViewApproved: input.secondaryBodyView !== undefined,
+  }));
   vi.mocked(finalizeReferenceView).mockResolvedValue("ready");
   vi.mocked(failReferenceView).mockResolvedValue("failed");
   mockResolveProfile.mockResolvedValue(QWEN21_VARIANT);
@@ -777,6 +779,99 @@ describe("a full-length clothed view's saved outfit (#713)", () => {
  * 4. A model with no room for the upstream records no upstream, because the
  *    view never depended on it.
  */
+describe("optional opposite-side body reference", () => {
+  const right: ReferenceView = { angle: "side_right", wardrobe: "bare" };
+  const clothedRight: ReferenceView = { angle: "side_right", wardrobe: "clothed" };
+  const bareLeft: ReferenceView = { angle: "side_left", wardrobe: "bare" };
+
+  async function useRealPrompt(profile = QWEN21_VARIANT) {
+    const actual = await vi.importActual<typeof import("./character-prompt-program")>("./character-prompt-program");
+    mockProgram.mockImplementation(actual.buildCharacterPromptProgram);
+    mockResolveProfile.mockResolvedValue(profile);
+  }
+
+  it("uses clothed right for the shot and approved left only for proportions, with exact provenance", async () => {
+    vi.mocked(loadReferenceOverrides).mockResolvedValue(new Map());
+    const profile = {
+      model: { ...QWEN21_VARIANT.model, slug: REFERENCE_MODEL_SLUG, maxReferences: 10 },
+      profile: { ...QWEN21_VARIANT.profile, id: INITIAL_REFERENCE_PROFILE },
+    };
+    await useRealPrompt(profile);
+
+    expect(await build([right])).toMatchObject({ built: 1, failed: 0 });
+    expect(vi.mocked(loadConsumableReferenceView).mock.calls.map(([input]) => input.view)).toEqual([clothedRight, bareLeft]);
+    const request = mockIntent.mock.calls[0]?.[0];
+    expect(mockIntent).toHaveBeenCalledTimes(1);
+    expect(request?.profile).toBe(profile);
+    expect(request?.references.map((ref) => ref.sourceImageId))
+      .toEqual(["img-accepted", upstreamFor(clothedRight).imageId, upstreamFor(bareLeft).imageId]);
+    expect(request?.references[0]?.required).toBe(true);
+    expect(request?.prompt).toContain("body proportions and silhouette only");
+    expect(request?.prompt).toContain("dressed right-side reference for camera direction, pose, and framing");
+    expect(request?.prompt).toContain("rather than flipping");
+    expect(request?.prompt).toContain("original anatomical side");
+    expect(reservedMeta().referenceView).toMatchObject({
+      upstream: { angle: "side_right", wardrobe: "clothed", imageId: upstreamFor(clothedRight).imageId },
+      secondaryBodyView: {
+        angle: "side_left", wardrobe: "bare", imageId: upstreamFor(bareLeft).imageId,
+        attemptId: upstreamFor(bareLeft).attemptId, lineageId: upstreamFor(bareLeft).lineageId,
+      },
+    });
+    expect(vi.mocked(finalizeReferenceView).mock.calls[0]?.[0]).toMatchObject({
+      upstreamViewId: upstreamFor(clothedRight).lineageId,
+    });
+  });
+
+  it.each(["none_built", "stale", "unreviewed", "changed_under_lock", "model_capacity", "inline_byte_limit"] as const)(
+    "keeps the same right-only plan without an extra render when %s",
+    async (blocker) => {
+      const profile = blocker === "inline_byte_limit" ? {
+        ...SEEDREAM45_VARIANT,
+        model: { ...SEEDREAM45_VARIANT.model, referenceTransport: "data_url" as const, maxReferences: 3 },
+      } : {
+        ...QWEN21_VARIANT,
+        model: { ...QWEN21_VARIANT.model, maxReferences: blocker === "model_capacity" ? 2 : 10 },
+      };
+      await useRealPrompt(profile);
+      vi.mocked(loadConsumableReferenceView).mockImplementation(async ({ view }) => {
+        if (view.angle !== "side_left") return upstreamFor(view);
+        switch (blocker) {
+          case "none_built":
+          case "stale":
+          case "unreviewed":
+            return { ok: false, reason: blocker };
+          case "inline_byte_limit":
+            return { ...upstreamFor(view), buffer: Buffer.alloc(7 * 1024 * 1024) };
+          case "model_capacity":
+          case "changed_under_lock":
+            return upstreamFor(view);
+        }
+      });
+      if (blocker === "changed_under_lock") {
+        mockReserve.mockResolvedValueOnce({ viewId: "view-right-bare", secondaryBodyViewApproved: false });
+      }
+
+      expect(await build([right])).toMatchObject({ built: 1, failed: 0 });
+      const request = mockIntent.mock.calls[0]?.[0];
+      expect(mockIntent).toHaveBeenCalledTimes(1);
+      expect(request?.profile).toBe(profile);
+      expect(request?.references.map((ref) => ref.sourceImageId)).toEqual(["img-accepted", upstreamFor(clothedRight).imageId]);
+      expect(request?.prompt).not.toContain("body proportions and silhouette only");
+      expect(reservedMeta().referenceView).not.toHaveProperty("secondaryBodyView");
+    },
+  );
+
+  it("does not load an extra view for any other slot", async () => {
+    const otherViews = allReferenceViews().filter((view) => view.angle !== right.angle || view.wardrobe !== right.wardrobe);
+    expect(await build(otherViews)).toMatchObject({ built: otherViews.length, failed: 0 });
+    const expected = otherViews.flatMap((view) => referenceViewUpstream(view) ?? []);
+    expect(vi.mocked(loadConsumableReferenceView).mock.calls.map(([input]) => input.view)).toEqual(expect.arrayContaining(expected));
+    expect(loadConsumableReferenceView).toHaveBeenCalledTimes(expected.length);
+    expect(mockReserve.mock.calls.every(([input]) => input.secondaryBodyView === undefined)).toBe(true);
+    expect(mockIntent).toHaveBeenCalledTimes(otherViews.length);
+  });
+});
+
 describe("a dependent view's upstream reference", () => {
   const ROOT_VIEW: ReferenceView = { angle: "front_full", wardrobe: "clothed" };
   const BACK_CLOTHED: ReferenceView = { angle: "back_full", wardrobe: "clothed" };

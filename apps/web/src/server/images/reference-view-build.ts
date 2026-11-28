@@ -10,6 +10,7 @@ import {
   referenceViewBodyReferences,
   referenceViewBodySetKey,
   referenceViewFaceVisibility,
+  referenceViewSecondaryBodyView,
   referenceViewUpstream,
   referenceViewUpstreamBinding,
   referenceViewWardrobeById,
@@ -28,7 +29,8 @@ import { parseOr } from "@/lib/parse";
 import { log, logDiagnostics } from "@/server/log";
 import { classifyImageFailureMessage, type ImageLoraRenderBinding } from "@vesper/image-system/server";
 import { IMAGE_TARGET_ASPECT, imageModelProvider } from "@vesper/image-system/catalog";
-import type { ImageRenderReference, ResolvedImageProfile } from "@vesper/image-system";
+import { withinDataUrlBudget } from "@vesper/image-system/server/replicate";
+import { imageRunReportSchema, type ImageModel, type ImageRenderReference, type ResolvedImageProfile } from "@vesper/image-system";
 import { characters, db } from "../db";
 import {
   hasAnyImageProvider,
@@ -54,13 +56,14 @@ import { identityPackRenderReferences } from "./identity-pack-consume";
 import { configuredReferenceProfile, loadReferenceOverrides, resolveReferenceViewDefault } from "./image-workflow-defaults";
 import { portraitWithoutProviderMeta, runPortraitEdit } from "./portrait-image-system";
 import { buildStandaloneSubjectCut, standaloneSubjectPromptCut, type StandaloneSubjectCut } from "./standalone-subject-visual";
+import { prepareRenderReferences, referencePreparationTarget } from "./reference-preparation";
 import { loadConsumableReferenceView, REFERENCE_VIEW_DROPPED_FOR_CAPACITY } from "./reference-view-consume";
 import {
   failReferenceView,
   finalizeReferenceView,
   readAcceptedPortraitSource,
   REFERENCE_VIEW_UPSTREAM_UNAPPROVED,
-  reserveReferenceView,
+  reserveReferenceViewForBuild,
 } from "./reference-view-store";
 
 /**
@@ -457,24 +460,54 @@ async function loadUpstreamReference(
     );
     return "unapproved";
   }
+  return viewReference(context, upstream, loaded, description);
+}
+
+function viewReference(
+  context: BuildContext,
+  view: ReferenceView,
+  loaded: Extract<Awaited<ReturnType<typeof loadConsumableReferenceView>>, { ok: true }>,
+  description: string,
+): UpstreamReference {
+  const { attemptId, lineageId, imageId, appearanceRevision, buffer } = loaded;
   return {
-    view: upstream,
-    attemptId: loaded.attemptId,
-    lineageId: loaded.lineageId,
-    imageId: loaded.imageId,
+    view, attemptId, lineageId, imageId,
     entry: {
-      reference: {
-        role: "identity",
-        required: false,
-        buffer: loaded.buffer,
-        sourceImageId: loaded.imageId,
-        name: context.name,
-      },
+      reference: { role: "identity", required: false, buffer, sourceImageId: imageId, name: context.name },
       subjectId: context.characterId,
       description,
-      appearanceRevision: loaded.appearanceRevision,
+      appearanceRevision,
     },
   };
+}
+
+async function loadSecondaryBodyView(context: BuildContext, view: ReferenceView): Promise<UpstreamReference | null> {
+  const secondary = referenceViewSecondaryBodyView(view);
+  if (!secondary) return null;
+  try {
+    const loaded = await loadConsumableReferenceView({
+      ownerId: context.ownerId, characterId: context.characterId, view: secondary.view, sink: context.sink,
+    });
+    return loaded.ok && loaded.sourceImageId === context.acceptedImageId
+      ? viewReference(context, secondary.view, loaded, secondary.description) : null;
+  } catch {
+    context.sink.push(diag("info", `${SCOPE}.secondary_body_view_unavailable`, "the optional body view could not be read", {
+      path: SCOPE, context: { characterId: context.characterId, angle: view.angle, wardrobe: view.wardrobe },
+    }));
+    return null;
+  }
+}
+
+/** The only transport that can silently trim this already-planned list by bytes. */
+async function fitsSecondaryViewTransport(model: ImageModel, references: readonly ImageRenderReference[]): Promise<boolean> {
+  if (imageModelProvider(model.slug) !== "replicate" || model.referenceTransport !== "data_url") return true;
+  try {
+    const prepared = await prepareRenderReferences(references.map(({ buffer, role }) => ({ buffer, role })),
+      referencePreparationTarget(model));
+    return withinDataUrlBudget(prepared).length === references.length;
+  } catch {
+    return false;
+  }
 }
 
 /** One body image shaped to ride a view's render, beside the stored facts its meta records. */
@@ -528,9 +561,10 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
   // approval.
   const upstream = await loadUpstreamReference(context, view);
   if (upstream === "unapproved") return false;
+  const secondary = await loadSecondaryBodyView(context, view);
   const bodyEntries = bodyReferenceEntries(context, view);
 
-  const viewId = await reserveReferenceView({
+  const reserved = await reserveReferenceViewForBuild({
     jobId: context.jobId,
     characterId,
     ownerId,
@@ -538,6 +572,7 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
     sourceImageId: context.acceptedImageId,
     sourceContentHash: context.sourceContentHash,
     upstreamViewId: upstream?.lineageId ?? null,
+    ...(secondary ? { secondaryBodyView: { attemptId: secondary.attemptId, imageId: secondary.imageId } } : {}),
     // The set routed to THIS view, by the function the sheet compares with.
     bodyReferenceSet: referenceViewBodySetKey(view.wardrobe, context.bodySendable),
     // An upstream that moved after the read above is refused with its own
@@ -550,7 +585,8 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
   // character lock and spends nothing for a slot that is no longer eligible,
   // no longer has that approved upstream, or would render a body-image set
   // that is no longer the character's.
-  if (viewId === null) return false;
+  if (reserved === null) return false;
+  const { viewId } = reserved;
 
   const intimate = wardrobeEntry.intimate;
   const overrides = await loadReferenceOverrides();
@@ -583,7 +619,7 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
           ...bodyEntries.map((body) => body.entry),
         ];
 
-  const program =
+  const compile = (selected: readonly CharacterPromptReference[], diagnostics: DiagnosticSink) =>
     cut !== null && resolved !== null && packSelection !== null && bareRoute?.ok !== false
       ? buildCharacterPromptProgram({
           lane: "variant",
@@ -596,7 +632,7 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
             characters: [{ characterId, revision: context.revision }],
             extraRevisions: [...context.wardrobe.revisions],
           },
-          references,
+          references: selected,
           operation: (subjects) =>
             characterVariantImageOperation({
               change: characterChangeContract(
@@ -618,10 +654,34 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
           // stranger anchoring every later scene is the exact failure this whole
           // set exists to stop.
           refuseOnMissingRequired: true,
-          sink,
+          sink: diagnostics,
         })
       : null;
+  let program = compile(references, sink);
+  let secondaryBodyViewSent: UpstreamReference | null = null;
+  if (secondary && reserved.secondaryBodyViewApproved && upstream && resolved && program?.kind === "compiled" &&
+      program.sentReferences.includes(upstream.entry.reference)) {
+    // The new cue can use spare capacity only. Do not sacrifice a reference
+    // the normal path sends. Recompile the unchanged plan if the alternative
+    // drops the cue, evicts an input, cannot number its slots, or exceeds the
+    // transport's byte capacity.
+    const candidateSink = new DiagnosticCollector();
+    const insertion = references.indexOf(upstream.entry) + 1;
+    const candidate = compile([...references.slice(0, insertion), secondary.entry, ...references.slice(insertion)], candidateSink);
+    if (candidate?.kind === "compiled" && candidate.sentReferences.includes(secondary.entry.reference) &&
+        program.sentReferences.every((reference) => candidate.sentReferences.includes(reference)) &&
+        await fitsSecondaryViewTransport(resolved.model, candidate.sentReferences)) {
+      for (const item of candidateSink.items) sink.push(item);
+      program = candidate;
+      secondaryBodyViewSent = secondary;
+    } else {
+      sink.push(diag("info", REFERENCE_VIEW_DROPPED_FOR_CAPACITY, "the secondary body view could not fit without changing the original reference plan", {
+        path: SCOPE, context: { characterId, angle: view.angle, wardrobe: view.wardrobe },
+      }));
+    }
+  }
   const compiled: CharacterPromptProgram | null = program?.kind === "compiled" ? program : null;
+
   // Whether the upstream actually rides this render. Planning returns the same
   // reference objects it was handed, so membership is identity. A view the
   // upstream never reached does not depend on it and records none.
@@ -664,6 +724,47 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
   const precondition = problem ?? viewPrecondition({ cut, resolved, bareRoute, packIdentity, program });
   let failure: string | null = precondition;
 
+  const referenceViewMeta = {
+    angle: view.angle,
+    wardrobe: view.wardrobe,
+    // The attempt this render belongs to, written with the row itself:
+    // lease reconciliation finds an abandoned attempt's render by it, so
+    // a build that dies mid-download still leaves its paid output on
+    // offer (`reconcileExpiredReferenceViewWork`). The pending attempt
+    // itself stays unlinked until the render settles.
+    attemptId: viewId,
+    generationVersion: REFERENCE_VIEW_GENERATION_VERSION,
+    faceVisibility: referenceViewFaceVisibility(angle),
+    // The approved view this one was rendered from, recorded only when it
+    // was actually sent — the identity provenance's honesty rule.
+    ...(upstream !== null && upstreamSent
+      ? {
+          upstream: {
+            angle: upstream.view.angle,
+            wardrobe: upstream.view.wardrobe,
+            attemptId: upstream.attemptId,
+            // What the row records: the attempt a restored copy came from.
+            lineageId: upstream.lineageId,
+            imageId: upstream.imageId,
+          },
+        }
+      : {}),
+    ...(secondaryBodyViewSent ? {
+      secondaryBodyView: {
+        angle: secondaryBodyViewSent.view.angle,
+        wardrobe: secondaryBodyViewSent.view.wardrobe,
+        attemptId: secondaryBodyViewSent.attemptId,
+        lineageId: secondaryBodyViewSent.lineageId,
+        imageId: secondaryBodyViewSent.imageId,
+      },
+    } : {}),
+    // The body images this view was rendered from, by slot, id and tag —
+    // the ones actually sent, never the ones configured.
+    ...(sentBody.length > 0
+      ? { bodyReferences: sentBody.map((body) => ({ slot: body.image.slot, imageId: body.image.imageId, tag: body.image.tag })) }
+      : {}),
+  };
+
   const { imageId, status } = await runImagePipeline({
     asset: {
       ownerId,
@@ -673,37 +774,7 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
       prompt: compiled?.prompt ?? "",
       sourceImageId: context.acceptedImageId,
       meta: {
-        referenceView: {
-          angle: view.angle,
-          wardrobe: view.wardrobe,
-          // The attempt this render belongs to, written with the row itself:
-          // lease reconciliation finds an abandoned attempt's render by it, so
-          // a build that dies mid-download still leaves its paid output on
-          // offer (`reconcileExpiredReferenceViewWork`). The pending attempt
-          // itself stays unlinked until the render settles.
-          attemptId: viewId,
-          generationVersion: REFERENCE_VIEW_GENERATION_VERSION,
-          faceVisibility: referenceViewFaceVisibility(angle),
-          // The approved view this one was rendered from, recorded only when it
-          // was actually sent — the identity provenance's honesty rule.
-          ...(upstream !== null && upstreamSent
-            ? {
-                upstream: {
-                  angle: upstream.view.angle,
-                  wardrobe: upstream.view.wardrobe,
-                  attemptId: upstream.attemptId,
-                  // What the row records: the attempt a restored copy came from.
-                  lineageId: upstream.lineageId,
-                  imageId: upstream.imageId,
-                },
-              }
-            : {}),
-          // The body images this view was rendered from, by slot, id and tag —
-          // the ones actually sent, never the ones configured.
-          ...(sentBody.length > 0
-            ? { bodyReferences: sentBody.map((body) => ({ slot: body.image.slot, imageId: body.image.imageId, tag: body.image.tag })) }
-            : {}),
-        },
+        referenceView: referenceViewMeta,
         model: qualifiedImageModelIdentity(resolved?.model),
         // The weights this view ran on, by id and never the locator, and the
         // route's own record — the LoRA it sent or null, and why. Bare views
@@ -735,12 +806,26 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
           // resolved dialect cannot word was dropped before planning, and must
           // not reach the payload the prompt does not describe.
           references: compiled.sentReferences,
+          ...(secondaryBodyViewSent ? { policy: { references: "require_all" } } : {}),
           target: { aspectRatio: IMAGE_TARGET_ASPECT },
           ...(bareRoute?.ok === true && bareRoute.binding !== null ? { resolvedLora: bareRoute.binding } : {}),
         },
         sink,
       );
       if (!edit.ok) failure = edit.error;
+      if (secondaryBodyViewSent) {
+        const report = imageRunReportSchema.safeParse(edit.meta?.runReport);
+        const submission = report.success ? report.data.submission : null;
+        const secondaryIndex = compiled.sentReferences.indexOf(secondaryBodyViewSent.entry.reference);
+        if (submission?.state === "not_sent" ||
+            (submission?.referenceRoles && submission.referenceRoles.length <= secondaryIndex)) {
+          // The original record is useful to recover a paid output after a
+          // crash. When the transport proves it was not sent, remove it.
+          const sentMeta = { ...referenceViewMeta };
+          delete sentMeta.secondaryBodyView;
+          return { ...edit, meta: { ...edit.meta, referenceView: sentMeta } };
+        }
+      }
       return edit;
     },
     onThrown: ({ message }) => {
