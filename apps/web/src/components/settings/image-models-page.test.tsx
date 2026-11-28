@@ -190,21 +190,22 @@ it("saves a separate Scene profile for a slash-containing Wiro model ID without 
 });
 
 it("offers reviewed Wiro tasks for an endpoint without any saved profiles", async () => {
-  const missingLink = "Needs original-task recovery and confirmation that the image is linked to the current chat place";
+  const missingProfile = "Requires a compatible enabled task profile";
   const model = imageCatalogModelSchema.parse({
     id: "wiro/bytedance/seedream-5-5-advanced", slug: "wiro/bytedance/seedream-5-5-advanced",
     description: "Eligible Wiro Endpoint", label: "Eligible Wiro Endpoint", canGenerate: true, canEdit: true,
-    availableWiroProfileTasks: ["item", "location"], workflows: { chatPlace: missingLink },
+    availableWiroProfileTasks: ["item", "location", "chat_place", "chat_look"], workflows: { chatPlace: missingProfile },
   });
   mocks.list.mockResolvedValue({ ok: true, data: { models: [model], profiles: [] } });
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ loras: [] })));
 
   render(<ImageModelsPage />);
   fireEvent.click(await screen.findByRole("button", { name: /Eligible Wiro Endpoint/ }));
-  expect(screen.getByText(missingLink)).toBeTruthy();
+  expect(screen.getByText(missingProfile)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Add profile" }));
   const task = within(screen.getByRole("dialog")).getByRole("combobox", { name: "Task" });
-  expect(within(task).getAllByRole("option").map((option) => option.getAttribute("value"))).toEqual(["item", "location"]);
-  fireEvent.change(task, { target: { value: "location" } });
-  expect((screen.getByRole("textbox", { name: "Key" }) as HTMLInputElement).value).toBe("location-standard");
+  expect(within(task).getAllByRole("option").map((option) => option.getAttribute("value"))).toEqual(["item", "location", "chat_place", "chat_look"]);
+  fireEvent.change(task, { target: { value: "chat_look" } });
+  expect((screen.getByRole("textbox", { name: "Key" }) as HTMLInputElement).value).toBe("chat-look-standard");
+  expect((screen.getByRole("combobox", { name: "Operation" }) as HTMLSelectElement).value).toBe("edit");
 });

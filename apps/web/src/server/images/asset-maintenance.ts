@@ -9,6 +9,7 @@ import { absoluteImagePath, containedAbsoluteImagePath, dataRoot, imagesDirector
 import { imageMeta, failImage, failureStamp, mergeMetaSql, RENDER_LEASE_META_KEY } from "./asset-storage";
 import { purgeImagesWhere, clearEntityImagePointers } from "./asset-deletion";
 import { identityPackMaintenance, referenceViewMaintenance } from "./asset-lifecycle-hooks";
+import { unretirableChatReference } from "./chat-reference-tracking";
 
 export interface SweepResult {
   filesScanned: number;
@@ -299,7 +300,7 @@ async function retireFailedRows(now: Date, opts: SweepOptions, result: SweepResu
   const failed = await db()
     .select({ id: images.id, meta: images.meta, createdAt: images.createdAt })
     .from(images)
-    .where(and(eq(images.status, "failed"), ownerScope));
+    .where(and(eq(images.status, "failed"), ownerScope, sql`(${unretirableChatReference()}) IS NOT TRUE`));
   const plan = planFailedImageRetirement(failed, result.rowsScanned, now);
   if (plan.disagreement) {
     log.warn("images", "retention skipped: most rows in scope are long-failed", {
@@ -332,7 +333,8 @@ async function retireFailedRows(now: Date, opts: SweepOptions, result: SweepResu
 export async function purgeRetiredFailedRows(ids: readonly string[], ownerId?: string): Promise<string[]> {
   if (ids.length === 0) return [];
   const ownerScope = ownerId === undefined ? undefined : eq(images.ownerId, ownerId);
-  await purgeImagesWhere(and(inArray(images.id, [...ids]), ownerScope, eq(images.status, "failed")));
+  await purgeImagesWhere(and(inArray(images.id, [...ids]), ownerScope, eq(images.status, "failed"),
+    sql`(${unretirableChatReference()}) IS NOT TRUE`));
   // What actually went, read back rather than taken from the helper's count:
   // a planned row that survived is still there.
   const surviving = new Set(

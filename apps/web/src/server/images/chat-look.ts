@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import {
   exposedRegions,
   FULLY_COVERED,
@@ -22,11 +22,12 @@ import {
   type VisualStateShadowInput,
 } from "@/server/visual-state";
 import { hasImageProviderForModel, isDemoMode, qualifiedImageModelIdentity } from "../ai";
-import { db, images } from "../db";
+import { db, imageProviderTasks, images } from "../db";
+import { currentChatLook, type ChatLookAuthority } from "../engine/chat-reference-look-authority";
 import { IMAGE_TARGET_ASPECT } from "@vesper/image-system/catalog";
 import type { IdentityReferenceProvenance } from "@vesper/image-system/identity";
 import type { ImageRenderReference, ResolvedImageProfile } from "@vesper/image-system";
-import { imageMeta, readImageBytes } from "./asset-storage";
+import { imageMeta, readImageBytes, type ImageRow, type ImageRowTransaction } from "./asset-storage";
 import { purgeImagesWhere } from "./asset-deletion";
 import { ImageProduceError, runImagePipeline } from "./assets";
 import {
@@ -43,6 +44,10 @@ import { identityPackRenderReferences } from "./identity-pack-consume";
 import { resolveImageProfileForTask } from "./model-profiles";
 import { runGameplayImage } from "./gameplay-image-system";
 import { renderAttemptMeta } from "./render-intent";
+import { currentChatPlace, publishChatPlace, type ChatPlaceIntent } from "./chat-place-publication";
+import { CHAT_REFERENCE_KEY, CHAT_REFERENCE_NOT_SENT, CHAT_REFERENCE_PUBLISHED, chatReferenceKey, publishReadyChatReference, reserveChatReference } from "./chat-reference-tracking";
+import { recoverImageOutput } from "./image-output-recovery";
+import { paidOutputOffer } from "./paid-output";
 
 /**
  * Chat reference images: the two cached anchors
@@ -154,6 +159,7 @@ export async function latestChatLook(
   chatId: string,
   characterId: string,
   lookKey: string,
+  expected?: { acceptedPortraitId?: string | null; requestKey?: string },
 ): Promise<{ imageId: string; buffer: Buffer; appearanceRevision: string | null } | null> {
   const [row] = await db()
     .select()
@@ -164,12 +170,18 @@ export async function latestChatLook(
         eq(images.entityId, characterId),
         eq(images.kind, "chat_look"),
         eq(images.status, "ready"),
+        sql`(${images.meta}->>${CHAT_REFERENCE_KEY}::text IS NULL OR ${images.meta}->>${CHAT_REFERENCE_PUBLISHED}::text = 'true')`,
       ),
     )
     .orderBy(desc(images.createdAt))
     .limit(1);
   if (!row) return null;
-  if (imageMeta(row.meta).lookKey !== lookKey) return null;
+  const meta = imageMeta(row.meta);
+  if (meta.lookKey !== lookKey) return null;
+  if (typeof meta[CHAT_REFERENCE_KEY] === "string" && expected && (
+    (expected.acceptedPortraitId !== undefined && meta.lookAcceptedPortraitId !== expected.acceptedPortraitId) ||
+    (expected.requestKey !== undefined && meta[CHAT_REFERENCE_KEY] !== expected.requestKey)
+  )) return null;
   const buffer = await readImageBytes(row);
   // The appearance this anchor DEPICTS, stamped when the mint compiled it
   // (issue #551). It rides beside the bytes because the scene lane is where the
@@ -364,6 +376,10 @@ export interface RenderChatLookInput {
   userId: string;
   characterId: string;
   lookKey: string;
+  acceptedPortraitId: string;
+  lookRequestKey: string;
+  lookAuthority: ChatLookAuthority;
+  retryOnly?: boolean;
   outfit: string;
   outfitExposed: boolean;
   /**
@@ -422,7 +438,7 @@ async function chatLookIdentity(
     profile: resolved,
     sink,
   });
-  if (!pack.ok) return null;
+  if (!pack.ok || pack.references.length === 0 || pack.references.some(({ candidate }) => candidate.sourceImageId !== input.acceptedPortraitId)) return null;
   return {
     references: pack.references.map((entry) => entry.reference),
     provenance: pack.provenance,
@@ -459,7 +475,7 @@ async function chatLookIdentity(
  * which pins that invariant.
  */
 export function activeChatLookProgram(
-  input: RenderChatLookInput,
+  input: Pick<RenderChatLookInput, "characterId" | "visual" | "outfitExposed" | "outfit">,
   cut: ChatLookCut,
   resolved: ResolvedImageProfile,
   identity: { readonly references: readonly ImageRenderReference[]; readonly appearanceRevision?: string | null },
@@ -543,6 +559,14 @@ export async function renderChatLookImage(input: RenderChatLookInput): Promise<s
   const collected = new DiagnosticCollector();
   const sink: DiagnosticSink = input.sink ? teeSink(input.sink, collected) : collected;
   try {
+    const request = {
+      ownerId: input.userId, kind: "chat_look" as const, chatId: input.chatId,
+      entityId: input.characterId, entityKind: "character" as const,
+      meta: { lookKey: input.lookKey, lookAcceptedPortraitId: input.acceptedPortraitId, lookAuthority: input.lookAuthority },
+    };
+    const prior = await reserveChatReference(request, input.lookRequestKey, (tx) => currentChatLook(tx, request), false);
+    if (prior.kind === "prior") return settlePriorChatReference(prior.asset, currentChatLook, sink);
+    if (input.retryOnly) return null;
     // The look anchor is an identity edit of the avatar, so its task's default
     // profile sits on the same model the scene picker defaults to rather than
     // having a control of its own.
@@ -592,16 +616,11 @@ export async function renderChatLookImage(input: RenderChatLookInput): Promise<s
     }
     if (program.kind === "refused") return null;
     const transport = characterPromptTransport(program);
-    const { imageId, status } = await runImagePipeline({
-      asset: {
-        ownerId: input.userId,
-        kind: "chat_look",
-        entityKind: "character",
-        entityId: input.characterId,
-        chatId: input.chatId,
-        prompt: transport.prompt,
-        meta: {
-          lookKey: input.lookKey,
+    const asset = {
+      ...request,
+      prompt: transport.prompt,
+      meta: {
+          ...request.meta,
           model: qualifiedImageModelIdentity(model),
           identityReferences: identity.provenance,
           // The digest provenance lands at RESERVE time beside the key, so the
@@ -610,8 +629,15 @@ export async function renderChatLookImage(input: RenderChatLookInput): Promise<s
           ...cut.digestMeta,
           // The compiled program's own provenance.
           ...program.meta,
-        },
       },
+    };
+    const admission = await reserveChatReference(asset, input.lookRequestKey, (tx) => currentChatLook(tx, request));
+    if (admission.kind === "stale") return null;
+    if (admission.kind === "prior") return settlePriorChatReference(admission.asset, currentChatLook, sink);
+    let published = false;
+    const { imageId } = await runImagePipeline({
+      asset,
+      reservedAsset: admission.asset,
       produce: async (asset) => {
         const edit = await runGameplayImage(
           asset.id,
@@ -631,43 +657,59 @@ export async function renderChatLookImage(input: RenderChatLookInput): Promise<s
         if (!edit.ok || !edit.image) {
           throw new ImageProduceError(
             edit.error ?? `${model.slug} returned no image`,
-            renderAttemptMeta(edit.attempt, edit.advisories).meta,
+            { ...renderAttemptMeta(edit.attempt, edit.advisories).meta,
+              ...(edit.submission === "not_sent" ? { [CHAT_REFERENCE_NOT_SENT]: true } : {}) },
           );
         }
         return { ok: true, image: edit.image, ...renderAttemptMeta(edit.attempt, edit.advisories) };
       },
-      // Keep-latest (ruled), PER CHARACTER: the superseded looks go with their
-      // files. Scoped by `entityId` for the same reason the loader above is — a
-      // chat-wide purge makes two cast members evict each other's anchor on every
-      // mint, so neither ever has one when the scene renders.
-      onReady: async (asset) => {
-        await purgeImagesWhere(
-          and(
-            eq(images.chatId, input.chatId),
-            eq(images.entityId, input.characterId),
-            eq(images.kind, "chat_look"),
-            ne(images.id, asset.id),
-          ),
-        );
+      onReady: async (ready) => {
+        published = await publishReadyChatReference(ready, currentChatLook);
+        if (published) await reclaimOldPublishedLooks(ready);
       },
       failureDiagnostic: { code: "images.chat_look.failed" },
       sink,
     });
-    // A save that never reached `ready` already pushed its own diagnostic.
-    return status === "ready" ? imageId : null;
+    return published ? imageId : null;
   } finally {
     logDiagnostics("images.chat_look", collected.items, { chatId: input.chatId, characterId: input.characterId });
   }
 }
 
-export interface RenderChatPlaceInput {
-  chatId: string;
-  userId: string;
-  placeName: string;
-  /** The agent-written visual sketch (chat_scene_sketch) — the whole prompt source. */
-  sketch: string;
-  sink?: DiagnosticSink;
+async function settlePriorChatReference(
+  original: ImageRow,
+  publish: (tx: ImageRowTransaction, asset: ImageRow) => Promise<boolean>,
+  sink: DiagnosticSink,
+): Promise<string | null> {
+  if (original.status === "ready") {
+    if (!(await publishReadyChatReference(original, publish))) return null;
+    if (original.kind === "chat_look") await reclaimOldPublishedLooks(original);
+    return original.id;
+  }
+  const offer = paidOutputOffer(original);
+  if (offer.state !== "on_offer" || offer.output.provider !== "wiro") return null;
+  const result = await recoverImageOutput({ imageId: original.id, ownerId: original.ownerId, sink });
+  if (result.status !== "recovered") return null;
+  if (original.kind === "chat_look") await reclaimOldPublishedLooks(result.image);
+  return original.id;
 }
+
+async function reclaimOldPublishedLooks(kept: ImageRow): Promise<void> {
+  if (!kept.chatId || !kept.entityId) return;
+  try {
+    await purgeImagesWhere(and(
+      eq(images.ownerId, kept.ownerId), eq(images.chatId, kept.chatId), eq(images.entityId, kept.entityId),
+      eq(images.kind, "chat_look"), eq(images.status, "ready"), ne(images.id, kept.id),
+      sql`${images.createdAt} < (SELECT preserved.created_at FROM images AS preserved WHERE preserved.id = ${kept.id})`,
+      sql`(${images.meta}->>${CHAT_REFERENCE_KEY}::text IS NULL OR ${images.meta}->>${CHAT_REFERENCE_PUBLISHED}::text = 'true')`,
+      sql`NOT EXISTS (SELECT 1 FROM ${imageProviderTasks} WHERE ${imageProviderTasks.imageId} = ${images.id})`,
+    ));
+  } catch {
+    // Publication and the original output are not undone by housekeeping.
+  }
+}
+
+export type RenderChatPlaceInput = ChatPlaceIntent & { sink?: DiagnosticSink };
 
 /** The place establishing-shot prompt: the sketch verbatim, empty of people (the entity-image rule). */
 export function buildChatPlacePrompt(input: { placeName: string; sketch: string }): string {
@@ -675,10 +717,8 @@ export function buildChatPlacePrompt(input: { placeName: string; sketch: string 
 }
 
 /**
- * Mint the current place's reference image from its sketch (text-to-image on the
- * shared scene default model). Returns the ready asset id, or null on any
- * failure — the caller's CAS simply never writes and the lazy trigger re-fires
- * on the next render there. Never throws.
+ * Mint a named place's reference from its sketch using its own default.
+ * A matching retry recovers the original output or publishes saved bytes.
  */
 export async function renderChatPlaceImage(input: RenderChatPlaceInput): Promise<string | null> {
   if (isDemoMode() || !input.sketch.trim()) return null;
@@ -689,18 +729,24 @@ export async function renderChatPlaceImage(input: RenderChatPlaceInput): Promise
     // default profile sits on the general-purpose model the way the item/location
     // lanes' do.
     const resolved = await resolveImageProfileForTask("chat_place", null, sink);
-    if (!resolved) return null;
-    if (!hasImageProviderForModel(resolved.model)) return null;
-    const model = resolved.model;
     const prompt = buildChatPlacePrompt(input);
-    const { imageId, status } = await runImagePipeline({
-      asset: {
-        ownerId: input.userId,
-        kind: "chat_place",
-        chatId: input.chatId,
-        prompt,
-        meta: { placeName: input.placeName, model: qualifiedImageModelIdentity(model) },
+    const asset = {
+      ownerId: input.ownerId, kind: "chat_place" as const, chatId: input.chatId, prompt,
+      meta: {
+        placeName: input.placeName, placeSketch: input.sketch, placeSketchGeneration: input.sketchGeneration,
+        ...(resolved ? { model: qualifiedImageModelIdentity(resolved.model) } : {}),
       },
+    };
+    const canRender = resolved !== null && hasImageProviderForModel(resolved.model);
+    const key = chatReferenceKey([input.placeName.trim().toLowerCase(), input.sketch, input.sketchGeneration ?? ""]);
+    const admission = await reserveChatReference(asset, key, (tx) => currentChatPlace(tx, input), canRender);
+    if (admission.kind === "stale") return null;
+    if (admission.kind === "prior") return settlePriorChatReference(admission.asset, publishChatPlace, sink);
+    if (!resolved) return null;
+    let published = false;
+    const { imageId } = await runImagePipeline({
+      asset,
+      reservedAsset: admission.asset,
       produce: async (asset) => {
         // 3:2 landscape — an establishing shot, not a portrait.
         const shot = await runGameplayImage(
@@ -713,16 +759,18 @@ export async function renderChatPlaceImage(input: RenderChatPlaceInput): Promise
         // look anchor's above.
         if (!shot.ok || !shot.image) {
           throw new ImageProduceError(
-            shot.error ?? `${model.slug} returned no image`,
-            renderAttemptMeta(shot.attempt, shot.advisories).meta,
+            shot.error ?? `${resolved.model.slug} returned no image`,
+            { ...renderAttemptMeta(shot.attempt, shot.advisories).meta,
+              ...(shot.submission === "not_sent" ? { [CHAT_REFERENCE_NOT_SENT]: true } : {}) },
           );
         }
         return { ok: true, image: shot.image, ...renderAttemptMeta(shot.attempt, shot.advisories) };
       },
+      onReady: async (ready) => { published = await publishReadyChatReference(ready, publishChatPlace); },
       failureDiagnostic: { code: "images.chat_place.failed" },
       sink,
     });
-    return status === "ready" ? imageId : null;
+    return published ? imageId : null;
   } finally {
     logDiagnostics("images.chat_place", collected.items, { chatId: input.chatId, placeName: input.placeName });
   }

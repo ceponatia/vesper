@@ -55,7 +55,7 @@ export async function purgeImagesWhere(where: SQL | undefined): Promise<number> 
 }
 
 /** Best-effort file removal for a purged row — never throws; image_sweep reconciles stragglers. */
-async function unlinkImageFile(row: ImageFileRef): Promise<void> {
+export async function unlinkImageFile(row: ImageFileRef): Promise<void> {
   try {
     await fs.unlink(absoluteImagePath(row));
   } catch {

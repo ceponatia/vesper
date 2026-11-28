@@ -395,7 +395,8 @@ async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, si
   if (referenceRoute && imageProfile !== null) {
     for (const member of cast) {
       const look =
-        input.chatId && member.lookKey ? await latestChatLook(input.chatId, member.characterId, member.lookKey) : null;
+        input.chatId && member.lookKey ? await latestChatLook(input.chatId, member.characterId, member.lookKey,
+          { acceptedPortraitId: member.identityImageId }) : null;
       if (look) {
         anchors.set(member.characterId, {
           imageId: look.imageId,

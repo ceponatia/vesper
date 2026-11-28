@@ -22,6 +22,7 @@ import {
   chatGarmentLookKey,
   type ChatState,
   chatVisualStateShadowInput,
+  enqueueChatLookImage,
   enqueueChatPlaceImage,
   loadChatComposerModel,
   loadChatScenario,
@@ -33,6 +34,7 @@ import {
 } from "@/server/engine";
 import { resolveChatPersona } from "@/server/players";
 import { chatLookKey, normalizeName, renderCharacterSceneImage } from "@/server/images";
+import { lookCharactersWithRetryableReference } from "@/server/images/chat-reference-tracking";
 import type { VisualStateShadowInput } from "@/server/visual-state";
 import { log, logDiagnostics } from "@/server/log";
 
@@ -405,6 +407,9 @@ export async function queueChatScene(args: QueueChatSceneArgs): Promise<string |
     if (place?.sketch && !place.imageId) {
       void enqueueChatPlaceImage({ chatId: args.chatId, characterId: args.character.id, placeName: place.name });
     }
+    void lookCharactersWithRetryableReference(args.userId, args.chatId, cast.map(({ characterId }) => characterId))
+      .then((ids) => Promise.all(ids.map((characterId) => enqueueChatLookImage({ chatId: args.chatId, characterId, retryOnly: true }))))
+      .catch(() => log.warn("images", "Could not check background chat reference recovery", { chatId: args.chatId }));
 
     const job = await startJob({
       type: "chat_scene_image",

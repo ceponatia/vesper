@@ -1,16 +1,12 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import {
   characterProfileSchema,
-  chatSceneMemorySchema,
   diag,
   DiagnosticCollector,
   emptyCharacterProfile,
-  emptyChatSceneMemory,
   garmentActorForCharacter,
-  samePlaceName,
   teeSink,
-  withPlaceImage,
   type DiagnosticSink,
 } from "@/contracts";
 import { parseOr, parseOrNull } from "@/lib/parse";
@@ -18,12 +14,14 @@ import { logDiagnostics } from "@/server/log";
 import { isDemoMode } from "../ai";
 import { characterChats, characters, chatParticipants, db } from "../db";
 import { chatHasRenders, chatLookKey, latestChatLook, renderChatLookImage, renderChatPlaceImage } from "../images";
+import { readChatPlaceIntent } from "../images/chat-place-publication";
 import { chatGarmentLookKey } from "./chat-garments";
 import { chatVisualStateShadowInput } from "./chat-visual-state-cut";
 import { loadChatScenario, loadChatState } from "./chat-state/store";
 import { seedChatScenario } from "./chat-state/seed";
 import { resolveChatWardrobe } from "./chat-wardrobe";
 import { registerJobHandler } from "./jobs";
+import { chatLookRequestKey, readChatLookAuthority } from "./chat-reference-look-authority";
 
 /**
  * The two detached chat reference-image job HANDLERS (enqueues live in
@@ -38,8 +36,9 @@ import { registerJobHandler } from "./jobs";
  *   sketch, CAS-written onto `scene_memory` like the sketch itself.
  */
 
-const lookPayloadSchema = z.object({ chatId: z.string().min(1), characterId: z.string().min(1) });
-const placePayloadSchema = lookPayloadSchema.extend({ placeName: z.string().min(1) });
+const referencePayload = z.object({ chatId: z.string().min(1), characterId: z.string().min(1) });
+const lookPayloadSchema = referencePayload.extend({ retryOnly: z.boolean().optional() });
+const placePayloadSchema = referencePayload.extend({ placeName: z.string().min(1) });
 
 /**
  * The chat's owner + the participant character's render inputs, or null when
@@ -72,6 +71,9 @@ export async function runChatLookImage(input: z.infer<typeof lookPayloadSchema>,
   // The ACCEPTED portrait is the identity source; an unaccepted candidate is not
   // one. No accepted portrait ⇒ no mint, and scenes fall back to text anyway.
   if (!ctx?.acceptedAvatarImageId) return;
+  const target = { chatId: input.chatId, ownerId: ctx.ownerId, characterId: input.characterId };
+  const starting = await readChatLookAuthority(target);
+  const profile = starting?.profile ?? ctx.profile;
   const stored = await loadChatState(input.chatId, input.characterId);
   if (!stored) return;
   // Detached job, so its own collector drains into the process log (the render
@@ -90,7 +92,7 @@ export async function runChatLookImage(input: z.infer<typeof lookPayloadSchema>,
     const wardrobe = await resolveChatWardrobe(
       { ...stored, ...(scenario ? { garments: scenario.garments } : {}), garmentActorId: actorId },
       ctx.ownerId,
-      ctx.profile,
+      profile,
       jobSink,
     );
     // A resolve marked unreliable is a covered-degraded stand-in, not the
@@ -118,9 +120,6 @@ export async function runChatLookImage(input: z.infer<typeof lookPayloadSchema>,
       // changes the prompt without moving any other term of the key.
       hairOcclusion: wardrobe.hairOcclusion,
     });
-    // Scoped to THIS character: a chat-wide freshness read would see a roster
-    // sibling's look and skip minting one for the member whose outfit moved.
-    if (await latestChatLook(input.chatId, input.characterId, lookKey)) return; // already fresh (a lost race, or a no-op change)
 
     // The look mint's digest cut (image-lane-consolidation Stage 4): the SAME
     // committed-cut factory the scene queue and the visual-state inspector use,
@@ -160,15 +159,24 @@ export async function runChatLookImage(input: z.infer<typeof lookPayloadSchema>,
           // provenance names the key the anchor was minted under.
           cutId: `chat_look:${lookKey}`,
           cut: {
-            profile: ctx.profile,
+            profile,
             state: stored,
-            scenario: scenario ?? seedChatScenario(ctx.profile),
+            scenario: scenario ?? seedChatScenario(profile),
             wardrobe,
             owner: ctx.ownerId,
           },
           sink: jobSink,
         })
       : undefined;
+
+    // The authority read brackets the asynchronous preparation; commit-time
+    // validation still happens under the writer transaction before admission
+    // and again before publication.
+    if (!starting || starting.acceptedPortraitId !== ctx.acceptedAvatarImageId) return;
+    const current = await readChatLookAuthority(target);
+    if (current?.capture !== starting.capture) return;
+    const lookRequestKey = chatLookRequestKey(input.characterId, current.acceptedPortraitId, lookKey, current.authority, wardrobe.garments);
+    if (await latestChatLook(input.chatId, input.characterId, lookKey, { acceptedPortraitId: current.acceptedPortraitId, requestKey: lookRequestKey })) return;
 
     // Identity sourcing lives in the render lane itself (chat-look.ts): the pack
     // service evaluates the character's canonical portrait for the resolved
@@ -181,6 +189,10 @@ export async function runChatLookImage(input: z.infer<typeof lookPayloadSchema>,
       userId: ctx.ownerId,
       characterId: input.characterId,
       lookKey,
+      lookRequestKey,
+      lookAuthority: current.authority,
+      acceptedPortraitId: current.acceptedPortraitId,
+      ...(input.retryOnly === undefined ? {} : { retryOnly: input.retryOnly }),
       outfit: wardrobe.garments,
       outfitExposed: wardrobe.exposed,
       // The SAME coverage readout the key above hashed, so the anchor's
@@ -204,38 +216,8 @@ export async function runChatPlaceImage(input: z.infer<typeof placePayloadSchema
   if (isDemoMode()) return;
   const ctx = await loadRenderContext(input.chatId, input.characterId);
   if (!ctx) return;
-  // Scene memory lives on the CHAT row (the shared scenario, followups ruling 8).
-  const [row] = await db().select({ sceneMemory: characterChats.sceneMemory }).from(characterChats).where(eq(characterChats.id, input.chatId)).limit(1);
-  if (!row) return;
-  const memory = parseOr(chatSceneMemorySchema, row.sceneMemory ?? {}, emptyChatSceneMemory(), undefined, "character_chats.scene_memory");
-  const place = memory.places.find((p) => samePlaceName(p.name, input.placeName));
-  if (!place?.sketch || place.imageId) return; // unsketchd, evicted, or already imaged
-
-  const imageId = await renderChatPlaceImage({
-    chatId: input.chatId,
-    userId: ctx.ownerId,
-    placeName: place.name,
-    sketch: place.sketch,
-  });
-  if (!imageId) return;
-
-  // Optimistic CAS against the RAW stored jsonb (the chat_scene_sketch shape): a
-  // concurrent exchange rewrite makes this match zero rows, and the lazy trigger
-  // simply re-fires on the next render there (the orphaned asset sweeps away with
-  // the chat; a re-mint replaces the dangling pointer).
-  const [fresh] = await db().select({ sceneMemory: characterChats.sceneMemory }).from(characterChats).where(eq(characterChats.id, input.chatId)).limit(1);
-  if (!fresh) return;
-  const before = parseOr(chatSceneMemorySchema, fresh.sceneMemory ?? {}, emptyChatSceneMemory(), undefined, "character_chats.scene_memory");
-  const after = withPlaceImage(before, place.name, imageId);
-  if (after === before) return;
-  const beforeJson = JSON.stringify(fresh.sceneMemory ?? {});
-  const afterJson = JSON.stringify(after);
-  await db().execute(sql`
-    update ${characterChats}
-    set scene_memory = ${afterJson}::jsonb
-    where id = ${input.chatId}
-      and scene_memory = ${beforeJson}::jsonb
-  `);
+  const intent = await readChatPlaceIntent(input.chatId, ctx.ownerId, input.placeName);
+  if (intent) await renderChatPlaceImage(intent);
 }
 
 registerJobHandler("chat_look_image", async (job) => {

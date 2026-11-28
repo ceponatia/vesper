@@ -8,7 +8,8 @@ import { mergeMetaSql, readImageBytes, type ImageRowExecutor } from "./asset-sto
 export const WIRO_OUTPUT_OFFER_KEY = "wiroOutputOffered";
 export const WIRO_SUBMISSION_STARTED = "wiroSubmissionStarted";
 const CLEANUP_RETRY_MS = 15 * 60_000;
-const TRACKED_IMAGE_KINDS = ["avatar", "portrait_variant", "reference_view", "scene", "entity"] as const;
+const TRACKED_IMAGE_KINDS = ["avatar", "portrait_variant", "reference_view", "scene", "entity", "chat_look", "chat_place"] as const;
+const LINK_REQUIRED_KINDS: ReadonlySet<typeof images.$inferSelect.kind> = new Set(["reference_view", "entity", "chat_look", "chat_place"]);
 
 /** In-place retries cannot submit another task for the same asset, even after an ambiguous HTTP response. */
 export async function claimWiroPortraitSubmission(imageId: string): Promise<string | undefined> {
@@ -79,7 +80,7 @@ async function cleanup(task: Task): Promise<void> {
   const row = await readAsset(installedId, task.ownerId);
   if (row) {
     // A pending or failed original retains its provider files for recovery.
-    if ((row.kind === "reference_view" || row.kind === "entity") && task.importedImageId === null) return;
+    if (LINK_REQUIRED_KINDS.has(row.kind) && task.importedImageId === null) return;
     if (row.status !== "ready" || row.bytes <= 0 || (await readImageBytes(row))?.length !== row.bytes) return;
   } else {
     // Local deletion/retention is the discard decision. Do not delete files
@@ -116,7 +117,7 @@ export async function cleanupImageProviderTasks(imageId?: string): Promise<void>
         eq(imageProviderTasks.provider, "wiro"),
         imageId !== undefined ? eq(imageProviderTasks.imageId, imageId) : and(
           lte(imageProviderTasks.nextCleanupAt, now),
-          or(isNull(images.id), and(eq(images.status, "ready"), ne(images.kind, "reference_view"), ne(images.kind, "entity")),
+          or(isNull(images.id), and(eq(images.status, "ready"), ...Array.from(LINK_REQUIRED_KINDS, (kind) => ne(images.kind, kind))),
             isNotNull(imageProviderTasks.importedImageId)),
         ),
       ))

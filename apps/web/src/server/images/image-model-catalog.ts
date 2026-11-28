@@ -41,7 +41,8 @@ function wiroTaskProblem(model: ImageModel & { enabled?: boolean; unavailable?: 
   if (wiroInputProblem(model, previewWiroInput({ model, prompt: "Preview", referenceCount: minimumReferences }))) {
     return "Requires inputs this workflow cannot supply";
   }
-  if (!activeImagePromptBinding({ modelSlug: model.slug, task, profileKey: key, promptStrategy })) {
+  // Place sends the existing authored place-sketch prompt, not a character pack.
+  if (task !== "chat_place" && !activeImagePromptBinding({ modelSlug: model.slug, task, profileKey: key, promptStrategy })) {
     return "Requires an active prompt binding for this workflow";
   }
   if (task === "scene" && (!model.canGenerate ||
@@ -54,10 +55,6 @@ function wiroTaskProblem(model: ImageModel & { enabled?: boolean; unavailable?: 
 
 function wiroUnsupportedTaskProblem(task: Exclude<ImageProfileTask, WiroProfileTask>): string {
   switch (task) {
-    case "chat_look":
-      return "Needs a retry guard and original-task recovery for the same chat look";
-    case "chat_place":
-      return "Needs original-task recovery and confirmation that the image is linked to the current chat place";
     case "text_repair":
     case "example_transform":
     case "image_set":
@@ -91,7 +88,7 @@ export function referenceProfileProblem(choice: ResolvedImageProfile, bare: bool
 
 export function wiroProfileConfigurationProblem(
   model: ImageModel & { enabled?: boolean; unavailable?: string | null },
-  profile: Pick<ImageModelProfile, "task" | "key" | "operation" | "promptStrategy" | "controlDefaults" | "providerOverrides">,
+  profile: Pick<ImageModelProfile, "task" | "key" | "operation" | "promptStrategy" | "controlDefaults" | "providerOverrides" | "referencePolicy">,
 ): string | null {
   const unavailable = modelAvailabilityProblem(model);
   if (unavailable) return unavailable;
@@ -99,6 +96,15 @@ export function wiroProfileConfigurationProblem(
   const spec = wiroProfileSpecs[profile.task];
   if (profile.key !== spec.key || profile.operation !== spec.operation || profile.promptStrategy !== spec.promptStrategy) {
     return "Use this Wiro workflow’s reviewed profile key, operation, and prompt strategy";
+  }
+  if (profile.task === "chat_look") {
+    const { allowedRoles, requiredRoles, maxPerRole } = profile.referencePolicy;
+    if (requiredRoles.some((role) => role !== "identity") ||
+        (allowedRoles.length > 0 && !allowedRoles.includes("identity") && !requiredRoles.includes("identity")) ||
+        maxPerRole?.identity === 0) return "Chat Look must be able to send the accepted portrait as an identity reference";
+  }
+  if (profile.task === "chat_place" && profile.referencePolicy.requiredRoles.length > 0) {
+    return "Chat Place is a text-only establishing shot; it cannot require reference images";
   }
   return wiroTaskProblem(model, profile.task) ??
     (validateImageProfileConfiguration(profile, model).map(({ message }) => message).join("; ") || null);

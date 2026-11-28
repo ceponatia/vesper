@@ -82,6 +82,22 @@ describe("exact Wiro endpoint to workflow coverage matrix", () => {
     }
   });
 
+  it("shows the same chat contract refusal in Settings and in execution", () => {
+    const entry = wiroCatalog.find(({ slug }) => slug === REFERENCE_MODEL_SLUG);
+    if (!entry) throw new Error("The reviewed reference-view endpoint is missing");
+    const model = signedSchema(entry);
+    for (const [task, role, reason] of [
+      ["chat_look", "location", "Chat Look must be able to send the accepted portrait as an identity reference"],
+      ["chat_place", "identity", "Chat Place is a text-only establishing shot; it cannot require reference images"],
+    ] as const) {
+      const workflow = candidate(model.id, task);
+      const profile = { ...workflow, referencePolicy: { ...workflow.referencePolicy, requiredRoles: [role] } };
+      expect(wiroProfileConfigurationProblem(model, profile)).toBe(reason);
+      expect(profileWorkflowProblem(model, profile)).toBe(reason);
+      expect(describeCatalogModel(model, [profile]).workflows[task]).toBe(reason);
+    }
+  });
+
   it("shares disabled, unavailable, bad schema and unsupported override reasons", () => {
     const entry = wiroCatalog.find(({ slug }) => slug === REFERENCE_MODEL_SLUG);
     if (!entry) throw new Error("The reviewed reference-view endpoint is missing");

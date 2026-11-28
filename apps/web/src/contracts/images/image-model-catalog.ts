@@ -91,6 +91,8 @@ export const wiroProfileSpecs = {
   scene: { key: "scene-standard", operation: "edit", promptStrategy: "instruction_edit", minimumReferences: 1, receipt: "gameplay" },
   item: { key: "item-standard", operation: "generate", promptStrategy: "text_to_image_description", minimumReferences: 0, receipt: "gameplay" },
   location: { key: "location-standard", operation: "generate", promptStrategy: "text_to_image_description", minimumReferences: 0, receipt: "gameplay" },
+  chat_place: { key: "chat-place-standard", operation: "generate", promptStrategy: "text_to_image_description", minimumReferences: 0, receipt: "gameplay" },
+  chat_look: { key: "chat-look-standard", operation: "edit", promptStrategy: "instruction_edit", minimumReferences: 1, receipt: "gameplay" },
 } as const;
 
 type WiroTask = keyof typeof wiroProfileSpecs;
