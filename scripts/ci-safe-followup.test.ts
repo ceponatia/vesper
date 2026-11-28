@@ -36,7 +36,6 @@ const SUITE = 9001;
 const EVENT: SafeFollowupEvent = {
   name: "pull_request",
   action: "synchronize",
-  baseRef: "main",
   beforeSha: BEFORE,
   headSha: HEAD,
   baseSha: BASE,
@@ -93,7 +92,6 @@ describe("ci-safe-followup", () => {
   it.each<[string, Scenario, RegExp]>([
     ["a push rather than a pull request", { event: { name: "push" } }, /event is push/],
     ["a ready-for-review flip rather than an update", { event: { action: "ready_for_review" } }, /not synchronize/],
-    ["a promotion to prod", { event: { baseRef: "prod" } }, /prod/],
     ["a zero previous sha", { event: { beforeSha: "0".repeat(40) } }, /sha is missing/],
     ["a force push or rebase", { ancestor: false }, /not an ancestor/],
     ["an empty diff", { changed: [] }, /no paths changed/],
@@ -167,7 +165,6 @@ describe("ci-safe-followup entry point", () => {
         ...process.env,
         EVENT_NAME: "pull_request",
         EVENT_ACTION: "synchronize",
-        BASE_REF: "main",
         BEFORE_SHA: BEFORE,
         HEAD_SHA: HEAD,
         BASE_SHA: BASE,

@@ -138,17 +138,15 @@ primary_region = 'iad'
 
 ## Deploy
 
-Deploys are **manual** — pushing to GitHub does **not** auto-deploy (there is no
-Fly↔GitHub integration firing; every release so far has been a hand-run
-`fly deploy`). So a `git push` ships nothing on its own — run the deploy after.
+`main` is the only release source. Pull requests to `main` require CI’s
+aggregate `verify` check before merging. Deployment to `vesper-snarebox` is
+manual: neither pushing nor merging on GitHub deploys the app.
 
 - **First, verify `main` — with the full CI dispatch.** Run
   **`gh workflow run CI --ref main`** and wait for green (`gh run watch`). A
-  dispatch runs every gate unconditionally ([testing.md](testing.md) §The
-  verification gate). That matters because PR CI runs the production build only
-  when the build surface itself moves — the dispatch is what guarantees the
-  release candidate compiles before Fly does, so a build that would exhaust the
-  Fly builder fails in CI first (see Troubleshooting).
+  dispatch runs every gate on the exact commit you intend to deploy
+  ([testing.md](testing.md) §The verification gate). Confirm the run’s commit
+  matches the clean checkout before deploying.
 - **Deploy the same tree CI validated.** `fly deploy` ships your working tree,
   not a git ref — deploy from a clean `main` checkout at the commit the
   dispatch ran against.
@@ -163,55 +161,6 @@ Migrations run automatically via `release_command` on every deploy. Author them
 locally (`pnpm db:generate`, review SQL — see [database/README.md](database/README.md)), commit
 the `drizzle/` files, and push; the server only ever runs the non-interactive
 `pnpm db:migrate`.
-
-## Branch model & promotion (dev → prod)
-
-Two long-lived branches on the **same** `origin` remote (`ceponatia/vesper`) —
-there is no second remote:
-
-| Branch | Role              | How it updates                                                                                                                                             |
-| ------ | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main` | **dev** (default) | Your normal workflow. Push here as always; deploying dev is a separate **manual** `fly deploy` after testing — pushing to GitHub does **not** auto-deploy. |
-| `prod` | **production**    | **Protected.** No direct pushes — code arrives only via a pull request from `main`, gated on the required green `verify` status check.                     |
-
-Day-to-day is unchanged: keep committing to and pushing `main`. `prod` only ever
-moves through a **promotion PR**.
-
-**To promote dev → prod:**
-
-1. **Open the promotion PR.** Either Actions tab → **"Promote dev → prod"** →
-   *Run workflow* (opens a `main → prod` PR for you), or locally:
-   `gh pr create --base prod --head main`.
-2. **Require the promotion PR's full CI run to pass.** A PR whose base is `prod`
-   forces every CI gate, the integration gate and production build included,
-   regardless of changed paths. The required aggregate `verify` check is the
-   release-candidate gate for the promotion itself.
-3. **Merge** the PR. That's the only way commits reach `prod`.
-
-If the promoted commit will also be deployed to Fly, still run the deliberate
-`gh workflow run CI --ref main` pre-deploy dispatch described above and deploy the
-same clean tree it validated. Promotion-PR CI and pre-deploy CI serve different
-checkpoints; neither is a local wrapper.
-
-**Protection on `prod`** (set via `gh api .../branches/prod/protection`):
-
-- Pull request required before merging (0 required approvals — solo repo; GitHub
-  won't let you approve your own PR, so requiring one would lock you out).
-- **Required status check: `verify`** — the aggregate result of the CI workflow.
-  A promotion PR (base `prod`) always runs the full suite, engine and build
-  included, so the check is meaningful on exactly the PR it guards. `main`
-  requires the same check, without admin enforcement, so direct documentation
-  pushes still work.
-- Force-pushes and branch deletion blocked.
-- **Enforced for admins too** — even the owner merges via a PR. For a
-  genuine emergency, toggle protection off in the GitHub UI
-  (Settings → Branches), merge, and turn it back on; it's a deliberate act, not
-  an accident.
-
-**`prod` is a code branch, not an environment.** Merging to `prod` moves code and
-nothing else: no workflow deploys from it, and there is no separate prod Fly app
-or prod database. Deploying is the manual `fly deploy -a vesper-snarebox` above, run from
-a checkout of the branch being shipped, and `vesper-snarebox` is the one app it targets.
 
 ## Security
 

@@ -31,11 +31,11 @@ describe("CI path classification: per-file gate selection", () => {
     ["a root README is documentation-only", ["README.md"], { docs_only: true, integration: false }],
     ["an issue template is documentation-only", [".github/ISSUE_TEMPLATE/bug.yml"], { docs_only: true }],
   ])("%s", (_name, files, expected) => {
-    expect(classifyChanges({ files, eventName: "pull_request", baseRef: "main" })).toMatchObject(expected);
+    expect(classifyChanges({ files, eventName: "pull_request" })).toMatchObject(expected);
   });
 
   it("runs every expensive gate when the workflow itself changes", () => {
-    expect(classifyChanges({ files: [".github/workflows/ci.yml"], eventName: "pull_request", baseRef: "main" })).toMatchObject({
+    expect(classifyChanges({ files: [".github/workflows/ci.yml"], eventName: "pull_request" })).toMatchObject({
       code: true,
       integration: true,
       engine: true,
@@ -45,23 +45,11 @@ describe("CI path classification: per-file gate selection", () => {
   });
 
   it("validates Docker packaging changes", () => {
-    expect(classifyChanges({ files: [".dockerignore"], eventName: "pull_request", baseRef: "main" }).docker).toBe(true);
-  });
-
-  it("forces all gates for prod promotions", () => {
-    expect(classifyChanges({ files: ["docs/testing.md"], eventName: "pull_request", baseRef: "prod" })).toMatchObject({
-      docs_only: false,
-      docs: true,
-      code: true,
-      integration: true,
-      engine: true,
-      build: true,
-      docker: true,
-    });
+    expect(classifyChanges({ files: [".dockerignore"], eventName: "pull_request" }).docker).toBe(true);
   });
 
   it("forces all gates for manual verification", () => {
-    expect(classifyChanges({ files: [], eventName: "workflow_dispatch", baseRef: "" })).toMatchObject({
+    expect(classifyChanges({ files: [], eventName: "workflow_dispatch" })).toMatchObject({
       docs: true,
       code: true,
       integration: true,
@@ -75,7 +63,6 @@ describe("CI path classification: per-file gate selection", () => {
     expect(classifyChanges({
       files: ["docs/testing.md"],
       eventName: "pull_request",
-      baseRef: "main",
       safeFollowup: true,
     })).toMatchObject({
       docs_only: true,

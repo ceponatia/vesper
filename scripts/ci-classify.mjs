@@ -31,7 +31,7 @@ function matches(file, prefixes) {
   return prefixes.some((prefix) => file === prefix || file.startsWith(prefix));
 }
 
-export function classifyChanges({ files, eventName = "", baseRef = "", safeFollowup = false }) {
+export function classifyChanges({ files, eventName = "", safeFollowup = false }) {
   if (eventName === "workflow_dispatch") {
     return {
       docs_only: false,
@@ -58,23 +58,21 @@ export function classifyChanges({ files, eventName = "", baseRef = "", safeFollo
     };
   }
 
-  const promotion = eventName === "pull_request" && baseRef === "prod";
-  const docs = promotion || any(files, isDocumentationPath);
-  const code = promotion || any(files, (file) => !isDocumentationPath(file));
-  const docsOnly = !promotion && files.length > 0 && files.every(isDocumentationPath);
+  const docs = any(files, isDocumentationPath);
+  const code = any(files, (file) => !isDocumentationPath(file));
+  const docsOnly = files.length > 0 && files.every(isDocumentationPath);
 
   const workflowChanged = any(files, (file) => file.startsWith(".github/workflows/"));
 
   // Every ready, non-documentation code change requires the complete
-  // integration gate: `code` (computed above) already covers a promotion and
-  // fails closed to `true` for any path that isn't documentation, including
+  // integration gate: `code` fails closed to `true` for any path that is not
+  // documentation, including
   // auth, chat, memory, test-only, script-only, CI-policy-only and unknown
   // paths. There is no narrower prefix carve-out here anymore — the Gate 1
   // benchmark (`engine`, below) stays the only narrower gate.
   const integration = code;
 
   const engine =
-    promotion ||
     workflowChanged ||
     any(files, (file) => {
       if (matches(file, [
@@ -94,7 +92,6 @@ export function classifyChanges({ files, eventName = "", baseRef = "", safeFollo
   // source changes, and it catches module-resolution failures that lint/tests
   // cannot. Documentation-only PRs remain zero-install.
   const build =
-    promotion ||
     workflowChanged ||
     any(files, (file) => matches(file, [
       "apps/web/src/",
@@ -110,7 +107,6 @@ export function classifyChanges({ files, eventName = "", baseRef = "", safeFollo
     ]));
 
   const docker =
-    promotion ||
     workflowChanged ||
     any(files, (file) =>
       file === "Dockerfile" ||
@@ -149,7 +145,6 @@ function main(env) {
   const result = classifyChanges({
     files,
     eventName: env.EVENT_NAME ?? "",
-    baseRef: env.BASE_REF ?? "",
     safeFollowup: env.SAFE_FOLLOWUP === "true",
   });
   console.log(JSON.stringify({ files, result }, null, 2));
