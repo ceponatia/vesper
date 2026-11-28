@@ -67,5 +67,11 @@ async function main(): Promise<void> {
   );
 }
 
-await main();
-process.exit(0);
+// Root scripts are launched as CommonJS by tsx on Fly's Node 22 image.
+void main().then(
+  () => process.exit(0),
+  (error: unknown) => {
+    console.error(error);
+    process.exit(1);
+  },
+);
