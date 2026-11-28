@@ -99,8 +99,21 @@ describe("compact composer (#709)", () => {
     expect(textarea().value).toBe(draft);
   });
 
-  it("preserves Enter send, Shift+Enter editing and paired OOC caret assistance", async () => {
+  it("preserves Enter send, Shift+Enter editing and paired OOC caret assistance", () => {
     const send = vi.fn(async () => {});
+    const requestFrame = vi.fn<typeof requestAnimationFrame>().mockReturnValue(1);
+    vi.stubGlobal("requestAnimationFrame", requestFrame);
+
+    function flushCaretFrame() {
+      expect(requestFrame).toHaveBeenCalledOnce();
+      const frame = requestFrame.mock.lastCall?.[0];
+      if (!frame) throw new Error("missing composer caret frame");
+      requestFrame.mockClear();
+      // The frame moves the DOM caret immediately and also schedules a React
+      // badge update. Flush both before checking that they agree.
+      act(() => frame(0));
+    }
+
     render(<ComposerHarness send={send} initialInput="Hello" />);
     fireEvent.keyDown(textarea(), { key: "Enter", shiftKey: true });
     expect(send).not.toHaveBeenCalled();
@@ -109,12 +122,16 @@ describe("compact composer (#709)", () => {
     fireEvent.change(textarea(), { target: { value: "(" } });
     textarea().setSelectionRange(1, 1);
     fireEvent.keyDown(textarea(), { key: "(" });
-    await waitFor(() => expect(textarea().selectionStart).toBe(2));
+    flushCaretFrame();
     expect(textarea().value).toBe("(())");
+    expect(textarea().selectionStart).toBe(2);
+    expect(textarea().selectionEnd).toBe(2);
     expect(screen.getByText("OOC")).toBeTruthy();
     fireEvent.keyDown(textarea(), { key: "Backspace" });
-    await waitFor(() => expect(textarea().selectionStart).toBe(1));
+    flushCaretFrame();
     expect(textarea().value).toBe("(");
+    expect(textarea().selectionStart).toBe(1);
+    expect(textarea().selectionEnd).toBe(1);
     expect(screen.queryByText("OOC")).toBeNull();
   });
 
