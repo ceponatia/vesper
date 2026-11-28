@@ -1,17 +1,27 @@
 #!/usr/bin/env bash
-# Measure the image as Docker stores it, including its shared base layers.
+# Measure the exact same exported root filesystem before and after gzip.
 set -euo pipefail
 
 image=${1:?usage: measure-image.sh IMAGE}
-expanded=$(docker image inspect --format '{{.Size}}' "$image")
-compressed=$(docker image save "$image" | gzip -1 -n | wc -c)
-printf 'Image: %s\nUncompressed Docker layers: %s bytes\nGzip-compressed Docker archive: %s bytes\n' \
+tmp=$(mktemp -d)
+container=""
+cleanup() {
+  if [[ -n "$container" ]]; then docker rm "$container" >/dev/null; fi
+  rm -rf -- "$tmp"
+}
+trap cleanup EXIT
+container=$(docker create "$image")
+docker export "$container" > "$tmp/rootfs.tar"
+expanded=$(wc -c < "$tmp/rootfs.tar")
+compressed=$(gzip -1 -n -c "$tmp/rootfs.tar" | wc -c)
+printf 'Image: %s\nUncompressed root filesystem tar: %s bytes\nGzip-compressed root filesystem tar: %s bytes\n' \
   "$image" "$expanded" "$compressed"
 
-docker run --rm --entrypoint sh "$image" -ec '
+docker run --rm --network none --entrypoint sh "$image" -ec '
   echo "Largest /app categories (MiB):"
   du -m -d 1 /app | sort -rn | head -15
-  du -m -d 1 /app/apps/web /app/apps/web/.next | sort -rn | head -20
+  echo "Largest Next output categories (MiB):"
+  du -m -d 1 /app/apps/web/.next | sort -rn | head -20
   echo "Largest pnpm packages (MiB):"
   du -m -d 1 /app/node_modules/.pnpm | sort -rn | head -15
 '
