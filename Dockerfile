@@ -36,15 +36,13 @@ COPY packages/simulation-core/package.json ./packages/simulation-core/
 COPY packages/text-models/package.json ./packages/text-models/
 RUN pnpm install --frozen-lockfile
 COPY . .
-# NODE_OPTIONS raises V8's old-space ceiling for the build only (inline, so the
-# runner stage never inherits it). Without it a Next build worker aborts on
-# `FatalProcessOutOfMemory` — V8's own heap limit, not the kernel's OOM killer
-# (that would exit 137) — which is what the default cap does once the route and
-# type graph passes a certain size.
-#
+# Bound the number of concurrent Next build workers to reduce peak builder RAM.
+# The existing V8 heap ceiling addresses a different, per-process limit.
+# Neither setting is inherited by the runner stage.
+ARG VESPER_BUILD_CPUS=2
 # `pnpm run build` is the root launcher (scripts/web.mjs): it runs Next with
 # apps/web as the project directory while the repository root stays the CWD.
-RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm run build
+RUN VESPER_BUILD_CPUS="${VESPER_BUILD_CPUS}" NODE_OPTIONS=--max-old-space-size=4096 pnpm run build
 
 # ---- runner ----
 # Keep the FULL dependency tree (no `pnpm prune --prod`):
