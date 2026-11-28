@@ -9,6 +9,7 @@ export {
   REQUEST_TIMEOUT_MS,
 } from "./providers/replicate/config";
 export type { ReplicateConfig } from "./providers/replicate/config";
+export { withinDataUrlBudget } from "./providers/replicate/files";
 export type { PreparedReferenceBytes } from "./providers/replicate/files";
 export {
   buildRegistryModelInput,

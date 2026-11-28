@@ -25,6 +25,7 @@ import {
   referenceViewLineageId,
   referenceViewsReadyToBuild,
   referenceViewUpstream,
+  referenceViewSecondaryBodyView,
   referenceViewWardrobeSchema,
   sameReferenceView,
   type CharacterProfile,
@@ -1283,6 +1284,12 @@ export interface ReserveReferenceViewInput {
  * the instant the owner asked for a retry.
  */
 export async function reserveReferenceView(input: ReserveReferenceViewInput): Promise<string | null> {
+  return (await reserveReferenceViewForBuild(input))?.viewId ?? null;
+}
+
+export async function reserveReferenceViewForBuild(
+  input: ReserveReferenceViewInput & { secondaryBodyView?: { attemptId: string; imageId: string } },
+): Promise<{ viewId: string; secondaryBodyViewApproved: boolean } | null> {
   const { characterId, view } = input;
   return withReferenceViewLock(characterId, async (tx) => {
     const now = new Date();
@@ -1307,9 +1314,13 @@ export async function reserveReferenceView(input: ReserveReferenceViewInput): Pr
     // approval that queued this slot refuses here, before any provider call,
     // and the slot waits for that view's next approval to queue it again.
     const upstream = referenceViewUpstream(view);
+    const secondary = input.secondaryBodyView && referenceViewSecondaryBodyView(view);
+    const set = upstream !== null || secondary
+      ? await getReferenceViewSet(characterId, input.ownerId, undefined, tx)
+      : null;
     let upstreamViewId: string | null = null;
     if (upstream !== null) {
-      const approved = approvedUpstreamLineageId(await getReferenceViewSet(characterId, input.ownerId, undefined, tx), view);
+      const approved = set && approvedUpstreamLineageId(set, view);
       if (approved === null || approved !== (input.upstreamViewId ?? null)) {
         input.sink?.push(
           diag("warn", REFERENCE_VIEW_UPSTREAM_UNAPPROVED, "the view this one is built from changed before it rendered, so nothing was reserved", {
@@ -1328,6 +1339,12 @@ export async function reserveReferenceView(input: ReserveReferenceViewInput): Pr
       }
       upstreamViewId = approved;
     }
+    // Optional evidence can disappear without interrupting the normal build.
+    // Match the exact current attempt AND image to the bytes the worker read.
+    const secondaryBodyViewApproved = Boolean(secondary && set?.views.some((slot) =>
+      sameReferenceView(slot, secondary.view) && slot.consumable &&
+      slot.attemptId === input.secondaryBodyView?.attemptId && slot.imageId === input.secondaryBodyView?.imageId,
+    ));
     await tx
       .update(characterReferenceViews)
       // `updated_at` is bumped by the column's own `$onUpdate`, and it is what the
@@ -1378,7 +1395,7 @@ export async function reserveReferenceView(input: ReserveReferenceViewInput): Pr
       ))
       .returning({ id: jobs.id });
     if (!updated) throw new Error("reference view lease disappeared during reservation");
-    return row.id;
+    return { viewId: row.id, secondaryBodyViewApproved };
   });
 }
 
