@@ -7,7 +7,7 @@ import { characterChats, characters, db, imageLabExperiments, images } from "../
 import { previewLabImage } from "./evaluation-image-system";
 import {
   labFailure,
-  labRenderer,
+  renderAndStoreLabImage,
   planOutcome,
   readOwnedImageBytes,
   settleFailed,
@@ -108,12 +108,11 @@ export async function runBaseline(
     .set(columnsWithPrompt)
     .where(and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId)));
 
-  const rendered = await labRenderer()({
+  const result = await renderAndStoreLabImage(row, {
     mode: "intent",
     prepared,
     ...(comparison ? { recordWiroTask: (token) => recordLabWiroTask(row, token) } : {}),
-  }, sink);
-  const result = await storeLabRender(row, rendered, {
+  }, {
     finalPrompt,
     sourceImageId: subject.references[0]?.sourceImageId,
     columns: columnsWithPrompt,

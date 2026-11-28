@@ -28,6 +28,7 @@ import {
   type TempDataRoot,
 } from "@/server/test-support";
 import { replicateClient } from "../ai";
+import { stubCivitaiEvaluationReads } from "../test-support/civitai-evaluation";
 import {
   characters,
   db,
@@ -364,6 +365,8 @@ afterEach(() => {
   // forgets to inject would otherwise silently call a previous case's fake.
   setTrialRendererForTesting(null);
   vi.mocked(replicateClient).mockReset();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 afterAll(async () => {
@@ -1954,6 +1957,58 @@ describe.skipIf(!ready)("durable execution claims", () => {
     expect(calls()).toBe(1);
     expect((await cellRows(liveRunId))[0]?.status).toBe("running");
   });
+
+  it.each(["output", "submitted", "starting"] as const)(
+    "reconciles stale Civitai work without paying again after the %s checkpoint",
+    async (stage) => {
+      const runId = await createdRunId({
+        label: "interrupted Civitai trial", strategies: ["canonical_only"], profileIds: ["imgprfcivqwen21variantaa"],
+      });
+      const workflowId = "interrupted-trial-workflow";
+      const outputId = "private-trial-blob";
+      const png = await testPngBuffer(24, 32);
+      const reads = stubCivitaiEvaluationReads(workflowId, outputId, png);
+      const renderer = vi.fn<TrialCellRenderer>(async ({ cellId, versionId, checkpointCivitai }) => {
+        if (!checkpointCivitai) throw new Error("missing paid evaluation checkpoint");
+        expect(await checkpointCivitai({ phase: "starting" }, null)).toBe(true);
+        if (stage !== "starting") {
+          expect(await checkpointCivitai({ phase: "submitted", workflowId, versionId }, null)).toBe(true);
+        }
+        if (stage === "output") {
+          expect(await checkpointCivitai({ phase: "output", workflowId, outputId, versionId }, null)).toBe(true);
+        }
+        // Simulate a process lost after the durable write. The old process's
+        // eventual containment settle no longer owns the cell.
+        await db().update(imageIdentityPackTrialCells).set({
+          claimToken: "abandoned-worker", claimedAt: new Date(Date.now() - STALE_CLAIM_MS - 1000),
+        }).where(eq(imageIdentityPackTrialCells.id, cellId));
+        throw new Error("synthetic worker interruption");
+      });
+      setTrialRendererForTesting(renderer);
+      const budget = vi.fn(admitCharge);
+      const first = await executeIdentityPackTrialCells({ runId, ownerId, chargeBudget: budget });
+      expect(first).toMatchObject({ ok: true, executed: [{ status: "skipped" }] });
+      expect((await cellRows(runId))[0]?.status).toBe("running");
+
+      const retry = await executeIdentityPackTrialCells({ runId, ownerId, chargeBudget: budget });
+      const expected = stage === "starting" ? "failed" : "rendered";
+      expect(retry).toMatchObject({ ok: true, executed: [{ status: expected }] });
+      expect(renderer).toHaveBeenCalledTimes(1);
+      expect(budget.mock.calls).toEqual([[1]]);
+      expect(reads).toHaveBeenCalledTimes(stage === "starting" ? 0 : 2);
+      const [settled] = await cellRows(runId);
+      if (stage === "starting") {
+        expect(settled?.resultJson).toMatchObject({ failureCode: "civitai_recovery_unconfirmed" });
+        expect(settled?.outputImageId).toBeNull();
+      } else {
+        expect(settled?.resultJson).toMatchObject({ providerPredictionId: workflowId, failureCode: null });
+        expect(settled?.outputImageId).toBeTruthy();
+        expect(await outputImageRows(runId)).toHaveLength(1);
+      }
+      const view = await getIdentityPackTrialRunDetail(runId, ownerId);
+      expect(JSON.stringify(view)).not.toContain(outputId);
+    },
+  );
 
   it("discards the output of a settle that lost its claim, leaving no orphan behind", async () => {
     const subject = await seedTrialCharacter("Zombie Subject");

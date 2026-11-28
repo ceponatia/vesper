@@ -36,6 +36,9 @@ import {
   type TempDataRoot,
 } from "@/server/test-support";
 import { replicateClient } from "../ai";
+import { stubCivitaiEvaluationReads } from "../test-support/civitai-evaluation";
+import { LAB_CIVITAI_RECOVERY_STALE_MS } from "./evaluation-civitai-checkpoint";
+import { claimImageLabCivitaiRecovery, recoverImageLabCivitaiOutput } from "./image-lab-civitai-recovery";
 import {
   characterChats,
   characters,
@@ -365,6 +368,8 @@ beforeEach(() => {
 afterEach(async () => {
   setImageLabRendererForTesting(null);
   vi.mocked(replicateClient).mockReset();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   setImageLabPreprocessorForTesting(null);
   // Lane health is process-global and in memory by design, so a test that drove
   // the breaker must not leave a tripped lane shedding the next one's guard.
@@ -952,6 +957,55 @@ describe.skipIf(!ready)("image lab experiment runs", () => {
       // The one fact under test: no aspect reaches the transport.
       expect(request.aspect).toBeNull();
     }
+  });
+
+  it("recovers a stale Civitai Lab output for its owner without another render request", async () => {
+    const workflowId = "interrupted-lab-workflow";
+    const outputId = "private-lab-blob";
+    const png = await testPngBuffer(24, 32);
+    const reads = stubCivitaiEvaluationReads(workflowId, outputId, png);
+    const identityId = await seedReadyImage("avatar");
+    const controlId = await seedControlFixture("pose");
+    const { id } = await createProbe({
+      modelSlug: CIVITAI_QWEN_IMAGE_21_SLUG,
+      inputs: [
+        { position: 1, role: "identity", imageId: identityId },
+        { position: 2, role: "pose", imageId: controlId },
+      ],
+      controlImageId: controlId,
+      controlKind: "pose",
+    });
+    const render = vi.fn(async (request: ImageLabRenderRequest) => {
+      if (request.mode !== "direct" || !request.checkpointCivitai) throw new Error("missing Lab checkpoint");
+      const checkpoint = request.checkpointCivitai;
+      expect(await checkpoint({ phase: "starting" }, null)).toBe(true);
+      expect(await checkpoint({ phase: "submitted", workflowId, versionId: request.versionId }, null)).toBe(true);
+      expect(await checkpoint({ phase: "output", workflowId, outputId, versionId: request.versionId }, null)).toBe(true);
+      return { ok: false, predictionId: workflowId, error: "simulated interrupted download" };
+    });
+    setImageLabRendererForTesting(render);
+    await runImageLabExperiment(id, ownerId);
+    await db().update(imageLabExperiments).set({
+      status: "running", startedAt: new Date(Date.now() - LAB_CIVITAI_RECOVERY_STALE_MS - 1000), finishedAt: null,
+    }).where(eq(imageLabExperiments.id, id));
+
+    expect(await claimImageLabCivitaiRecovery(id, "another-owner")).toEqual({ ok: false, reason: "not_found" });
+    expect(await runImageLabExperiment(id, ownerId)).toMatchObject({ skipped: "running" });
+    const view = await getImageLabExperimentDetail(id, ownerId);
+    expect(view?.civitaiRecovery).toBe("available");
+    expect(JSON.stringify(view)).not.toContain(outputId);
+    const attempts = await Promise.all([
+      claimImageLabCivitaiRecovery(id, ownerId), claimImageLabCivitaiRecovery(id, ownerId),
+    ]);
+    const winner = attempts.find((result) => result.ok);
+    expect(attempts.filter((result) => result.ok)).toHaveLength(1);
+    if (!winner?.ok) throw new Error("recovery claim missing");
+    expect(await recoverImageLabCivitaiOutput(winner.claim)).toEqual({ recovered: true });
+    const recovered = await getImageLabExperimentDetail(id, ownerId);
+    expect(recovered).toMatchObject({ status: "succeeded", predictionId: workflowId, failureCode: null });
+    expect(recovered?.resultImageId).toBeTruthy();
+    expect(render).toHaveBeenCalledTimes(1);
+    expect(reads).toHaveBeenCalledTimes(2);
   });
 
   it("records an UNDISCLOSED executed version verbatim and still succeeds", async () => {

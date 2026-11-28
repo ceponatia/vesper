@@ -1,3 +1,4 @@
+import { labCivitaiRecoveryState, readEvaluationCivitaiCheckpoint } from "./evaluation-civitai-checkpoint";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -173,6 +174,7 @@ export function toWireExperiment(row: ImageLabExperimentRow, sink?: DiagnosticSi
     chatId: row.chatId,
     modelSlug: row.modelSlug,
     comparisonModelSlug: labComparisonSlug(row),
+    ...labRecoveryView(row),
     requestedVersionId: row.requestedVersionId,
     executedVersionId: row.executedVersionId,
     profileId: row.profileId,
@@ -196,6 +198,18 @@ export function toWireExperiment(row: ImageLabExperimentRow, sink?: DiagnosticSi
     createdAt: row.createdAt.toISOString(),
     startedAt: row.startedAt?.toISOString() ?? null,
     finishedAt: row.finishedAt?.toISOString() ?? null,
+  };
+}
+
+function labRecoveryView(row: ImageLabExperimentRow) {
+  const state = labCivitaiRecoveryState(row);
+  if (!state) return {};
+  const checkpoint = readEvaluationCivitaiCheckpoint(row.civitaiCheckpoint);
+  return {
+    civitaiRecovery: state,
+    civitaiRecoveryNotice: checkpoint?.recoveryNotice ?? (state === "unavailable"
+      ? "The original Civitai submission could not be verified. No replacement was submitted."
+      : undefined),
   };
 }
 

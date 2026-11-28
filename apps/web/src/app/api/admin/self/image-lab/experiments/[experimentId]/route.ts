@@ -1,10 +1,13 @@
 import type { NextRequest } from "next/server";
 import { imageLabRecordVerdictRequestSchema } from "@vesper/image-system/lab";
-import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
+import { jobCapRejection, jsonError, jsonOk, readBody, startJob, withOwnerAdmin } from "@/server/api";
 import {
+  claimImageLabCivitaiRecovery,
   deleteImageLabExperiment,
   getImageLabExperimentDetail,
   recordImageLabVerdict,
+  recoverImageLabCivitaiOutput,
+  releaseImageLabCivitaiRecovery,
 } from "@/server/images";
 
 type Params = { experimentId: string };
@@ -46,6 +49,35 @@ export const PATCH = withOwnerAdmin<Params>(async (user, req: NextRequest, ctx) 
   if (result === null) return jsonError("not_found", "experiment not found", 404);
   if (!result.ok) return jsonError(result.refusal.code, result.refusal.message, 400);
   return jsonOk({ experiment: result.experiment });
+});
+
+/** Queue a read-only recovery of the existing paid output, never a replacement render. */
+export const POST = withOwnerAdmin<Params>(async (user, req, ctx) => {
+  const { experimentId } = await ctx.params;
+  const result = await claimImageLabCivitaiRecovery(experimentId, user.id);
+  if (!result.ok) return result.reason === "not_found"
+    ? jsonError("not_found", "experiment not found", 404)
+    : jsonError("image_lab.recovery_unavailable", "This experiment has no original image available to recover right now.", 409);
+
+  const { claim } = result;
+  try {
+    const job = await startJob({
+      type: "lab_image",
+      ownerId: user.id,
+      payload: { experimentId, recovery: true },
+      run: async ({ reportProviderOutcome }) => {
+        // Recovery does not produce a new provider render-health observation.
+        reportProviderOutcome(null);
+        return recoverImageLabCivitaiOutput(claim);
+      },
+    });
+    if (job.ok) return jsonOk({ queued: true }, 202);
+    await releaseImageLabCivitaiRecovery(claim);
+    return jobCapRejection(job, user, req);
+  } catch (error) {
+    await releaseImageLabCivitaiRecovery(claim);
+    throw error;
+  }
 });
 
 /** Hard-delete the experiment and the hidden render it produced. Fixtures stay — they are shared bench equipment. */

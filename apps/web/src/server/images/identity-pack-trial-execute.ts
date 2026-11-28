@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, lt } from "drizzle-orm";
+import { and, asc, count, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { compareTrialCellKeys, MAX_TRIAL_PREDICTION_MS } from "@vesper/image-system/server";
 import {
   type ImageIdentityPackTrialCellSpec,
@@ -17,10 +17,12 @@ import { tryKeyedLock } from "../engine/keyed-lock";
 import { modelAvailabilityProblem } from "./image-model-catalog";
 import { loadImageModels } from "./models";
 import { loadImageModelProfiles } from "./model-profiles";
+import { QUEUED_CIVITAI_CHECKPOINT } from "./evaluation-civitai-checkpoint";
 import {
   type ExecuteCellContext,
   executeTrialCellContained,
   readRunnableTrialSpec,
+  recoverInterruptedTrialCell,
   refuseTrialCell,
   trialRenderer,
 } from "./identity-pack-trial-render";
@@ -178,7 +180,7 @@ async function runTrialExecutionPass<TReject>(
     EXECUTE_MAX_RENDERS_CAP,
   );
 
-  await recoverStaleTrialClaims(runId, sink);
+  const executed = await recoverStaleTrialClaims(runId, ownerId, sink);
 
   // Comparison-group-adjacent by construction: `cellKey` is
   // `character:profile:fixture:strategy:variant`, so plain ascending order runs
@@ -224,7 +226,6 @@ async function runTrialExecutionPass<TReject>(
   // post-charge re-checks in `executeOneTrialCell` still run, because a row can
   // vanish between these two moments, but a run left stale by a deleted profile
   // no longer burns a budget unit per cell per pass to rediscover it.
-  const executed: ExecutedTrialCell[] = [];
   const valid: ClaimedTrialCell[] = [];
   for (const cell of claimed) {
     const read = readRunnableTrialSpec(cell, context);
@@ -342,7 +343,10 @@ async function claimTrialCells(
 ): Promise<IdentityPackTrialCellRow[]> {
   return db()
     .update(imageIdentityPackTrialCells)
-    .set({ status: "running", claimToken, claimedAt: new Date() })
+    .set({
+      status: "running", claimToken, claimedAt: new Date(),
+      civitaiCheckpoint: sql`case when ${isCivitaiTrialCell} then ${JSON.stringify(QUEUED_CIVITAI_CHECKPOINT)}::jsonb else null end`,
+    })
     .where(
       and(
         eq(imageIdentityPackTrialCells.runId, runId),
@@ -435,47 +439,48 @@ async function beatTrialQueueClaims(
   return held;
 }
 
-/**
- * Return claims abandoned by a dead worker to the grid.
- *
- * The trade this makes is real and worth stating: a claim older than
- * {@link STALE_CLAIM_MS} MIGHT belong to a render that was paid for and whose
- * result was lost with the process that started it. Recovering it can therefore
- * pay a second time. The alternative is worse — a cell stuck `running` forever
- * wedges its run short of `review` and can never be graded or ruled on — so
- * recovery happens, on a clock long enough that no live render can be inside it,
- * and loudly enough that an operator sees it happened.
- *
- * `claimed_at` is a HEARTBEAT, not a queue timestamp: {@link beatTrialQueueClaims}
- * re-stamps it on the owning pass's WHOLE REMAINING QUEUE at every cell boundary,
- * so what this cutoff measures is "how long has the pass holding this cell been
- * silent", not "how long since that pass started". That distinction is what lets
- * the window be sized against one cell span (see {@link STALE_CLAIM_MS}) instead
- * of against a full 20-cell batch, and it is why a cell waiting its turn behind
- * nineteen others cannot age itself into recovery while the pass holding it is
- * perfectly alive.
- *
- * A `running` row with NO `claimed_at` is deliberately not recovered: it records
- * a claim nothing can date, and resetting an undateable claim on sight is
- * exactly the double-pay these columns exist to prevent.
- */
-async function recoverStaleTrialClaims(runId: string, sink: DiagnosticSink | undefined): Promise<void> {
+// Read the scope from the stored plan, not a mutable registry row. Old Civitai
+// claims with no checkpoint cannot prove they did not already pay.
+const isCivitaiTrialCell = sql`coalesce(${imageIdentityPackTrialCells.specJson}->>'modelSlug' like 'civitai/%', false)`;
+const queuedCivitaiTrialCell = sql`${imageIdentityPackTrialCells.civitaiCheckpoint}->'stage'->>'phase' = 'queued'`;
+
+/** Requeue only untouched Civitai work; transfer any uncertain claim for read-only reconciliation. */
+async function recoverStaleTrialClaims(
+  runId: string,
+  ownerId: string,
+  sink: DiagnosticSink | undefined,
+): Promise<ExecutedTrialCell[]> {
   const cutoff = new Date(Date.now() - STALE_CLAIM_MS);
-  const recovered = await db()
+  const stale = and(eq(imageIdentityPackTrialCells.runId, runId),
+    eq(imageIdentityPackTrialCells.status, "running"), lt(imageIdentityPackTrialCells.claimedAt, cutoff));
+  const requeued = await db()
     .update(imageIdentityPackTrialCells)
-    .set({ status: "planned", claimToken: null, claimedAt: null })
-    .where(
-      and(
-        eq(imageIdentityPackTrialCells.runId, runId),
-        eq(imageIdentityPackTrialCells.status, "running"),
-        lt(imageIdentityPackTrialCells.claimedAt, cutoff),
-      ),
-    )
+    .set({ status: "planned", claimToken: null, claimedAt: null, civitaiCheckpoint: null })
+    .where(and(stale, or(sql`not (${isCivitaiTrialCell})`, queuedCivitaiTrialCell)))
     .returning({ cellKey: imageIdentityPackTrialCells.cellKey });
-  if (recovered.length === 0) return;
-  sink?.push(
-    diag("warn", "images.identity_pack.trial.claim_recovered", "recovered execution claims left behind by a dead pass", {
-      context: { runId, cells: recovered.length, cellKeys: recovered.map((row) => row.cellKey).slice(0, 10) },
-    }),
-  );
+  if (requeued.length > 0) {
+    sink?.push(diag("warn", "images.identity_pack.trial.claim_recovered", "recovered execution claims left behind by a dead pass", {
+      context: { runId, cells: requeued.length, cellKeys: requeued.map((row) => row.cellKey).slice(0, 10) },
+    }));
+  }
+
+  // One provider recovery per pass keeps the work bounded. Recovery is free
+  // and doesn't consult the daily budget, and a still-running row stays eligible
+  // for a future Execute pass without any path back to paid submission.
+  const fenced = and(stale, isCivitaiTrialCell, sql`(${queuedCivitaiTrialCell}) is not true`);
+  const [candidate] = await db().select({ id: imageIdentityPackTrialCells.id })
+    .from(imageIdentityPackTrialCells).where(fenced).orderBy(asc(imageIdentityPackTrialCells.claimedAt)).limit(1);
+  if (!candidate) return [];
+  const claimToken = newId();
+  const [cell] = await db().update(imageIdentityPackTrialCells).set({ claimToken, claimedAt: new Date() })
+    .where(and(fenced, eq(imageIdentityPackTrialCells.id, candidate.id))).returning();
+  if (!cell) return [];
+  const status = await recoverInterruptedTrialCell(cell, { runId, ownerId, claimToken, sink });
+  if (status !== null) return [{ cellId: cell.id, cellKey: cell.cellKey, status }];
+
+  await db().update(imageIdentityPackTrialCells)
+    .set({ claimedAt: new Date(Date.now() - STALE_CLAIM_MS + 60_000) })
+    .where(and(eq(imageIdentityPackTrialCells.id, cell.id), eq(imageIdentityPackTrialCells.runId, runId),
+      eq(imageIdentityPackTrialCells.status, "running"), eq(imageIdentityPackTrialCells.claimToken, claimToken)));
+  return [];
 }

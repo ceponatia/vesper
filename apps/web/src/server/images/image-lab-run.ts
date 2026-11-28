@@ -48,14 +48,14 @@ export async function runImageLabExperiment(
     .update(imageLabExperiments)
     .set({ status: "running", startedAt: new Date() })
     .where(and(eq(imageLabExperiments.id, experimentId), eq(imageLabExperiments.ownerId, ownerId), eq(imageLabExperiments.status, "pending")))
-    .returning({ id: imageLabExperiments.id });
+    .returning();
   if (!claimed) return { experimentId, skipped: "not_claimed", providerOutcome: null };
 
   try {
-    return await runExperimentOfKind(row, sink);
+    return await runExperimentOfKind(claimed, sink);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    return await settleFailed(row, LAB_RUN_THREW, message, sink);
+    return await settleFailed(claimed, LAB_RUN_THREW, message, sink);
   }
 }
 

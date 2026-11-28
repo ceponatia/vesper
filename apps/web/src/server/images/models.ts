@@ -226,6 +226,10 @@ export interface RenderWithModelInput {
   recordWiroTask?: (token: string, taskId: string) => Promise<boolean>;
   privateWiroTaskId?: boolean;
   recordPaidOutput?: RegistryModelRequest["recordPaidOutput"];
+  checkpointCivitai?: (
+    checkpoint: Parameters<NonNullable<RegistryModelRequest["checkpointCivitai"]>>[0],
+    crop: { ratio: number; task?: ImageProfileTask } | null,
+  ) => Promise<boolean>;
   observeAttempts?: boolean;
 }
 
@@ -434,10 +438,16 @@ export async function renderWithModel(
       ),
     });
   }
+  const skipCrop = targetRatio === null || (!dimensions.needsCrop && dimensions.expectedAspect !== null);
+  const crop = skipCrop || targetRatio === null ? null : {
+    ratio: targetRatio, ...(input.task ? { task: input.task } : {}),
+  };
+  const checkpointCivitai = input.checkpointCivitai;
   const request: RegistryModelRequest = {
     prompt,
     ...(input.observeAttempts ? { observeAttempts: true } : {}),
     ...(input.recordPaidOutput ? { recordPaidOutput: input.recordPaidOutput } : {}),
+    ...(checkpointCivitai ? { checkpointCivitai: (checkpoint) => checkpointCivitai(checkpoint, crop) } : {}),
     ...(references ? { references } : {}),
     ...(controlReferences.length ? { controlReferences } : {}),
     aspect: typeof aspectValue === "string" ? aspectValue : null,
@@ -501,7 +511,6 @@ export async function renderWithModel(
   // say what shape is coming — a model with no usable shape used its own
   // default, which is unlikely to match. A NATIVE request is exempt from both:
   // it named no target, so there is nothing for the result to miss.
-  const skipCrop = targetRatio === null || (!dimensions.needsCrop && dimensions.expectedAspect !== null);
   if (skipCrop) {
     return { ok: true, ...provenance, shape: shape(null, null), ...(await outputDimensionsOf(result.image)), image: result.image };
   }

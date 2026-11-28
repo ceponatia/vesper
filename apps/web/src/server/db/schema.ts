@@ -2392,6 +2392,8 @@ export const imageIdentityPackTrialCells = pgTable(
     status: text("status", { enum: trialCellStatuses }).notNull().default("planned"),
     specJson: jsonb("spec_json").notNull(),
     resultJson: jsonb("result_json"),
+    /** Private Civitai claim and receipt; never projected into the evaluation result. */
+    civitaiCheckpoint: jsonb("civitai_checkpoint"),
     outputImageId: text("output_image_id").references(() => images.id, { onDelete: "set null" }),
     /** The claiming pass's token — null on every cell no pass has taken. */
     claimToken: text("claim_token"),
@@ -2620,6 +2622,8 @@ export const imageLabExperiments = pgTable(
     verdictNote: text("verdict_note"),
 
     predictionId: text("prediction_id"),
+    /** Private Civitai receipt and recovery claim; never projected into Lab responses. */
+    civitaiCheckpoint: jsonb("civitai_checkpoint"),
     createdAt: createdAt(),
     startedAt: timestamp("started_at", { withTimezone: true }),
     finishedAt: timestamp("finished_at", { withTimezone: true }),

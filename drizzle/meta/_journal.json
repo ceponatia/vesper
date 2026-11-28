@@ -1135,6 +1135,13 @@
       "when": 1795815495564,
       "tag": "0161_image_reference_view_defaults",
       "breakpoints": true
+    },
+    {
+      "idx": 162,
+      "version": "7",
+      "when": 1795838973590,
+      "tag": "0162_civitai_evaluation_checkpoints",
+      "breakpoints": true
     }
   ]
 }

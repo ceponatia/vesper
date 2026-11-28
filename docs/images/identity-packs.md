@@ -237,6 +237,11 @@ a route-supplied guard, so a refused or empty pass is never billed); each cell r
 version, pack revision, and compiled prompt and control fingerprints before rendering. The trial dispatches
 the checked payload on the [pinned image-system binding](providers/render-intents.md#the-workspace-split),
 with its ordered pack references and bounded prediction deadline. A stale fingerprint refuses before submission.
+**Execute** also reconciles a stale Civitai cell before starting any replacement for that cell.
+A recorded workflow is read and its original output is imported without using the render budget.
+If a provider read is temporarily unavailable, the cell remains eligible for reconciliation.
+If acceptance cannot be verified, the cell fails with that explanation rather than paying again.
+An untouched queued cell can still run normally.
 A returned image with a conflicting provider version or transport-trimmed inputs stays available for audit
 and its cell is ineligible for comparison. Outputs land as the hidden kind `identity_trial_output` — in `HIDDEN_IMAGE_KINDS` beside the face crop, owner-viewable for review, deleted with the run
 and swept with the character. Review is blinded pairwise (left/right from sha256 parity of run + pair id, persisted on

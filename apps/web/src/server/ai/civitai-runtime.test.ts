@@ -17,6 +17,7 @@ import {
   civitaiWorkflowPostTimeoutMs,
   parseCivitaiWorkflow,
   previewCivitaiKleinRequest,
+  recoverCivitaiEvaluationOutput,
   recoverCivitaiOutput,
   runCivitaiKleinImageModel,
   validateCivitaiKleinRequest,
@@ -2039,6 +2040,32 @@ describe("Civitai Klein v2 paid output recorded before its download (#687)", () 
     expect(events).toEqual(["record", `fetch ${blobUrl("output.jpg")}`]);
   });
 
+  it.each(["starting", "submitted", "output", null] as const)(
+    "requires each evaluation checkpoint before the next paid or download step (%s)",
+    async (rejected) => {
+      const events: string[] = [];
+      const eventsByStage: string[] = [];
+      stubWorkflow("succeeded", [{ id: "output.jpg", available: true }], events);
+      const result = await runCivitaiKleinImageModel(MODEL, {
+        ...request,
+        checkpointCivitai: async (stage) => {
+          eventsByStage.push(stage.phase);
+          if (stage.phase !== "starting") expect(stage.workflowId).toBe("submit-paid");
+          if (stage.phase === "output") expect(stage.outputId).toBe("output.jpg");
+          return stage.phase !== rejected;
+        },
+      });
+      expect(result.ok).toBe(rejected === null);
+      expect(eventsByStage).toEqual(
+        rejected === "starting" ? ["starting"] :
+          rejected === "submitted" ? ["starting", "submitted"] : ["starting", "submitted", "output"],
+      );
+      expect(vi.mocked(globalThis.fetch).mock.calls.filter(([url]) =>
+        String(url).includes("whatif=false"))).toHaveLength(rejected === "starting" ? 0 : 1);
+      expect(events).toHaveLength(rejected === null ? 1 : 0);
+    },
+  );
+
   it.each([true, false])("honors the durable receipt acknowledgement before downloading (%s)", async (acknowledged) => {
     const events: string[] = [];
     stubWorkflow("succeeded", [{ id: "output.jpg", available: true }], events);
@@ -2257,6 +2284,19 @@ describe("Civitai Klein v2 output recovery (recoverCivitaiOutput, #682)", () => 
     if (!result.ok) throw new Error("expected recovery to succeed");
     expect(result.image.toString()).toBe("image-bytes");
     expect(methods.every((method) => method === "GET")).toBe(true);
+  });
+
+  it("reconciles a known evaluation workflow read-only, even before the worker saw its output id", async () => {
+    const href = workflowReadUrl(WORKFLOW_ID);
+    const fetcher = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ ...succeededWorkflow([]), status: "processing" }))
+      .mockResolvedValueOnce(Response.json(succeededWorkflow([{ id: BLOB_ID, available: true }])))
+      .mockResolvedValueOnce(new Response("original"));
+    expect(await recoverCivitaiEvaluationOutput({ workflowId: WORKFLOW_ID })).toMatchObject({ ok: false, permanent: false });
+    expect(await recoverCivitaiEvaluationOutput({ workflowId: WORKFLOW_ID })).toEqual({ ok: true, image: Buffer.from("original") });
+    expect(fetcher.mock.calls.map(([url, init]) => [String(url), init?.method ?? "GET"])).toEqual([
+      [href, "GET"], [href, "GET"], [blobUrl(BLOB_ID), "GET"],
+    ]);
   });
 
   it("reports permanent for a workflow the provider answers 404 for", async () => {
