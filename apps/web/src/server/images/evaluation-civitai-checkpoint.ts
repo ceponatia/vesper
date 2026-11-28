@@ -95,14 +95,11 @@ export function labCivitaiRecoveryState(row: {
   civitaiCheckpoint: unknown;
 }): "available" | "recovering" | "unavailable" | null {
   const checkpoint = readEvaluationCivitaiCheckpoint(row.civitaiCheckpoint);
-  if (row.resultImageId || !checkpoint || checkpoint.detail?.kind !== "lab" ||
-      !hasOriginalCivitaiWorkflow(checkpoint.stage)) return null;
+  if (row.resultImageId || !checkpoint || checkpoint.detail?.kind !== "lab") return null;
   if (checkpoint.unavailable) return "unavailable";
   const cutoff = Date.now() - LAB_CIVITAI_RECOVERY_STALE_MS;
   if (checkpoint.recovery && checkpoint.recovery.at > cutoff) return "recovering";
-  if (row.status === "failed" ||
-      (row.status === "running" && (checkpoint.recoveryTaken || (row.startedAt && row.startedAt.getTime() <= cutoff)))) {
-    return "available";
-  }
-  return null;
+  const stale = row.status === "running" && row.startedAt !== null && row.startedAt.getTime() <= cutoff;
+  if (row.status !== "failed" && !stale && !(row.status === "running" && checkpoint.recoveryTaken)) return null;
+  return hasOriginalCivitaiWorkflow(checkpoint.stage) ? "available" : "unavailable";
 }

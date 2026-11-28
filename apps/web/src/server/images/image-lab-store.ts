@@ -204,7 +204,13 @@ export function toWireExperiment(row: ImageLabExperimentRow, sink?: DiagnosticSi
 function labRecoveryView(row: ImageLabExperimentRow) {
   const state = labCivitaiRecoveryState(row);
   if (!state) return {};
-  return { civitaiRecovery: state, civitaiRecoveryNotice: readEvaluationCivitaiCheckpoint(row.civitaiCheckpoint)?.recoveryNotice };
+  const checkpoint = readEvaluationCivitaiCheckpoint(row.civitaiCheckpoint);
+  return {
+    civitaiRecovery: state,
+    civitaiRecoveryNotice: checkpoint?.recoveryNotice ?? (state === "unavailable"
+      ? "The original Civitai submission could not be verified. No replacement was submitted."
+      : undefined),
+  };
 }
 
 /**

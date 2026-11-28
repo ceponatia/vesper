@@ -45,7 +45,7 @@ export async function releaseImageLabCivitaiRecovery(claim: RecoveryClaim, notic
 export async function recoverImageLabCivitaiOutput(claim: RecoveryClaim) {
   const row = await ownedExperiment(claim.experimentId, claim.ownerId);
   const receipt = readEvaluationCivitaiCheckpoint(row?.civitaiCheckpoint);
-  if (!row || !receipt || receipt.recovery?.claim !== claim.token ||
+  if (!row || row.resultImageId || !receipt || receipt.recovery?.claim !== claim.token ||
       receipt.detail?.kind !== "lab" || !hasOriginalCivitaiWorkflow(receipt.stage)) {
     return { recovered: false };
   }

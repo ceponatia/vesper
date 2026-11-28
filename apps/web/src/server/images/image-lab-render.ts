@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   IMAGE_TARGET_ASPECT,
   imageModelProvider,
@@ -479,7 +479,8 @@ function labSettleScope(row: ImageLabExperimentRow, recoveryClaim?: string) {
   return and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId),
     recoveryClaim === undefined
       ? and(eq(imageLabExperiments.status, "running"), sql`${imageLabExperiments.civitaiCheckpoint}->>'recoveryTaken' is distinct from 'true'`)
-      : sql`${imageLabExperiments.civitaiCheckpoint}->'recovery'->>'claim' = ${recoveryClaim}`);
+      : and(eq(imageLabExperiments.status, row.status), isNull(imageLabExperiments.resultImageId),
+        sql`${imageLabExperiments.civitaiCheckpoint}->'recovery'->>'claim' = ${recoveryClaim}`));
 }
 
 /** All Lab render lanes attach their original plan to the receipt before any download. */
