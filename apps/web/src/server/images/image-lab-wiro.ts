@@ -95,7 +95,7 @@ export async function clearUnsentLabWiroSubmission(row: LabWiroExperiment): Prom
 
 export const LAB_WIRO_STALE_MS = 10 * 60_000;
 
-export function labWiroRecoveryState(row: LabWiroExperiment) {
+export function labWiroRecoveryState(row: LabWiroExperiment): "available" | "recovering" | "unavailable" | null {
   if (!labComparisonSlug(row) || row.resultImageId || (row.status !== "running" && row.status !== "failed")) return null;
   const meta = imageMeta(row.meta);
   if (typeof meta.wiroTask !== "string" || typeof meta.wiroTaskId !== "string") {

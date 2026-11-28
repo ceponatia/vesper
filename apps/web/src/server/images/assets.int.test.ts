@@ -625,6 +625,8 @@ describe.skipIf(!ready)("demo-mode pipelines (AI_FAKE=1)", () => {
     expect(afterFirst?.imageId).toBe(firstId);
 
     const otherOwner = await sweepOwner("item-render-other");
+    const unrelated = await createImageAsset({ ownerId: otherOwner, kind: "entity", entityKind: "item", entityId: item.id });
+    await saveImageBuffer(unrelated.id, await testPngBuffer(64, 64));
     const callsBeforeRefusal = vi.mocked(replicateClient).mock.calls.length;
     vi.mocked(isDemoMode).mockReturnValueOnce(false);
     const foreignId = await generateEntityImage({ ...input, userId: otherOwner });
@@ -636,6 +638,7 @@ describe.skipIf(!ready)("demo-mode pipelines (AI_FAKE=1)", () => {
     expect(secondId).not.toBe(firstId);
     const [afterSecond] = await db().select().from(items).where(eq(items.id, item.id)).limit(1);
     expect(afterSecond?.imageId).toBe(secondId);
+    expect(await imageRow(unrelated.id)).toMatchObject({ ownerId: otherOwner, status: "ready" });
     const remaining = await db()
       .select({ id: images.id })
       .from(images)

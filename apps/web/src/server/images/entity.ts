@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db, imageProviderTasks, images, items, locations } from "../db";
 import { log } from "@/server/log";
 import { isDemoMode, qualifiedImageModelIdentity } from "../ai";
@@ -238,8 +238,8 @@ async function reclaimOldImages(kind: EntityImageKind, id: string, ownerId: stri
         AND ${table.ownerId} = ${ownerId} AND ${table.imageId} = ${images.id})`,
       sql`NOT EXISTS (SELECT 1 FROM ${imageProviderTasks} WHERE ${imageProviderTasks.imageId} = ${images.id}
         AND ${imageProviderTasks.importedImageId} IS NULL)`,
-      sql`(${images.meta} -> ${WIRO_SUBMISSION_STARTED}::text) IS DISTINCT FROM 'true'::jsonb
-        OR ${images.status} = 'ready'`),
+      or(sql`(${images.meta} -> ${WIRO_SUBMISSION_STARTED}::text) IS DISTINCT FROM 'true'::jsonb`,
+        eq(images.status, "ready"))),
   );
 }
 

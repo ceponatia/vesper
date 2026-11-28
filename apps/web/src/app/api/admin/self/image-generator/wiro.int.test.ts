@@ -181,7 +181,6 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good",
         eq(imageGeneratorRuns.ownerId, ownerId),
         eq(imageGeneratorRuns.status, "running"),
       )).limit(1);
-      submittedRunId = running?.id;
       if (lane === "lab") {
         const [lab] = await db().select().from(imageLabExperiments).where(and(
           eq(imageLabExperiments.ownerId, ownerId), eq(imageLabExperiments.status, "running"),
@@ -191,6 +190,7 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good",
           receiptBeforePoll.push(imageMeta(lab.meta).wiroTask === TOKEN && imageMeta(lab.meta).wiroTaskId === TASK_ID);
         }
       } else {
+        submittedRunId = running?.id;
         receiptBeforePoll.push(imageMeta(imageMeta(running?.meta).wiroTasks)["1"] === TOKEN);
       }
       const image = { url: OUTPUT_URL, contenttype: "image/png" };
@@ -391,8 +391,8 @@ describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
     const provider = fakeWiro(await testPngBuffer(dimensions.width, dimensions.height));
     const ordinary = await expectJson<{ models: ImageCatalogModel[] }>(await catalog(apiRequest(CATALOG), routeCtx()), 200);
     expect(ordinary.models.filter(({ slug }) => slug.startsWith("wiro/")).map(({ slug, description, workflows }) => ({
-      slug, description, workflows: Object.keys(workflows),
-    }))).toEqual(wiroCatalog.map(({ slug, description }) => ({ slug, description, workflows: Object.keys(catalogWorkflows) })));
+      slug, description, workflows: Object.keys(workflows).sort(),
+    }))).toEqual(wiroCatalog.map(({ slug, description }) => ({ slug, description, workflows: Object.keys(catalogWorkflows).sort() })));
     const bench = await expectJson<{ models: ImageModel[]; layerizeAvailable: boolean }>(
       await catalog(apiRequest(CATALOG, { query: { surface: "imageGenerator" } }), routeCtx()), 200,
     );

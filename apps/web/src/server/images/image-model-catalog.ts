@@ -52,7 +52,7 @@ function wiroTaskProblem(model: ImageModel & { enabled?: boolean; unavailable?: 
   return null;
 }
 
-function wiroUnsupportedTaskProblem(task: ImageProfileTask): string {
+function wiroUnsupportedTaskProblem(task: Exclude<ImageProfileTask, WiroProfileTask>): string {
   switch (task) {
     case "chat_look":
       return "Needs a retry guard and original-task recovery for the same chat look";
@@ -62,8 +62,6 @@ function wiroUnsupportedTaskProblem(task: ImageProfileTask): string {
     case "example_transform":
     case "image_set":
       return "No authored Vesper workflow uses this task";
-    default:
-      return "This workflow has no Wiro task tracking";
   }
 }
 
