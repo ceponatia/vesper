@@ -151,9 +151,10 @@ it("places Defaults after LoRA Library and shows the shared and per-slot setting
 });
 
 
-it("offers a separate Scene profile without changing the Wiro variant", async () => {
+it("saves a separate Scene profile for a slash-containing Wiro model ID without changing the variant", async () => {
   const wiro = imageCatalogModelSchema.parse({
-    id: "wiro-scene", slug: "wiro/bytedance/seedream-5-5-advanced", label: "Seedream Scene Fixture",
+    id: "wiro/bytedance/seedream-5-5-uncensored-advanced",
+    slug: "wiro/bytedance/seedream-5-5-uncensored-advanced", label: "Seedream Scene Fixture",
     description: "Seedream Scene Fixture", canGenerate: true, canEdit: true,
     availableWiroProfileTasks: ["variant", "scene"],
   });
@@ -161,8 +162,20 @@ it("offers a separate Scene profile without changing the Wiro variant", async ()
     id: "my-variant", imageModelId: wiro.id, key: "variant-standard", label: "Original Variant",
     task: "variant", operation: "edit", promptStrategy: "instruction_edit",
   });
-  mocks.list.mockResolvedValue({ ok: true, data: { models: [wiro], profiles: [variant] } });
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ loras: [] })));
+  const scene = imageModelProfileSchema.parse({
+    id: "new-scene", imageModelId: wiro.id, key: "scene-standard", label: "Seedream Scene Profile",
+    task: "scene", operation: "edit", promptStrategy: "instruction_edit",
+  });
+  mocks.list
+    .mockResolvedValueOnce({ ok: true, data: { models: [wiro], profiles: [variant] } })
+    .mockResolvedValue({ ok: true, data: { models: [wiro], profiles: [variant, scene] } });
+  const savePath = "/api/admin/self/image-models/wiro%2Fbytedance%2Fseedream-5-5-uncensored-advanced/profiles";
+  const fetchApi = vi.fn(async (url: string, init: RequestInit) => {
+    if (init.method !== "POST") return Response.json({ loras: [] });
+    if (url !== savePath) return new Response(null, { status: 404 });
+    return Response.json({ profile: scene }, { status: 201 });
+  });
+  vi.stubGlobal("fetch", fetchApi);
   render(<ImageModelsPage />);
   const row = await screen.findByRole("button", { name: /Seedream Scene Fixture/ });
   fireEvent.click(row);
@@ -170,5 +183,8 @@ it("offers a separate Scene profile without changing the Wiro variant", async ()
   const formTask = within(screen.getByRole("dialog")).getByRole("combobox", { name: "Task" });
   expect(within(formTask).getAllByRole("option").map((option) => option.getAttribute("value"))).toEqual(["scene"]);
   expect((screen.getByRole("textbox", { name: "Key" }) as HTMLInputElement).value).toBe("scene-standard");
+  fireEvent.click(screen.getByRole("button", { name: "Add profile" }));
+  expect(await screen.findByText("Seedream Scene Profile")).toBeTruthy();
   expect(screen.getByText("Original Variant")).toBeTruthy();
+  expect(fetchApi).toHaveBeenCalledWith(savePath, expect.objectContaining({ method: "POST" }));
 });
