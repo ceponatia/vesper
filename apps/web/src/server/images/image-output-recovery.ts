@@ -41,7 +41,7 @@ import { absoluteImagePath } from "./paths";
 import { linkWiroEntityImage } from "./entity-image-link";
 import { publishChatPlace } from "./chat-place-publication";
 import { currentChatLook } from "../engine/chat-reference-look-authority";
-import { CHAT_REFERENCE_KEY, isChatReference, markChatReferencePublished } from "./chat-reference-tracking";
+import { CHAT_REFERENCE_KEY, isChatReference, markChatReferencePublished, markChatReferenceStale } from "./chat-reference-tracking";
 
 /**
  * **RECOVERING A PAID OUTPUT IN PLACE** — a failed portrait variant, avatar or
@@ -520,11 +520,17 @@ async function installRecovered(
     };
     if (kind === "entity" && !(await linkWiroEntityImage(tx, admission.row, true))) return { status: "lost" };
     if (kind === "chat_place") {
-      if (!(await publishChatPlace(tx, admission.row))) return { status: "lost" };
+      if (!(await publishChatPlace(tx, admission.row))) {
+        await markChatReferenceStale(tx, admission.row);
+        return { status: "lost" };
+      }
       await markChatReferencePublished(tx, admission.row);
     }
     if (kind === "chat_look") {
-      if (!(await currentChatLook(tx, admission.row))) return { status: "lost" };
+      if (!(await currentChatLook(tx, admission.row))) {
+        await markChatReferenceStale(tx, admission.row);
+        return { status: "lost" };
+      }
       await markChatReferencePublished(tx, admission.row);
     }
     await promoteStagedWebp(staged);

@@ -9,6 +9,7 @@ import { PAID_OUTPUT_UNAVAILABLE_KEY, paidOutputOffer } from "./paid-output";
 export const CHAT_REFERENCE_KEY = "chatReferenceRequestKey";
 export const CHAT_REFERENCE_PUBLISHED = "chatReferencePublished";
 export const CHAT_REFERENCE_NOT_SENT = "chatReferenceNotSent";
+const CHAT_REFERENCE_UNPUBLISHED_STALE = "chatReferenceUnpublishedStale";
 
 export function isChatReference(kind: ImageRow["kind"]): kind is "chat_look" | "chat_place" {
   return kind === "chat_look" || kind === "chat_place";
@@ -21,9 +22,14 @@ export function chatReferenceKey(parts: readonly string[]): string {
 
 /** The same transaction that publishes a tracked row grants provider cleanup authority. */
 export async function markChatReferencePublished(tx: ImageRowTransaction, asset: ImageRow): Promise<void> {
-  await tx.update(images).set({ meta: mergeMetaSql({ [CHAT_REFERENCE_PUBLISHED]: true }) })
+  await tx.update(images).set({ meta: mergeMetaSql({ [CHAT_REFERENCE_PUBLISHED]: true }, [CHAT_REFERENCE_UNPUBLISHED_STALE]) })
     .where(and(eq(images.id, asset.id), eq(images.ownerId, asset.ownerId)));
   await linkImportedProviderTask(tx, asset.id, asset.ownerId, asset.id);
+}
+
+export async function markChatReferenceStale(tx: ImageRowTransaction, asset: ImageRow): Promise<void> {
+  await tx.update(images).set({ meta: mergeMetaSql({ [CHAT_REFERENCE_UNPUBLISHED_STALE]: true }) })
+    .where(and(eq(images.id, asset.id), eq(images.ownerId, asset.ownerId)));
 }
 
 export async function publishReadyChatReference(
@@ -38,7 +44,10 @@ export async function publishReadyChatReference(
       )).limit(1).for("update");
       if (!asset || asset.bytes !== original.bytes) return false;
       if (imageMeta(asset.meta)[CHAT_REFERENCE_PUBLISHED] === true) return true;
-      if (!(await publish(tx, asset))) return false;
+      if (!(await publish(tx, asset))) {
+        await markChatReferenceStale(tx, asset);
+        return false;
+      }
       await markChatReferencePublished(tx, asset);
       return true;
     });
@@ -57,6 +66,8 @@ export function unretirableChatReference() {
     sql`${images.meta}->>${CHAT_REFERENCE_KEY}::text IS NOT NULL`,
     sql`(${images.meta}->>${WIRO_SUBMISSION_STARTED}::text = 'true') IS TRUE`,
     sql`${images.meta}->>${CHAT_REFERENCE_NOT_SENT}::text IS DISTINCT FROM 'true'`,
+    or(sql`${images.meta}->>${CHAT_REFERENCE_PUBLISHED}::text IS DISTINCT FROM 'true'`,
+      sql`${images.meta}->>${WIRO_OUTPUT_OFFER_KEY}::text = 'true'`),
     sql`${images.meta}->>${PAID_OUTPUT_UNAVAILABLE_KEY}::text IS NULL`);
 }
 
@@ -66,6 +77,7 @@ export async function lookCharactersWithRetryableReference(ownerId: string, chat
   const found = await db().selectDistinct({ id: images.entityId }).from(images).where(and(
     eq(images.ownerId, ownerId), eq(images.chatId, chatId), eq(images.kind, "chat_look"),
     inArray(images.entityId, characterIds), sql`${images.meta}->>${CHAT_REFERENCE_KEY}::text IS NOT NULL`,
+    sql`${images.meta}->>${CHAT_REFERENCE_UNPUBLISHED_STALE}::text IS DISTINCT FROM 'true'`,
     or(and(eq(images.status, "ready"), sql`${images.meta}->>${CHAT_REFERENCE_PUBLISHED}::text IS DISTINCT FROM 'true'`),
       and(eq(images.status, "failed"), sql`${images.meta}->>${WIRO_OUTPUT_OFFER_KEY}::text = 'true'`,
         sql`${images.meta}->>${PAID_OUTPUT_UNAVAILABLE_KEY}::text IS NULL`)),
@@ -99,7 +111,8 @@ export async function reserveChatReference(
       const meta = imageMeta(prior.meta);
       const offer = paidOutputOffer(prior);
       if (prior.status === "pending" || prior.status === "ready" || (offer.state === "on_offer" && offer.output.provider === "wiro") ||
-          (meta[WIRO_SUBMISSION_STARTED] === true && meta[CHAT_REFERENCE_NOT_SENT] !== true && offer.state !== "withdrawn")) {
+          (meta[WIRO_SUBMISSION_STARTED] === true && meta[CHAT_REFERENCE_NOT_SENT] !== true &&
+            meta[CHAT_REFERENCE_PUBLISHED] !== true && offer.state !== "withdrawn")) {
         return { kind: "prior", asset: prior };
       }
     }

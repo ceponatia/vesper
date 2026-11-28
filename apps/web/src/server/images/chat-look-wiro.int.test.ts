@@ -204,8 +204,14 @@ describe.runIf(ready)("Wiro looks through the background job", () => {
       expect((await published(alice.id))?.id).toBe(latestPortraitLook.id);
       const staleKey = imageMeta(staleLook.meta).lookKey;
       expect(typeof staleKey).toBe("string");
-      expect((await latestChatLook(chat.id, alice.id, String(staleKey), { acceptedPortraitId: currentPortrait }))?.imageId)
+      expect((await latestChatLook(chat.id, alice.id, String(staleKey), { ownerId, acceptedPortraitId: currentPortrait }))?.imageId)
         .toBe(latestPortraitLook.id);
+      const [authored] = await db().select({ profile: characters.profile }).from(characters).where(eq(characters.id, alice.id));
+      if (!authored) throw new Error("Missing authored character profile");
+      await db().update(characters).set({ profile: { attributes: [{ id: "hair.color", value: "auburn", source: "base" }] } })
+        .where(eq(characters.id, alice.id));
+      expect(await latestChatLook(chat.id, alice.id, String(staleKey), { ownerId, acceptedPortraitId: currentPortrait })).toBeNull();
+      await db().update(characters).set({ profile: authored.profile }).where(eq(characters.id, alice.id));
 
       await setOutfit("a blue canvas coat");
       await render(alice.id);

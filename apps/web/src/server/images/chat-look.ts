@@ -23,7 +23,7 @@ import {
 } from "@/server/visual-state";
 import { hasImageProviderForModel, isDemoMode, qualifiedImageModelIdentity } from "../ai";
 import { db, imageProviderTasks, images } from "../db";
-import { currentChatLook, type ChatLookAuthority } from "../engine/chat-reference-look-authority";
+import { currentChatLook, readChatLookAuthority, type ChatLookAuthority } from "../engine/chat-reference-look-authority";
 import { IMAGE_TARGET_ASPECT } from "@vesper/image-system/catalog";
 import type { IdentityReferenceProvenance } from "@vesper/image-system/identity";
 import type { ImageRenderReference, ResolvedImageProfile } from "@vesper/image-system";
@@ -159,7 +159,7 @@ export async function latestChatLook(
   chatId: string,
   characterId: string,
   lookKey: string,
-  expected?: { acceptedPortraitId?: string | null; requestKey?: string },
+  expected?: { ownerId?: string; acceptedPortraitId?: string | null; requestKey?: string },
 ): Promise<{ imageId: string; buffer: Buffer; appearanceRevision: string | null } | null> {
   const [row] = await db()
     .select()
@@ -182,6 +182,13 @@ export async function latestChatLook(
     (expected.acceptedPortraitId !== undefined && meta.lookAcceptedPortraitId !== expected.acceptedPortraitId) ||
     (expected.requestKey !== undefined && meta[CHAT_REFERENCE_KEY] !== expected.requestKey)
   )) return null;
+  // A scene can start after authored appearance or an item definition changed
+  // without changing the legacy key. Treat a tracked stale anchor as absent.
+  if (typeof meta[CHAT_REFERENCE_KEY] === "string" && expected?.ownerId !== undefined) {
+    if (row.ownerId !== expected.ownerId) return null;
+    const authority = await readChatLookAuthority({ chatId, characterId, ownerId: expected.ownerId }).catch(() => null);
+    if (!authority || imageMeta(meta.lookAuthority).fingerprint !== authority.authority.fingerprint) return null;
+  }
   const buffer = await readImageBytes(row);
   // The appearance this anchor DEPICTS, stamped when the mint compiled it
   // (issue #551). It rides beside the bytes because the scene lane is where the

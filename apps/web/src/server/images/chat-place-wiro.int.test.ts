@@ -180,6 +180,10 @@ describe.runIf(ready)("Wiro places through the background job", () => {
       });
       releaseGate();
       await Promise.all(inflight);
+      // A competing publication may take the row lock first. The same job
+      // can finish linking the already-saved bytes without submitting again.
+      await render("Study");
+      expect(submits.get("Study")).toBe(1);
       expect((await readMemory()).current).toBe("Garden");
       expect((await findPlace("Study"))?.imageId).toBe((await assetForPlace("Study"))?.id);
       expect(cleaned.has("Study")).toBe(true);

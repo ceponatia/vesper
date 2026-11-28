@@ -234,10 +234,7 @@ describe("activeChatLookProgram — a function of the look key's inputs alone", 
     if (cut === null) throw new Error("the probe cut did not assemble");
     const program = activeChatLookProgram(
       {
-        chatId: "chat1",
-        userId: "user1",
         characterId: LANE_PROBE_SUBJECT_ID,
-        lookKey: "key1",
         outfit: "a linen sundress",
         outfitExposed: false,
         visual,
