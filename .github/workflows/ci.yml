@@ -320,6 +320,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build production image
         run: docker build --pull=false -t vesper-ci:${{ github.sha }} .
+      - name: Measure final image
+        run: bash docker/web/measure-image.sh vesper-ci:${{ github.sha }}
 
   verify:
     name: verify
