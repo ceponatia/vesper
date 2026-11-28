@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db, imageProviderTasks, images, items, locations } from "../db";
 import { log } from "@/server/log";
 import { isDemoMode, qualifiedImageModelIdentity } from "../ai";
@@ -9,8 +9,8 @@ import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { purgeImagesWhere } from "./asset-deletion";
 import { ImageProduceError, runImagePipeline } from "./assets";
 import { kickImageSweep } from "./asset-maintenance";
-import { createImageAsset, imageMeta, type CreateImageAssetOptions, type ImageRow } from "./asset-storage";
-import { ENTITY_IMAGE_PREVIOUS, ENTITY_WIRO_NOT_SENT, linkWiroEntityImage } from "./entity-image-link";
+import type { CreateImageAssetOptions } from "./asset-storage";
+import { ENTITY_WIRO_NOT_SENT, linkWiroEntityImage, reserveEntityImage } from "./entity-image-link";
 import { recoverImageOutput } from "./image-output-recovery";
 import { cleanupImageProviderTasks, WIRO_SUBMISSION_STARTED } from "./image-provider-tasks";
 import { paidOutputOffer } from "./paid-output";
@@ -102,7 +102,8 @@ export async function generateEntityImage(input: GenerateEntityImageInput): Prom
   }
 
   const { imageId } = await runImagePipeline({
-    asset: admission.kind === "reserved" ? admission.asset : request,
+    asset: request,
+    ...(admission.kind === "reserved" ? { reservedAsset: admission.asset } : {}),
     // A missing entity still leaves a failed row behind — no event, no diagnostic.
     // A prompt-program refusal is louder: the row carries the reason, because a
     // lane pointed at an endpoint with no registered dialect is a configuration
@@ -189,37 +190,6 @@ export async function generateEntityImage(input: GenerateEntityImageInput): Prom
     sink: input.sink,
   });
   return imageId;
-}
-
-type EntityReservation =
-  | { kind: "missing" }
-  | { kind: "reserved"; asset: ImageRow }
-  | { kind: "prior"; asset: ImageRow; currentPointer: string | null };
-
-/** Serialize only the short admission, not provider I/O. Preserve prior paid work even if the default changed. */
-async function reserveEntityImage(input: GenerateEntityImageInput, request: CreateImageAssetOptions, wiro: boolean): Promise<EntityReservation> {
-  const table = input.entityKind === "item" ? items : locations;
-  return db().transaction(async (tx): Promise<EntityReservation> => {
-    const [entity] = await tx.select({ imageId: table.imageId }).from(table)
-      .where(and(eq(table.id, input.entityId), eq(table.ownerId, input.userId))).limit(1).for("update");
-    if (!entity) return { kind: "missing" };
-    const [prior] = await tx.select().from(images).where(and(
-      eq(images.ownerId, input.userId), eq(images.kind, "entity"),
-      eq(images.entityKind, input.entityKind), eq(images.entityId, input.entityId),
-      or(eq(images.status, "pending"), sql`(${images.meta} -> ${ENTITY_IMAGE_PREVIOUS}::text) IS NOT NULL`),
-    )).orderBy(desc(images.createdAt), desc(images.id)).limit(1);
-    const meta = imageMeta(prior?.meta);
-    if (prior && ((prior.status === "pending" && (wiro || ENTITY_IMAGE_PREVIOUS in meta)) ||
-      (prior.status === "ready" && prior.id !== entity.imageId && meta[ENTITY_IMAGE_PREVIOUS] === entity.imageId) ||
-      (prior.status === "failed" && meta[WIRO_SUBMISSION_STARTED] === true &&
-        meta[ENTITY_WIRO_NOT_SENT] !== true && paidOutputOffer(prior).state !== "withdrawn"))) {
-      return { kind: "prior", asset: prior, currentPointer: entity.imageId };
-    }
-    const asset = await createImageAsset(wiro
-      ? { ...request, meta: { ...request.meta, [ENTITY_IMAGE_PREVIOUS]: entity.imageId } }
-      : request, tx);
-    return { kind: "reserved", asset };
-  });
 }
 
 /**

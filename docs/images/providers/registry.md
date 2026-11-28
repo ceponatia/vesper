@@ -105,7 +105,7 @@ up after the file is saved, readable, and linked to the library entry.
 | --- | --- |
 | Chat character look | A future implementation needs a durable guard against a second submission for the same look and recovery of the first task. |
 | Chat place images | A future implementation needs original-task recovery and proof that the recovered image was linked to the chat's current place. |
-| Lab portrait and scene baselines | They follow saved production selections. Lab needs a recovery/discard path for the original provider task via an authorized experiment action before those choices can run Wiro. |
+| Lab portrait and scene baselines | They follow saved production selections, not the explicit comparison. These paths need their own original-input capture and recovery/discard coverage before they can offer Wiro. |
 | Lab finishing, pinned trials, and version controls | They require the existing immutable provider revision or a Replicate candidate revision. Wiro does not enter those workflows. |
 | Face Repair | A general reference edit is not an approved face-repair method. The lane also requires two input references. |
 | Text Repair, Example Transform, and Image Set | No authored Vesper lane uses these task labels. They are not choices in the Wiro Add Profile form. |
@@ -113,8 +113,9 @@ up after the file is saved, readable, and linked to the library entry.
 
 If a Wiro task has been submitted and its result is uncertain, Vesper must not
 charge for a second render as an automatic fallback. Recovery, where the
-workflow offers it, imports the original result. Lab comparisons retain held
-receipts rather than assuming an interrupted request never landed.
+workflow offers it, imports the original result. Lab comparisons offer **Recover output** when the original receipt can be
+retried; **Delete** can discard a confirmed terminal task. An unacknowledged
+submission stays held rather than assuming the request never landed.
 
 ## Model picker labels
 

@@ -115,7 +115,7 @@ export async function runBaseline(
   const result = await renderAndStoreLabImage(row, {
     mode: "intent",
     prepared,
-    ...(comparison ? { recordWiroTask: (token, taskId) => recordLabWiroTask(row, token, taskId) } : {}),
+    ...(comparison ? { recordWiroTask: (token, taskId) => recordLabWiroTask(row, token, taskId, { sourceImageId: subject.references[0]?.sourceImageId, outcome: planOutcome(prepared.plan) }) } : {}),
   }, {
     finalPrompt,
     sourceImageId: subject.references[0]?.sourceImageId,

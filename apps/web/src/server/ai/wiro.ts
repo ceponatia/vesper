@@ -175,7 +175,7 @@ export async function runWiroImageModel(
   const { prompt, controlInput } = request;
   const references = request.references ?? [];
   if (references.length > model.maxReferences || (request.controlReferences?.length ?? 0) > 0) {
-    return { ok: false, error: "Wiro cannot accept these reference inputs" };
+    return { ok: false, error: "Wiro cannot accept these reference inputs", submission: "not_sent" };
   }
 
   const fields = previewWiroInput({ model, prompt, referenceCount: 0, ...(controlInput ? { controlInput } : {}) });
@@ -183,7 +183,7 @@ export async function runWiroImageModel(
     ? { ...fields, inputImage: references.map(() => "<reference>") }
     : fields;
   const problem = wiroInputProblem(model, validationFields);
-  if (problem) return { ok: false, error: problem };
+  if (problem) return { ok: false, error: problem, submission: "not_sent" };
   let body: Record<string, unknown> | FormData = fields;
   if (references.length > 0) {
     const form = new FormData();

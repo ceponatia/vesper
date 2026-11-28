@@ -209,8 +209,11 @@ export function ImageLabExperimentDetail({
   const [enlarged, setEnlarged] = useState<string | null>(null);
 
   const experiment: AppImageLabExperiment | null = detail.data?.experiment ?? null;
+  const recovery = experiment?.civitaiRecovery ?? experiment?.wiroRecovery;
+  const recoveryNotice = experiment?.civitaiRecoveryNotice ?? experiment?.wiroRecoveryNotice;
+  const recoveryProvider = experiment?.wiroRecovery ? "Wiro" : "Civitai";
   const live = experiment !== null && (experiment.status === "pending" || experiment.status === "running");
-  usePollWhile(live || experiment?.civitaiRecovery === "recovering", () => detail.reload({ silent: true }), POLL_MS);
+  usePollWhile(live || recovery === "recovering", () => detail.reload({ silent: true }), POLL_MS);
 
   // Seed the verdict control from what is already recorded, once (render-adjust,
   // the settings-page idiom) — a silent poll must never reset a half-written note.
@@ -496,18 +499,18 @@ export function ImageLabExperimentDetail({
         </section>
       ) : null}
 
-      {experiment.civitaiRecovery ? (
+      {recovery ? (
         <section className="mb-5 rounded-card border border-ink-600 bg-ink-850 p-4">
-          {experiment.civitaiRecoveryNotice ? (
-            <p className="mb-2 text-sm text-paper-300">{experiment.civitaiRecoveryNotice}</p>
+          {recoveryNotice ? (
+            <p className="mb-2 text-sm text-paper-300">{recoveryNotice}</p>
           ) : null}
-          {experiment.civitaiRecovery === "available" ? (
+          {recovery === "available" ? (
             <>
               <Button size="sm" busy={requestingRecovery} onClick={() => void recoverOriginal()}>Recover original image</Button>
-              <p className="mt-2 text-xs text-paper-500">Checks the original Civitai run without generating or charging again.</p>
+              <p className="mt-2 text-xs text-paper-500">Checks the original {recoveryProvider} run without generating or charging again.</p>
             </>
-          ) : experiment.civitaiRecovery === "recovering" ? (
-            <p className="text-sm text-paper-300" role="status">Checking the original Civitai run…</p>
+          ) : recovery === "recovering" ? (
+            <p className="text-sm text-paper-300" role="status">Checking the original {recoveryProvider} run…</p>
           ) : null}
         </section>
       ) : null}

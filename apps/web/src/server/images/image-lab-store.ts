@@ -29,7 +29,7 @@ import {
 import { parseOr, parseOrNull } from "@/lib/parse";
 import { characters, chatParticipants, db, imageLabExperiments } from "../db";
 import { deleteOwnedImage } from "./asset-deletion";
-import { cleanImportedLabWiroTask, labComparisonSlug, labWiroReceipt, labWiroStarted } from "./image-lab-wiro";
+import { cleanImportedLabWiroTask, discardFailedLabWiroTask, labComparisonSlug, labWiroReceipt, labWiroRecoveryState, labWiroStarted } from "./image-lab-wiro";
 import { imageMeta } from "./asset-storage";
 
 /**
@@ -203,7 +203,16 @@ export function toWireExperiment(row: ImageLabExperimentRow, sink?: DiagnosticSi
 
 function labRecoveryView(row: ImageLabExperimentRow) {
   const state = labCivitaiRecoveryState(row);
-  if (!state) return {};
+  if (!state) {
+    const wiroRecovery = labWiroRecoveryState(row);
+    if (!wiroRecovery) return {};
+    const notice = imageMeta(row.meta).wiroRecoveryNotice;
+    return {
+      wiroRecovery,
+      wiroRecoveryNotice: typeof notice === "string" ? notice :
+        wiroRecovery === "unavailable" ? "Wiro did not confirm the original submission. No replacement was submitted." : undefined,
+    };
+  }
   const checkpoint = readEvaluationCivitaiCheckpoint(row.civitaiCheckpoint);
   return {
     civitaiRecovery: state,
@@ -498,6 +507,10 @@ export async function deleteImageLabExperiment(
   if (!row) return { deleted: false, outputImagesRemoved: 0 };
 
   if (labComparisonSlug(row) || imageMeta(row.meta).wiroTask !== undefined) {
+    if (row.status === "failed" && typeof imageMeta(row.meta).wiroTaskId === "string") {
+      const deleted = await discardFailedLabWiroTask(row);
+      return { deleted, outputImagesRemoved: 0, held: !deleted };
+    }
     if (row.status === "running" ||
         (row.status !== "succeeded" && imageMeta(row.meta).wiroSubmissionStarted === true) ||
         !(await cleanImportedLabWiroTask(row))) {

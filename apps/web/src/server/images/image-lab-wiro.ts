@@ -1,13 +1,16 @@
 import { and, eq, sql } from "drizzle-orm";
+import type { ImageLabOutcome } from "@vesper/image-system/lab";
 import type { ImageModelProfile } from "@vesper/image-system";
 import { imageLabComparisonSelectionSchema } from "@/contracts/images/image-lab-comparison";
 import { log } from "@/server/log";
+import { newId } from "@/lib/ids";
 import { deleteWiroTaskFiles } from "../ai";
+import { isWiroTaskTerminal } from "../ai/wiro";
 import { db, imageLabExperiments } from "../db";
 import { imageMeta } from "./asset-storage";
 import { ownedImageRow, readOwnedImageBytes } from "./owned-image-reads";
 
-type LabWiroExperiment = Pick<typeof imageLabExperiments.$inferSelect, "id" | "ownerId" | "meta" | "status" | "resultImageId">;
+type LabWiroExperiment = Pick<typeof imageLabExperiments.$inferSelect, "id" | "ownerId" | "meta" | "status" | "resultImageId" | "startedAt">;
 
 export function labComparisonSlug(row: Pick<LabWiroExperiment, "meta">): string | null {
   const parsed = imageLabComparisonSelectionSchema.safeParse(imageMeta(row.meta).comparisonModelSlug);
@@ -48,10 +51,10 @@ export function labComparisonProfile(modelId: string): ImageModelProfile {
   };
 }
 
-export async function recordLabWiroTask(row: LabWiroExperiment, token: string, taskId: string): Promise<boolean> {
+export async function recordLabWiroTask(row: LabWiroExperiment, token: string, taskId: string, detail: { sourceImageId?: string; outcome: ImageLabOutcome }): Promise<boolean> {
   try {
     const [updated] = await db().update(imageLabExperiments)
-      .set({ meta: sql`${imageLabExperiments.meta} || jsonb_build_object('wiroTask', ${token}::text, 'wiroTaskId', ${taskId}::text)` })
+      .set({ meta: sql`${imageLabExperiments.meta} || jsonb_build_object('wiroTask', ${token}::text, 'wiroTaskId', ${taskId}::text, 'wiroOriginalShape', ${JSON.stringify(detail)}::jsonb)` })
       .where(and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId),
         eq(imageLabExperiments.status, "running"), labWiroStarted, sql`${labWiroReceipt} IS NULL`))
       .returning({ id: imageLabExperiments.id });
@@ -73,11 +76,66 @@ export async function cleanImportedLabWiroTask(row: LabWiroExperiment): Promise<
         imageMeta(image.meta).imageLabExperimentId !== row.id) return false;
     const bytes = await readOwnedImageBytes(image.id, row.ownerId);
     if (image.bytes <= 0 || bytes?.length !== image.bytes || !(await deleteWiroTaskFiles(token))) return false;
-    await db().update(imageLabExperiments).set({ meta: sql`${imageLabExperiments.meta} - 'wiroTask' - 'wiroTaskId' - 'wiroSubmissionStarted'` })
+    await db().update(imageLabExperiments).set({ meta: sql`${imageLabExperiments.meta} - 'wiroTask' - 'wiroTaskId' - 'wiroSubmissionStarted' - 'wiroOriginalShape'` })
       .where(and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId), sql`${labWiroReceipt} = ${token}`));
     return true;
   } catch {
     log.warn("images", "Wiro Lab cleanup is pending", { experimentId: row.id });
     return false;
+  }
+}
+
+/** Only an explicit transport refusal can retire an unacknowledged send fence. */
+export async function clearUnsentLabWiroSubmission(row: LabWiroExperiment): Promise<void> {
+  await db().update(imageLabExperiments)
+    .set({ meta: sql`${imageLabExperiments.meta} - 'wiroSubmissionStarted'` })
+    .where(and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId),
+      eq(imageLabExperiments.status, "running"), labWiroStarted, sql`${labWiroReceipt} IS NULL`));
+}
+
+export const LAB_WIRO_STALE_MS = 10 * 60_000;
+
+export function labWiroRecoveryState(row: LabWiroExperiment) {
+  if (!labComparisonSlug(row) || row.resultImageId || (row.status !== "running" && row.status !== "failed")) return null;
+  const meta = imageMeta(row.meta);
+  if (typeof meta.wiroTask !== "string" || typeof meta.wiroTaskId !== "string") {
+    return row.status === "failed" && meta.wiroSubmissionStarted === true ? "unavailable" : null;
+  }
+  const staleBefore = Date.now() - LAB_WIRO_STALE_MS;
+  if (typeof meta.wiroDiscardAt === "number" && meta.wiroDiscardAt > staleBefore) return "unavailable";
+  if (typeof meta.wiroRecoveryClaim === "string" && typeof meta.wiroRecoveryAt === "number" &&
+      meta.wiroRecoveryAt > staleBefore) return "recovering";
+  if (row.status === "running" && (!row.startedAt || row.startedAt.getTime() > staleBefore)) return null;
+  return "available";
+}
+
+/** Owner Delete is an explicit discard decision, but only for a known terminal task. */
+export async function discardFailedLabWiroTask(row: LabWiroExperiment): Promise<boolean> {
+  const meta = imageMeta(row.meta);
+  if (row.status !== "failed" || row.resultImageId || meta.wiroRecoveryClaim !== undefined ||
+      labWiroRecoveryState(row) !== "available" ||
+      typeof meta.wiroTask !== "string" || typeof meta.wiroTaskId !== "string") return false;
+  const claim = newId();
+  const marker = { wiroDiscardClaim: claim, wiroDiscardAt: Date.now() };
+  const scope = and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId),
+    eq(imageLabExperiments.status, "failed"));
+  const [locked] = await db().update(imageLabExperiments)
+    .set({ meta: sql`${imageLabExperiments.meta} || ${JSON.stringify(marker)}::jsonb` })
+    .where(and(scope, sql`${imageLabExperiments.meta} = ${JSON.stringify(row.meta)}::jsonb`))
+    .returning({ id: imageLabExperiments.id });
+  if (!locked) return false;
+
+  const claimed = and(scope, sql`${imageLabExperiments.meta}->>'wiroDiscardClaim' = ${claim}`);
+  try {
+    if (!(await isWiroTaskTerminal(meta.wiroTask, meta.wiroTaskId)) || !(await deleteWiroTaskFiles(meta.wiroTask))) return false;
+    const [removed] = await db().delete(imageLabExperiments).where(claimed).returning({ id: imageLabExperiments.id });
+    return removed !== undefined;
+  } catch {
+    log.warn("images", "Wiro Lab discard is pending", { experimentId: row.id });
+    return false;
+  } finally {
+    await db().update(imageLabExperiments)
+      .set({ meta: sql`${imageLabExperiments.meta} - 'wiroDiscardClaim' - 'wiroDiscardAt'` })
+      .where(claimed);
   }
 }

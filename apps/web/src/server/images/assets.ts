@@ -63,7 +63,9 @@ export interface ImagePipelineThrown {
 
 export interface ImagePipelineOptions {
   /** The row reserved before anything is generated. */
-  asset: CreateImageAssetOptions | ImageRow;
+  asset: CreateImageAssetOptions;
+  /** A lane that atomically reserves its own row can pass that existing row. */
+  reservedAsset?: ImageRow;
   /** Non-null ⇒ fail the reserved row with this text and stop: no generation, no hooks. */
   failedPrecondition?: string | null;
   /** Evidence for a refusal that occurs before produce is called. */
@@ -166,7 +168,7 @@ export async function runImagePipeline(opts: ImagePipelineOptions): Promise<Imag
   // BEFORE the generation — a render that dies mid-flight is precisely the row a
   // later sweep has to reclaim, so the kick must not depend on reaching the end.
   kickImageSweep();
-  const asset = "id" in opts.asset ? opts.asset : await createImageAsset(opts.asset);
+  const asset = opts.reservedAsset ?? await createImageAsset(opts.asset);
   await opts.afterReserve?.(asset);
 
   const precondition = opts.failedPrecondition ?? null;

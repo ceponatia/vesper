@@ -9,7 +9,7 @@ import { imageGeneratorDiagnosticCode, type ImageGeneratorCreateRunRequest, type
 import { imageGeneratorRunOutputsOf } from "@/contracts/images/image-generator-outputs";
 import { catalogWorkflows, type ImageCatalogModel, wiroCatalog } from "@/contracts/images/image-model-catalog";
 import { POST as createLabExperiment } from "@/app/api/admin/self/image-lab/experiments/route";
-import { DELETE as deleteLabExperiment, GET as getLabExperiment } from "@/app/api/admin/self/image-lab/experiments/[experimentId]/route";
+import { DELETE as deleteLabExperiment, GET as getLabExperiment, POST as recoverLabExperiment } from "@/app/api/admin/self/image-lab/experiments/[experimentId]/route";
 import { PATCH as updateModel } from "@/app/api/admin/self/image-models/[modelId]/route";
 import { GET as catalog } from "@/app/api/admin/self/image-models/route";
 import { GET as file } from "@/app/api/images/[id]/file/route";
@@ -133,6 +133,7 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good",
   const calls = { submissions: 0, polls: 0, downloads: 0, deletions: 0 };
   const nonces = new Set<string>();
   let acknowledge = false;
+  let downloadValid = output !== "invalid";
   let submittedRunId: string | undefined;
   const receiptBeforePoll: boolean[] = [];
   const readableBeforeDeletion: boolean[] = [];
@@ -142,7 +143,7 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good",
     const url = new URL(input);
     if (url.href === OUTPUT_URL) {
       calls.downloads += 1;
-      return new Response(output === "invalid" ? "not an image" : new Uint8Array(png));
+      return new Response(!downloadValid ? "not an image" : new Uint8Array(png));
     }
     expect(url.origin).toBe("https://api.wiro.ai");
     expect(init?.method).toBe("POST");
@@ -185,8 +186,10 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good",
         const [lab] = await db().select().from(imageLabExperiments).where(and(
           eq(imageLabExperiments.ownerId, ownerId), eq(imageLabExperiments.status, "running"),
         )).limit(1);
-        submittedRunId = lab?.id;
-        receiptBeforePoll.push(imageMeta(lab?.meta).wiroTask === TOKEN && imageMeta(lab?.meta).wiroTaskId === TASK_ID);
+        if (lab) {
+          submittedRunId = lab.id;
+          receiptBeforePoll.push(imageMeta(lab.meta).wiroTask === TOKEN && imageMeta(lab.meta).wiroTaskId === TASK_ID);
+        }
       } else {
         receiptBeforePoll.push(imageMeta(imageMeta(running?.meta).wiroTasks)["1"] === TOKEN);
       }
@@ -215,7 +218,7 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good",
     return Response.json(accepted);
   }));
 
-  return { calls, submissions, receiptBeforePoll, readableBeforeDeletion, allowDeletion: () => { acknowledge = true; } };
+  return { calls, submissions, receiptBeforePoll, readableBeforeDeletion, allowDeletion: () => { acknowledge = true; }, fixDownload: () => { downloadValid = true; } };
 }
 
 async function startRun(imageCount = 1, overrides?: Partial<ImageGeneratorCreateRunRequest>): Promise<string> {
@@ -255,8 +258,8 @@ async function readLocalImage(id: string): Promise<ArrayBuffer> {
 }
 
 describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
-  it.each(["good", "invalid"] as const)("applies the shared switch and handles a %s Lab import", async (output) => {
-    const provider = fakeWiro(await testPngBuffer(), output, "lab");
+  it.each(["good", "discard", "recover"] as const)("applies the shared switch and handles a %s Lab import", async (output) => {
+    const provider = fakeWiro(await testPngBuffer(), output === "good" ? "good" : "invalid", "lab");
     provider.allowDeletion();
     const labUrl = "/api/admin/self/image-lab/experiments";
     const [original] = await db().select({ enabled: imageModels.enabled }).from(imageModels).where(eq(imageModels.slug, MODEL.slug));
@@ -329,10 +332,26 @@ describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
         expect(imageMeta(failed?.meta)).toMatchObject({
           wiroSubmissionStarted: true, wiroTask: TOKEN, wiroTaskId: TASK_ID,
         });
-        await expectJson(await deleteLabExperiment(apiRequest(`${labUrl}/${experiment.id}`, { method: "DELETE" }),
-          routeCtx({ experimentId: experiment.id })), 409);
+        expect(body.experiment).toMatchObject({ wiroRecovery: "available" });
       }
       expect(provider.calls).toEqual({ submissions: 1, polls: 1, downloads: 1, deletions: output === "good" ? 1 : 0 });
+      const experimentUrl = `${labUrl}/${experiment.id}`;
+      if (output === "discard") {
+        await expectJson(await deleteLabExperiment(apiRequest(experimentUrl, { method: "DELETE" }),
+          routeCtx({ experimentId: experiment.id })), 200);
+        expect(provider.calls).toEqual({ submissions: 1, polls: 2, downloads: 1, deletions: 1 });
+      }
+      if (output === "recover") {
+        provider.fixDownload();
+        await vi.waitFor(async () => {
+          const response = await recoverLabExperiment(apiRequest(experimentUrl, { method: "POST" }),
+            routeCtx({ experimentId: experiment.id }));
+          expect(response.status).toBe(202);
+        }, { timeout: 5_000 });
+        await vi.waitFor(() => expect(provider.readableBeforeDeletion).toEqual([true]), { timeout: 10_000 });
+        expect((await labDetail(experiment.id)).experiment).toMatchObject({ status: "succeeded", predictionId: null });
+        expect(provider.calls).toEqual({ submissions: 1, polls: 2, downloads: 2, deletions: 1 });
+      }
       const submission = provider.submissions[0];
       expect(submission?.path).toBe(`/v1/Run/${MODEL.slug.slice("wiro/".length)}`);
       if (!(submission?.body instanceof FormData)) throw new Error("Expected a reference edit");

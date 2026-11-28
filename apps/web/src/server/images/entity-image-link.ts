@@ -1,7 +1,8 @@
-import { and, eq, isNull } from "drizzle-orm";
-import { images, items, locations } from "../db";
-import { imageMeta, type ImageRow, type ImageRowExecutor } from "./asset-storage";
-import { linkImportedProviderTask } from "./image-provider-tasks";
+import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { db, images, items, locations } from "../db";
+import { createImageAsset, imageMeta, type CreateImageAssetOptions, type ImageRow, type ImageRowExecutor } from "./asset-storage";
+import { linkImportedProviderTask, WIRO_SUBMISSION_STARTED } from "./image-provider-tasks";
+import { paidOutputOffer } from "./paid-output";
 
 /** Public-safe markers: neither is a provider receipt or an upstream identifier. */
 export const ENTITY_IMAGE_PREVIOUS = "entityImagePreviousId";
@@ -33,4 +34,35 @@ export async function linkWiroEntityImage(tx: ImageRowExecutor, asset: ImageRow,
   // delete provider files during a crash between durable file/pointer writes.
   await linkImportedProviderTask(tx, id, ownerId, id);
   return true;
+}
+
+type EntityReservation =
+  | { kind: "missing" }
+  | { kind: "reserved"; asset: ImageRow }
+  | { kind: "prior"; asset: ImageRow; currentPointer: string | null };
+
+/** Serialize only the short admission, not provider I/O. Preserve prior paid work even if the default changed. */
+export async function reserveEntityImage(input: { entityKind: "item" | "location"; entityId: string; userId: string }, request: CreateImageAssetOptions, wiro: boolean): Promise<EntityReservation> {
+  const table = input.entityKind === "item" ? items : locations;
+  return db().transaction(async (tx): Promise<EntityReservation> => {
+    const [entity] = await tx.select({ imageId: table.imageId }).from(table)
+      .where(and(eq(table.id, input.entityId), eq(table.ownerId, input.userId))).limit(1).for("update");
+    if (!entity) return { kind: "missing" };
+    const [prior] = await tx.select().from(images).where(and(
+      eq(images.ownerId, input.userId), eq(images.kind, "entity"),
+      eq(images.entityKind, input.entityKind), eq(images.entityId, input.entityId),
+      or(eq(images.status, "pending"), sql`(${images.meta} -> ${ENTITY_IMAGE_PREVIOUS}::text) IS NOT NULL`),
+    )).orderBy(desc(images.createdAt), desc(images.id)).limit(1);
+    const meta = imageMeta(prior?.meta);
+    if (prior && ((prior.status === "pending" && (wiro || ENTITY_IMAGE_PREVIOUS in meta)) ||
+      (prior.status === "ready" && prior.id !== entity.imageId && meta[ENTITY_IMAGE_PREVIOUS] === entity.imageId) ||
+      (prior.status === "failed" && meta[WIRO_SUBMISSION_STARTED] === true &&
+        meta[ENTITY_WIRO_NOT_SENT] !== true && paidOutputOffer(prior).state !== "withdrawn"))) {
+      return { kind: "prior", asset: prior, currentPointer: entity.imageId };
+    }
+    const asset = await createImageAsset(wiro
+      ? { ...request, meta: { ...request.meta, [ENTITY_IMAGE_PREVIOUS]: entity.imageId } }
+      : request, tx);
+    return { kind: "reserved", asset };
+  });
 }

@@ -48,6 +48,7 @@ afterAll(async () => {
 describe.runIf(ready)("Wiro item image from Settings through the library", () => {
   it("recovers the original paid result and publishes it before cleanup; ambiguity fences a repeat after switching defaults", async () => {
     vi.stubEnv("OPENROUTER_API_KEY", "unused-entity-key");
+    vi.stubEnv("REPLICATE_API_TOKEN", "unused-replicate-fixture-key");
     vi.stubEnv("AI_FAKE", undefined);
     vi.stubEnv("WIRO_API_KEY", "synthetic-wiro-key");
     vi.stubEnv("WIRO_SECRET", "synthetic-wiro-secret");
@@ -76,9 +77,10 @@ describe.runIf(ready)("Wiro item image from Settings through the library", () =>
       }
       if (url === `https://api.wiro.ai/v1/Run/${REFERENCE_MODEL_SLUG.slice("wiro/".length)}`) {
         submits += 1;
-        if (!(init?.body instanceof FormData)) throw new Error("Expected Wiro multipart inputs");
-        expect(init.body.get("prompt")).toEqual(expect.stringMatching(/compass/i));
-        expect(init.body.getAll("inputImage")).toHaveLength(0);
+        if (typeof init?.body !== "string") throw new Error("Expected Wiro text-only JSON input");
+        const payload = JSON.parse(init.body) as Record<string, unknown>;
+        expect(payload).toMatchObject({ prompt: expect.stringMatching(/compass/i), width: expect.any(Number), height: expect.any(Number) });
+        expect(payload).not.toHaveProperty("inputImage");
         return ambiguous ? new Response(null, { status: 503 }) :
           Response.json({ result: true, errors: [], taskid: providerId, socketaccesstoken: token });
       }

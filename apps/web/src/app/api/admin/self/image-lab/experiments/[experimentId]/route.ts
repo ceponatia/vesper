@@ -3,11 +3,14 @@ import { imageLabRecordVerdictRequestSchema } from "@vesper/image-system/lab";
 import { jobCapRejection, jsonError, jsonOk, readBody, startJob, withOwnerAdmin } from "@/server/api";
 import {
   claimImageLabCivitaiRecovery,
+  claimImageLabWiroRecovery,
   deleteImageLabExperiment,
   getImageLabExperimentDetail,
   recordImageLabVerdict,
   recoverImageLabCivitaiOutput,
   releaseImageLabCivitaiRecovery,
+  recoverImageLabWiroOutput,
+  releaseImageLabWiroRecovery,
 } from "@/server/images";
 
 type Params = { experimentId: string };
@@ -54,12 +57,19 @@ export const PATCH = withOwnerAdmin<Params>(async (user, req: NextRequest, ctx) 
 /** Queue a read-only recovery of the existing paid output, never a replacement render. */
 export const POST = withOwnerAdmin<Params>(async (user, req, ctx) => {
   const { experimentId } = await ctx.params;
-  const result = await claimImageLabCivitaiRecovery(experimentId, user.id);
-  if (!result.ok) return result.reason === "not_found"
+  const civitai = await claimImageLabCivitaiRecovery(experimentId, user.id);
+  const wiro = !civitai.ok && civitai.reason === "unavailable" ? await claimImageLabWiroRecovery(experimentId, user.id) : null;
+  const recovery = civitai.ok ? {
+    read: () => recoverImageLabCivitaiOutput(civitai.claim),
+    release: () => releaseImageLabCivitaiRecovery(civitai.claim),
+  } : wiro?.ok ? {
+    read: () => recoverImageLabWiroOutput(wiro.claim),
+    release: () => releaseImageLabWiroRecovery(wiro.claim),
+  } : null;
+  if (!recovery) return !civitai.ok && civitai.reason === "not_found"
     ? jsonError("not_found", "experiment not found", 404)
     : jsonError("image_lab.recovery_unavailable", "This experiment has no original image available to recover right now.", 409);
 
-  const { claim } = result;
   try {
     const job = await startJob({
       type: "lab_image",
@@ -68,14 +78,14 @@ export const POST = withOwnerAdmin<Params>(async (user, req, ctx) => {
       run: async ({ reportProviderOutcome }) => {
         // Recovery does not produce a new provider render-health observation.
         reportProviderOutcome(null);
-        return recoverImageLabCivitaiOutput(claim);
+        return recovery.read();
       },
     });
     if (job.ok) return jsonOk({ queued: true }, 202);
-    await releaseImageLabCivitaiRecovery(claim);
+    await recovery.release();
     return jobCapRejection(job, user, req);
   } catch (error) {
-    await releaseImageLabCivitaiRecovery(claim);
+    await recovery.release();
     throw error;
   }
 });
