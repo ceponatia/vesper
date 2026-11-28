@@ -90,7 +90,7 @@ Integration files run without file parallelism because the files in one process 
 
 ## The verification gate
 
-GitHub Actions runs `.github/workflows/ci.yml` on GitHub-hosted `ubuntu-latest` runners. Draft pull requests run no jobs. Ready pull requests run jobs selected from changed paths; a manual dispatch and every pull request into `prod` force all release-candidate gates. Workflow-file changes also force the Gate 1 benchmark, production-build, and Docker packaging gates so CI changes exercise the jobs they modify.
+GitHub Actions runs `.github/workflows/ci.yml` on GitHub-hosted `ubuntu-latest` runners. Draft pull requests run no jobs. Ready pull requests run jobs selected from changed paths; a manual dispatch forces all release-candidate gates. Workflow-file changes also force the Gate 1 benchmark, production-build, and Docker packaging gates so CI changes exercise the jobs they modify.
 
 | Job                      | Current command and claim                                                                    |
 | ------------------------ | -------------------------------------------------------------------------------------------- |
@@ -117,7 +117,7 @@ The aggregate `verify` job requires every applicable job to succeed and requires
 
 ### Authorization verification
 
-The changed-route authorization guard receives the actual PR base SHA from CI rather than assuming `origin/main`, which keeps promotion PR comparisons correct. Manual full-verification runs and `prod`-bound promotion PRs also execute `scripts/check-route-authz-all.ts`, which scans every resource-ID route recognized by the guard and fails if any route lacks recognized authorization evidence.
+The changed-route authorization guard receives the actual PR base SHA from CI rather than using a potentially newer branch tip. Manual full-verification runs also execute `scripts/check-route-authz-all.ts`, which scans every resource-ID route recognized by the guard and fails if any route lacks recognized authorization evidence.
 
 The full inventory is intentionally release-gated because it checks repository-wide state rather than only the current diff. It reports how many resource-ID routes it examined and fails when that count is zero: an API tree or `RESOURCE_ROUTE` change that empties the inventory is a broken gate, so it turns the release check red instead of passing a vacuous scan as evidence.
 

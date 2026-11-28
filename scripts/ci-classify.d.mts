@@ -1,7 +1,6 @@
 export interface CiClassificationInput {
   files: string[];
   eventName?: string;
-  baseRef?: string;
   safeFollowup?: boolean;
 }
 

@@ -5,7 +5,6 @@
 export interface SafeFollowupEvent {
   name: string;
   action: string;
-  baseRef: string;
   beforeSha: string;
   headSha: string;
   baseSha: string;

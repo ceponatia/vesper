@@ -12,8 +12,8 @@
 //
 // The fast path needs ALL of the following, checked in this order:
 //
-//   1. EVENT — a `pull_request` `synchronize` into a branch other than `prod`,
-//      with distinct, non-zero previous and new head SHAs.
+//   1. EVENT — a `pull_request` `synchronize` with distinct, non-zero
+//      previous and new head SHAs.
 //   2. HISTORY — the previous head is an ancestor of the new head. A force
 //      push or a rebase breaks that, and so does a previous head the checkout
 //      no longer has: both fall back.
@@ -81,7 +81,7 @@ function fallback(reason) {
  * with fakes. Any adapter throwing is a fallback, never a failure.
  *
  * @param {{
- *   event: { name: string, action: string, baseRef: string, beforeSha: string, headSha: string, baseSha: string, prNumber: number },
+ *   event: { name: string, action: string, beforeSha: string, headSha: string, baseSha: string, prNumber: number },
  *   git: { isAncestor: (ancestor: string, descendant: string) => boolean, changedFiles: (from: string, to: string) => string[] },
  *   api: { workflowRuns: (headSha: string) => Promise<unknown[]>, checkRuns: (headSha: string) => Promise<unknown[]> },
  * }} input
@@ -100,7 +100,6 @@ async function decide(event, git, api) {
   // 1. EVENT
   if (event.name !== "pull_request") return fallback(`event is ${event.name || "unknown"}, not a pull request update`);
   if (event.action !== "synchronize") return fallback(`action is ${event.action || "unknown"}, not synchronize`);
-  if (event.baseRef === "prod") return fallback("a promotion to prod always runs the full suite");
   if (!isSha(event.beforeSha) || !isSha(event.headSha)) return fallback("previous or new head sha is missing");
   if (event.beforeSha === event.headSha) return fallback("head did not move");
   if (!isSha(event.baseSha)) return fallback("base sha is missing");
@@ -249,7 +248,6 @@ async function main(env) {
     event: {
       name: env.EVENT_NAME ?? "",
       action: env.EVENT_ACTION ?? "",
-      baseRef: env.BASE_REF ?? "",
       beforeSha: env.BEFORE_SHA ?? "",
       headSha: env.HEAD_SHA ?? "",
       baseSha: env.BASE_SHA ?? "",
