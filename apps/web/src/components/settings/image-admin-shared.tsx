@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 /** What each profile task is, in the operator's words rather than the enum's. */
 export const TASK_LABELS: Record<ImageProfileTask, string> = {
   portrait: "portrait",
-  variant: "variant (and every lab finishing pass)",
+  variant: "variant",
   scene: "scene",
   item: "item art",
   location: "location art",

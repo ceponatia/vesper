@@ -9,6 +9,18 @@ prompt, creates a `kind: "entity"` asset, generates (with the demo monogram fall
 success sets the row's `imageId` and **reclaims every other image for that entity** — a
 regenerate replaces the old one, one image per entity, no orphans.
 
+## Wiro profiles and recovery
+
+Use Settings → Image Models → Profiles to add **Item art** or **Location art**
+to a compatible reviewed Wiro endpoint. Select the enabled profile in
+**Defaults**; this does not change the other task. Item and location renders
+start from text, not an existing image, and preserve their task's own aspect.
+An interrupted render with a recoverable receipt reads the original provider
+output when retried. Vesper does not submit another request while the prior
+submission is unconfirmed. A recovered image cannot overwrite a newer library
+choice, and provider file cleanup waits for a readable stored image linked to
+the entity.
+
 ## The prompt is compiled, not written
 
 `buildEntityPromptProgram` (`server/images/entity-prompt-program.ts`) reads the row, projects it

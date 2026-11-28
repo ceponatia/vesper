@@ -6,9 +6,9 @@ import { mergeMetaSql, readImageBytes, type ImageRowExecutor } from "./asset-sto
 
 /** Public-safe offer marker: only the private ledger contains provider task identifiers. */
 export const WIRO_OUTPUT_OFFER_KEY = "wiroOutputOffered";
-const WIRO_SUBMISSION_STARTED = "wiroSubmissionStarted";
+export const WIRO_SUBMISSION_STARTED = "wiroSubmissionStarted";
 const CLEANUP_RETRY_MS = 15 * 60_000;
-const TRACKED_IMAGE_KINDS = ["avatar", "portrait_variant", "reference_view", "scene"] as const;
+const TRACKED_IMAGE_KINDS = ["avatar", "portrait_variant", "reference_view", "scene", "entity"] as const;
 
 /** In-place retries cannot submit another task for the same asset, even after an ambiguous HTTP response. */
 export async function claimWiroPortraitSubmission(imageId: string): Promise<string | undefined> {
@@ -60,7 +60,7 @@ export async function recoverPortraitWiroImage(imageId: string, ownerId: string)
     : { ok: false as const, permanent: true, error: "The original Wiro task is no longer available" };
 }
 
-/** Same transaction as linking a finalized reference view to its imported asset. */
+/** Same transaction as linking a finalized reference view or entity to its imported asset. */
 export async function linkImportedProviderTask(tx: ImageRowExecutor, originalId: string, ownerId: string, importedId: string): Promise<void> {
   await tx.update(imageProviderTasks).set({ importedImageId: importedId, nextCleanupAt: new Date() })
     .where(and(eq(imageProviderTasks.imageId, originalId), eq(imageProviderTasks.ownerId, ownerId)));
@@ -79,7 +79,7 @@ async function cleanup(task: Task): Promise<void> {
   const row = await readAsset(installedId, task.ownerId);
   if (row) {
     // A pending or failed original retains its provider files for recovery.
-    if (row.kind === "reference_view" && task.importedImageId === null) return;
+    if ((row.kind === "reference_view" || row.kind === "entity") && task.importedImageId === null) return;
     if (row.status !== "ready" || row.bytes <= 0 || (await readImageBytes(row))?.length !== row.bytes) return;
   } else {
     // Local deletion/retention is the discard decision. Do not delete files
@@ -116,7 +116,7 @@ export async function cleanupImageProviderTasks(imageId?: string): Promise<void>
         eq(imageProviderTasks.provider, "wiro"),
         imageId !== undefined ? eq(imageProviderTasks.imageId, imageId) : and(
           lte(imageProviderTasks.nextCleanupAt, now),
-          or(isNull(images.id), and(eq(images.status, "ready"), ne(images.kind, "reference_view")),
+          or(isNull(images.id), and(eq(images.status, "ready"), ne(images.kind, "reference_view"), ne(images.kind, "entity")),
             isNotNull(imageProviderTasks.importedImageId)),
         ),
       ))

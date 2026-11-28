@@ -18,7 +18,7 @@ import { executeImageRenderPlan, prepareImageIntentLora } from "./render-intent"
 type EvaluationDetails = { render: RenderWithModelResult } | { thrown: unknown };
 type EvaluationContext = Pick<ImageRenderIntent, "resolvedLora"> & Pick<RenderWithModelInput, "checkpointCivitai"> & {
   sink?: DiagnosticSink;
-  recordWiroTask?: (token: string) => Promise<boolean>;
+  recordWiroTask?: (token: string, taskId: string) => Promise<boolean>;
 };
 type PinnedPayload =
   | { mode: "direct"; prompt: string; references: Buffer[]; controlInput: Record<string, unknown>; aspect: string | null }
@@ -89,6 +89,7 @@ const profiledTransport: ImageProviderBinding<EvaluationDetails, EvaluationConte
     }
     return captureRender(endpoint.provider, plan.model.slug, () => executeImageRenderPlan(intent, plan, seed, context?.sink, {
       recordWiroTask: context?.recordWiroTask,
+      privateWiroTaskId: endpoint.provider === "wiro",
       checkpointCivitai: context?.checkpointCivitai,
     }));
   },

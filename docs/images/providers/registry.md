@@ -30,14 +30,12 @@ accepts single-image endpoints with a compatible signed input schema and no
 version pin; new Wiro entries start in Image Generator. Layerize is not registered
 through Add.
 
-Reviewed Seedream 5.5 Wiro endpoints can add a separate **Scene** profile from
-their **Profiles** section. The task list only offers reviewed workflows whose
-input requirements the endpoint can meet. Existing Portrait and New Variant
-profiles stay intact; an enabled Scene profile makes the endpoint available to
-the scene picker and Defaults but does not change the saved default. Scene runs
-track the original provider task for recovery and only clean up provider files
-after the image is saved and readable in Vesper. An uncertain submission is not
-retried or sent to a fallback model.
+Reviewed Seedream 5.5 Wiro endpoints can add a separate **Scene**, **Item art**,
+or **Location art** profile from **Profiles**. **Add profile** can appear with
+no existing profiles. The task list shows only reviewed workflows whose input
+requirements the endpoint can meet, and editing a profile does not convert it
+to another task. Add and enable a profile, then choose it in **Defaults** (or
+the Scene picker). Enabling a profile does not change the saved default.
 
 In **Version**, refreshing the current Replicate schema reads the registered
 endpoint and pin. Comparing the latest published version opens the candidate
@@ -75,16 +73,50 @@ their existing profile rows. Saved selections retain their original IDs and disp
 unavailable choice when it can no longer run. Saved runs keep their exact endpoint
 and provider revision. Changing availability submits no render.
 
-Wiro endpoint identities remain visible in Settings when signed Tool Detail is
-unavailable. A matching response supplies capabilities for the owner-only Generator,
-[Lab portrait comparison](../../image-lab/baseline-portrait.md#portrait-comparison),
-and the reviewed Seedream 5.5 New Portrait and New Variant profiles in Portrait
-Studio. Enabling a model does not change an existing portrait or variant default.
-Reference views use the default variant profile, which an owner can set in
-the model’s **Profiles** section. They can send a second identity
-reference only when the endpoint supports it; the Seedream profiles do not send
-body references. Scene rendering and pinned experiments remain unavailable for
-these Wiro endpoints. Layer extraction has its own action in the Generator.
+### Wiro workflow coverage
+
+An endpoint remains visible when signed Tool Detail is unavailable, but is not
+selectable. The table describes eligible workflows if the exact endpoint's
+signed schema is ready and the model and required profile are enabled. The
+Seedream 5.5 standard and advanced bindings are not interchangeable: standard
+takes a resolution tier and up to one reference; advanced takes dimensions and
+up to ten references if the signed schema allows them. No row implies a live
+quality result, LoRA support, or an immutable revision.
+
+| Exact endpoint after `wiro/` | Generator | Lab portrait comparison | Portrait / Variant | Reference views | Scene | Item / Location |
+| --- | --- | --- | --- | --- | --- | --- |
+| `bytedance/seedream-5-5` | Yes | Yes | Yes | Clothed | Yes | Yes |
+| `bytedance/seedream-5-5-advanced` | Yes | Yes | Yes | Clothed | Yes | Yes |
+| `bytedance/seedream-5-5-uncensored` | Yes | Yes | Yes | Clothed | Yes | Yes |
+| `bytedance/seedream-5-5-uncensored-advanced` | Yes | Yes | Yes | Clothed and unclothed under the existing policy | Yes | Yes |
+| `bytedance/seedream-v5-lite-uncensored` | Yes | Yes, with a compatible edit schema | Bench only | Bench only | Bench only | Bench only |
+| `bytedance/seedream-v4-5-uncensored` | Yes | Yes, with a compatible edit schema | Bench only | Bench only | Bench only | Bench only |
+| `qwen/qwen-image-2-1` | Yes | Yes, with a compatible edit schema | Bench only | Bench only | Bench only | Bench only |
+| Owner-added Wiro endpoint | Yes, with a compatible single-image schema | Not exposed for newly registered endpoints | Bench only | Bench only | Bench only | Bench only |
+
+A Lab comparison is an explicit, unpinned edit using one identity reference.
+Portrait starts from text; Variant and reference views use existing reference
+selection and capacity rules. Scene Images (including automatic scenes and
+selfies) require both a text-only route and a reference edit. Item and location
+art start from text and promote one image at a time. They only let Wiro clean
+up after the file is saved, readable, and linked to the library entry.
+
+| Other workflows | Why Wiro is not offered |
+| --- | --- |
+| Chat character look | A future implementation needs a durable guard against a second submission for the same look and recovery of the first task. |
+| Chat place images | A future implementation needs original-task recovery and proof that the recovered image was linked to the chat's current place. |
+| Lab portrait and scene baselines | They follow saved production selections, not the explicit comparison. These paths need their own original-input capture and recovery/discard coverage before they can offer Wiro. |
+| Lab finishing, pinned trials, and version controls | They require the existing immutable provider revision or a Replicate candidate revision. Wiro does not enter those workflows. |
+| Face Repair | A general reference edit is not an approved face-repair method. The lane also requires two input references. |
+| Text Repair, Example Transform, and Image Set | No authored Vesper lane uses these task labels. They are not choices in the Wiro Add Profile form. |
+| Layerize | Separate multi-output Generator action. It remains feature-gated until the real output and layer-manifest contract is verified. |
+
+If a Wiro task has been submitted and its result is uncertain, Vesper must not
+charge for a second render as an automatic fallback. Recovery, where the
+workflow offers it, imports the original result. Lab comparisons offer **Recover output** when the original receipt can be
+retried; **Delete** can discard a confirmed terminal task. An unacknowledged
+submission or interrupted discard stays held rather than assuming the request
+never landed.
 
 ## Model picker labels
 

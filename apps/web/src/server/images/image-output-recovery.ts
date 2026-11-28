@@ -38,10 +38,11 @@ import {
 } from "./paid-output";
 import type { ShapedProviderOutput } from "./provider-output-shape";
 import { absoluteImagePath } from "./paths";
+import { linkWiroEntityImage } from "./entity-image-link";
 
 /**
  * **RECOVERING A PAID OUTPUT IN PLACE** — a failed portrait variant, avatar or
- * scene (a selfie included) whose render was billed but never delivered,
+ * scene (a selfie included) or tracked Wiro entity image whose render was billed but never delivered,
  * fetched again and stored on its own row, with no new render.
  *
  * The failed row records the workflow and the output under `meta.render`
@@ -91,10 +92,9 @@ import { absoluteImagePath } from "./paths";
  *   deletes a claimed row: its purge is guarded on `failed`
  *   (`purgeRetiredFailedRows`).
  *
- * Nothing moves a pointer on recovery (owner ruling 2026-10-02): a recovered
- * avatar is a ready candidate the owner promotes with the existing action, a
- * recovered scene or selfie appears where its anchor message is, and no lane's
- * `onReady` runs.
+ * Avatar and scene recovery do not move their pointers. An entity has only
+ * one visible image, so its tracked Wiro recovery publishes against the
+ * pointer captured at reservation and never overwrites a newer choice.
  *
  * Fetch, decode and WebP encoding run outside every database/advisory lock. The
  * encoded bytes stay at an attempt-unique `*.pending.webp` path until the shared
@@ -116,7 +116,7 @@ export const IMAGE_OUTPUT_EXPIRED = `${SCOPE}.expired`;
 export const IMAGE_OUTPUT_UNAVAILABLE = `${SCOPE}.unavailable`;
 
 /** The kinds recovered in place. A reference view has its own recovery and answers `ineligible` here. */
-export const RECOVERABLE_IMAGE_KINDS = ["avatar", "portrait_variant", "scene"] as const satisfies readonly ImageKind[];
+export const RECOVERABLE_IMAGE_KINDS = ["avatar", "portrait_variant", "scene", "entity"] as const satisfies readonly ImageKind[];
 
 type RecoverableImageKind = (typeof RECOVERABLE_IMAGE_KINDS)[number];
 
@@ -134,6 +134,7 @@ const LANE_SHAPES: Readonly<Record<RecoverableImageKind, PaidOutputLaneShape>> =
   avatar: { task: "portrait", targetRatio: IMAGE_TARGET_ASPECT, expectedAspect: null },
   portrait_variant: { task: "variant", targetRatio: IMAGE_TARGET_ASPECT, expectedAspect: null },
   scene: { task: "scene", targetRatio: IMAGE_TARGET_ASPECT, expectedAspect: null },
+  entity: { task: "item", targetRatio: 1, expectedAspect: null },
 };
 
 /** Reuse the ordinary lane's job vocabulary; the payload marks this as recovery. */
@@ -141,9 +142,10 @@ const RECOVERY_JOB_TYPES = {
   avatar: "avatar",
   portrait_variant: "portrait_variant",
   scene: "scene_image",
+  entity: "entity_image",
 } as const satisfies Readonly<Record<RecoverableImageKind, JobType>>;
 
-const RECOVERY_JOB_TYPE_VALUES = ["avatar", "portrait_variant", "scene_image"] as const satisfies readonly JobType[];
+const RECOVERY_JOB_TYPE_VALUES = Object.values(RECOVERY_JOB_TYPES);
 
 /** The meta key naming the recovery run that holds a claimed row. */
 export const RECOVERY_CLAIM_META_KEY = "recoveryClaim";
@@ -154,7 +156,9 @@ export const RECOVERY_CLAIM_META_KEY = "recoveryClaim";
  * `recoverable` flag. Never throws.
  */
 export function imageOutputRecoverable(row: Pick<ImageRow, "id" | "kind" | "status" | "meta">): boolean {
-  return isRecoverableKind(row.kind) && paidOutputOffer(row).state === "on_offer";
+  const offer = paidOutputOffer(row);
+  return isRecoverableKind(row.kind) && offer.state === "on_offer" &&
+    (row.kind !== "entity" || offer.output.provider === "wiro");
 }
 
 /**
@@ -209,7 +213,7 @@ function readOffer(row: ImageRow | undefined): OfferRead {
   if (row.status !== "failed") return { ok: false, refusal: "ineligible" };
   const offer = paidOutputOffer(row);
   if (offer.state === "withdrawn") return { ok: false, refusal: "expired" };
-  if (offer.state === "none") return { ok: false, refusal: "ineligible" };
+  if (offer.state === "none" || (row.kind === "entity" && offer.output.provider !== "wiro")) return { ok: false, refusal: "ineligible" };
   return { ok: true, kind: row.kind, output: offer.output };
 }
 
@@ -270,7 +274,9 @@ async function recoverUnderClaim(
     workflowId: output.workflowId,
     blobId: output.blobId,
     ...(output.provider === "wiro" ? { wiro: { imageId: output.imageId, ownerId: input.ownerId } } : {}),
-    shape: recordedShapeRequest(claimed.meta, LANE_SHAPES[kind]),
+    shape: recordedShapeRequest(claimed.meta, kind === "entity" && claimed.entityKind === "location"
+      ? { task: "location", targetRatio: 1.5, expectedAspect: null }
+      : LANE_SHAPES[kind]),
     sink,
     ...(input.reportProviderOutcome === undefined ? {} : { reportProviderOutcome: input.reportProviderOutcome }),
   });
@@ -500,6 +506,7 @@ async function installRecovered(
       height: staged.height,
       bytes: staged.bytes,
     };
+    if (kind === "entity" && !(await linkWiroEntityImage(tx, admission.row, true))) return { status: "lost" };
     await promoteStagedWebp(staged);
     const [row] = await tx
       .update(images)

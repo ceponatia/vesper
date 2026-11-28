@@ -64,6 +64,8 @@ export interface ImagePipelineThrown {
 export interface ImagePipelineOptions {
   /** The row reserved before anything is generated. */
   asset: CreateImageAssetOptions;
+  /** A lane that atomically reserves its own row can pass that existing row. */
+  reservedAsset?: ImageRow;
   /** Non-null ⇒ fail the reserved row with this text and stop: no generation, no hooks. */
   failedPrecondition?: string | null;
   /** Evidence for a refusal that occurs before produce is called. */
@@ -166,7 +168,7 @@ export async function runImagePipeline(opts: ImagePipelineOptions): Promise<Imag
   // BEFORE the generation — a render that dies mid-flight is precisely the row a
   // later sweep has to reclaim, so the kick must not depend on reaching the end.
   kickImageSweep();
-  const asset = await createImageAsset(opts.asset);
+  const asset = opts.reservedAsset ?? await createImageAsset(opts.asset);
   await opts.afterReserve?.(asset);
 
   const precondition = opts.failedPrecondition ?? null;
@@ -187,7 +189,7 @@ export async function runImagePipeline(opts: ImagePipelineOptions): Promise<Imag
     const saved = await saveImageBuffer(asset.id, produced.image, opts.sink, produced.meta);
     const status: ImagePipelineStatus = saved?.status === "ready" ? "ready" : "failed";
     if (status === "ready") {
-      if (saved && asset.kind !== "reference_view" && imageMeta(saved.meta)[WIRO_OUTPUT_OFFER_KEY] === true) {
+      if (saved && asset.kind !== "reference_view" && asset.kind !== "entity" && imageMeta(saved.meta)[WIRO_OUTPUT_OFFER_KEY] === true) {
         await cleanupImageProviderTasks(asset.id);
       }
       await opts.onReady?.(asset);

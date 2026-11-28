@@ -52,9 +52,9 @@ export interface CreateImageAssetOptions {
 }
 
 /** Row-before-file: every asset starts as a pending row (docs/images/asset-registry.md). */
-export async function createImageAsset(opts: CreateImageAssetOptions): Promise<ImageRow> {
+export async function createImageAsset(opts: CreateImageAssetOptions, executor: ImageRowExecutor = db()): Promise<ImageRow> {
   const id = newId();
-  const [row] = await db()
+  const [row] = await executor
     .insert(images)
     .values({
       id,

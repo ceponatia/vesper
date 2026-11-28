@@ -22,7 +22,7 @@ import {
   ownedExperiment,
 } from "./image-lab-store";
 import { benchWorkflowProblem, loadImageCatalog, profileWorkflowProblem } from "./image-model-catalog";
-import { cleanImportedLabWiroTask, labComparisonProfile, labComparisonSlug, recordLabWiroTask } from "./image-lab-wiro";
+import { claimLabWiroSubmission, cleanImportedLabWiroTask, labComparisonProfile, labComparisonSlug, recordLabWiroTask } from "./image-lab-wiro";
 import { resolveImageProfileForTask } from "./model-profiles";
 
 /**
@@ -108,10 +108,14 @@ export async function runBaseline(
     .set(columnsWithPrompt)
     .where(and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId)));
 
+  if (comparison && !(await claimLabWiroSubmission(row))) {
+    return await settleFailed(row, LAB_PROFILE_UNAVAILABLE, "The Wiro comparison could not reserve its provider task.", sink);
+  }
+
   const result = await renderAndStoreLabImage(row, {
     mode: "intent",
     prepared,
-    ...(comparison ? { recordWiroTask: (token) => recordLabWiroTask(row, token) } : {}),
+    ...(comparison ? { recordWiroTask: (token, taskId) => recordLabWiroTask(row, token, taskId, { sourceImageId: subject.references[0]?.sourceImageId, outcome: planOutcome(prepared.plan) }) } : {}),
   }, {
     finalPrompt,
     sourceImageId: subject.references[0]?.sourceImageId,

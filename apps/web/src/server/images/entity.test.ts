@@ -16,6 +16,10 @@ vi.mock("./models", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./models")>();
   return { ...actual, renderWithModel: vi.fn() };
 });
+vi.mock("./entity-image-link", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./entity-image-link")>();
+  return { ...actual, reserveEntityImage: vi.fn(async () => ({ kind: "reserved", asset: { id: "img-1" } })) };
+});
 vi.mock("./entity-prompt-program", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./entity-prompt-program")>();
   return { ...actual, buildEntityPromptProgram: vi.fn() };

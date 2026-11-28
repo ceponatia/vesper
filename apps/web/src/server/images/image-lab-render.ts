@@ -36,6 +36,7 @@ import { classifyImageFailure } from "../ai";
 import { db, imageLabExperiments } from "../db";
 import { createImageAsset, saveImageBuffer } from "./asset-storage";
 import { deleteOwnedImage } from "./asset-deletion";
+import { clearUnsentLabWiroSubmission } from "./image-lab-wiro";
 import { ownedImageRow } from "./owned-image-reads";
 import { resolveImageLoraForRender } from "./image-loras";
 import { previewLabImage, runPinnedEvaluationImage, runPreparedLabImage } from "./evaluation-image-system";
@@ -88,7 +89,7 @@ export type ImageLabRenderRequest = (
       aspect: string | null;
       versionId: string;
     }
-  | { mode: "intent"; prepared: PreparedImageRender; recordWiroTask?: (token: string) => Promise<boolean> }
+  | { mode: "intent"; prepared: PreparedImageRender; recordWiroTask?: (token: string, taskId: string) => Promise<boolean> }
 ) & Pick<RenderWithModelInput, "checkpointCivitai">;
 
 export type ImageLabRenderer = (request: ImageLabRenderRequest, sink?: DiagnosticSink) => Promise<RenderWithModelResult>;
@@ -478,9 +479,11 @@ interface StoreLabRenderInput {
 function labSettleScope(row: ImageLabExperimentRow, recoveryClaim?: string) {
   return and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId),
     recoveryClaim === undefined
-      ? and(eq(imageLabExperiments.status, "running"), sql`${imageLabExperiments.civitaiCheckpoint}->>'recoveryTaken' is distinct from 'true'`)
+      ? and(eq(imageLabExperiments.status, "running"), sql`${imageLabExperiments.civitaiCheckpoint}->>'recoveryTaken' is distinct from 'true'`,
+        sql`${imageLabExperiments.meta}->>'wiroRecoveryTaken' IS DISTINCT FROM 'true'`)
       : and(eq(imageLabExperiments.status, row.status), isNull(imageLabExperiments.resultImageId),
-        sql`${imageLabExperiments.civitaiCheckpoint}->'recovery'->>'claim' = ${recoveryClaim}`));
+        sql`(${imageLabExperiments.civitaiCheckpoint}->'recovery'->>'claim' = ${recoveryClaim}
+          OR ${imageLabExperiments.meta}->>'wiroRecoveryClaim' = ${recoveryClaim})`));
 }
 
 /** All Lab render lanes attach their original plan to the receipt before any download. */
@@ -510,6 +513,9 @@ export async function renderAndStoreLabImage(
       }
     : undefined;
   const rendered = await labRenderer()({ ...request, ...(checkpointCivitai ? { checkpointCivitai } : {}) }, input.sink);
+  if (imageModelProvider(model.slug) === "wiro" && rendered.submission === "not_sent") {
+    await clearUnsentLabWiroSubmission(row);
+  }
   return storeLabRender(row, rendered, input);
 }
 
