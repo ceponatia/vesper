@@ -28,9 +28,7 @@ forearm") — standing truth after the physical cues, never competing with them.
 - **Notices persist even when no cue fires.** Looking strengthens recognition; only a cue that
   reached the transcript moves `lastMentionedAt` and starts a cooldown. The commit is a
   serializable value returned by the contract and written only once the exchange settles.
-- With `CHAT_AFFORDANCE_CUES` off but this flag on, the affordance read is still built as a
-  **perception source only** — its `nextCues` and `coverage` are deliberately dropped, so one
-  experiment's flag can never write the other's state.
+- Recognition uses the shared [affordance read](affordance-cues.md) for perception.
 - **Production-silent**: the perception view asserts exposure only for garment-covered
   locations and hair, so bare skin (nose, face, forearms) reads `unknown` and recognition fails
   closed — the same shape of missing-owner gap as garment fit.

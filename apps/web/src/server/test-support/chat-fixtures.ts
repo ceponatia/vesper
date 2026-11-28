@@ -1,6 +1,5 @@
 import { finalizeChatState } from "../engine/chat-state/finalize";
 import type { FinalizeChatStateInput } from "../engine/chat-state/finalize-types";
-import type { AffordanceCueState } from "@/contracts/affordances/core/ranking";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import type { GarmentCueState } from "@/contracts/items/garment-instance";
 import type { ChatPlayerState } from "@/contracts/players/chat-player-state";
@@ -293,7 +292,6 @@ export interface SettleChatExchangeArgs {
   /** Slice-6 cue memory the prompt surfaced; omitted ⇒ the store's memory is untouched. */
   garmentCueState?: GarmentCueState;
   /** Affordance cue memory the prompt surfaced; omitted ⇒ the scenario's memory is untouched. */
-  affordanceCueState?: AffordanceCueState;
   assistantMessageId?: string;
   exchange?: { player: string; assistant: string };
   characterName?: string;
@@ -342,7 +340,6 @@ export async function settleChatExchange(
     scenario,
     preExchangeScenario: args.preExchangeScenario === undefined ? scenario : args.preExchangeScenario,
     ...(args.garmentCueState === undefined ? {} : { garmentCueState: args.garmentCueState }),
-    ...(args.affordanceCueState === undefined ? {} : { affordanceCueState: args.affordanceCueState }),
     ...(args.playerPersona === undefined ? {} : { playerPersona: args.playerPersona }),
     ...(args.roster === undefined ? {} : { roster: args.roster }),
     sink,

@@ -85,7 +85,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   delete process.env.CHAT_PHYSICAL_CONSTRAINTS;
-  delete process.env.CHAT_AFFORDANCE_CUES;
   await dropChatFixture(fixture);
 });
 
@@ -153,7 +152,6 @@ async function bathedChat(
 describe.runIf(ready)("the flag — off is today, to the character", () => {
   it("renders no guidance block when CHAT_PHYSICAL_CONSTRAINTS is unset", async () => {
     delete process.env.CHAT_PHYSICAL_CONSTRAINTS;
-    delete process.env.CHAT_AFFORDANCE_CUES;
     const chat = await bathedChat();
     const prompt = await narratorPrompt(chat);
     expect(prompt).not.toContain(PHYSICAL_GUIDANCE_BLOCK_HEADING);
@@ -184,7 +182,6 @@ describe.runIf(ready)("the flag — off is today, to the character", () => {
 describe.runIf(ready)("a braid and a wrong premise, through the committed cut", () => {
   it("fences the style and refuses the storm, and revives no cue block", async () => {
     process.env.CHAT_PHYSICAL_CONSTRAINTS = "on";
-    delete process.env.CHAT_AFFORDANCE_CUES;
     const chat = await bathedChat();
     const prompt = await narratorPrompt(chat);
 

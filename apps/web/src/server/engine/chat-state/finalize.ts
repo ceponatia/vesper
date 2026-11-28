@@ -177,7 +177,6 @@ export async function finalizeChatState(input: FinalizeChatStateInput): Promise<
     // Mention history rides the scenario beside the weather it was read
     // against. Flag off ⇒ the prior memory passes through, exactly as the
     // garment cue map does.
-    ...(input.affordanceCueState ? { affordanceCues: input.affordanceCueState } : {}),
     pendingSkipNote: "",
     pendingMeanwhileNote: "",
   };

@@ -61,9 +61,8 @@ house rules from their own cards — then preset-overlaid and author-owned): the
 per-character divergence rides character **tags** flipping the reaction, never
 per-character rule lists), `scene_auto` (`"off" | "milestones"` — text with headroom,
 never a boolean), `scene_model`, `scene_memory` (the accumulating narrator-imagined
-setting — see [scene-memory.md](scene-memory.md)), `environment` + `affordance_cues` (the
-scene's weather and what the affordance read has already said about it — see
-[body-state.md](body-state.md) and [affordance-cues.md](affordance-cues.md)), `scene`
+setting — see [scene-memory.md](scene-memory.md)), `environment` (the scene's weather; see
+[body-state.md](body-state.md)), `scene`
 (jsonb, migration 0093 — the scene/body-relations
 owner's `SceneState`: posture, coarse proximity/facing, support, and the housed
 active-contact projection; chat-wide because proximity is a fact about a pair; parsed by

@@ -129,19 +129,7 @@ export interface CharacterChatPromptInput {
      * Absent/empty ⇒ no block.
      */
     garmentCues?: string[];
-    /**
-     * The bounded AFFORDANCE cue block (behind `CHAT_AFFORDANCE_CUES`): ≤2
-     * ranked, perception-safe, already repeat-gated
-     * physical observations — damp hair gathering into strands, loose ends moving
-     * in the wind — pre-rendered into short clauses by the pipeline.
-     *
-     * Attention with NO authority twin, unlike the garment pair: the state these
-     * read from is already authoritative in the Attributes section and the wardrobe
-     * lines, so a second guard block would only invite repetition. They describe a
-     * CURRENT EFFECT by construction (every phenomenon requires a live cause), which
-     * is what keeps them from restating the static appearance above. Absent/empty ⇒
-     * no block (the flag-off default, byte-identical to today).
-     */
+    /** Attention-only physical detail: live recognition or offline evaluation input. */
     affordanceCues?: readonly string[];
     /**
      * The visual-state projection's MUST-NOT-CONTRADICT clauses (the per-chat

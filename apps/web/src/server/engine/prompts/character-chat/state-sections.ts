@@ -301,12 +301,8 @@ export function buildStateSection(state: NonNullable<CharacterChatPromptInput["s
         .join("\n")}`,
     );
   }
-  // The affordance cue block (`CHAT_AFFORDANCE_CUES`),
-  // AFTER the garment blocks: clothes are the nearer, more actionable read, and a body
-  // cue that follows them lands as an added detail rather than competing for the same
-  // slot. Attention only — there is deliberately no affordance digest, because the
-  // underlying appearance is already authoritative in the Attributes section. Absent
-  // when the flag is off, which is what keeps this section byte-identical to today.
+  // Shared wording for live recognizable-feature cues and the archived
+  // comparison harness. The live path never inserts the retired experiment's lines.
   const affordanceCues = (state.affordanceCues ?? []).map((cue) => cue.trim()).filter(Boolean);
   if (affordanceCues.length) {
     // The heading is shared with `chatSensoryAllowanceLine`'s carve-out, which

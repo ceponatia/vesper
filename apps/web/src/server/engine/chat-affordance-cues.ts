@@ -17,7 +17,7 @@ import {
 } from "@/contracts";
 
 /**
- * CLOSED EXPERIMENT — 2026-07-29. `CHAT_AFFORDANCE_CUES` parks OFF permanently.
+ * CLOSED EXPERIMENT — 2026-07-29. The renderer is evaluation/Inspector only.
  *
  * The always-on positive-cue projection this module renders failed its trial: two
  * consecutive rounds with a valid induction gate in which the cue arm did not

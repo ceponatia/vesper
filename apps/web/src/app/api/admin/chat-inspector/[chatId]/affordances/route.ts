@@ -10,10 +10,8 @@ type Params = { chatId: string };
  * or suppression reason → perception filtering → selected cue — for every
  * domain this lane can feed.
  *
- * Computes on demand and stores NOTHING: no cue memory is spent, no condition is
- * integrated forward into the store, and the `CHAT_AFFORDANCE_CUES` flag is
- * reported rather than obeyed (a developer asking why a read said nothing needs
- * the answer with the flag off too). Same self-scoped boundary as every other
+ * Computes on demand and stores nothing. Experimental cue wording is for the
+ * Inspector only, never a live narrator input. Same owner boundary as every other
  * inspector handler.
  */
 export const GET = withSelfOwnedChat<Params>(async (_user, owned) =>

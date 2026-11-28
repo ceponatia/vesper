@@ -1,5 +1,6 @@
 import {
   garmentActorForCharacter,
+  type AffordanceCueState,
   type CharacterProfile,
   type DiagnosticSink,
   type VisualMemoryState,
@@ -26,6 +27,8 @@ export function chatVisualStateAffordanceRead(input: {
   characterId: string;
   cut: Pick<ChatVisualStateCut, "profile" | "state" | "scenario" | "wardrobe">;
   sink?: DiagnosticSink;
+  /** Historical cue history for the dedicated preview only. */
+  previousCues?: AffordanceCueState;
 }) {
   const { cut } = input;
   return buildChatAffordanceRead({
@@ -47,7 +50,7 @@ export function chatVisualStateAffordanceRead(input: {
     bodySurface: cut.state.bodySurface,
     environment: cut.scenario.environment,
     clockMinutes: cut.scenario.clockMinutes,
-    previousCues: cut.scenario.affordanceCues,
+    ...(input.previousCues === undefined ? {} : { previousCues: input.previousCues }),
     ...(input.sink === undefined ? {} : { sink: input.sink }),
   });
 }

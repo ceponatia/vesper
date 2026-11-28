@@ -115,7 +115,6 @@ export type AffordancePreviewDomain = z.infer<typeof affordancePreviewDomainSche
 
 export const affordancePreviewSchema = z.object({
   storyTime: z.number().catch(0),
-  cueFlagEnabled: z.boolean().catch(false),
   domains: arrayOf(affordancePreviewDomainSchema),
   perception: z
     .object({

@@ -36,7 +36,7 @@ import { selfieHistorySchema } from "../chat-selfie";
 /**
  * Persist the scenario rollback anchor ("another take"'s other half). `null` ⇒ `{}`.
  *
- * The WHOLE scenario object is serialized in one blob, which is why a new
+ * The active scenario is serialized in one blob, which is why a new
  * scenario field inherits the anchor with no new snapshot machinery — `scene`
  * (and the contact projection housed in it) rides here for free, exactly as
  * `garments` and `environment` do.
@@ -53,8 +53,11 @@ export async function savePreExchangeScenario(
   const guard = guardMessageId
     ? sql`exists (select 1 from ${characterChatMessages} where id = ${guardMessageId})`
     : sql`true`;
+  // Older anchors remain readable, but new ones do not store retired cue history.
+  const snapshot: Partial<ChatScenario> = { ...scenario };
+  delete snapshot.affordanceCues;
   await writer.execute(
-    sql`update ${characterChats} set pre_exchange_scenario = ${JSON.stringify(scenario ?? {})}::jsonb where id = ${chatId} and ${guard}`,
+    sql`update ${characterChats} set pre_exchange_scenario = ${JSON.stringify(snapshot)}::jsonb where id = ${chatId} and ${guard}`,
   );
 }
 
@@ -70,13 +73,10 @@ export async function savePreExchangeScenario(
  * that struck a plan must not double-mint it, and plans are fiction state, not
  * author curation.
  *
- * `environment`, `affordanceCues` and `scene` ride `...anchor` too, and that is
- * the whole capture mechanism for the affordance read: the read is a pure
- * function of committed state plus its cue memory, so restoring them here is
- * what makes a retake reproduce the
- * identical read rather than resolving against later weather or a pose from a
- * beat that no longer exists. `scene` carries the active-contact projection, so
- * the discarded take's touches un-happen with it — the ledger half of that
+ * `environment` and `scene` ride `...anchor` too, so shared physical reads
+ * do not resolve against later weather or a discarded pose. `scene` carries
+ * the active-contact projection, so the discarded take's touches un-happen
+ * with it. The ledger half of that
  * rollback is `deleteChatContactEventsForGuard` (chat-contact-events.ts), which
  * the pipeline runs before the new take re-commits.
  */

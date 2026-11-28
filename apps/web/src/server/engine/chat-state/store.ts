@@ -222,7 +222,8 @@ export async function loadChatComposerModel(chatId: string): Promise<string> {
  *
  * `writer` defaults to the root client, so every ordinary caller is unchanged;
  * pass a `db().transaction` handle to make this write part of a caller's atomic
- * settlement (`persistSurfaceTransferSettlement`).
+ * settlement (`persistSurfaceTransferSettlement`). Historical affordance cue
+ * memory remains readable but is deliberately not written by this path.
  */
 export async function saveChatScenario(
   chatId: string,
@@ -243,7 +244,6 @@ export async function saveChatScenario(
       player_state = ${JSON.stringify(scenario.playerState)}::jsonb,
       garments = ${JSON.stringify(scenario.garments)}::jsonb,
       environment = ${JSON.stringify(scenario.environment)}::jsonb,
-      affordance_cues = ${JSON.stringify(scenario.affordanceCues)}::jsonb,
       scene = ${JSON.stringify(scenario.scene)}::jsonb,
       supporting_cast = ${JSON.stringify(scenario.supportingCast)}::jsonb,
       plans = ${JSON.stringify(scenario.plans)}::jsonb,

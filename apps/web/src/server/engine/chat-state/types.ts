@@ -70,16 +70,7 @@ export interface ChatScenario {
    * beat which opened the storm discards the storm.
    */
   environment: ChatEnvironment;
-  /**
-   * What the affordance read has already offered the narrator, and in which
-   * band (the garment `cues` precedent).
-   *
-   * It is on the SCENARIO rather than the state row because that is what makes
-   * "another take" reproduce the identical read: the read is a pure function of
-   * committed state plus this memory, so both must roll back on one anchor. The
-   * turn finalizer writes it when the read reaches the prompt, and rides it
-   * through untouched otherwise.
-   */
+  /** Retired cue history, readable by the Inspector but never advanced by live chat. */
   affordanceCues: AffordanceCueState;
   /**
    * WHERE THE BODIES ARE (contracts/affordances/scene) — posture, coarse facing
@@ -89,7 +80,7 @@ export interface ChatScenario {
    * Chat-wide because a scene has no owner: proximity is a fact about a PAIR and
    * a contact spans two bodies, so there is no per-character `ChatState` it could
    * sit on without being half a truth. It rides the SCENARIO for the reason
-   * `environment` and `affordanceCues` do — the scenario IS the "another take"
+   * `environment` does — the scenario IS the "another take"
    * anchor (`pre_exchange_scenario`), and the physical read is a pure function of
    * committed state plus this placement, so a retake that restores them together
    * reproduces the identical read rather than resolving a discarded beat's pose.

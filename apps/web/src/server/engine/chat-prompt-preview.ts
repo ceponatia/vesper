@@ -16,7 +16,6 @@ import { resolveNarratorInstructionSource } from "@/server/narrator-prompts";
 import { characterChatMessages, db } from "../db";
 import { log } from "../log";
 import { resolveChatPersona } from "../players";
-import { renderChatAffordanceCues } from "./chat-affordance-cues";
 import { buildChatAffordancePreview, type AffordancePreview } from "./chat-affordance-preview";
 import {
   chatContactAcknowledgment,
@@ -45,7 +44,6 @@ import { buildChatGarmentNarration, chatGarmentNarrationActors } from "./chat-ga
 import { loadChatSummary } from "./chat-summary";
 import { buildCharacterChatPromptParts } from "./prompts/character-chat";
 import {
-  chatAffordanceCuesEnabled,
   chatContactActionsEnabled,
   chatGarmentCuesEnabled,
   chatPhysicalConstraintsEnabled,
@@ -132,9 +130,10 @@ export async function previewChatAffordances(input: {
   const sink = new DiagnosticCollector();
   const cut = await loadChatPreviewCut({ chatId: input.chatId, character: input.character, sink });
   return buildChatAffordancePreview({
-    result: chatVisualStateAffordanceRead({ characterId: input.character.id, cut, sink }),
+    result: chatVisualStateAffordanceRead({
+      characterId: input.character.id, cut, sink, previousCues: cut.scenario.affordanceCues,
+    }),
     possessive: `${input.character.name}'s`,
-    cueFlagEnabled: chatAffordanceCuesEnabled(),
   });
 }
 
@@ -514,12 +513,6 @@ export async function previewChatPrompt(input: {
   // The inspector must show exactly what the live turn would build, garment
   // blocks included (slice 6) — same builder, same flag, one place to be wrong.
   const previewPlaceName = currentScenePlace(scenario.sceneMemory)?.name;
-  // Same for the affordance cues (slice 5): re-derived read-only from the STORED
-  // cut. The preview never persists `nextCues`, so looking at a prompt can't spend
-  // the repeat gate — the read is pure, so rebuilding it costs nothing but CPU.
-  const previewAffordance = chatAffordanceCuesEnabled()
-    ? chatVisualStateAffordanceRead({ characterId: input.character.id, cut, sink })
-    : null;
   const previewGarmentNarration = chatGarmentCuesEnabled()
     ? buildChatGarmentNarration({
         store: scenario.garments,
@@ -585,15 +578,6 @@ export async function previewChatPrompt(input: {
       wardrobe,
       profile,
       previewGarmentNarration,
-      previewAffordance
-        ? renderChatAffordanceCues({
-            cues: previewAffordance.read.cues,
-            attributes: previewAffordance.attributes,
-            possessive: `${input.character.name}'s`,
-            garmentNames: previewAffordance.garmentNames,
-            spokenGarmentIds: new Set(previewGarmentNarration?.wetnessGarmentIds ?? []),
-          })
-        : [],
     ),
     narrationShape: narrationShapeId("chat"),
     // Conditional spread, exactly as the live path threads it: absent when the flag
