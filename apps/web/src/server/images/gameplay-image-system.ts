@@ -11,7 +11,9 @@ import {
 import { imageModelProvider, type ImageModelProvider } from "@vesper/image-system/catalog";
 import type { ImageRunDiagnosticCode } from "@vesper/image-system";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
+import { usesWiroGameplayAssetTask } from "@/contracts/images/image-model-catalog";
 import { disableSafetyChecker } from "../ai";
+import { profileWorkflowProblem } from "./image-model-catalog";
 import { trackWiroImageSubmission } from "./image-provider-tasks";
 import { executeImageRenderPlan, prepareImageIntentLora, type RenderImageIntentResult } from "./render-intent";
 
@@ -37,11 +39,16 @@ async function executeGameplayPlan(
   let render: RenderImageIntentResult;
   const wiro = endpoint.provider === "wiro";
   try {
-    const recordWiroTask = wiro && context && endpoint.profile.profile.task === "scene"
+    const problem = wiro ? profileWorkflowProblem(endpoint.profile.model, endpoint.profile.profile) : null;
+    if (problem) {
+      return { artifacts: [], submission: "not_sent", failureCode: "image.endpoint_rejected",
+        details: { render: { ok: false, error: problem, submission: "not_sent" } } };
+    }
+    const recordWiroTask = wiro && context && usesWiroGameplayAssetTask(endpoint.profile.profile.task)
       ? await trackWiroImageSubmission(context.runId) : null;
     if (wiro && !recordWiroTask) {
       return { artifacts: [], submission: "not_sent", failureCode: "image.receipt_required",
-        details: { render: { ok: false, error: "Wiro scene task tracking is unavailable", submission: "not_sent" } } };
+        details: { render: { ok: false, error: "Wiro task tracking is unavailable", submission: "not_sent" } } };
     }
     // Gameplay's pending-row recorder already surrounds each call, with a
     // rung-specific fence for scenes. Keep the transport's existing bounded
@@ -53,7 +60,7 @@ async function executeGameplayPlan(
   } catch (thrown) {
     if (wiro) {
       return { artifacts: [], submission: "unknown", failureCode: "image.submit_unconfirmed",
-        details: { render: { ok: false, error: "Wiro scene execution could not be confirmed", submission: "unknown" } } };
+        details: { render: { ok: false, error: "Wiro execution could not be confirmed", submission: "unknown" } } };
     }
     return { artifacts: [], submission: "unknown", details: { thrown } };
   }

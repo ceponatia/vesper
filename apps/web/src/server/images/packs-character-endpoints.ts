@@ -104,7 +104,7 @@ const NO_BLOCKS = imageNegativePackManifestSchema.parse({
 interface EndpointLane {
   /** The profile key this row binds — never a namespace reservation for a name. */
   readonly profileKey: string;
-  readonly task: "portrait" | "variant" | "scene" | "chat_look";
+  readonly task: "portrait" | "variant" | "scene" | "chat_look" | "item" | "location";
   readonly promptStrategy: ImagePromptStrategy;
 }
 
@@ -187,9 +187,9 @@ function seedCharacterEndpoint(seed: CharacterEndpointSeed): CharacterEndpointPa
 }
 
 /** The task/strategy pairs the seeded profile rows actually carry (drizzle 0100/0104/0107). */
-const generateLane = (profileKey: string): EndpointLane => ({
+const generateLane = (profileKey: string, task: "portrait" | "item" | "location" = "portrait"): EndpointLane => ({
   profileKey,
-  task: "portrait",
+  task,
   promptStrategy: "text_to_image_description",
 });
 const editLane = (profileKey: string, task: "variant" | "chat_look"): EndpointLane => ({
@@ -482,12 +482,13 @@ export const characterEndpointPacks: readonly CharacterEndpointPacks[] = [
 
 // A shared prose starting point for this family, not a claim of identical weights or live prompt efficacy.
 for (const { slug } of WIRO_SEEDREAM_55_MODELS) {
-  for (const lane of [generateLane("portrait-standard"), editLane("variant-standard", "variant"), ...sceneLanes("scene-standard")]) {
+  for (const lane of [generateLane("portrait-standard"), generateLane("item-standard", "item"),
+    generateLane("location-standard", "location"), editLane("variant-standard", "variant"), ...sceneLanes("scene-standard")]) {
     seedCharacterEndpoint({
       name: `wiro-${slug.split("/").at(-1)}-${lane.task}${lane.task === "scene" ? `-${lane.promptStrategy}` : ""}`,
       modelSlug: slug,
       dialectId: "seedream_5_lite_prose",
-      positiveManifest: lane.task === "portrait" ? GENERATE_POSITIVE : NEUTRAL_POSITIVE,
+      positiveManifest: lane.promptStrategy === "text_to_image_description" && lane.task !== "scene" ? GENERATE_POSITIVE : NEUTRAL_POSITIVE,
       evidence: [],
       lanes: [lane],
     });

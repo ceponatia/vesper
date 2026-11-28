@@ -16,6 +16,18 @@ export function labComparisonSlug(row: Pick<LabWiroExperiment, "meta">): string 
 
 export const labWiroReceipt = sql`${imageLabExperiments.meta} ->> 'wiroTask'`;
 
+/** Persist the send fence before handing control to the provider transport. */
+export const labWiroStarted = sql`${imageLabExperiments.meta}->'wiroSubmissionStarted' = 'true'::jsonb`;
+
+export async function claimLabWiroSubmission(row: LabWiroExperiment): Promise<boolean> {
+  const [updated] = await db().update(imageLabExperiments)
+    .set({ meta: sql`${imageLabExperiments.meta} || '{"wiroSubmissionStarted":true}'::jsonb` })
+    .where(and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId),
+      eq(imageLabExperiments.status, "running"), sql`(${labWiroStarted}) IS NOT TRUE`, sql`${labWiroReceipt} IS NULL`))
+    .returning({ id: imageLabExperiments.id });
+  return updated !== undefined;
+}
+
 export function labComparisonProfile(modelId: string): ImageModelProfile {
   return {
     id: "image-lab/portrait-comparison",
@@ -36,12 +48,12 @@ export function labComparisonProfile(modelId: string): ImageModelProfile {
   };
 }
 
-export async function recordLabWiroTask(row: LabWiroExperiment, token: string): Promise<boolean> {
+export async function recordLabWiroTask(row: LabWiroExperiment, token: string, taskId: string): Promise<boolean> {
   try {
     const [updated] = await db().update(imageLabExperiments)
-      .set({ meta: sql`jsonb_set(${imageLabExperiments.meta}, '{wiroTask}', to_jsonb(${token}::text))` })
+      .set({ meta: sql`${imageLabExperiments.meta} || jsonb_build_object('wiroTask', ${token}::text, 'wiroTaskId', ${taskId}::text)` })
       .where(and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId),
-        eq(imageLabExperiments.status, "running"), sql`${labWiroReceipt} IS NULL`))
+        eq(imageLabExperiments.status, "running"), labWiroStarted, sql`${labWiroReceipt} IS NULL`))
       .returning({ id: imageLabExperiments.id });
     return updated !== undefined;
   } catch {
@@ -61,7 +73,7 @@ export async function cleanImportedLabWiroTask(row: LabWiroExperiment): Promise<
         imageMeta(image.meta).imageLabExperimentId !== row.id) return false;
     const bytes = await readOwnedImageBytes(image.id, row.ownerId);
     if (image.bytes <= 0 || bytes?.length !== image.bytes || !(await deleteWiroTaskFiles(token))) return false;
-    await db().update(imageLabExperiments).set({ meta: sql`${imageLabExperiments.meta} - 'wiroTask'` })
+    await db().update(imageLabExperiments).set({ meta: sql`${imageLabExperiments.meta} - 'wiroTask' - 'wiroTaskId' - 'wiroSubmissionStarted'` })
       .where(and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId), sql`${labWiroReceipt} = ${token}`));
     return true;
   } catch {

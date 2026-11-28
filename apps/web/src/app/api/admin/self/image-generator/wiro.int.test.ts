@@ -161,6 +161,13 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good",
       });
     }
     if (url.pathname.startsWith("/v1/Run/")) {
+      if (lane === "lab") {
+        const [lab] = await db().select().from(imageLabExperiments).where(and(
+          eq(imageLabExperiments.ownerId, ownerId), eq(imageLabExperiments.status, "running"),
+        )).limit(1);
+        expect(imageMeta(lab?.meta).wiroSubmissionStarted).toBe(true);
+        expect(imageMeta(lab?.meta).wiroTask).toBeUndefined();
+      }
       calls.submissions += 1;
       const body = init?.body instanceof FormData ? init.body : JSON.parse(String(init?.body)) as Record<string, unknown>;
       submissions.push({ path: url.pathname, body });
@@ -179,7 +186,7 @@ function fakeWiro(png: Buffer, output: "good" | "invalid" | "multiple" = "good",
           eq(imageLabExperiments.ownerId, ownerId), eq(imageLabExperiments.status, "running"),
         )).limit(1);
         submittedRunId = lab?.id;
-        receiptBeforePoll.push(imageMeta(lab?.meta).wiroTask === TOKEN);
+        receiptBeforePoll.push(imageMeta(lab?.meta).wiroTask === TOKEN && imageMeta(lab?.meta).wiroTaskId === TASK_ID);
       } else {
         receiptBeforePoll.push(imageMeta(imageMeta(running?.meta).wiroTasks)["1"] === TOKEN);
       }
@@ -311,7 +318,7 @@ describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
       const body = await labDetail(experiment.id);
       expect(body.experiment).toMatchObject({
         status, modelSlug: MODEL.slug, comparisonModelSlug: MODEL.slug,
-        requestedVersionId: null, executedVersionId: null,
+        requestedVersionId: null, executedVersionId: null, predictionId: null,
       });
       expect(JSON.stringify(body)).not.toContain(TOKEN);
       expect(provider.receiptBeforePoll).toEqual([true]);
@@ -319,7 +326,9 @@ describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
         await vi.waitFor(() => expect(provider.readableBeforeDeletion).toEqual([true]), { timeout: 10_000 });
       } else {
         const [failed] = await db().select().from(imageLabExperiments).where(eq(imageLabExperiments.id, experiment.id));
-        expect(imageMeta(failed?.meta).wiroTask).toBe(TOKEN);
+        expect(imageMeta(failed?.meta)).toMatchObject({
+          wiroSubmissionStarted: true, wiroTask: TOKEN, wiroTaskId: TASK_ID,
+        });
         await expectJson(await deleteLabExperiment(apiRequest(`${labUrl}/${experiment.id}`, { method: "DELETE" }),
           routeCtx({ experimentId: experiment.id })), 409);
       }

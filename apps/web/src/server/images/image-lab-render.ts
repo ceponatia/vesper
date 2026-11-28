@@ -88,7 +88,7 @@ export type ImageLabRenderRequest = (
       aspect: string | null;
       versionId: string;
     }
-  | { mode: "intent"; prepared: PreparedImageRender; recordWiroTask?: (token: string) => Promise<boolean> }
+  | { mode: "intent"; prepared: PreparedImageRender; recordWiroTask?: (token: string, taskId: string) => Promise<boolean> }
 ) & Pick<RenderWithModelInput, "checkpointCivitai">;
 
 export type ImageLabRenderer = (request: ImageLabRenderRequest, sink?: DiagnosticSink) => Promise<RenderWithModelResult>;

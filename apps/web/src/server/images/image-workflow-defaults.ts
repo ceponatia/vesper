@@ -1,22 +1,20 @@
 import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import type { ResolvedImageProfile } from "@vesper/image-system";
-import { imageModelProvider, referenceCapacity } from "@vesper/image-system/catalog";
+import { imageModelProvider } from "@vesper/image-system/catalog";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import {
   INITIAL_REFERENCE_PROFILE,
-  REFERENCE_MODEL_SLUG,
   SHARED_REFERENCE_DEFAULT,
   referenceDefaultSlot,
   referenceDefaultSlots,
   workflowDefaultTasks,
   type imageWorkflowDefaultUpdateSchema,
 } from "@/contracts/images/image-workflow-defaults";
-import { catalogDescription } from "@/contracts/images/image-model-catalog";
-import { intimateRoutePolicyFor } from "@/contracts/images/intimate-scene-lora";
+import { catalogDescription, usesWiroGameplayAssetTask } from "@/contracts/images/image-model-catalog";
 import type { ReferenceView } from "@/contracts/images/reference-views";
 import { db, imageModelProfiles, imageReferenceViewDefaults } from "../db";
-import { loadImageCatalog, profileWorkflowProblem, selectCatalogProfile } from "./image-model-catalog";
+import { loadImageCatalog, profileWorkflowProblem, referenceProfileProblem, selectCatalogProfile } from "./image-model-catalog";
 import { loadImageModelProfiles, resolveImageProfileForTask } from "./model-profiles";
 import { resolveIntimateRoute } from "./nsfw-lora";
 
@@ -34,14 +32,6 @@ export function sharedReferenceSelection(overrides: ReadonlyMap<string, string |
 
 export function configuredReferenceProfile(view: ReferenceView, overrides: ReadonlyMap<string, string | null>): string | null {
   return overrides.get(referenceDefaultSlot(view)) ?? sharedReferenceSelection(overrides);
-}
-
-function referenceProfileProblem(choice: ResolvedImageProfile, bare: boolean): string | null {
-  if (choice.profile.operation !== "edit" || referenceCapacity(choice.model).max < 1) return "Requires reference editing";
-  if (bare && choice.model.slug !== REFERENCE_MODEL_SLUG && !intimateRoutePolicyFor(choice.model.slug)) {
-    return "Not approved for unclothed reference views on this endpoint";
-  }
-  return null;
 }
 
 export async function resolveReferenceViewDefault(
@@ -110,7 +100,7 @@ export async function readImageWorkflowDefaults() {
       const task = ordinaryTask(key);
       const selection = task
         ? state.profiles.find((profile) => profile.task === task && profile.isDefault && profile.enabled)?.id ??
-          (task === "scene" ? state.profiles.find((profile) =>
+          (usesWiroGameplayAssetTask(task) ? state.profiles.find((profile) =>
             profile.task === task && profile.isDefault &&
             imageModelProvider(state.byId.get(profile.imageModelId)?.slug ?? "") === "wiro")?.id : undefined) ?? null
         : key === SHARED_REFERENCE_DEFAULT ? sharedSelection : state.overrides.get(key) ?? null;
@@ -144,6 +134,13 @@ export async function writeImageWorkflowDefault({ key, profileId }: Update): Pro
   const task = ordinaryTask(key);
   if (task && profileId === null) return "Select an eligible profile for this workflow.";
   if (profileId !== null && !choices(state, key).some(({ profile }) => profile.id === profileId)) {
+    const saved = state.profiles.find(({ id }) => id === profileId);
+    const model = saved && state.byId.get(saved.imageModelId);
+    if (saved && model && saved.task === (task ?? "variant")) {
+      const problem = profileWorkflowProblem(model, saved) ??
+        (task ? null : referenceProfileProblem({ profile: saved, model }, key === SHARED_REFERENCE_DEFAULT || key.endsWith(":bare")));
+      if (problem) return problem;
+    }
     return "Choose a globally enabled, compatible profile for this workflow.";
   }
 

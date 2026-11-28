@@ -29,7 +29,7 @@ import {
 import { parseOr, parseOrNull } from "@/lib/parse";
 import { characters, chatParticipants, db, imageLabExperiments } from "../db";
 import { deleteOwnedImage } from "./asset-deletion";
-import { cleanImportedLabWiroTask, labComparisonSlug, labWiroReceipt } from "./image-lab-wiro";
+import { cleanImportedLabWiroTask, labComparisonSlug, labWiroReceipt, labWiroStarted } from "./image-lab-wiro";
 import { imageMeta } from "./asset-storage";
 
 /**
@@ -498,7 +498,9 @@ export async function deleteImageLabExperiment(
   if (!row) return { deleted: false, outputImagesRemoved: 0 };
 
   if (labComparisonSlug(row) || imageMeta(row.meta).wiroTask !== undefined) {
-    if (row.status === "running" || !(await cleanImportedLabWiroTask(row))) {
+    if (row.status === "running" ||
+        (row.status !== "succeeded" && imageMeta(row.meta).wiroSubmissionStarted === true) ||
+        !(await cleanImportedLabWiroTask(row))) {
       return { deleted: false, outputImagesRemoved: 0, held: true };
     }
     if (row.status === "pending") {
@@ -506,7 +508,7 @@ export async function deleteImageLabExperiment(
       // runner's claim so a paid task cannot lose its receipt destination.
       const [deleted] = await db().delete(imageLabExperiments)
         .where(and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId),
-          eq(imageLabExperiments.status, "pending"), sql`${labWiroReceipt} IS NULL`))
+          eq(imageLabExperiments.status, "pending"), sql`${labWiroReceipt} IS NULL`, sql`(${labWiroStarted}) IS NOT TRUE`))
         .returning({ id: imageLabExperiments.id });
       return { deleted: deleted !== undefined, outputImagesRemoved: 0, held: deleted === undefined };
     }

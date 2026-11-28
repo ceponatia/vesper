@@ -63,6 +63,7 @@ export interface EntityPromptProgramInput {
   readonly entityId: string;
   readonly ownerId: string;
   readonly model: ImageModel;
+  readonly profileKey?: string;
   readonly sink?: DiagnosticSink;
 }
 
@@ -113,7 +114,9 @@ export async function buildEntityPromptProgram(input: EntityPromptProgramInput):
       : await loadLocation(input.entityId, input.ownerId, input.sink);
   if (loaded === null) return null;
 
-  const binding = activeImagePromptBinding({ modelSlug: input.model.slug, task: input.entityKind });
+  const binding = activeImagePromptBinding({
+    modelSlug: input.model.slug, task: input.entityKind, profileKey: input.profileKey,
+  });
   if (binding === null) {
     input.sink?.push(
       diag("warn", "image_prompt_program.binding_missing", "no prompt program is bound to this model for this task", {

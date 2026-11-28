@@ -13,7 +13,7 @@ import {
   withReviewedProfileDefaults,
 } from "@vesper/image-system/catalog";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
-import { isDefaultImageProfileSelection, isWiroProfileTask, LEGACY_SCENE_DEFAULT_ALIAS } from "@/contracts/images/image-model-catalog";
+import { isDefaultImageProfileSelection, isWiroProfileTask, LEGACY_SCENE_DEFAULT_ALIAS, usesWiroGameplayAssetTask } from "@/contracts/images/image-model-catalog";
 import { newId } from "@/lib/ids";
 import { db, imageModelProfiles, imageModels } from "../db";
 import { loadImageCatalog, profileWorkflowProblem, selectCatalogProfile, wiroProfileConfigurationProblem } from "./image-model-catalog";
@@ -99,10 +99,10 @@ export async function loadImageModelProfilesForTask(
   workflow?: "faceRepair",
 ): Promise<ResolvedImageProfile[]> {
   const { profiles, models: stored } = await loadProfileRegistry(sink);
+  const enabledWiroIds = new Set(stored
+    .filter((model) => model.enabled !== false && imageModelProvider(model.slug) === "wiro").map(({ id }) => id));
   const models = !workflow && isWiroProfileTask(task) &&
-    (task !== "scene" || profiles.some((profile) => profile.task === "scene" && profile.enabled &&
-      stored.some((model) => model.id === profile.imageModelId && imageModelProvider(model.slug) === "wiro"))) &&
-    stored.some((model) => model.enabled !== false && imageModelProvider(model.slug) === "wiro")
+    profiles.some((profile) => profile.task === task && profile.enabled && enabledWiroIds.has(profile.imageModelId))
     ? await loadImageCatalog(sink)
     : stored.filter((model) => imageModelProvider(model.slug) !== "wiro");
   const byId = new Map(models.map((model) => [model.id, model]));
@@ -123,9 +123,9 @@ export async function resolveOfferedImageProfile(
     const [saved] = await db().select({ id: imageModelProfiles.id }).from(imageModelProfiles)
       .where(and(eq(imageModelProfiles.task, task), eq(imageModelProfiles.isDefault, true), eq(imageModelProfiles.enabled, true))).limit(1);
     if (saved) return offered.find(({ profile }) => profile.id === saved.id) ?? null;
-    if (task === "scene") {
-      // Disabling an explicitly chosen Wiro scene profile must not make the
-      // scene silently bill a different provider. Choosing another default
+    if (usesWiroGameplayAssetTask(task)) {
+      // Disabling an explicitly chosen Wiro gameplay default must not make a
+      // render silently bill a different provider. Choosing another default
       // clears this marker along with the rest of the task's defaults.
       const [disabledWiroDefault] = await db().select({ id: imageModelProfiles.id }).from(imageModelProfiles)
         .innerJoin(imageModels, eq(imageModels.id, imageModelProfiles.imageModelId))

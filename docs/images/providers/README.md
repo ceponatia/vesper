@@ -10,7 +10,10 @@ The selectable image-model catalog is **DATA in `image_models`**, while the row'
   the `civitai/qwen-image-2.1` lane, whose
   [model contract](../../image-models/models/civitai-qwen-image-2-1.md) covers
   the `variant` and `scene` task defaults.
-- **Wiro** offers signed models for the owner-admin [Image Generator](../../image-generator/runs.md#wiro-runs) and [Lab portrait comparison](../../image-lab/baseline-portrait.md#portrait-comparison).
+- **Wiro** offers signed single-image models for Image Generator and explicit,
+  unpinned Lab portrait comparisons. Reviewed Seedream 5.5 endpoints also
+  cover Portrait Studio, eligible reference views, Scene Images, and library
+  item and location images. See the [exact workflow coverage](registry.md#wiro-workflow-coverage).
 - Venice remains removed — no `VENICE_*` env, `server/ai/venice.ts`, or `venice_*` provider ids.
 
 The model list is managed from the admin-only `/settings/image-models` page. Provider routing is below the render-intent seam, so Character Studio, scene rendering and the Admin Image Generator resolve profiles/models the same way regardless of which transport ultimately runs them.

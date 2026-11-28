@@ -55,6 +55,13 @@ export const catalogWorkflows = {
   scene: "Scene Image Generator",
   portrait: "Portrait Studio",
   variant: "Portrait Studio · New Variant",
+  referenceViews: "Reference views",
+  bareReferenceViews: "Unclothed reference views",
+  item: "Item images",
+  location: "Location images",
+  chatLook: "Chat character images",
+  chatPlace: "Chat place images",
+  labFinishing: "Image Lab · finishing passes",
   faceRepair: "Face Repair",
   identityTrial: "Identity Trials",
   versionSmoke: "Version smoke test",
@@ -73,18 +80,29 @@ export function isDefaultImageProfileSelection(
   return !stored || (task === "scene" && (stored === "reference" || stored === LEGACY_SCENE_DEFAULT_ALIAS));
 }
 
-/** Reviewed profile shapes exposed for Wiro; each task has its own stable row. */
+/**
+ * App-owned production requirements. Provider bindings own the signed fields;
+ * this registry states the profile shape, lanes that can retain a receipt, and
+ * the operations/reference minima each lane actually supplies.
+ */
 export const wiroProfileSpecs = {
-  portrait: { key: "portrait-standard", operation: "generate", promptStrategy: "text_to_image_description", minimumReferences: 0 },
-  variant: { key: "variant-standard", operation: "edit", promptStrategy: "instruction_edit", minimumReferences: 1 },
-  scene: { key: "scene-standard", operation: "edit", promptStrategy: "instruction_edit", minimumReferences: 1 },
+  portrait: { key: "portrait-standard", operation: "generate", promptStrategy: "text_to_image_description", minimumReferences: 0, receipt: "portrait" },
+  variant: { key: "variant-standard", operation: "edit", promptStrategy: "instruction_edit", minimumReferences: 1, receipt: "portrait" },
+  scene: { key: "scene-standard", operation: "edit", promptStrategy: "instruction_edit", minimumReferences: 1, receipt: "gameplay" },
+  item: { key: "item-standard", operation: "generate", promptStrategy: "text_to_image_description", minimumReferences: 0, receipt: "gameplay" },
+  location: { key: "location-standard", operation: "generate", promptStrategy: "text_to_image_description", minimumReferences: 0, receipt: "gameplay" },
 } as const;
 
-export const wiroProfileTasks = ["portrait", "variant", "scene"] as const;
+type WiroTask = keyof typeof wiroProfileSpecs;
+export const wiroProfileTasks = Object.keys(wiroProfileSpecs) as WiroTask[];
 export type WiroProfileTask = (typeof wiroProfileTasks)[number];
 
 export function isWiroProfileTask(task: ImageProfileTask): task is WiroProfileTask {
-  return wiroProfileTasks.some((entry) => entry === task);
+  return Object.hasOwn(wiroProfileSpecs, task);
+}
+
+export function usesWiroGameplayAssetTask(task: ImageProfileTask): boolean {
+  return isWiroProfileTask(task) && wiroProfileSpecs[task].receipt === "gameplay";
 }
 
 export const imageCatalogModelSchema = imageModelSchema.extend({

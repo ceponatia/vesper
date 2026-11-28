@@ -1,12 +1,19 @@
-import { and, eq, inArray, isNull, ne } from "drizzle-orm";
-import { db, images, items, locations } from "../db";
+import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { db, imageProviderTasks, images, items, locations } from "../db";
+import { log } from "@/server/log";
 import { isDemoMode, qualifiedImageModelIdentity } from "../ai";
 import { logEvent } from "../events";
 import { runInBatches } from "@/lib/batches";
-import { parseAspectValue } from "@vesper/image-system/catalog";
+import { imageModelProvider, parseAspectValue } from "@vesper/image-system/catalog";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { purgeImagesWhere } from "./asset-deletion";
 import { ImageProduceError, runImagePipeline } from "./assets";
+import { kickImageSweep } from "./asset-maintenance";
+import { createImageAsset, imageMeta, type CreateImageAssetOptions, type ImageRow } from "./asset-storage";
+import { ENTITY_IMAGE_PREVIOUS, ENTITY_WIRO_NOT_SENT, linkWiroEntityImage } from "./entity-image-link";
+import { recoverImageOutput } from "./image-output-recovery";
+import { cleanupImageProviderTasks, WIRO_SUBMISSION_STARTED } from "./image-provider-tasks";
+import { paidOutputOffer } from "./paid-output";
 import { resolveImageProfileForTask } from "./model-profiles";
 import { runGameplayImage } from "./gameplay-image-system";
 import { renderAttemptMeta } from "./render-intent";
@@ -42,6 +49,7 @@ export async function generateEntityImage(input: GenerateEntityImageInput): Prom
   // lane used when it borrowed the portrait surface.
   const resolved = demo ? null : await resolveImageProfileForTask(input.entityKind, null, input.sink);
   const model = resolved?.model ?? null;
+  const wiro = model !== null && imageModelProvider(model.slug) === "wiro";
   // Demo mode paints a monogram and never reaches a provider, so it needs the
   // entity's NAME and nothing else — compiling a prompt program for it would be
   // a database read and a full compile in service of a letter on a coloured tile.
@@ -61,26 +69,46 @@ export async function generateEntityImage(input: GenerateEntityImageInput): Prom
           entityId: input.entityId,
           ownerId: input.userId,
           model,
+          ...(wiro && resolved ? { profileKey: resolved.profile.key } : {}),
           ...(input.sink === undefined ? {} : { sink: input.sink }),
         });
   const compiled = program !== null && !isEntityPromptRefusal(program) ? program : null;
   const prompt = compiled?.prompt ?? "";
 
+  const request: CreateImageAssetOptions = {
+    ownerId: input.userId,
+    kind: "entity",
+    entityKind: input.entityKind,
+    entityId: input.entityId,
+    prompt,
+    meta: { model: demo ? "demo" : qualifiedImageModelIdentity(model), demo, ...(compiled?.meta ?? {}) },
+  };
+  kickImageSweep();
+  const admission = await reserveEntityImage(input, request, wiro);
+  if (admission.kind === "prior") {
+    const { asset, currentPointer } = admission;
+    if (asset.status === "ready" && asset.id !== currentPointer) {
+      if (await db().transaction((tx) => linkWiroEntityImage(tx, asset))) {
+        await cleanupImageProviderTasks(asset.id);
+        await reclaimPublishedEntityImages(input, asset.id);
+      }
+    } else if (paidOutputOffer(asset).state === "on_offer") {
+      const outcome = await recoverImageOutput({ imageId: asset.id, ownerId: input.userId, ...(input.sink ? { sink: input.sink } : {}) });
+      if (outcome.status === "recovered") {
+        await reclaimPublishedEntityImages(input, asset.id);
+      }
+    }
+    return asset.id;
+  }
+
   const { imageId } = await runImagePipeline({
-    asset: {
-      ownerId: input.userId,
-      kind: "entity",
-      entityKind: input.entityKind,
-      entityId: input.entityId,
-      prompt,
-      meta: { model: demo ? "demo" : qualifiedImageModelIdentity(model), demo, ...(compiled?.meta ?? {}) },
-    },
+    asset: admission.kind === "reserved" ? admission.asset : request,
     // A missing entity still leaves a failed row behind — no event, no diagnostic.
     // A prompt-program refusal is louder: the row carries the reason, because a
     // lane pointed at an endpoint with no registered dialect is a configuration
     // problem an operator has to see rather than a render that quietly stops.
     failedPrecondition:
-      program === null
+      admission.kind === "missing" || program === null
         ? `${input.entityKind} ${input.entityId} not found`
         : isEntityPromptRefusal(program)
           ? program.refusal
@@ -119,14 +147,23 @@ export async function generateEntityImage(input: GenerateEntityImageInput): Prom
       if (!result.ok || !result.image) {
         throw new ImageProduceError(
           result.error ?? `${resolved.model.slug} returned no image`,
-          renderAttemptMeta(result.attempt, result.advisories).meta,
+          { ...renderAttemptMeta(result.attempt, result.advisories).meta,
+            ...(wiro && result.submission === "not_sent" ? { [ENTITY_WIRO_NOT_SENT]: true } : {}) },
         );
       }
       return { ok: true, image: result.image, ...renderAttemptMeta(result.attempt, result.advisories) };
     },
     onReady: async (asset) => {
-      await setEntityImage(input.entityKind, input.entityId, input.userId, asset.id);
-      await reclaimOldImages(input.entityKind, input.entityId, input.userId, asset.id);
+      if (wiro) {
+        if (!(await db().transaction((tx) => linkWiroEntityImage(tx, asset)))) return;
+        await cleanupImageProviderTasks(asset.id);
+      } else {
+        await setEntityImage(input.entityKind, input.entityId, input.userId, asset.id);
+      }
+      // A pruning failure must not turn a published asset into a failed row
+      // after its upstream files have already been cleaned.
+      if (wiro) await reclaimPublishedEntityImages(input, asset.id);
+      else await reclaimOldImages(input.entityKind, input.entityId, input.userId, asset.id);
     },
     onSettled: ({ imageId: id, status, startedMs }) =>
       void logEvent("image.entity", {
@@ -152,6 +189,37 @@ export async function generateEntityImage(input: GenerateEntityImageInput): Prom
     sink: input.sink,
   });
   return imageId;
+}
+
+type EntityReservation =
+  | { kind: "missing" }
+  | { kind: "reserved"; asset: ImageRow }
+  | { kind: "prior"; asset: ImageRow; currentPointer: string | null };
+
+/** Serialize only the short admission, not provider I/O. Preserve prior paid work even if the default changed. */
+async function reserveEntityImage(input: GenerateEntityImageInput, request: CreateImageAssetOptions, wiro: boolean): Promise<EntityReservation> {
+  const table = input.entityKind === "item" ? items : locations;
+  return db().transaction(async (tx): Promise<EntityReservation> => {
+    const [entity] = await tx.select({ imageId: table.imageId }).from(table)
+      .where(and(eq(table.id, input.entityId), eq(table.ownerId, input.userId))).limit(1).for("update");
+    if (!entity) return { kind: "missing" };
+    const [prior] = await tx.select().from(images).where(and(
+      eq(images.ownerId, input.userId), eq(images.kind, "entity"),
+      eq(images.entityKind, input.entityKind), eq(images.entityId, input.entityId),
+      or(eq(images.status, "pending"), sql`(${images.meta} -> ${ENTITY_IMAGE_PREVIOUS}::text) IS NOT NULL`),
+    )).orderBy(desc(images.createdAt), desc(images.id)).limit(1);
+    const meta = imageMeta(prior?.meta);
+    if (prior && ((prior.status === "pending" && (wiro || ENTITY_IMAGE_PREVIOUS in meta)) ||
+      (prior.status === "ready" && prior.id !== entity.imageId && meta[ENTITY_IMAGE_PREVIOUS] === entity.imageId) ||
+      (prior.status === "failed" && meta[WIRO_SUBMISSION_STARTED] === true &&
+        meta[ENTITY_WIRO_NOT_SENT] !== true && paidOutputOffer(prior).state !== "withdrawn"))) {
+      return { kind: "prior", asset: prior, currentPointer: entity.imageId };
+    }
+    const asset = await createImageAsset(wiro
+      ? { ...request, meta: { ...request.meta, [ENTITY_IMAGE_PREVIOUS]: entity.imageId } }
+      : request, tx);
+    return { kind: "reserved", asset };
+  });
 }
 
 /**
@@ -189,9 +257,28 @@ async function setEntityImage(kind: EntityImageKind, id: string, ownerId: string
  * attempts) and unlink their files — there is no gallery to preserve them.
  */
 async function reclaimOldImages(kind: EntityImageKind, id: string, ownerId: string, keepId: string): Promise<void> {
+  const table = kind === "item" ? items : locations;
   await purgeImagesWhere(
-    and(eq(images.ownerId, ownerId), eq(images.entityKind, kind), eq(images.entityId, id), ne(images.id, keepId)),
+    and(eq(images.ownerId, ownerId), eq(images.entityKind, kind), eq(images.entityId, id), ne(images.id, keepId),
+      // Do not discard pending work or unknown prior Wiro submissions merely
+      // because another render landed. Failed offers retain their normal policy.
+      ne(images.status, "pending"),
+      sql`${images.createdAt} < (SELECT kept.created_at FROM images AS kept WHERE kept.id = ${keepId})`,
+      sql`NOT EXISTS (SELECT 1 FROM ${table} WHERE ${table.id} = ${id}
+        AND ${table.ownerId} = ${ownerId} AND ${table.imageId} = ${images.id})`,
+      sql`NOT EXISTS (SELECT 1 FROM ${imageProviderTasks} WHERE ${imageProviderTasks.imageId} = ${images.id}
+        AND ${imageProviderTasks.importedImageId} IS NULL)`,
+      sql`(${images.meta} -> ${WIRO_SUBMISSION_STARTED}::text) IS DISTINCT FROM 'true'::jsonb
+        OR ${images.status} = 'ready'`),
   );
+}
+
+async function reclaimPublishedEntityImages(input: GenerateEntityImageInput, imageId: string): Promise<void> {
+  try {
+    await reclaimOldImages(input.entityKind, input.entityId, input.userId, imageId);
+  } catch {
+    log.warn("images", "Could not reclaim superseded entity images", { imageId });
+  }
 }
 
 /** How many entity images generate concurrently in a batch (user spec). */

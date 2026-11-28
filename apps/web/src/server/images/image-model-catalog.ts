@@ -1,7 +1,9 @@
 import { imageModelSchema, type ImageModel, type ImageModelProfile, type ImageProfileTask, type ResolvedImageProfile } from "@vesper/image-system";
 import { activeImagePromptBinding } from "@vesper/image-system/authoring";
-import { baseImageModelSlug, imageModelProvider, imageProfileOffered, pinnedImageModelVersion, profileEligibility, referenceCapacity, WIRO_SEEDREAM_55_MODELS } from "@vesper/image-system/catalog";
+import { baseImageModelSlug, imageModelProvider, imageProfileOffered, pinnedImageModelVersion, profileEligibility, referenceCapacity, validateImageProfileConfiguration, WIRO_SEEDREAM_55_MODELS } from "@vesper/image-system/catalog";
 import { catalogDescription, isDefaultImageProfileSelection, isWiroProfileTask, wiroCatalog, wiroProfileSpecs, wiroProfileTasks, type WiroProfileTask, type ImageCatalogModel, type CatalogWorkflow } from "@/contracts/images/image-model-catalog";
+import { REFERENCE_MODEL_SLUG } from "@/contracts/images/image-workflow-defaults";
+import { intimateRoutePolicyFor } from "@/contracts/images/intimate-scene-lora";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { hasImageProviderForModel, hasWiro, loadWiroModels, wiroInputProblem } from "../ai";
 import { previewWiroInput } from "../ai/wiro";
@@ -50,22 +52,64 @@ function wiroTaskProblem(model: ImageModel & { enabled?: boolean; unavailable?: 
   return null;
 }
 
+function wiroUnsupportedTaskProblem(task: ImageProfileTask): string {
+  switch (task) {
+    case "chat_look":
+      return "Needs a retry guard and original-task recovery for the same chat look";
+    case "chat_place":
+      return "Needs original-task recovery and confirmation that the image is linked to the current chat place";
+    case "text_repair":
+    case "example_transform":
+    case "image_set":
+      return "No authored Vesper workflow uses this task";
+    default:
+      return "This workflow has no Wiro task tracking";
+  }
+}
+
+type SpecializedWorkflow = "faceRepair" | "identityTrial" | "versionSmoke" | "labBaseline" | "trialSetup";
+
+function wiroSpecializedProblem(workflow: SpecializedWorkflow): string {
+  switch (workflow) {
+    case "identityTrial":
+    case "trialSetup":
+      return "Requires an immutable provider revision";
+    case "faceRepair":
+      return "Requires a reviewed face-repair method and two reference images";
+    case "versionSmoke":
+      return "Requires a Replicate candidate revision";
+    case "labBaseline":
+      return "Baseline needs original-task recovery for its saved production selection";
+  }
+}
+
+export function referenceProfileProblem(choice: ResolvedImageProfile, bare: boolean): string | null {
+  if (choice.profile.operation !== "edit" || referenceCapacity(choice.model).max < 1) return "Requires reference editing";
+  if (bare && choice.model.slug !== REFERENCE_MODEL_SLUG && !intimateRoutePolicyFor(choice.model.slug)) {
+    return "Not approved for unclothed reference views on this endpoint";
+  }
+  return null;
+}
+
 export function wiroProfileConfigurationProblem(
   model: ImageModel & { enabled?: boolean; unavailable?: string | null },
-  profile: Pick<ImageModelProfile, "task" | "key" | "operation" | "promptStrategy">,
+  profile: Pick<ImageModelProfile, "task" | "key" | "operation" | "promptStrategy" | "controlDefaults" | "providerOverrides">,
 ): string | null {
-  if (!isWiroProfileTask(profile.task)) return "This workflow has no Wiro task tracking";
+  const unavailable = modelAvailabilityProblem(model);
+  if (unavailable) return unavailable;
+  if (!isWiroProfileTask(profile.task)) return wiroUnsupportedTaskProblem(profile.task);
   const spec = wiroProfileSpecs[profile.task];
   if (profile.key !== spec.key || profile.operation !== spec.operation || profile.promptStrategy !== spec.promptStrategy) {
     return "Use this Wiro workflow’s reviewed profile key, operation, and prompt strategy";
   }
-  return wiroTaskProblem(model, profile.task);
+  return wiroTaskProblem(model, profile.task) ??
+    (validateImageProfileConfiguration(profile, model).map(({ message }) => message).join("; ") || null);
 }
 
 export function profileWorkflowProblem(
   model: ImageModel & { enabled?: boolean; unavailable?: string | null },
   profile: ImageModelProfile,
-  workflow?: "faceRepair" | "identityTrial" | "versionSmoke" | "labBaseline" | "trialSetup",
+  workflow?: SpecializedWorkflow,
 ): string | null {
   const offered = workflow === "versionSmoke" ? profileEligibility(profile, model) : imageProfileOffered(profile, model);
   // Trial rows and their consumers use the original eligibility tokens.
@@ -74,15 +118,15 @@ export function profileWorkflowProblem(
   if (unavailable) return unavailable;
   const wiro = imageModelProvider(model.slug) === "wiro";
   if (wiro) {
-    if (workflow === "identityTrial" || workflow === "trialSetup") return "Requires an immutable provider revision";
-    if (workflow) return "This workflow has no Wiro task tracking";
+    if (workflow) return wiroSpecializedProblem(workflow);
+    if (!profile.enabled) return "Profile disabled";
     const problem = wiroProfileConfigurationProblem(model, profile);
     if (problem) return problem;
   }
   if (!profile.enabled) return "Profile disabled";
   if (!offered.ok) return `Profile unavailable (${offered.reason.replaceAll("_", " ")})`;
   if (workflow === "identityTrial" && !pinnedImageModelVersion(model)) return "Requires an immutable provider revision";
-  if (!workflow && (wiro || process.env.AI_FAKE !== "1")) {
+  if (!workflow && !wiro && process.env.AI_FAKE !== "1") {
     const { task, key, operation } = profile;
     if (task === "portrait" || task === "variant" || task === "scene") {
       const expected = task === "scene" ? "edit" : wiroProfileSpecs[task].operation;
@@ -196,22 +240,23 @@ export function describeCatalogModel(
   profiles: readonly ImageModelProfile[],
   baselinePortraitModelId?: string,
 ): ImageCatalogModel {
-  const taskProblem = (task: ImageProfileTask, workflow?: "faceRepair" | "identityTrial" | "labBaseline"): string | null => {
+  const wiro = imageModelProvider(model.slug) === "wiro";
+  const taskProblem = (
+    task: ImageProfileTask,
+    workflow?: SpecializedWorkflow,
+    check?: (choice: ResolvedImageProfile) => string | null,
+  ): string | null => {
     const unavailable = modelAvailabilityProblem(model);
     if (unavailable) return unavailable;
-    if (imageModelProvider(model.slug) === "wiro" && (workflow || !isWiroProfileTask(task))) {
-      return workflow === "identityTrial" ? "Requires an immutable provider revision" : "This workflow has no Wiro task tracking";
-    }
-    if (imageModelProvider(model.slug) === "wiro" && isWiroProfileTask(task)) {
-      const problem = wiroTaskProblem(model, task);
+    if (wiro) {
+      const problem = workflow ? wiroSpecializedProblem(workflow) :
+        isWiroProfileTask(task) ? wiroTaskProblem(model, task) : wiroUnsupportedTaskProblem(task);
       if (problem) return problem;
     }
     const matching = profiles.filter((profile) => profile.imageModelId === model.id && profile.task === task);
-    const issues = matching.map((profile) => profileWorkflowProblem(model, profile, workflow));
+    const issues = matching.map((profile) => profileWorkflowProblem(model, profile, workflow) ?? check?.({ model, profile }) ?? null);
     return issues.includes(null) ? null : issues[0] ?? "Requires a compatible enabled task profile";
   };
-  const portraitBaseline = taskProblem("variant");
-  const sceneBaseline = taskProblem("scene");
   const workflows: Record<CatalogWorkflow, string | null> = {
     generator: benchWorkflowProblem(model, "generator"),
     pinnedLab: benchWorkflowProblem(model, "pinnedLab"),
@@ -219,9 +264,16 @@ export function describeCatalogModel(
     labPortraitBaseline: taskProblem("variant", "labBaseline") ??
       (model.id === baselinePortraitModelId ? null : "Uses the production variant default"),
     labSceneBaseline: taskProblem("scene", "labBaseline"),
-    scene: sceneBaseline,
+    labFinishing: benchWorkflowProblem(model, "pinnedLab"),
+    scene: taskProblem("scene"),
     portrait: taskProblem("portrait"),
-    variant: portraitBaseline,
+    variant: taskProblem("variant"),
+    referenceViews: taskProblem("variant", undefined, (choice) => referenceProfileProblem(choice, false)),
+    bareReferenceViews: taskProblem("variant", undefined, (choice) => referenceProfileProblem(choice, true)),
+    item: taskProblem("item"),
+    location: taskProblem("location"),
+    chatLook: taskProblem("chat_look"),
+    chatPlace: taskProblem("chat_place"),
     faceRepair: taskProblem("variant", "faceRepair"),
     identityTrial: [taskProblem("variant", "identityTrial"), taskProblem("scene", "identityTrial")]
       .every((issue) => issue !== null) ? taskProblem("variant", "identityTrial") : null,
