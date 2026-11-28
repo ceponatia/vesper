@@ -32,10 +32,7 @@ import { renderChatAffordanceCues } from "./chat-affordance-cues";
  * - **No cue memory is spent.** The preview never persists `nextCues`, so
  *   opening it cannot make the next real exchange fall silent through the repeat
  *   gate.
- * - **It ignores the feature flag.** `CHAT_AFFORDANCE_CUES` decides whether cues
- *   reach the NARRATOR; a developer looking at why a read said nothing needs the
- *   answer either way. The preview reports the flag's state rather than obeying
- *   it.
+ * - **Preview only.** These experimental lines are not sent to live chat.
  * - **Everything is flattened to strings.** The registry erases each domain's
  *   generics, so profile and mechanics arrive as `unknown` — a debug surface is
  *   exactly where that is the honest type, and rendering dotted paths beats
@@ -74,8 +71,6 @@ export interface AffordancePreviewDomain {
 
 export interface AffordancePreview {
   readonly storyTime: number;
-  /** Whether `CHAT_AFFORDANCE_CUES` is on — i.e. whether these cues reach the narrator. */
-  readonly cueFlagEnabled: boolean;
   readonly domains: readonly AffordancePreviewDomain[];
   /** The observer view this read was filtered through. */
   readonly perception: {
@@ -187,8 +182,6 @@ export function buildChatAffordancePreview(input: {
   result: ChatAffordanceReadResult;
   /** How cue lines name the subject — "Wren's". */
   possessive: string;
-  /** Whether `CHAT_AFFORDANCE_CUES` is on. Reported, never obeyed (see the header). */
-  cueFlagEnabled: boolean;
 }): AffordancePreview {
   const { request, read } = input.result;
   const lines = renderChatAffordanceCues({
@@ -200,7 +193,6 @@ export function buildChatAffordancePreview(input: {
 
   return {
     storyTime: request.storyTime,
-    cueFlagEnabled: input.cueFlagEnabled,
     domains: request.domains.map((domain) =>
       previewDomain(
         domain.trace({

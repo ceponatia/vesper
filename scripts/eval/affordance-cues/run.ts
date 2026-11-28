@@ -39,7 +39,7 @@ import { buildTrialSummary, digest, resolveFixtureCommit, trialSummarySchema } f
 /**
  * Slice-5 narrator trial runner (rematch round).
  *
- * Owner-gated LIVE MODEL comparison of the `CHAT_AFFORDANCE_CUES` cue path
+ * Owner-gated LIVE MODEL comparison of the retired narrator cue path
  * against the current appearance-only path. See ./README.md for how to rerun it
  * and how to read the frozen decision rule.
  *

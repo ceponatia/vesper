@@ -60,9 +60,7 @@ function PreviewBody({ data }: { data: AffordancePreview }) {
     <>
       <p className="text-xs text-paper-500">
         Story minute {data.storyTime} · cue block{" "}
-        <span className={data.cueFlagEnabled ? "text-ok-400" : "text-paper-400"}>
-          {data.cueFlagEnabled ? "reaching the narrator" : "off (CHAT_AFFORDANCE_CUES)"}
-        </span>{" "}
+        <span className="text-paper-400">preview only (not sent to narrator)</span>{" "}
         · computed on demand, nothing stored
       </p>
 

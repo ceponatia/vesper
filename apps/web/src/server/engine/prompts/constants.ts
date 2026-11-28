@@ -127,45 +127,8 @@ export function chatGarmentCuesEnabled(): boolean {
 }
 
 /**
- * The AFFORDANCE NARRATION switch (slice 5) —
- * **default-off permanently: the trial closed 2026-07-29 and the flag PARKED OFF.**
- *
- * Slice 5 was explicitly a *trial* ("compare contradiction rate, repetition,
- * specificity, and prose naturalness with the current appearance path"). It ran:
- * one live round with no contradiction headroom, then a three-round rematch
- * campaign under a frozen protocol whose terminal state is two consecutive rounds
- * with a VALID induction gate in which the cue arm fails the decision rule. Both
- * valid rounds failed (the cue arm never reduced contradictions), so per the
- * pre-committed rule this flag parks OFF. This is not "off until we get around to
- * it": turning it on is a decision the campaign already made, against.
- *
- * The narrator-facing policy is replaced, not retried, by constraint-first
- * narrator physical guidance — constraints, premise corrections and resolved
- * action outcomes, with positive detail gated on a committed state change behind
- * its own separately-measured flag. The cue renderer stays as a closed-experiment
- * reference and as the eval harness's cue arm
- * (`src/server/engine/chat-affordance-cues.ts`).
- *
- * OFF (the default, and anything other than `on`) is today's behavior to the
- * byte: no affordance read is taken at all — no adapter call, no cue rendering,
- * no cue block on the narrator prompt — and `character_chats.affordance_cues`
- * rides through untouched rather than being cleared. ON adds exactly one block:
- * the ≤2 ranked, perception-safe, repeat-gated physical cues for this exchange,
- * plus the cue-memory write that makes the repeat gate work. Env-only, no dev route.
- *
- * Note what is NOT behind it: the slice-4 owners themselves. The environment and
- * body-surface extraction, their folds, and the rollback anchors all ship
- * unconditionally — they are authoritative state, not a prompt experiment, and the
- * cue memory has to roll back with them whether or not anything reads it.
- */
-export function chatAffordanceCuesEnabled(): boolean {
-  return process.env.CHAT_AFFORDANCE_CUES === "on";
-}
-
-/**
  * The CONSTRAINT-FIRST NARRATOR GUIDANCE switch — ON in production since 2026-08-02
- * (deployed Fly secret), and the REPLACEMENT for `CHAT_AFFORDANCE_CUES` above rather
- * than a second version of it. The code default is still off, so a build with the env
+ * (deployed Fly secret). The code default is still off, so a build with the env
  * unset behaves as the OFF paragraph below describes — but that is no longer what the
  * deployed app does, and anything reasoning about production should assume ON.
  *
@@ -184,10 +147,6 @@ export function chatAffordanceCuesEnabled(): boolean {
  * exactly one binding-tier block: at most two premise corrections and three scoped
  * consistency constraints for this exchange. Env-only, no dev route.
  *
- * Note what is NOT behind it, and why that matters for interpreting a trial: the cue
- * flag still owns cue rendering AND the `character_chats.affordance_cues` write. This
- * flag never spends or persists cue memory, so running one experiment cannot move the
- * other's state.
  */
 export function chatPhysicalConstraintsEnabled(): boolean {
   return process.env.CHAT_PHYSICAL_CONSTRAINTS === "on";
@@ -403,24 +362,19 @@ export function chatRomanticPermissionDevOverrideEnabled(): boolean {
 
 /**
  * The RECOGNIZABLE-FEATURES switch —
- * experimental, default-off, the third of the same shape as `CHAT_GARMENT_CUES`
- * and `CHAT_AFFORDANCE_CUES` above, and for the same reason: it is a trial,
- * and the live-model comparison it exists to run is owner-gated.
+ * experimental, default-off; the live-model comparison is owner-gated.
  *
  * OFF (the default, and anything other than `on`) is today's behavior to the
  * byte: no recognition read is taken — no truth projection, no observer
  * candidates, no mention policy — no memory is loaded, and `chat_visual_memory`
  * is never written, so a conversation that has run with the flag on keeps
  * whatever it noticed rather than having it cleared. ON adds exactly two things:
- * at most ONE recognition cue line appended to the affordance cue block, and the
+ * at most ONE recognition cue line in the physical detail block, and the
  * observer memory commit that makes its cooldown work (notice history advances
  * even on the turns nothing is said — noticing and mentioning are separate
  * events by ruling). Env-only, no dev route.
  *
- * Note the one seam it shares with `CHAT_AFFORDANCE_CUES`: recognition needs a
- * perception view, which only the affordance adapter builds. With the cue flag
- * off, the pipeline still builds that read as a PERCEPTION SOURCE and discards
- * its cue memory and coverage capture — one flag never writes the other's state.
+ * Recognition uses the shared physical read for perception only.
  */
 export function chatRecognitionCuesEnabled(): boolean {
   return process.env.CHAT_RECOGNITION_CUES === "on";

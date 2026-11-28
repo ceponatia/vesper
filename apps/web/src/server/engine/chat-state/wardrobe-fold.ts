@@ -173,8 +173,7 @@ export async function foldFinalizationWardrobe(
   // reason: it is derived from these garments,
   // at this cut, and restoring it one exchange out of step with them would give
   // narration, images, and a retake three different answers about what is still
-  // concealed. Absent (the `CHAT_AFFORDANCE_CUES` default, or an unmodelled
-  // wardrobe) ⇒ the prior capture passes through, never cleared.
+  // concealed. If no current-cut coverage is captured, keep the prior capture.
   const garmentStore =
     input.garmentCueState || input.affordanceCoverage
       ? {

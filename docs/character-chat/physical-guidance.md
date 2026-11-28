@@ -40,17 +40,12 @@ English — "river", "pool", "loose", "soaking" — so "it is absolutely soaking
 is about the weather, and arming a braid fence on it would spend prompt bytes to prime the
 very description the fence forbids.
 
-## The two flags share the read and nothing else
+## Shared physical read
 
-`CHAT_PHYSICAL_CONSTRAINTS` makes the
-pipeline build the affordance read when `CHAT_AFFORDANCE_CUES` is off, but cue rendering
-**and** the `character_chats.affordance_cues` write stay gated on the cue flag alone — so
-running the constraint leg can never spend or advance the cue leg's repeat
-gate, and the two remain independently measurable. The adapter hands back the committed
-facts it derived (`ChatCommittedHairState`: wetness band, single wetting cause, arrangement,
-covered fraction, whether a force is currently acting on the hair, and per-owner
-availability) rather than letting the guidance layer re-read state, so a fence can never
-disagree with the read it accompanies.
+The guidance adapter receives the committed hair facts from the shared
+[affordance read](affordance-cues.md): wetness, its known cause, arrangement,
+coverage, forces and which source facts were available. This keeps guidance from
+disagreeing with the physical read or consulting experimental cue history.
 
 ## Provenance truth and cue freshness are two different windows
 

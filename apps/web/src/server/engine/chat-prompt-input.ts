@@ -59,7 +59,7 @@ export function promptStateSlice(
   profile?: CharacterProfile,
   /** The slice-6 digest + cues; null/absent (the flag-off default) renders neither block. */
   garments?: ChatGarmentNarration | null,
-  /** The affordance cue lines; empty/absent renders no block. */
+  /** Recognizable-feature attention lines; empty/absent renders no block. */
   affordanceCues?: readonly string[],
   /** The visual-state pair (visual-state slice 7); empty/absent renders neither block. */
   visualState?: ChatVisualStateLines | null,
@@ -69,7 +69,7 @@ export function promptStateSlice(
     // the fields are simply absent when off and the prompt is unchanged.
     ...(garments?.digest ? { garmentDigest: garments.digest } : {}),
     ...(garments && garments.cues.length > 0 ? { garmentCues: garments.cues } : {}),
-    // Attention only — an affordance read has no authority half (slice 5). Same
+    // Attention only. Same
     // conditional-spread discipline: absent when the flag is off, so the prompt is
     // byte-identical to the pre-feature build.
     ...(affordanceCues && affordanceCues.length > 0 ? { affordanceCues } : {}),

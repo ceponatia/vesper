@@ -120,7 +120,7 @@ import {
   tryKeyedLock,
 } from "./keyed-lock";
 import { chatNotationNote, type CharacterChatPromptInput } from "./prompts/character-chat";
-import { chatAffordanceCuesEnabled, chatContactActionsEnabled, narrationShapeId } from "./prompts/constants";
+import { chatContactActionsEnabled, narrationShapeId } from "./prompts/constants";
 import { chatOwnerId, playerPromptSlice, promptStateSlice } from "./chat-prompt-input";
 
 /**
@@ -1459,17 +1459,6 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
           // bands the narrator SAW. Absent when the flag is off, and the finalizer
           // then leaves the store's mention history untouched.
           ...(garmentNarration ? { garmentCueState: garmentNarration.nextCues } : {}),
-          // The affordance cue memory this exchange's prompt surfaced (slice 5) —
-          // threaded, never recomputed, for the same reason: it must record the cut
-          // the narrator actually saw. Absent when the flag is off, and the finalizer
-          // then leaves the scenario's stored memory untouched.
-          //
-          // Gated on the CUE flag, not on the read existing: `CHAT_PHYSICAL_CONSTRAINTS`
-          // and `CHAT_RECOGNITION_CUES` can both make this read exist, and letting one
-          // experiment advance another's repeat gate would make both uninterpretable.
-          ...(chatAffordanceCuesEnabled() && affordanceRead
-            ? { affordanceCueState: affordanceRead.nextCues }
-            : {}),
           // The captured effective-coverage read (slice 6): CAPTURED with the
           // presentation cut, not reconstructed later, so narration, body
           // affordances, retakes, and images all share one answer about what is

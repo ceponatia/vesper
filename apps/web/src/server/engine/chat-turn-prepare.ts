@@ -13,7 +13,6 @@ import { log } from "../log";
 import { QueryEmbeddings } from "../memory";
 import type { ExchangeTrace } from "./chat-exchange-trace";
 import { buildActionBeatCue } from "./chat-action-beat";
-import { renderChatAffordanceCues } from "./chat-affordance-cues";
 import { buildChatAffordanceRead } from "./chat-affordances";
 import { buildChatRecognitionRead, type ChatRecognitionRead } from "./chat-recognition-adapter";
 import { loadChatVisualMemory } from "./visual-memory-store";
@@ -29,7 +28,6 @@ import { buildChatGarmentNarration, chatGarmentNarrationActors } from "./chat-ga
 import type { loadVerbatimWindow } from "./chat-summary";
 import { ENSEMBLE_QUIET_EXCHANGES } from "./prompts/character-chat";
 import {
-  chatAffordanceCuesEnabled,
   chatGarmentCuesEnabled,
   chatPhysicalConstraintsEnabled,
   chatRecognitionCuesEnabled,
@@ -492,16 +490,7 @@ export async function prepareChatTurnPresentation(args: {
         }),
       })
     : null;
-  // The affordance cue block (`CHAT_AFFORDANCE_CUES`, default OFF). Same committed pre-fan-out cut as the
-  // garment narration above — the drifted state row, the ticked scenario, the
-  // wardrobe rows this turn already resolved — because that is exactly what the
-  // two rollback anchors restore, so "another take" rebuilds an identical read.
-  // Flag off ⇒ this whole seam is unreached: no adapter call, no projection, and
-  // the finalizer leaves `scenario.affordanceCues` alone.
-  //
-  // Hoisted rather than inlined because slice 7 has a SECOND caller: recognition
-  // needs this read's perception view even when the cue flag is off, and two
-  // copies of a thirteen-field request would be two places to forget a field.
+  // Guidance and recognition share the committed presentation cut.
   const affordanceReadInput = {
     subjectId: characterId,
     attributes: profile.attributes,
@@ -525,37 +514,10 @@ export async function prepareChatTurnPresentation(args: {
     bodySurface: driftedState.bodySurface,
     environment: scenario.environment,
     clockMinutes: scenario.clockMinutes,
-    previousCues: scenario.affordanceCues,
     sink,
   };
-  // Constraint-first narrator guidance (`CHAT_PHYSICAL_CONSTRAINTS`, default
-  // OFF) reads the SAME cut. Hoisted here
-  // because it is also the second reason to take the read at all.
   const physicalConstraintsEnabled = chatPhysicalConstraintsEnabled();
-  const affordanceRead =
-    chatAffordanceCuesEnabled() || physicalConstraintsEnabled ? buildChatAffordanceRead(affordanceReadInput) : null;
-  // PRIMARY ONLY, and that is a prompt invariant rather than a scoping choice:
-  // these cues lean on the character's own Attributes block for the appearance
-  // they decorate, and this prompt carries exactly one. (The ensemble builder
-  // renders no state section at all, so a roster member cannot receive one by
-  // accident — same as the garment cue block.)
-  // Gated on the CUE flag alone, never on `affordanceRead` being non-null: the
-  // guidance flag can now make the read exist, and it must not thereby switch a
-  // closed experiment back on (nor may it spend the cue memory — see the
-  // `affordanceCueState` thread in the finalizer, which stays cue-flag-only).
-  const affordanceCues = chatAffordanceCuesEnabled() && affordanceRead
-    ? renderChatAffordanceCues({
-        cues: affordanceRead.read.cues,
-        attributes: affordanceRead.attributes,
-        possessive: `${characterName}'s`,
-        garmentNames: affordanceRead.garmentNames,
-        // The `CHAT_GARMENT_CUES` boundary (see chat-affordance-cues.ts): with
-        // both flags on, the wardrobe block owns the garment's wetness BAND and
-        // this block yields its surface line for the same garment rather than
-        // saying one detail twice.
-        spokenGarmentIds: new Set(garmentNarration?.wetnessGarmentIds ?? []),
-      })
-    : [];
+  const affordanceRead = physicalConstraintsEnabled ? buildChatAffordanceRead(affordanceReadInput) : null;
 
   // --- Recognizable features (slice 7, `CHAT_RECOGNITION_CUES`, default OFF) --
   // At most ONE additional cue line — a detail about this body that is currently
@@ -567,11 +529,7 @@ export async function prepareChatTurnPresentation(args: {
   // lets this store recognize a retake and recompute from the identical
   // pre-exchange memory instead of advancing the notice counts a second time.
   //
-  // PERCEPTION SOURCE ONLY when the cue flag is off. The recognition read needs
-  // an exposure/channel view and only the affordance adapter builds one, so it
-  // is built here — but its `nextCues` and `coverage` are DELIBERATELY dropped:
-  // those persist under `CHAT_AFFORDANCE_CUES` alone, and letting one flag write
-  // the other's state would make the two experiments uninterpretable.
+  // Recognition uses the shared adapter for perception, not experimental cue history.
   const recognitionPerception = chatRecognitionCuesEnabled()
     ? (affordanceRead ?? buildChatAffordanceRead(affordanceReadInput))
     : null;
@@ -605,15 +563,10 @@ export async function prepareChatTurnPresentation(args: {
       log.error("engine.chat", "chat recognition read failed", { error: describeError(error) });
     }
   }
-  // Appended after the physical cues, same block: the affordance lines are what
-  // is happening to this body right now, and a recognizable feature is standing
-  // truth — it reads as the added detail rather than competing for the beat.
-  const bodyCues = recognition?.cueLine ? [...affordanceCues, recognition.cueLine] : affordanceCues;
+  const bodyCues = recognition?.cueLine ? [recognition.cueLine] : [];
 
-  // `garments` / `affordances` coverage (#637): recorded at the point each is
-  // actually computed (or gated off), never inferred from the assembled prompt
-  // object — `promptStateSlice`'s conditional spreads collapse absent, empty
-  // and flag-off into the same missing key.
+  // Garment coverage is recorded at the point of selection, not inferred from
+  // the assembled prompt, where missing and empty sections look the same.
   exchangeTrace.coverage(
     !chatGarmentCuesEnabled()
       ? { family: "garments", status: "suppressed", reason: "flag_off:CHAT_GARMENT_CUES" }
@@ -621,13 +574,8 @@ export async function prepareChatTurnPresentation(args: {
         ? { family: "garments", status: "present", count: garmentNarration.cues.length, chars: garmentNarration.digest?.length ?? 0 }
         : { family: "garments", status: "empty", count: 0 },
   );
-  exchangeTrace.coverage(
-    !chatAffordanceCuesEnabled()
-      ? { family: "affordances", status: "suppressed", reason: "flag_off:CHAT_AFFORDANCE_CUES" }
-      : affordanceCues.length > 0
-        ? { family: "affordances", status: "present", count: affordanceCues.length, chars: affordanceCues.join("").length }
-        : { family: "affordances", status: "empty", count: 0 },
-  );
+  // Keep the trace family for old/new Inspector comparisons, but it is no longer a switch.
+  exchangeTrace.coverage({ family: "affordances", status: "suppressed", reason: "experiment_retired" });
 
   return { wardrobe, playerWardrobe, memberWardrobe, garmentNarration, affordanceReadInput, physicalConstraintsEnabled, affordanceRead, recognitionPerception, recognition, bodyCues };
 }

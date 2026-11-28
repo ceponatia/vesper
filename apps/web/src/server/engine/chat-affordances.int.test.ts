@@ -38,7 +38,7 @@ vi.mock("./chat-memory", async () => {
   return chatMemoryMockModule(mock);
 });
 
-import { loadChatScenario, loadChatState, saveChatScenario } from "./chat-state/store";
+import { loadChatScenario, loadChatState } from "./chat-state/store";
 import {
   loadPreExchangeScenario,
   loadPreExchangeState,
@@ -93,7 +93,7 @@ const HAIR_ATTRIBUTES = hairAttributeFixture({
   arrangement: "loose",
 });
 
-/** The read as slice 5 will take it: committed scenario + committed state row. */
+/** Shared physical read from the committed scenario and state row. */
 function readFor(scenario: ChatScenario, state: ChatState) {
   return buildChatAffordanceRead({
     subjectId: fixture.characterId,
@@ -105,7 +105,6 @@ function readFor(scenario: ChatScenario, state: ChatState) {
     bodySurface: state.bodySurface,
     environment: scenario.environment,
     clockMinutes: scenario.clockMinutes,
-    previousCues: scenario.affordanceCues,
   });
 }
 
@@ -228,7 +227,7 @@ describe.runIf(ready)("the extraction commits weather and wetness", () => {
 });
 
 describe.runIf(ready)("the retake reproduces the identical read (capture)", () => {
-  it("restores environment, wetness AND cue memory from the anchors, byte for byte", async () => {
+  it("restores environment and wetness from the anchors, byte for byte", async () => {
     const chat = await newChat(fixture);
     mock.archivist = {
       value: continuity({
@@ -244,26 +243,16 @@ describe.runIf(ready)("the retake reproduces the identical read (capture)", () =
     expect(firstScenario).not.toBeNull();
     if (!anchorState || !firstScenario) return;
 
-    // Exchange 1, as slice 5 will run it: take the read, then persist its cue
-    // memory beside the state it describes. That memory is now non-empty, which
-    // is what makes rolling it back worth proving.
-    const opening = readFor(firstScenario, anchorState);
-    expect(opening.read.cues.length).toBeGreaterThan(0);
-    const anchorScenario: ChatScenario = { ...firstScenario, affordanceCues: opening.nextCues };
-    await saveChatScenario(chat.chatId, anchorScenario);
-
-    // Exchange 2 starts HERE, so this pair is the rollback anchor — and the read
-    // it produces is the one a retake has to reproduce.
+    const anchorScenario = firstScenario;
+    // Exchange 2 starts here: anchor the inputs to the shared physical read.
     await savePreExchangeScenario(chat.chatId, anchorScenario);
     await savePreExchangeSnapshot(chat.chatId, fixture.characterId, anchorState);
-    const anchorJson = JSON.stringify({ environment: anchorScenario.environment, cues: anchorScenario.affordanceCues });
     const expected = readFor(anchorScenario, anchorState);
     // Guard against a vacuous equality later: this read really does say something.
     expect(expected.read.observations.length).toBeGreaterThan(0);
     expect(Object.keys(expected.nextCues.bands).length).toBeGreaterThan(0);
 
-    // A take that clears the sky and towels her off — a genuinely different read,
-    // and a different cue memory written over the live row.
+    // A take that clears the sky and towels her off produces a different physical read.
     mock.archivist = {
       value: continuity({
         environment: { wind: "none", indoors: true },
@@ -283,7 +272,6 @@ describe.runIf(ready)("the retake reproduces the identical read (capture)", () =
     if (!diverged.scenario || !diverged.state) return;
     const divergedRead = readFor(diverged.scenario, diverged.state);
     expect(JSON.stringify(divergedRead.read)).not.toBe(JSON.stringify(expected.read));
-    await saveChatScenario(chat.chatId, { ...diverged.scenario, affordanceCues: divergedRead.nextCues });
 
     // "Another take": restore both anchors and rebuild from them alone.
     const scenarioAnchor = await loadPreExchangeScenario(chat.chatId);
@@ -292,8 +280,7 @@ describe.runIf(ready)("the retake reproduces the identical read (capture)", () =
     expect(stateAnchor.state).not.toBeNull();
     if (!scenarioAnchor || !stateAnchor.state) return;
     const rolledBack = rollbackScenario(scenarioAnchor, diverged.scenario);
-    // Weather AND mention history come back together, byte for byte, off one anchor.
-    expect(JSON.stringify({ environment: rolledBack.environment, cues: rolledBack.affordanceCues })).toBe(anchorJson);
+    expect(rolledBack.environment).toEqual(anchorScenario.environment);
 
     const rebuilt = readFor(rolledBack, stateAnchor.state);
     expect(JSON.stringify(rebuilt.read)).toBe(JSON.stringify(expected.read));

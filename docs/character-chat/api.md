@@ -186,8 +186,7 @@ deployed build) and owner-scoped**:
   included, and it OBEYS every flag because it is showing prompt bytes.
 - **Affordance preview** (`previewChatAffordances`) — the staged read: source inputs →
   structural profile → mechanics → observations or suppression reason → perception filtering
-  → selected cue, per domain. READ-ONLY, computes on demand and stores nothing, and reports
-  the `CHAT_AFFORDANCE_CUES` flag rather than obeying it.
+  → selected experimental cue, per domain. Read-only and separate from the live prompt.
 - **Physical-guidance preview** (`previewChatPhysicalGuidance`) — the constraint/premise
   staircase: input authority → committed state and per-owner availability → relevance →
   candidates with their disclosure, including the contact leg's resolved act → what the gate

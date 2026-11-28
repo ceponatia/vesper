@@ -107,26 +107,11 @@ import { buildChatGarmentAffordance } from "./chat-garment-affordances";
  * ## Why this is a pure function
  *
  * It takes committed state and a clock and returns a read — no IO, no `Date`, no
- * registry lookup that could change under it. That is what makes the retake
- * guarantee work: `affordanceCues` and the garment store both ride
- * `pre_exchange_scenario` and `bodySurface` rides `pre_exchange_state`, so a
- * rolled-back exchange rebuilds a byte-identical read, byte-identical next cues,
- * and a byte-identical captured coverage read. There is no hysteresis and no
- * hidden latch anywhere in the path.
- *
- * ## Who reads this, and under which flag
- *
- * | Consumer | Flag | What it takes |
- * | --- | --- | --- |
- * | Cue projection (`chat-affordance-cues.ts`, closed experiment) | `CHAT_AFFORDANCE_CUES` | `read.cues` → clauses, plus the `nextCues` write |
- * | Narrator physical guidance (`chat-physical-guidance.ts`) | `CHAT_PHYSICAL_CONSTRAINTS` | `read.constraints` + `committed` + the perception view |
- * | Recognizable features (`chat-recognition-adapter.ts`) | `CHAT_RECOGNITION_CUES` | the perception view only |
- *
- * The pipeline builds this read when ANY of the three needs it and hands the one
- * result to each — one cut, three consumers. Only the cue path may spend or persist
- * cue memory: `nextCues` is threaded to the finalizer under `CHAT_AFFORDANCE_CUES`
- * alone, so one experiment can never write another's state and make both
- * uninterpretable. With all three flags off nothing here is called at all.
+ * registry lookup that could change under it. Restoring the committed weather,
+ * surface and wardrobe reproduces the physical read and captured coverage.
+ * Live guidance uses the constraints and committed facts; recognition uses
+ * perception. The retained evaluation and Inspector alone use cue selection
+ * and its optional repeat history.
  */
 
 // ---------------------------------------------------------------------------
@@ -293,7 +278,7 @@ export interface ChatCommittedHairState {
 
 export interface ChatAffordanceReadResult {
   readonly read: AffordanceRead;
-  /** The cue memory to persist onto `ChatScenario.affordanceCues` beside this cut. */
+  /** The next repeat state for the retired evaluation; never written by live chat. */
   readonly nextCues: AffordanceCueState;
   /**
    * The resolved attributes this read was taken over — handed back so CUE

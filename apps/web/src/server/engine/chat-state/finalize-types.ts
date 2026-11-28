@@ -4,7 +4,6 @@ import type {
   PersonaProfile,
   RetrievedMemoryDetail,
   GarmentCueState,
-  AffordanceCueState,
   EffectiveCoverageRead,
   BodyMarkProposal,
   DiagnosticSink,
@@ -105,16 +104,6 @@ export interface FinalizeChatStateInput {
    * all. Absent (the `CHAT_GARMENT_CUES` default) ⇒ the store's memory is untouched.
    */
   garmentCueState?: GarmentCueState;
-  /**
-   * The AFFORDANCE cue memory this exchange's prompt surfaced: repeat keys, the
-   * band each was last
-   * reported in, and the story time each band moved. Persisted onto the SCENARIO
-   * beside `environment`, so it rides `pre_exchange_scenario` with the state the
-   * read was taken from — a retake restores both or neither, which is what makes
-   * the rebuilt read byte-identical. Absent (the `CHAT_AFFORDANCE_CUES` default)
-   * ⇒ the stored memory rides through untouched, never cleared.
-   */
-  affordanceCueState?: AffordanceCueState;
   /**
    * The CAPTURED effective-coverage read this exchange derived, keyed by garment
    * actor handle (the owner ruling: "effective coverage is captured, not

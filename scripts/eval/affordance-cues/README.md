@@ -1,6 +1,6 @@
 # Affordance-cue narrator trial
 
-The owner-gated live comparison for the `CHAT_AFFORDANCE_CUES` narrator cue
+The owner-gated, standalone model comparison for the retired narrator cue
 path: does it **reduce contradictions of committed physical state** without
 costing repetition or prose naturalness?
 
@@ -159,13 +159,13 @@ Preference, specificity and the mechanical hair proxies are reported, not gated.
 Changing any of these numbers requires an owner ruling — they are frozen so the
 campaign cannot be talked into a pass.
 
-**On a pass** (2026-07-29 owner ruling): flip `chatAffordanceCuesEnabled()` to
-default **ON** (`CHAT_AFFORDANCE_CUES=off` becomes the override direction),
-record the ruling in the trial doc and the plan, and ship on the next deploy.
+**Historical pass criterion** (2026-07-29 owner ruling): a pass would have supported
+turning on the production switch. The campaign closed without a pass. Production
+no longer has that switch; reruns are standalone comparisons only.
 **On a fail of a valid round**: if the narrator ignored an offered cue (cue
 present, same-dimension violation anyway), one recorded cue-side change is
 justified and the campaign continues; if cues were woven and the reduction still
-missed, a **second consecutive valid fail is final** — the flag parks OFF.
+missed, a **second consecutive valid fail is final** — the experiment stays retired.
 Campaign spend is capped at **$10 cumulative** (round 1's $0.72 excluded); at the
 cap without a conclusion, record the state and ask.
 
