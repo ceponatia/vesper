@@ -236,12 +236,12 @@ export const adminImageModelsApi = {
       body,
     ),
   remove: (modelId: string) =>
-    apiDelete(`/api/admin/self/image-models/${modelId}`),
+    apiDelete(`/api/admin/self/image-models/${encodeURIComponent(modelId)}`),
   /** What is latest, and what would activating it change? Read-only; costs one schema probe. */
   probeLatest: (modelId: string) =>
     apiPost(
       imageVersionProbeResponseSchema,
-      `/api/admin/self/image-models/${modelId}/probe-latest`,
+      `/api/admin/self/image-models/${encodeURIComponent(modelId)}/probe-latest`,
     ),
   /** ONE transient render pinned to the candidate — cost-bearing, persists nothing. */
   smokeTest: (
@@ -250,7 +250,7 @@ export const adminImageModelsApi = {
   ) =>
     apiPost(
       imageVersionSmokeResponseSchema,
-      `/api/admin/self/image-models/${modelId}/smoke-test`,
+      `/api/admin/self/image-models/${encodeURIComponent(modelId)}/smoke-test`,
       body,
     ),
   /** Atomically pin the row to the probed candidate; 409 `image_model.activation_blocked`
@@ -258,7 +258,7 @@ export const adminImageModelsApi = {
   activateVersion: (modelId: string, body: { versionId: string }) =>
     apiPost(
       imageVersionActivateResponseSchema,
-      `/api/admin/self/image-models/${modelId}/activate-version`,
+      `/api/admin/self/image-models/${encodeURIComponent(modelId)}/activate-version`,
       body,
     ),
 };
@@ -272,7 +272,7 @@ export const adminImageModelProfilesApi = {
   create: (modelId: string, body: ImageModelProfileCreateRequest) =>
     apiPost(
       z.object({ profile: imageModelProfileSchema }),
-      `/api/admin/self/image-models/${modelId}/profiles`,
+      `/api/admin/self/image-models/${encodeURIComponent(modelId)}/profiles`,
       body,
     ),
   update: (
@@ -282,11 +282,11 @@ export const adminImageModelProfilesApi = {
   ) =>
     apiPatch(
       z.object({ profile: imageModelProfileSchema }),
-      `/api/admin/self/image-models/${modelId}/profiles/${profileId}`,
+      `/api/admin/self/image-models/${encodeURIComponent(modelId)}/profiles/${encodeURIComponent(profileId)}`,
       body,
     ),
   remove: (modelId: string, profileId: string) =>
-    apiDelete(`/api/admin/self/image-models/${modelId}/profiles/${profileId}`),
+    apiDelete(`/api/admin/self/image-models/${encodeURIComponent(modelId)}/profiles/${encodeURIComponent(profileId)}`),
 };
 
 // The curated LoRA library is data too, and its rules — the locator shapes, the
