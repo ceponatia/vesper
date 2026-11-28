@@ -115,7 +115,8 @@ If a Wiro task has been submitted and its result is uncertain, Vesper must not
 charge for a second render as an automatic fallback. Recovery, where the
 workflow offers it, imports the original result. Lab comparisons offer **Recover output** when the original receipt can be
 retried; **Delete** can discard a confirmed terminal task. An unacknowledged
-submission stays held rather than assuming the request never landed.
+submission or interrupted discard stays held rather than assuming the request
+never landed.
 
 ## Model picker labels
 

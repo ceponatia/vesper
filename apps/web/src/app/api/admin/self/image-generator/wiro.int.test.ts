@@ -337,6 +337,16 @@ describe.skipIf(!ready)("Wiro through the image bench APIs", () => {
       expect(provider.calls).toEqual({ submissions: 1, polls: 1, downloads: 1, deletions: output === "good" ? 1 : 0 });
       const experimentUrl = `${labUrl}/${experiment.id}`;
       if (output === "discard") {
+        const [row] = await db().select().from(imageLabExperiments).where(eq(imageLabExperiments.id, experiment.id));
+        if (!row) throw new Error("Missing Wiro comparison fixture");
+        await db().update(imageLabExperiments).set({ meta: {
+          ...imageMeta(row.meta), wiroDiscardClaim: "interrupted-discard", wiroDiscardAt: Date.now() - 60 * 60_000,
+        } }).where(eq(imageLabExperiments.id, experiment.id));
+        expect((await labDetail(experiment.id)).experiment).toMatchObject({ wiroRecovery: "unavailable" });
+        await expectJson(await recoverLabExperiment(apiRequest(experimentUrl, { method: "POST" }),
+          routeCtx({ experimentId: experiment.id })), 409);
+        expect(provider.calls).toEqual({ submissions: 1, polls: 1, downloads: 1, deletions: 0 });
+        await db().update(imageLabExperiments).set({ meta: row.meta }).where(eq(imageLabExperiments.id, experiment.id));
         await expectJson(await deleteLabExperiment(apiRequest(experimentUrl, { method: "DELETE" }),
           routeCtx({ experimentId: experiment.id })), 200);
         expect(provider.calls).toEqual({ submissions: 1, polls: 2, downloads: 1, deletions: 1 });

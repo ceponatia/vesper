@@ -206,11 +206,14 @@ function labRecoveryView(row: ImageLabExperimentRow) {
   if (!state) {
     const wiroRecovery = labWiroRecoveryState(row);
     if (!wiroRecovery) return {};
-    const notice = imageMeta(row.meta).wiroRecoveryNotice;
+    const meta = imageMeta(row.meta);
+    const notice = meta.wiroRecoveryNotice;
     return {
       wiroRecovery,
-      wiroRecoveryNotice: typeof notice === "string" ? notice :
-        wiroRecovery === "unavailable" ? "Wiro did not confirm the original submission. No replacement was submitted." : undefined,
+      wiroRecoveryNotice: typeof meta.wiroDiscardClaim === "string"
+        ? "This Wiro output is held while its discard is pending or unconfirmed."
+        : typeof notice === "string" ? notice :
+          wiroRecovery === "unavailable" ? "Wiro did not confirm the original submission. No replacement was submitted." : undefined,
     };
   }
   const checkpoint = readEvaluationCivitaiCheckpoint(row.civitaiCheckpoint);

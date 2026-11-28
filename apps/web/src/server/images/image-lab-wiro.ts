@@ -102,7 +102,9 @@ export function labWiroRecoveryState(row: LabWiroExperiment): "available" | "rec
     return row.status === "failed" && meta.wiroSubmissionStarted === true ? "unavailable" : null;
   }
   const staleBefore = Date.now() - LAB_WIRO_STALE_MS;
-  if (typeof meta.wiroDiscardAt === "number" && meta.wiroDiscardAt > staleBefore) return "unavailable";
+  // Unlike recovery, discard may already have sent an irreversible request.
+  // A clock timeout cannot make its receipt safe to recover or discard again.
+  if (typeof meta.wiroDiscardClaim === "string") return "unavailable";
   if (typeof meta.wiroRecoveryClaim === "string" && typeof meta.wiroRecoveryAt === "number" &&
       meta.wiroRecoveryAt > staleBefore) return "recovering";
   if (row.status === "running" && (!row.startedAt || row.startedAt.getTime() > staleBefore)) return null;
