@@ -22,6 +22,11 @@ docker run --rm --network none --entrypoint sh "$image" -ec '
   du -m -d 1 /app | sort -rn | head -15
   echo "Largest Next output categories (MiB):"
   du -m -d 1 /app/apps/web/.next | sort -rn | head -20
+  echo "Largest Next server output categories (MiB):"
+  du -m -d 1 /app/apps/web/.next/server | sort -rn | head -15
+  echo "Next server source map bytes:"
+  find /app/apps/web/.next/server -type f -name "*.map" -printf "%s\n" |
+    awk "{ total += \$1 } END { printf \"%d\\n\", total }"
   echo "Largest pnpm packages (MiB):"
   du -m -d 1 /app/node_modules/.pnpm | sort -rn | head -15
 '

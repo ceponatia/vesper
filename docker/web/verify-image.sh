@@ -15,10 +15,13 @@ dev_password=packaging-check-dummy-password
 cleanup() {
   status=$?
   if (( status != 0 )); then
-    docker logs "$web" 2>&1 || true
-    docker logs "$db" 2>&1 || true
+    for container in "$web" "$db"; do
+      if docker inspect "$container" >/dev/null 2>&1; then
+        docker logs "$container" 2>&1 || true
+      fi
+    done
   fi
-  docker rm -f "$web" "$db" >/dev/null 2>&1 || true
+  docker rm -fv "$web" "$db" >/dev/null 2>&1 || true
   docker volume rm "$volume" >/dev/null 2>&1 || true
   docker network rm "$network" >/dev/null 2>&1 || true
 }

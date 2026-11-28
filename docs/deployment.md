@@ -35,9 +35,13 @@ Machine with a persistent volume — so `auto_stop_machines` must be **off**.
   and production app and workspace source.** The source is needed by the
   documented Fly operator commands (`db:seed`, `auth:unlock`, `trace:chat`) and
   by workspace exports that point at TypeScript. The Harbor House seed data
-  and any source modules used by package exports stay; regression tests,
-  test-only fixtures/config, build caches, agent instructions, and eval/dev
-  tooling don't ship. Build and CI keep the full source and dev tooling.
+  stays because `db:seed` reads it. The garment, hair, recognition,
+  appearance-feature, sensory, and visual-state fixture modules also stay
+  because existing app barrel imports resolve those exports; the SD
+  evaluation data stays for the same reason in the `image-sd` package API.
+  The standalone test fixtures and support code, regression tests, test
+  runners, build caches, agent instructions, and eval/dev scripts don't ship.
+  Build and CI keep the full source and dev tooling.
 - **Binds to `$PORT` (8080)** by calling the root launcher (`node scripts/web.mjs
   start`) directly — the package.json `start` script hardcodes `-p 3200`, which
   would mismatch Fly's `internal_port`.
