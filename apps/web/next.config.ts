@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -94,4 +95,19 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default function configForPhase(phase: string): NextConfig {
+  if (phase !== PHASE_PRODUCTION_BUILD) return nextConfig;
+
+  // Docker passes this only to the build command. Ordinary Next builds keep
+  // Next's default worker count, and the runtime never uses this setting.
+  const buildCpus = process.env.VESPER_BUILD_CPUS;
+  if (buildCpus === undefined) return nextConfig;
+  if (buildCpus !== "1" && buildCpus !== "2") {
+    throw new Error("VESPER_BUILD_CPUS must be 1 or 2");
+  }
+
+  return {
+    ...nextConfig,
+    experimental: { ...nextConfig.experimental, cpus: Number(buildCpus) },
+  };
+}

@@ -43,10 +43,12 @@ Machine with a persistent volume — so `auto_stop_machines` must be **off**.
   repointing the image library.
 - `sharp` works from its prebuilt `@img/sharp-*` binary; the "Ignored build
   scripts: sharp" pnpm warning is benign.
-- **`NODE_OPTIONS=--max-old-space-size=4096` on the build step**, inline so the
-  runner never inherits a heap cap it does not need. The app is past Node's
-  default old-space ceiling; raise this number if the build worker starts
-  aborting again (see Troubleshooting).
+- **The Docker build uses two Next.js build workers** to keep peak build memory
+  down. `VESPER_BUILD_CPUS` is a Docker build arg (valid values: `1` or `2`).
+  The app running on Fly and non-Docker Next.js builds are unaffected.
+- **`NODE_OPTIONS=--max-old-space-size=4096` on the build step** gives Node more
+  heap per process than its default. This is separate from the worker count and
+  does not carry into the running app.
 
 ## Recommended `fly.toml`
 
@@ -192,17 +194,22 @@ which header is trustworthy, and both limiters named there have to be re-checked
 - **Build-time `[Better Auth] Base URL is not set` / `default secret`** — benign
   warnings during static generation; they disappear once the secrets above are
   set (runtime).
-- **Turbopack NFT "Encountered unexpected file" warnings** (`next.config.ts` →
-  `asset-storage.ts` / `asset-maintenance.ts`) — benign; from `DATA_ROOT` filesystem access being traced.
+- **Turbopack filesystem tracing warnings** can appear when an app route
+  resolves `DATA_ROOT` dynamically. They don't themselves fail the build; look
+  for the actual error or exit signal separately.
 - **App OOMs / restarts** — bump `[[vm]] memory`; 256 MB is far too small.
-- **Build fails with `Next.js build worker exited ... SIGABRT` and a
-  `FatalProcessOutOfMemory` V8 stack** — the BUILDER ran out of JS heap, which is
-  a different failure from the app OOMing. Read the exit signal: V8's own
-  `OOMErrorHandler`/`FatalProcessOutOfMemory` + SIGABRT means the process hit
-  Node's `--max-old-space-size` ceiling, whereas the kernel's OOM killer exits
-  137 with no V8 stack. The Dockerfile raises the ceiling to 4096 MB on the build
-  step; if it recurs the app simply grew again, so raise that number (and only if
-  exit 137 appears instead, give the builder more RAM rather than more heap).
+- **Build worker exits with `SIGKILL` during page collection or static generation**
+  — the worker was killed externally. Builder memory pressure is likely, but
+  the signal alone doesn't prove it. The Docker build defaults to two workers;
+  if it still fails and the log shows two workers, retry with one:
+  `fly deploy -a vesper-snarebox --build-arg VESPER_BUILD_CPUS=1`.
+  If one worker is also killed, check the builder's logs for resource limits or
+  cancellation before changing its size. Increasing the deployed app Machine's
+  RAM won't affect a remote build.
+- **Build worker exits with `SIGABRT` and a `FatalProcessOutOfMemory` V8 stack**
+  — this points to the Node heap limit in the builder. Review the build step's
+  heap ceiling separately, with the builder's total RAM in mind. Don't raise
+  the heap limit solely because a worker exited with `SIGKILL`.
 - **Images vanish after restart** — the `[[mounts]]` volume is missing or
   `DATA_ROOT` doesn't point at it.
 - **A chat reply ran strangely and the logs have rotated** — read the exchange's
