@@ -842,7 +842,8 @@ describe("optional opposite-side body reference", () => {
             return { ok: false, reason: blocker };
           case "inline_byte_limit":
             return { ...upstreamFor(view), buffer: Buffer.alloc(7 * 1024 * 1024) };
-          default:
+          case "model_capacity":
+          case "changed_under_lock":
             return upstreamFor(view);
         }
       });
