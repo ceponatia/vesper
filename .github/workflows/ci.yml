@@ -322,6 +322,8 @@ jobs:
         run: docker build --pull=false -t vesper-ci:${{ github.sha }} .
       - name: Measure final image
         run: bash docker/web/measure-image.sh vesper-ci:${{ github.sha }}
+      - name: Verify final image and release migration
+        run: bash docker/web/verify-image.sh vesper-ci:${{ github.sha }}
 
   verify:
     name: verify

@@ -22,7 +22,7 @@ RUN corepack enable && corepack prepare pnpm@${PNPM_VERSION} --activate
 # typescript/tailwind/etc. sharp ships prebuilt binaries (the "Ignored build
 # scripts: sharp" warning is benign — the @img/sharp-* optional dep provides it).
 FROM base AS build
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./
 # Every workspace manifest must exist before install, or pnpm resolves the
 # `workspace:*` dependencies against nothing. Only the manifests are copied here
 # so editing source doesn't bust the install layer. The web app is a workspace
@@ -34,7 +34,7 @@ COPY packages/image-sd/package.json ./packages/image-sd/
 COPY packages/image-system/package.json ./packages/image-system/
 COPY packages/simulation-core/package.json ./packages/simulation-core/
 COPY packages/text-models/package.json ./packages/text-models/
-RUN pnpm install --frozen-lockfile
+RUN --mount=type=cache,target=/pnpm/store pnpm install --frozen-lockfile --store-dir=/pnpm/store
 COPY . .
 # Bound the number of concurrent Next build workers to reduce peak builder RAM.
 # The existing V8 heap ceiling addresses a different, per-process limit.
@@ -44,9 +44,14 @@ ARG VESPER_BUILD_CPUS=2
 # apps/web as the project directory while the repository root stays the CWD.
 RUN VESPER_BUILD_CPUS="${VESPER_BUILD_CPUS}" NODE_OPTIONS=--max-old-space-size=4096 pnpm run build
 
+# Assemble an allowlisted runtime tree, then install the production workspace
+# dependencies cleanly from the same lockfile. Never copy the build install,
+# build context, or pnpm store into the runner.
+RUN --mount=type=cache,target=/pnpm/store bash docker/web/stage-runtime.sh /runtime \
+    && cd /runtime && pnpm install --prod --frozen-lockfile --store-dir=/pnpm/store \
+    && rm .pnpmfile.cjs
+
 # ---- runner ----
-# Keep the FULL dependency tree (no `pnpm prune --prod`):
-# `pnpm db:migrate` runs via tsx (a devDependency) at release time.
 FROM base AS runner
 # DATA_ROOT is set EXPLICITLY rather than inherited from the process working
 # directory. The Fly volume is mounted at /app/data, and `dataRoot()` falls back
@@ -54,7 +59,7 @@ FROM base AS runner
 # silently repoint the image library. Stating it here makes that impossible.
 ENV NODE_ENV=production \
     DATA_ROOT=/app/data
-COPY --from=build /app /app
+COPY --from=build /runtime/ /app/
 RUN mkdir -p /app/data
 EXPOSE 8080
 # Boot through the root launcher with plain node — NOT through pnpm — so boot

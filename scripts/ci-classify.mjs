@@ -111,8 +111,21 @@ export function classifyChanges({ files, eventName = "", safeFollowup = false })
     any(files, (file) =>
       file === "Dockerfile" ||
       file === ".dockerignore" ||
+      file === ".pnpmfile.cjs" ||
       file.startsWith("docker/") ||
       file.startsWith("docker-compose") ||
+      matches(file, [
+        "fly.toml",
+        "drizzle/",
+        "apps/web/public/",
+        "scripts/web.mjs",
+        "scripts/db-migrate.ts",
+        "scripts/db-hardening.ts",
+        "scripts/db-seed.ts",
+        "scripts/fixtures/harbor-house.ts",
+        "scripts/auth-unlock.ts",
+        "scripts/chat-trace.ts",
+      ]) ||
       file === "package.json" ||
       file === "pnpm-lock.yaml" ||
       file === "pnpm-workspace.yaml" ||

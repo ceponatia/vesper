@@ -18,16 +18,26 @@ Machine with a persistent volume — so `auto_stop_machines` must be **off**.
 
 | File            | Role                                                                                      |
 | --------------- | ----------------------------------------------------------------------------------------- |
-| `Dockerfile`    | App image (build + runtime). Keeps full deps so `pnpm db:migrate` works; no `pnpm prune`. |
-| `.dockerignore` | Keeps `node_modules`/`.next`/`.env`/`data` out of the build context, at every depth.      |
+| `Dockerfile`    | Builds the web app, then assembles a trimmed runtime image. |
+| `.dockerignore` | Keeps local installs, Next output, environment files, and runtime data out of the build context.      |
 | `fly.toml`      | Machine + service config (managed in the Fly UI / repo — see recommended version below).  |
 
 ## The Dockerfile (key choices)
 
-- **No `pnpm prune --prod`.** Pruning deletes `tsx`, which the release-command
-  migrations need at runtime.
-- **Full dependency tree at runtime** so `pnpm db:migrate` (runs via `tsx`) works
-  from the release command.
+- **The final image has a fresh production dependency install** from the same
+  workspace lockfile. `tsx` and `dotenv` are runtime dependencies because the
+  Fly release command runs the TypeScript migrator and database hardening.
+  Migration SQL and the Drizzle journal ship. Drizzle Kit and schema
+  snapshots are for development only. Better Auth's optional test and
+  schema-authoring dependencies are excluded from its dependency graph;
+  Vesper's own development installs still include both tools.
+- **The image includes compiled Next.js server and static files, public assets,
+  and production app and workspace source.** The source is needed by the
+  documented Fly operator commands (`db:seed`, `auth:unlock`, `trace:chat`) and
+  by workspace exports that point at TypeScript. The Harbor House seed data
+  and any source modules used by package exports stay; regression tests,
+  test-only fixtures/config, build caches, agent instructions, and eval/dev
+  tooling don't ship. Build and CI keep the full source and dev tooling.
 - **Binds to `$PORT` (8080)** by calling the root launcher (`node scripts/web.mjs
   start`) directly — the package.json `start` script hardcodes `-p 3200`, which
   would mismatch Fly's `internal_port`.
@@ -41,14 +51,26 @@ Machine with a persistent volume — so `auto_stop_machines` must be **off**.
   working directory. The fallback in `dataRoot()` is `<cwd>/data`, so stating it
   explicitly is what stops a future change to how the app is started from
   repointing the image library.
-- `sharp` works from its prebuilt `@img/sharp-*` binary; the "Ignored build
-  scripts: sharp" pnpm warning is benign.
+- Native `sharp` and `pg` stay available to the packaged web app. CI tests WebP
+  encoding, runs the exact Fly migration command on disposable pgvector
+  Postgres, then starts the image with an isolated volume at `/app/data` and
+  checks sign-in, generated static assets, and protected Files previews.
 - **The Docker build uses two Next.js build workers** to keep peak build memory
   down. `VESPER_BUILD_CPUS` is a Docker build arg (valid values: `1` or `2`).
   The app running on Fly and non-Docker Next.js builds are unaffected.
 - **`NODE_OPTIONS=--max-old-space-size=4096` on the build step** gives Node more
   heap per process than its default. This is separate from the worker count and
   does not carry into the running app.
+
+## Image size evidence
+
+The Docker packaging CI job exports the final image's root filesystem and
+reports its uncompressed size and the size of the same export compressed with
+gzip. Both include the base image; the gzip figure is a comparison metric, not
+a Fly registry transfer size. The job also reports the largest packaged categories. A smaller
+runtime image reduces the amount stored and transferred after the build. It
+does not by itself reduce the memory needed by Next.js to build the app; the
+Docker build's separate worker limit addresses that.
 
 ## Recommended `fly.toml`
 

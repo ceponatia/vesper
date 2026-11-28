@@ -44,9 +44,12 @@ describe("CI path classification: per-file gate selection", () => {
     });
   });
 
-  it("validates Docker packaging changes", () => {
-    expect(classifyChanges({ files: [".dockerignore"], eventName: "pull_request" }).docker).toBe(true);
-  });
+  it.each([".dockerignore", "scripts/db-migrate.ts", "drizzle/0000_baseline.sql", "apps/web/public/icon.svg"])(
+    "validates Docker packaging when %s changes",
+    (file) => {
+      expect(classifyChanges({ files: [file], eventName: "pull_request" }).docker).toBe(true);
+    },
+  );
 
   it("forces all gates for manual verification", () => {
     expect(classifyChanges({ files: [], eventName: "workflow_dispatch" })).toMatchObject({

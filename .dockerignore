@@ -17,9 +17,10 @@
 **/next-env.d.ts
 
 # Secrets & runtime data — never bake into the image
-.env
-.env.*
+**/.env
+**/.env.*
 data/
+apps/web/data/
 
 # Caches, VCS, local tooling
 .git
