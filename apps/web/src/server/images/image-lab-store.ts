@@ -1,3 +1,4 @@
+import { labCivitaiRecoveryState, readEvaluationCivitaiCheckpoint } from "./evaluation-civitai-checkpoint";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -173,6 +174,7 @@ export function toWireExperiment(row: ImageLabExperimentRow, sink?: DiagnosticSi
     chatId: row.chatId,
     modelSlug: row.modelSlug,
     comparisonModelSlug: labComparisonSlug(row),
+    ...labRecoveryView(row),
     requestedVersionId: row.requestedVersionId,
     executedVersionId: row.executedVersionId,
     profileId: row.profileId,
@@ -197,6 +199,12 @@ export function toWireExperiment(row: ImageLabExperimentRow, sink?: DiagnosticSi
     startedAt: row.startedAt?.toISOString() ?? null,
     finishedAt: row.finishedAt?.toISOString() ?? null,
   };
+}
+
+function labRecoveryView(row: ImageLabExperimentRow) {
+  const state = labCivitaiRecoveryState(row);
+  if (!state) return {};
+  return { civitaiRecovery: state, civitaiRecoveryNotice: readEvaluationCivitaiCheckpoint(row.civitaiCheckpoint)?.recoveryNotice };
 }
 
 /**

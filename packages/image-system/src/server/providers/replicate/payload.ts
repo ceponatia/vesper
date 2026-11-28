@@ -20,9 +20,16 @@ export interface RenderControlReference {
   buffers: PreparedReferenceBytes[];
 }
 
+/** Private checkpoints emitted by the hosted Civitai workflow transport. */
+export type CivitaiWorkflowCheckpoint =
+  | { phase: "starting" }
+  | { phase: "submitted"; workflowId: string; versionId?: string }
+  | { phase: "output"; workflowId: string; outputId: string; versionId?: string };
+
 export interface RegistryModelRequest {
   prompt: string;
   observeAttempts?: boolean;
+  checkpointCivitai?: (checkpoint: CivitaiWorkflowCheckpoint) => Promise<boolean>;
   /** Host acknowledgement for transports that record a receipt before output download. */
   recordPaidOutput?: (receipt: { predictionId: string; outputId: string }) => Promise<boolean>;
   /**

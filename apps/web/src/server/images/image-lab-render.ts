@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import {
   IMAGE_TARGET_ASPECT,
+  imageModelProvider,
   pinnedImageModelVersion,
   profileEligibility,
 } from "@vesper/image-system/catalog";
@@ -39,7 +40,8 @@ import { ownedImageRow } from "./owned-image-reads";
 import { resolveImageLoraForRender } from "./image-loras";
 import { previewLabImage, runPinnedEvaluationImage, runPreparedLabImage } from "./evaluation-image-system";
 import { benchExecutionPolicy } from "./model-adapters";
-import type { RenderWithModelResult } from "./models";
+import type { RenderWithModelInput, RenderWithModelResult } from "./models";
+import { priorCivitaiCheckpointPhase } from "./evaluation-civitai-checkpoint";
 import { benchWorkflowProblem, findPinnedLabModel, loadImageCatalog } from "./image-model-catalog";
 import {
   type ImageLabExperimentRow,
@@ -74,7 +76,7 @@ import {
  * two seams would mean an integration suite could stub the probe and still hit
  * Replicate on a baseline.
  */
-export type ImageLabRenderRequest =
+export type ImageLabRenderRequest = (
   | {
       mode: "direct";
       runId: string;
@@ -86,7 +88,8 @@ export type ImageLabRenderRequest =
       aspect: string | null;
       versionId: string;
     }
-  | { mode: "intent"; prepared: PreparedImageRender; recordWiroTask?: (token: string) => Promise<boolean> };
+  | { mode: "intent"; prepared: PreparedImageRender; recordWiroTask?: (token: string) => Promise<boolean> }
+) & Pick<RenderWithModelInput, "checkpointCivitai">;
 
 export type ImageLabRenderer = (request: ImageLabRenderRequest, sink?: DiagnosticSink) => Promise<RenderWithModelResult>;
 
@@ -103,10 +106,10 @@ export function setImageLabRendererForTesting(renderer: ImageLabRenderer | null)
 
 /** Execute one approved lab request through the matching image-system path. */
 function runRealLabRender(request: ImageLabRenderRequest, sink?: DiagnosticSink): Promise<RenderWithModelResult> {
-  if (request.mode === "intent") return runPreparedLabImage(request.prepared, sink, request.recordWiroTask);
+  if (request.mode === "intent") return runPreparedLabImage(request.prepared, sink, request.recordWiroTask, request.checkpointCivitai);
 
-  const { runId, model, versionId, ...payload } = request;
-  return runPinnedEvaluationImage({ runId, model, versionId, operation: "edit", payload }, sink);
+  const { runId, model, versionId, checkpointCivitai, ...payload } = request;
+  return runPinnedEvaluationImage({ runId, model, versionId, operation: "edit", payload }, sink, checkpointCivitai);
 }
 
 export function labRenderer(): ImageLabRenderer {
@@ -129,6 +132,7 @@ interface SettleExtras {
    * is why the default is silence rather than a guess.
    */
   providerOutcome?: ImageLabProviderOutcome;
+  recoveryClaim?: string;
 }
 
 /**
@@ -160,7 +164,7 @@ export async function settleFailed(
       finishedAt: new Date(),
       meta: sql`${imageLabExperiments.meta} || ${JSON.stringify({ error: message.slice(0, 2000), ...extras.meta })}::jsonb`,
     })
-    .where(and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId)));
+    .where(labSettleScope(row, extras.recoveryClaim));
   return { experimentId: row.id, status: "failed", failureCode, providerOutcome: extras.providerOutcome ?? null };
 }
 
@@ -422,9 +426,8 @@ export async function runRecipeIntent(row: ImageLabExperimentRow, input: RecipeI
     .set(columnsWithPrompt)
     .where(and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId)));
 
-  const rendered = await labRenderer()({ mode: "intent", prepared }, sink);
   const provenance = prepared.plan.sentReferences.find((reference) => reference.role === input.provenanceRole);
-  return await storeLabRender(row, rendered, {
+  return await renderAndStoreLabImage(row, { mode: "intent", prepared }, {
     finalPrompt,
     sourceImageId: provenance?.sourceImageId ?? input.fallbackSourceImageId,
     columns: columnsWithPrompt,
@@ -469,6 +472,44 @@ interface StoreLabRenderInput {
    * into the row's meta on success AND on a render failure, because what was
    * sent is a fact about the attempt, not about how it ended. */
   outcome?: ImageLabOutcome;
+  recoveryClaim?: string;
+}
+
+function labSettleScope(row: ImageLabExperimentRow, recoveryClaim?: string) {
+  return and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId),
+    recoveryClaim === undefined
+      ? and(eq(imageLabExperiments.status, "running"), sql`${imageLabExperiments.civitaiCheckpoint}->>'recoveryTaken' is distinct from 'true'`)
+      : sql`${imageLabExperiments.civitaiCheckpoint}->'recovery'->>'claim' = ${recoveryClaim}`);
+}
+
+/** All Lab render lanes attach their original plan to the receipt before any download. */
+export async function renderAndStoreLabImage(
+  row: ImageLabExperimentRow,
+  request: ImageLabRenderRequest,
+  input: StoreLabRenderInput,
+): Promise<ImageLabRunPayload> {
+  const model = request.mode === "direct" ? request.model : request.prepared.plan.model;
+  const checkpointCivitai: RenderWithModelInput["checkpointCivitai"] = imageModelProvider(model.slug) === "civitai"
+    ? async (stage, crop) => {
+        const prior = stage.phase === "starting"
+          ? sql`${imageLabExperiments.civitaiCheckpoint} is null`
+          : sql`${imageLabExperiments.civitaiCheckpoint}->'stage'->>'phase' = ${priorCivitaiCheckpointPhase(stage)}`;
+        const [recorded] = await db().update(imageLabExperiments)
+          .set({
+            civitaiCheckpoint: {
+              stage, crop, detail: {
+                kind: "lab", prompt: input.finalPrompt, sourceImageId: input.sourceImageId, outcome: input.outcome,
+              },
+            },
+          })
+          .where(and(labSettleScope(row), prior,
+            stage.phase === "output" ? sql`${imageLabExperiments.civitaiCheckpoint}->'stage'->>'workflowId' = ${stage.workflowId}` : undefined,
+          )).returning({ id: imageLabExperiments.id });
+        return recorded !== undefined;
+      }
+    : undefined;
+  const rendered = await labRenderer()({ ...request, ...(checkpointCivitai ? { checkpointCivitai } : {}) }, input.sink);
+  return storeLabRender(row, rendered, input);
 }
 
 /**
@@ -516,6 +557,7 @@ export async function storeLabRender(
       columns: { ...input.columns, ...provenance },
       meta: { renderFailure, ...(input.outcome ? { outcome: input.outcome } : {}), ...attemptsMeta },
       providerOutcome: imageFailureHealthOutcome(renderFailure),
+      recoveryClaim: input.recoveryClaim,
     });
   }
 
@@ -537,6 +579,7 @@ export async function storeLabRender(
       // The provider rendered; OUR disk did not take it. Reporting that as a
       // lane failure would shed everyone's work over a local write.
       providerOutcome: true,
+      recoveryClaim: input.recoveryClaim,
     });
   }
 
@@ -557,7 +600,7 @@ export async function storeLabRender(
       failureCode: null,
       finishedAt: new Date(),
     })
-    .where(and(eq(imageLabExperiments.id, row.id), eq(imageLabExperiments.ownerId, row.ownerId)))
+    .where(labSettleScope(row, input.recoveryClaim))
     .returning({ id: imageLabExperiments.id });
 
   // The experiment was deleted while its render was in flight — an admin

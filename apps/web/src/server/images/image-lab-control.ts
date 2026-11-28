@@ -16,13 +16,12 @@ import {
   carriesRawProviderBag,
   checkControlBinding,
   labFailure,
-  labRenderer,
+  renderAndStoreLabImage,
   RAW_BAG_REFUSAL,
   readOrderedInputBytes,
   resolvePinnedLabModel,
   runRecipeIntent,
   settleFailed,
-  storeLabRender,
 } from "./image-lab-render";
 import { type ImageLabExperimentRow, type ImageLabRunPayload, storedInputs, storedSettings } from "./image-lab-store";
 
@@ -155,7 +154,7 @@ export async function runControlProbe(row: ImageLabExperimentRow, sink?: Diagnos
   // for — rather than a target silently abandoned after being claimed.
   const probeAspect =
     imageModelEditSizesFromReference(model) && references.length > 0 ? null : chooseAspect(model).value;
-  const rendered = await labRenderer()(
+  return await renderAndStoreLabImage(row,
     {
       mode: "direct",
       runId: row.id,
@@ -165,10 +164,7 @@ export async function runControlProbe(row: ImageLabExperimentRow, sink?: Diagnos
       controlInput,
       aspect: probeAspect,
       versionId,
-    },
-    sink,
-  );
-  return await storeLabRender(row, rendered, {
+    }, {
     finalPrompt,
     sourceImageId: inputs[0]?.imageId,
     columns: { requestedVersionId: versionId },

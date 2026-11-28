@@ -314,7 +314,7 @@ export async function executeImageRenderPlan(
   plan: PlannedImageRender,
   seed: number | null,
   sink?: DiagnosticSink,
-  lifecycle?: Pick<RenderWithModelInput, "recordWiroTask" | "recordPaidOutput" | "observeAttempts" | "privateWiroTaskId">,
+  lifecycle?: Pick<RenderWithModelInput, "recordWiroTask" | "recordPaidOutput" | "checkpointCivitai" | "observeAttempts" | "privateWiroTaskId">,
 ): Promise<RenderImageIntentResult> {
   if (plan.dropped.length > 0) {
     sink?.push(
@@ -394,6 +394,7 @@ export async function executeImageRenderPlan(
       ...(lifecycle?.privateWiroTaskId ? { privateWiroTaskId: true } : {}),
       ...(lifecycle?.recordWiroTask ? { recordWiroTask: lifecycle.recordWiroTask } : {}),
       ...(lifecycle?.recordPaidOutput ? { recordPaidOutput: lifecycle.recordPaidOutput } : {}),
+      ...(lifecycle?.checkpointCivitai ? { checkpointCivitai: lifecycle.checkpointCivitai } : {}),
     },
     sink,
   );

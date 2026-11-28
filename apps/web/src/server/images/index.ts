@@ -353,6 +353,9 @@ export {
   type CreateImageLabExperimentResult,
 } from "./image-lab-create";
 export { runImageLabExperiment } from "./image-lab-run";
+export {
+  claimImageLabCivitaiRecovery, recoverImageLabCivitaiOutput, releaseImageLabCivitaiRecovery,
+} from "./image-lab-civitai-recovery";
 export * from "./image-lab-controls";
 export * from "./image-loras";
 export * from "./identity-lora-bindings";

@@ -1222,6 +1222,11 @@ export async function runCivitaiLane(
     // diagnostics — but a submit needs its OWN identity for the lost-answer
     // lookup below to search for.
     const submitWorkflow = { ...preflightRequest, externalId: randomUUID() };
+    // This claim must be durable before the one paid POST. If the worker dies
+    // without a workflow ID, another worker must not try that POST again.
+    if (request.checkpointCivitai && !await request.checkpointCivitai({ phase: "starting" }).catch(() => false)) {
+      return { ok: false, error: "Could not secure the evaluation claim before Civitai submission", submission: "not_sent" };
+    }
     const submitStartedAt = Date.now();
     let result: CivitaiWorkflowResult;
     try {
@@ -1265,6 +1270,12 @@ export async function runCivitaiLane(
       result = parseCivitaiWorkflow(outcome.match, "Civitai workflow lookup");
       predictionId = result.id;
     }
+    const checkpointVersion = lane.executedVersionId === undefined ? {} : { versionId: lane.executedVersionId };
+    if (request.checkpointCivitai && !await request.checkpointCivitai({
+      phase: "submitted", workflowId: result.id, ...checkpointVersion,
+    }).catch(() => false)) {
+      return { ok: false, submission: "confirmed", error: "Civitai submission checkpoint unavailable (retry=reconcile)." };
+    }
     const deadline = Date.now() + Math.max(30_000, request.timeoutMs ?? CIVITAI_DEFAULT_TIMEOUT_MS);
     while (PENDING_STATUSES.has(result.status)) {
       if (result.insufficient === true) throw civitaiInsufficientBuzzFailure();
@@ -1298,7 +1309,13 @@ export async function runCivitaiLane(
     // mid-download leaves a paid output to recover rather than nothing at all.
     // The host's strict checkpoint must acknowledge the write. Other callers
     // retain the existing bounded, best-effort recorder.
-    if (request.recordPaidOutput) {
+    if (request.checkpointCivitai) {
+      if (!await request.checkpointCivitai({
+        phase: "output", workflowId: result.id, outputId: image.id, ...checkpointVersion,
+      }).catch(() => false)) {
+        return { ok: false, submission: "confirmed", error: "Civitai paid output checkpoint unavailable (retry=reconcile)." };
+      }
+    } else if (request.recordPaidOutput) {
       const recorded = await request.recordPaidOutput({ predictionId: result.id, outputId: image.id }).catch(() => false);
       if (!recorded) {
         return {
@@ -1441,5 +1458,46 @@ export async function recoverCivitaiOutput(input: { workflowId: string; blobId: 
     // evidence the output is gone — it could be a transient read-side
     // hiccup, so this stays recoverable rather than withdrawn for good.
     return { ok: false, permanent: false, error: error instanceof Error ? error.message : "Civitai workflow recovery failed" };
+  }
+}
+
+/**
+ * Reconcile the original evaluation workflow. A missing blob checkpoint means
+ * the worker stopped before seeing the terminal status. Never POST a replacement.
+ */
+export async function recoverCivitaiEvaluationOutput(input: {
+  workflowId: string;
+  outputId?: string;
+}): Promise<CivitaiOutputRecovery> {
+  const token = civitaiApiToken();
+  if (!token) return { ok: false, permanent: false, error: "Civitai credentials are unavailable for recovery" };
+  try {
+    const workflow = parseCivitaiWorkflow(await requestJson(
+      `${WORKFLOWS_URL}/${encodeURIComponent(input.workflowId)}`, { method: "GET" }, token, "output_recovery",
+    ), "Civitai evaluation recovery read");
+    if (workflow.id !== input.workflowId) return { ok: false, permanent: true, error: "Civitai returned a different workflow" };
+    if (PENDING_STATUSES.has(workflow.status)) {
+      return { ok: false, permanent: false, error: "The original Civitai workflow is still running" };
+    }
+    if (workflow.status !== "succeeded" || workflow.errors.length || workflow.insufficient === true) {
+      return { ok: false, permanent: true, error: "The original Civitai workflow did not succeed" };
+    }
+    if (workflow.mature !== true || workflow.currencies?.length !== 1 || workflow.currencies[0] !== "yellow") {
+      return { ok: false, permanent: true, error: "The original Civitai workflow did not preserve its payment or content settings" };
+    }
+    const image = workflow.images.find((item) => item.available && !item.hidden && !item.blocked && item.id &&
+      (input.outputId === undefined || input.outputId === item.id));
+    if (!image?.id) return { ok: false, permanent: true, error: "The original Civitai workflow has no recoverable image" };
+    return { ok: true, image: await downloadOutput(image.id, token) };
+  } catch (error) {
+    const permanent = error instanceof CivitaiError && (
+      (error.stage === "output_recovery" && error.httpStatus === 404) ||
+      (error.stage === "output_download" && (
+        error.httpStatus === 404 || error.httpStatus === 410 ||
+        error.code === "civitai_output_invalid" || error.code === "civitai_output_too_large"
+      ))
+    );
+    return { ok: false, permanent, error: permanent ? "The original Civitai output is no longer available" :
+      "The original Civitai output could not be downloaded yet" };
   }
 }

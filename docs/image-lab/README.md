@@ -76,6 +76,15 @@ The lab is a collection of specialized experiment instruments, not a general-pur
 - **Repeatability controls are limited.** The lab form has no seed control and no clone/rerun-with-one-change workflow. Even when a selected model exposes a seed input, an admin cannot hold that seed constant across a lab A/B comparison. Those affordances live on the Image Generator: an explicit seed control where the model binds one, and duplicate runs with recorded lineage.
 - **A staged prompt is fitted to the pinned endpoint's own prompt budget.** The compiled program is budgeted from the model's probed prompt binding (`imagePromptBudgetFromBinding`, `@vesper/image-system`) — the same budget a chat scene compiles under, not a bench-local ceiling. The fitter trims optional detail first and never the mandatory floor, and a program that cannot express a required fact refuses before spend rather than sending a prompt Vesper already knows is incomplete.
 
+## Recover an interrupted Civitai image
+
+For a failed or stale experiment with a recorded Civitai workflow, open the experiment
+and choose **Recover original image**. This checks that same workflow and imports its
+available output into the experiment; it does not request a new image or spend another
+render credit. The experiment keeps its original prompt, inputs and version evidence.
+If Civitai is still processing or temporarily unavailable, use the same action again
+later. Old runs without a usable receipt cannot be recovered this way.
+
 ## Failure records
 
 Lab failures settle onto the experiment instead of throwing away the attempt. Stable lab reasons include missing input, unpinned version, invalid/unreviewed control, control-source contamination, capacity overflow, invalid source experiment, invalid subject binding, an undescribable subject, unavailable identity reference, unsupported settings, invalid preprocessor output, and provider render failure.

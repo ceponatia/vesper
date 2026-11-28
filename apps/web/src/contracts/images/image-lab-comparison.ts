@@ -17,6 +17,8 @@ export type ImageLabCreateRequest = z.infer<typeof imageLabCreateRequestSchema>;
 
 export const appImageLabExperimentSchema = imageLabExperimentSchema.extend({
   comparisonModelSlug: imageLabComparisonSelectionSchema.nullable().default(null),
+  civitaiRecovery: z.enum(["available", "recovering", "unavailable"]).nullable().optional(),
+  civitaiRecoveryNotice: z.string().optional(),
 });
 
 export type AppImageLabExperiment = z.infer<typeof appImageLabExperimentSchema>;

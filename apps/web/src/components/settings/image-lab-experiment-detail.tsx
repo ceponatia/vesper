@@ -203,13 +203,14 @@ export function ImageLabExperimentDetail({
   const [verdict, setVerdict] = useState<ImageLabVerdict | "">("");
   const [note, setNote] = useState("");
   const [recording, setRecording] = useState(false);
+  const [requestingRecovery, setRequestingRecovery] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [enlarged, setEnlarged] = useState<string | null>(null);
 
   const experiment: AppImageLabExperiment | null = detail.data?.experiment ?? null;
   const live = experiment !== null && (experiment.status === "pending" || experiment.status === "running");
-  usePollWhile(live, () => detail.reload({ silent: true }), POLL_MS);
+  usePollWhile(live || experiment?.civitaiRecovery === "recovering", () => detail.reload({ silent: true }), POLL_MS);
 
   // Seed the verdict control from what is already recorded, once (render-adjust,
   // the settings-page idiom) — a silent poll must never reset a half-written note.
@@ -230,6 +231,16 @@ export function ImageLabExperimentDetail({
       return;
     }
     toast.push({ title: "Verdict recorded", description: imageLabVerdictLabel(verdict), tone: "success" });
+    detail.reload({ silent: true });
+  };
+
+  const recoverOriginal = async () => {
+    setRequestingRecovery(true);
+    const result = await imageLabApi.experiments.recoverOriginal(experimentId);
+    setRequestingRecovery(false);
+    if (!result.ok) {
+      toast.push({ title: "Couldn’t recover the original image", description: result.error.message, tone: "error" });
+    }
     detail.reload({ silent: true });
   };
 
@@ -482,6 +493,22 @@ export function ImageLabExperimentDetail({
               Open source experiment
             </Button>
           </div>
+        </section>
+      ) : null}
+
+      {experiment.civitaiRecovery ? (
+        <section className="mb-5 rounded-card border border-ink-600 bg-ink-850 p-4">
+          {experiment.civitaiRecoveryNotice ? (
+            <p className="mb-2 text-sm text-paper-300">{experiment.civitaiRecoveryNotice}</p>
+          ) : null}
+          {experiment.civitaiRecovery === "available" ? (
+            <>
+              <Button size="sm" busy={requestingRecovery} onClick={() => void recoverOriginal()}>Recover original image</Button>
+              <p className="mt-2 text-xs text-paper-500">Checks the original Civitai run without generating or charging again.</p>
+            </>
+          ) : experiment.civitaiRecovery === "recovering" ? (
+            <p className="text-sm text-paper-300" role="status">Checking the original Civitai run…</p>
+          ) : null}
         </section>
       ) : null}
 

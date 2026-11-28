@@ -410,6 +410,11 @@ export async function runCivitaiLegacyKleinImageModel(
       return { ok: false, error: "Civitai account does not currently permit mature-content generation" };
     }
 
+    // The legacy endpoint can't use the v2 output-recovery protocol. Fence its
+    // paid POST anyway; a stale claim then stops instead of buying a replacement.
+    if (request.checkpointCivitai && !await request.checkpointCivitai({ phase: "starting" }).catch(() => false)) {
+      return { ok: false, error: "Could not secure the evaluation claim before Civitai submission", submission: "not_sent" };
+    }
     const submitted = await submit(graph, token);
     if (submitted.modelSubstitutions.length > 0) {
       return {

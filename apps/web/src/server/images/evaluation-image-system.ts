@@ -16,7 +16,10 @@ import { prepareRenderReferences, referencePreparationTarget } from "./reference
 import { executeImageRenderPlan, prepareImageIntentLora } from "./render-intent";
 
 type EvaluationDetails = { render: RenderWithModelResult } | { thrown: unknown };
-type EvaluationContext = Pick<ImageRenderIntent, "resolvedLora"> & { sink?: DiagnosticSink; recordWiroTask?: (token: string) => Promise<boolean> };
+type EvaluationContext = Pick<ImageRenderIntent, "resolvedLora"> & Pick<RenderWithModelInput, "checkpointCivitai"> & {
+  sink?: DiagnosticSink;
+  recordWiroTask?: (token: string) => Promise<boolean>;
+};
 type PinnedPayload =
   | { mode: "direct"; prompt: string; references: Buffer[]; controlInput: Record<string, unknown>; aspect: string | null }
   | ({ mode: "trial" } & Pick<RenderWithModelInput,
@@ -51,13 +54,13 @@ async function captureRender(
 
 function executePinned(
   { provider, model, versionId, payload }: PinnedEvaluationRequest,
-  { sink }: EvaluationContext = {},
+  { sink, checkpointCivitai }: EvaluationContext = {},
 ): Promise<ImageProviderResult<EvaluationDetails>> {
   return captureRender(provider, model.slug, async () => {
     if (payload.mode === "trial") {
       const { prompt, references, targetRatio, dimensionFacts, controlInput, timeoutMs } = payload;
       // Keep the trial's dimension inputs and legacy crop, budget and transport policies.
-      return renderWithModel({ model, versionId, prompt, references, targetRatio, dimensionFacts, controlInput, timeoutMs }, sink);
+      return renderWithModel({ model, versionId, prompt, references, targetRatio, dimensionFacts, controlInput, timeoutMs, checkpointCivitai }, sink);
     }
 
     const { prompt, references, aspect, controlInput } = payload;
@@ -72,6 +75,7 @@ function executePinned(
       controlInput,
       versionId,
       executionPolicy: benchExecutionPolicy(model),
+      ...(checkpointCivitai ? { checkpointCivitai: (checkpoint) => checkpointCivitai(checkpoint, null) } : {}),
     }, sink);
   });
 }
@@ -85,6 +89,7 @@ const profiledTransport: ImageProviderBinding<EvaluationDetails, EvaluationConte
     }
     return captureRender(endpoint.provider, plan.model.slug, () => executeImageRenderPlan(intent, plan, seed, context?.sink, {
       recordWiroTask: context?.recordWiroTask,
+      checkpointCivitai: context?.checkpointCivitai,
     }));
   },
 };
@@ -143,17 +148,19 @@ export async function runPreparedLabImage(
   prepared: PreparedImageRender,
   sink?: DiagnosticSink,
   recordWiroTask?: EvaluationContext["recordWiroTask"],
+  checkpointCivitai?: EvaluationContext["checkpointCivitai"],
 ): Promise<RenderWithModelResult> {
-  return dispatchedRender(await evaluationImageSystem.runPreparedImage(prepared, { sink, recordWiroTask }));
+  return dispatchedRender(await evaluationImageSystem.runPreparedImage(prepared, { sink, recordWiroTask, checkpointCivitai }));
 }
 
 export async function runPinnedEvaluationImage(
   request: Omit<PinnedEvaluationRequest, "provider">,
   sink?: DiagnosticSink,
+  checkpointCivitai?: EvaluationContext["checkpointCivitai"],
 ): Promise<RenderWithModelResult> {
   const result = await evaluationImageSystem.runPinnedImage({
     ...request,
     provider: imageModelProvider(request.model.slug),
-  }, { sink });
+  }, { sink, checkpointCivitai });
   return dispatchedRender(result);
 }

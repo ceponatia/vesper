@@ -1,6 +1,6 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { compileProfileRenderPlan, type ImageRenderDimensionFacts } from "@vesper/image-system/server";
-import { IMAGE_TARGET_ASPECT, pinnedImageModelVersion, providerVersionsDisagree } from "@vesper/image-system/catalog";
+import { IMAGE_TARGET_ASPECT, imageModelProvider, pinnedImageModelVersion, providerVersionsDisagree } from "@vesper/image-system/catalog";
 import {
   type ImageIdentityPackTrialCellSpec,
   imageIdentityPackTrialCellSpecSchema,
@@ -21,7 +21,13 @@ import { runPinnedEvaluationImage } from "./evaluation-image-system";
 import { ensureIdentityPack } from "./identity-pack-ensure";
 import { getIdentityPackRevisionForTrial } from "./identity-pack-read";
 import { preparePromptFor } from "./model-adapters";
-import type { RenderWithModelResult } from "./models";
+import type { RenderWithModelInput, RenderWithModelResult } from "./models";
+import {
+  hasOriginalCivitaiWorkflow,
+  priorCivitaiCheckpointPhase,
+  readEvaluationCivitaiCheckpoint,
+  readOriginalCivitaiEvaluationImage,
+} from "./evaluation-civitai-checkpoint";
 import {
   type ExecutedTrialCell,
   type IdentityPackTrialCellRow,
@@ -95,6 +101,7 @@ export interface TrialCellRenderInput {
   timeoutMs: number;
   /** The pinned provider version this cell must execute. */
   versionId: string;
+  checkpointCivitai?: RenderWithModelInput["checkpointCivitai"];
 }
 
 export type TrialCellRenderer = (
@@ -113,14 +120,14 @@ export function setTrialRendererForTesting(renderer: TrialCellRenderer | null): 
 
 /** Dispatch the fingerprint-checked trial plan through the pinned binding. */
 export function trialRenderer(): TrialCellRenderer {
-  return injectedRenderer ?? (({ cellId, model, versionId, ...payload }, sink) =>
+  return injectedRenderer ?? (({ cellId, model, versionId, checkpointCivitai, ...payload }, sink) =>
     runPinnedEvaluationImage({
       runId: cellId,
       model,
       versionId,
       operation: payload.dimensionFacts.operation,
       payload: { mode: "trial", ...payload },
-    }, sink));
+    }, sink, checkpointCivitai));
 }
 
 type ClaimedTrialSpecRead =
@@ -222,6 +229,8 @@ export interface ExecuteCellContext {
   sink: DiagnosticSink | undefined;
 }
 
+type TrialSettlementContext = Pick<ExecuteCellContext, "runId" | "ownerId" | "claimToken" | "sink">;
+
 /**
  * Where a cell records the output it has already stored, so the containment
  * catch can settle WITH it.
@@ -321,7 +330,7 @@ export async function executeTrialCellContained(
  */
 async function settleTrialCell(
   cell: IdentityPackTrialCellRow,
-  context: ExecuteCellContext,
+  context: TrialSettlementContext,
   status: Extract<TrialCellStatus, "rendered" | "failed" | "refused">,
   result: ImageIdentityPackTrialResult,
   outputImageId: string | null,
@@ -366,7 +375,7 @@ async function settleTrialCell(
  */
 async function discardOrphanedTrialOutput(
   outputImageId: string | null,
-  context: ExecuteCellContext,
+  context: TrialSettlementContext,
   cell: IdentityPackTrialCellRow,
 ): Promise<void> {
   if (outputImageId === null) return;
@@ -627,6 +636,22 @@ async function executeOneTrialCell(
       controlInput: plan.controlInput,
       timeoutMs: plan.timeoutMs,
       versionId,
+      ...(imageModelProvider(plan.effectiveModel.slug) === "civitai" ? {
+        checkpointCivitai: async (stage, crop) => {
+          const audit = postRenderAuditFailure(spec, renderDiagnostics, "versionId" in stage ? stage.versionId ?? null : null);
+          const [recorded] = await db().update(imageIdentityPackTrialCells)
+            .set({ civitaiCheckpoint: { stage, crop, detail: { kind: "trial", prompt: plan.finalPrompt, audit } } })
+            .where(and(
+              eq(imageIdentityPackTrialCells.id, cell.id),
+              eq(imageIdentityPackTrialCells.runId, runId),
+              eq(imageIdentityPackTrialCells.status, "running"),
+              eq(imageIdentityPackTrialCells.claimToken, context.claimToken),
+              sql`${imageIdentityPackTrialCells.civitaiCheckpoint}->'stage'->>'phase' = ${priorCivitaiCheckpointPhase(stage)}`,
+              stage.phase === "output" ? sql`${imageIdentityPackTrialCells.civitaiCheckpoint}->'stage'->>'workflowId' = ${stage.workflowId}` : undefined,
+            )).returning({ id: imageIdentityPackTrialCells.id });
+          return recorded !== undefined;
+        },
+      } : {}),
     },
     sink ? teeSink(sink, renderDiagnostics) : renderDiagnostics,
   );
@@ -669,6 +694,27 @@ async function executeOneTrialCell(
     );
   }
 
+  return storeTrialOutput(cell, spec, context, stored, {
+    image: rendered.image, prompt: plan.finalPrompt, provenance, latencyMs,
+    audit: postRenderAuditFailure(spec, renderDiagnostics, provenance.providerVersionId),
+  });
+}
+
+async function storeTrialOutput(
+  cell: IdentityPackTrialCellRow,
+  spec: ImageIdentityPackTrialCellSpec,
+  context: TrialSettlementContext,
+  stored: StoredTrialOutput,
+  input: {
+    image: Buffer;
+    prompt: string;
+    provenance: { providerPredictionId: string | null; providerVersionId: string | null };
+    latencyMs: number | null;
+    audit: { code: string; message: string } | null;
+  },
+): Promise<ExecutedTrialCell["status"]> {
+  const { ownerId, runId, sink } = context;
+  const { image, prompt, provenance, audit, latencyMs } = input;
   const asset = await createImageAsset({
     ownerId,
     kind: "identity_trial_output",
@@ -677,10 +723,10 @@ async function executeOneTrialCell(
     // Null only on the no-pack baseline, which has no source to record; the
     // provenance column is optional, so absent is the honest value there.
     sourceImageId: spec.sourceImageId ?? undefined,
-    prompt: plan.finalPrompt,
+    prompt,
     meta: { hidden: true, trialRunId: runId, trialCellId: cell.id, cellKey: cell.cellKey },
   });
-  const saved = await saveImageBuffer(asset.id, rendered.image, sink);
+  const saved = await saveImageBuffer(asset.id, image, sink);
   if (saved?.status !== "ready") {
     // The pending row is removed rather than left `failed`: nothing references
     // it (the cell's pointer is only ever set on success), so a straggler here
@@ -719,7 +765,6 @@ async function executeOneTrialCell(
   // its output: the image exists and is auditable (why did the provider get
   // fewer references? which version actually ran?), but it is not the comparison
   // the grid claims, and failed cells never pair.
-  const audit = postRenderAuditFailure(spec, renderDiagnostics, provenance.providerVersionId);
   if (audit !== null) {
     return settleTrialCell(
       cell,
@@ -731,6 +776,42 @@ async function executeOneTrialCell(
   }
 
   return settleTrialCell(cell, context, "rendered", trialResult(measured), saved.id);
+}
+
+/** A stale Civitai claim is never sent to the renderer a second time. */
+export async function recoverInterruptedTrialCell(
+  cell: IdentityPackTrialCellRow,
+  context: TrialSettlementContext,
+): Promise<ExecutedTrialCell["status"] | null> {
+  const checkpoint = readEvaluationCivitaiCheckpoint(cell.civitaiCheckpoint);
+  const spec = readClaimedTrialSpec(cell);
+  if (!checkpoint || !hasOriginalCivitaiWorkflow(checkpoint.stage) || checkpoint.detail?.kind !== "trial" || !spec.ok) {
+    return settleTrialCell(cell, context, "failed", trialResult({
+      failureCode: "civitai_recovery_unconfirmed",
+      failureMessage: "The original Civitai submission could not be verified. No replacement was submitted.",
+    }), null);
+  }
+
+  const result = await readOriginalCivitaiEvaluationImage(checkpoint);
+  if (!result.ok) {
+    if (!result.permanent) return null;
+    return settleTrialCell(cell, context, "failed", trialResult({
+      failureCode: "civitai_recovery_unavailable",
+      failureMessage: result.error,
+      providerPredictionId: checkpoint.stage.workflowId,
+      providerVersionId: checkpoint.stage.versionId ?? null,
+    }), null);
+  }
+  return storeTrialOutput(cell, spec.spec, context, { imageId: null }, {
+    image: result.image,
+    prompt: checkpoint.detail.prompt,
+    audit: checkpoint.detail.audit,
+    latencyMs: null,
+    provenance: {
+      providerPredictionId: checkpoint.stage.workflowId,
+      providerVersionId: checkpoint.stage.versionId ?? null,
+    },
+  });
 }
 
 /**

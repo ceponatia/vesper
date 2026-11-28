@@ -47,6 +47,8 @@ export const imageLabApi = {
         z.object({ experiment: appImageLabExperimentSchema }),
         `${IMAGE_LAB_API_ROOT}/experiments/${experimentId}`,
       ),
+    recoverOriginal: (experimentId: string) =>
+      apiPost(z.object({ queued: z.literal(true) }), `${IMAGE_LAB_API_ROOT}/experiments/${experimentId}`),
     /** The reviewing admin's probe ruling — a note is required, so a verdict is never a bare misclick. */
     recordVerdict: (experimentId: string, body: ImageLabRecordVerdictRequest) =>
       apiPatch(
