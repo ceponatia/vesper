@@ -4,27 +4,15 @@ import {
   appearanceBlurbCandidates,
   appearanceBlurbFingerprint,
   selectAppearanceBlurbFacts,
-  type AppearanceBlurbFact,
 } from "@/server/authoring/appearance-blurb-facts";
 import { withholdHairAttributes } from "./sensory-sections";
-import type { CharacterChatPromptInput } from "./types";
+import type { ChatAppearanceContext, CharacterChatPromptInput } from "./types";
 
 export interface SavedChatAppearance {
   readonly fingerprint: string;
   readonly blurb: string | null;
   readonly status?: "queued" | "running" | "ready" | "failed" | "empty";
   readonly failure?: "stale_inputs" | "not_dispatched" | "provider" | "budget" | "interrupted" | null;
-}
-
-export interface ChatAppearanceContext {
-  readonly facts: readonly AppearanceBlurbFact[];
-  readonly fingerprint: string;
-  readonly reason:
-    | "prepared" | "fallback_unavailable" | "fallback_changed" | "fallback_invalid" | "no_visible_facts"
-    | "fallback_queued" | "fallback_running" | "fallback_failed" | "fallback_budget" | "fallback_interrupted";
-  /** Live wardrobe context, never a fact passed to the background model. */
-  readonly outfit: string;
-  readonly blurb: string | null;
 }
 
 export function resolveChatAppearanceContext(

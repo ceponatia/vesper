@@ -43,7 +43,7 @@ export function selectAppearanceBlurbFacts(
 ): AppearanceBlurbFact[] {
   const body = realizeBody(profile);
   const byId = new Map(values.map((value) => [value.id, value.value]));
-  return GLANCE_FIELDS.flatMap((attributeId) => {
+  return GLANCE_FIELDS.flatMap<AppearanceBlurbFact>((attributeId) => {
     const value = byId.get(attributeId);
     const def = attributeRegistry.byId(attributeId);
     if (typeof value !== "string" || value === "none" || value === "other" ||
@@ -114,12 +114,32 @@ export function appearanceBlurbCandidates(facts: readonly AppearanceBlurbFact[])
   ].filter((value): value is string => typeof value === "string" && value.length > 0);
   if (!build.length && !features.length) return [];
 
+  const faceAndSkin = [
+    phrase("skin.tone") && `${phrase("skin.tone")} skin`,
+    face && article(`${face} face`),
+    eyes && `${eyes} eyes`,
+  ].filter(Boolean);
+  const stature = ["average", "below average", "above average"].includes(height) ? `of ${height} height` : height;
+  const buildSentence = stature
+    ? `They are ${stature}${frame ? ` with ${article(`${frame} frame`)}` : ""}.`
+    : frame ? `They have ${article(`${frame} frame`)}.` : "";
+  const faceSentence = faceAndSkin.length ? `They have ${join(faceAndSkin)}.` : "";
+  const hairSentence = (hairAppearance || hairPresentation.length)
+    ? `Their ${[hairAppearance, "hair"].filter(Boolean).join(" ")} is ${join(hairPresentation)}.`
+    : "";
+  const length = byId.get("hair.length")?.value;
+  const loose = phrase("hair.style") === "worn loose" ||
+    (!phrase("hair.style") && byId.get("hair.arrangement")?.value === "loose");
+  const plainHair = loose && length === "shoulder_length"
+    ? `Their ${[hairAppearance, "hair"].filter(Boolean).join(" ")} falls loosely to their shoulders.`
+    : hairAppearance && !hairPresentation.length ? `They have ${hairAppearance} hair.`
+    : hairPresentation.some((part) => part.startsWith("to "))
+      ? `They have ${[hairAppearance, "hair", ...hairPresentation].filter(Boolean).join(" ")}.`
+      : hairSentence;
   const all = [...build, ...features];
   return [...new Set([
+    [buildSentence, faceSentence, plainHair].filter(Boolean).join(" "),
     `They have ${join(all)}.`,
-    ...(build.length && features.length ? [
-      `They have ${join(build)}. Their features include ${join(features)}.`,
-      `Their features include ${join(features)}. They have ${join(build)}.`,
-    ] : [`Their appearance is marked by ${join(all)}.`]),
+    [faceSentence, plainHair, buildSentence].filter(Boolean).join(" "),
   ])];
 }

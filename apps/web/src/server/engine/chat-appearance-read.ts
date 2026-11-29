@@ -1,6 +1,6 @@
-import { readCharacterAppearanceState } from "@/server/authoring/appearance-blurb";
-import type { CharacterChatPromptInput } from "./prompts/character-chat/types";
-import { resolveChatAppearanceContext, type ChatAppearanceContext } from "./prompts/character-chat/appearance";
+import { readCharacterAppearanceState } from "@/server/authoring/appearance-blurb-read";
+import type { ChatAppearanceContext, CharacterChatPromptInput } from "./prompts/character-chat/types";
+import { resolveChatAppearanceContext } from "./prompts/character-chat/appearance";
 
 /** The database read is optional; never wait for or call the writing model here. */
 export async function readChatAppearanceContext(

@@ -1,4 +1,4 @@
-import type { ChatAppearanceContext } from "./appearance";
+import type { AppearanceBlurbFact } from "@/server/authoring/appearance-blurb-facts";
 import type { AttributeValue } from "@/contracts/attributes/value";
 import type { ActiveCondition } from "@/contracts/conditions/condition";
 import type { HairOcclusion } from "@/contracts/items/hair-occlusion";
@@ -15,6 +15,17 @@ import type { ChatFeelingState } from "../../chat-feeling";
 import type { ChatSensoryAllowance, SensoryFocusHint } from "../../chat-intent";
 import type { NarratorInstructionSource, NarratorPromptNode } from "@/contracts/narrator-prompts";
 import type { NarrationShapeId } from "../constants";
+
+export interface ChatAppearanceContext {
+  readonly facts: readonly AppearanceBlurbFact[];
+  readonly fingerprint: string;
+  readonly reason:
+    | "prepared" | "fallback_unavailable" | "fallback_changed" | "fallback_invalid" | "no_visible_facts"
+    | "fallback_queued" | "fallback_running" | "fallback_failed" | "fallback_budget" | "fallback_interrupted";
+  /** Live wardrobe context, never a fact passed to the background model. */
+  readonly outfit: string;
+  readonly blurb: string | null;
+}
 
 /**
  * The character-chat system prompt (docs/character-chat/).

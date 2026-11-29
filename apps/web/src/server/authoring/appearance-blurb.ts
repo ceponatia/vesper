@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, lt, sql } from "drizzle-orm";
+import { and, asc, eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { characterProfileSchema } from "@/contracts";
 import { generateCheckedBounded, isDemoMode } from "@/server/ai";
@@ -59,26 +59,6 @@ export async function publishCharacterAppearance(
     });
     return "accepted";
   });
-}
-
-/** The newest Publish chooses the artifact. Owner and visibility are independent. */
-export async function readCharacterAppearanceState(ownerId: string, characterId: string) {
-  const [row] = await db().select({
-    fingerprint: characterAppearanceBlurbs.fingerprint,
-    blurb: characterAppearanceBlurbs.blurb,
-    status: characterAppearanceBlurbs.status,
-    failure: characterAppearanceBlurbs.failure,
-  }).from(characterAppearanceBlurbs)
-    .innerJoin(characters, eq(characters.id, characterAppearanceBlurbs.characterId))
-    .where(and(eq(characters.id, characterId), eq(characters.ownerId, ownerId)))
-    .orderBy(desc(characterAppearanceBlurbs.publishedAt), desc(characterAppearanceBlurbs.authoringRevision))
-    .limit(1);
-  return row ?? null;
-}
-
-export async function readCharacterAppearanceBlurb(ownerId: string, characterId: string) {
-  const row = await readCharacterAppearanceState(ownerId, characterId);
-  return row?.status === "ready" && row.blurb ? { fingerprint: row.fingerprint, blurb: row.blurb } : null;
 }
 
 type AppearanceJob = typeof characterAppearanceBlurbs.$inferSelect;

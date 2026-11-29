@@ -12,7 +12,8 @@ vi.mock("@/server/authoring/appearance-blurb", async (importOriginal) => ({
   kickAppearanceBlurbs: vi.fn(),
 }));
 
-import { kickAppearanceBlurbs, readCharacterAppearanceState, runQueuedAppearanceBlurbs } from "@/server/authoring/appearance-blurb";
+import { kickAppearanceBlurbs, runQueuedAppearanceBlurbs } from "@/server/authoring/appearance-blurb";
+import { readCharacterAppearanceState } from "@/server/authoring/appearance-blurb-read";
 import {
   apiRequest, bindAuthUser, endTestPool, expectApiError, expectJson,
   probeIntegrationDb, purgeOwnerRows, routeCtx, seedTestUser, withAuthUser,
