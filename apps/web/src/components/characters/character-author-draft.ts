@@ -24,7 +24,18 @@ export const characterAuthorRecoverySchema = z.object({
 }).nullable();
 export type CharacterAuthorRecovery = NonNullable<z.infer<typeof characterAuthorRecoverySchema>>;
 export const emptyAuthorRecovery = () => null;
-export const sameAuthorSnapshot = (a: CharacterAuthorSnapshot, b: CharacterAuthorSnapshot) => JSON.stringify(a) === JSON.stringify(b);
+/** Object key order is not an edit (e.g. PATCH parsing moves a newly added
+ * optional Voice field). Arrays keep their order: the first outfit is the
+ * default, and reordering an author's entries is real content. */
+function snapshotJson(snapshot: CharacterAuthorSnapshot): string {
+  return JSON.stringify(snapshot, (_key: string, value: unknown) => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
+    const record = value as Record<string, unknown>;
+    return Object.fromEntries(Object.keys(record).sort().map((key) => [key, record[key]]));
+  });
+}
+export const sameAuthorSnapshot = (a: CharacterAuthorSnapshot, b: CharacterAuthorSnapshot) =>
+  a === b || snapshotJson(a) === snapshotJson(b);
 export const hasUnfinishedRhythm = (draft: CharacterDraft): boolean =>
   draft.profile.schedule.some((row) => !row.activity.trim() || !row.locationName.trim());
 

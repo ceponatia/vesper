@@ -55,8 +55,10 @@ The section registry owns placement, generation scopes and section detail counts
   author accepts or rejects those suggestions first, so an unresolved proposal can neither enter
   a portrait implicitly nor be mistaken for saved character content.
 - Ordinary saved-character edits autosave during generation and while proposals wait. Explicit
-  saves and narrator-model changes share the same serialized write queue; a save response does
-  not clear the dirty state of edits made while it was in flight.
+  saves and narrator-model changes share the same serialized write queue. A successful save
+  settles the submitted draft even if the server normalizes it or returns fields in a different
+  order. Newer edits and incomplete Daily rhythm entries remain in the editor; a failed save
+  never clears the unsaved indicator.
 - Acceptance shows a brief, non-blocking success toast. The editor has no persistent accepted
   panel or undo control. The underlying undo receipt remains stored; materialized outfit item ids
   join it even when the save completes after leaving the editor.

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { characterDetailSchema, type CharacterDetail } from "@/lib/client/api";
+import { characterDetailSchema, type ApiResult, type CharacterDetail, type CharacterSaveResult } from "@/lib/client/api";
 import { characterEditorTabs, characterSheetScopes } from "@/lib/character-scopes";
 import { ToastProvider } from "@/components/ui/toast";
 import type { CharacterGeneration } from "./character-generation-record";
@@ -84,6 +84,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -275,5 +276,86 @@ describe("character editor controls (D-411)", () => {
     expect(await screen.findByRole("dialog")).toBeTruthy();
     expect((screen.getByLabelText("Bio") as HTMLTextAreaElement).value).toBe("Original biography");
     expect(screen.queryByText("Changes accepted")).toBeNull();
+  });
+});
+
+describe("character autosave acknowledgments (D-430)", () => {
+  const advance = async (ms: number) => {
+    await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  };
+
+  it("settles the first Voice notes edit after server field reordering and autosaves the next Profile edit", async () => {
+    await openEditor();
+    vi.useFakeTimers();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Voice & manner" }));
+    const voice = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Voice notes" });
+    fireEvent.change(voice, { target: { value: "Quiet and direct" } });
+    expect(screen.getByText("Unsaved changes")).toBeTruthy();
+    await advance(1500);
+
+    expect(mocks.update).toHaveBeenCalledOnce();
+    const submitted = mocks.update.mock.calls[0]?.[1] as { profile: CharacterDetail["profile"] } | undefined;
+    expect(submitted?.profile.voice).toBe("Quiet and direct");
+    expect(saved.profile.voice).toBe(submitted?.profile.voice);
+    // The first optional Voice field is appended by the form but restored in
+    // schema order by the server response. Values are equal; raw JSON is not.
+    expect(saved.profile).toEqual(submitted?.profile);
+    expect(JSON.stringify(saved.profile)).not.toBe(JSON.stringify(submitted?.profile));
+    expect(screen.getByText("All changes saved")).toBeTruthy();
+
+    for (let interval = 0; interval < 3; interval++) await advance(1500);
+    expect(mocks.update).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Profile" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Bio" }), { target: { value: "Keeps the harbor charts" } });
+    await advance(1500);
+    expect(mocks.update).toHaveBeenCalledTimes(2);
+    expect(saved.profile).toMatchObject({ bio: "Keeps the harbor charts", voice: "Quiet and direct" });
+    expect(screen.getByText("All changes saved")).toBeTruthy();
+    await advance(4500);
+    expect(mocks.update).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a newer edit dirty across an older acknowledgment and a failed follow-up", async () => {
+    await openEditor();
+    vi.useFakeTimers();
+    let finishVoiceSave: ((value: ApiResult<CharacterSaveResult>) => void) | undefined;
+    mocks.update.mockImplementationOnce(() => new Promise<ApiResult<CharacterSaveResult>>((resolve) => {
+      finishVoiceSave = resolve;
+    })).mockResolvedValueOnce({ ok: false, error: { status: 503, code: "unavailable", message: "Offline" } });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Voice & manner" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Voice notes" }), { target: { value: "Clipped sentences" } });
+    await advance(1500);
+    expect(mocks.update).toHaveBeenCalledOnce();
+    expect(screen.getByText("Saving…")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Profile" }));
+    const bio = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Bio" });
+    fireEvent.change(bio, { target: { value: "An edit made while Voice was saving" } });
+    const finish = finishVoiceSave;
+    if (!finish) throw new Error("expected Voice autosave in flight");
+    await act(async () => {
+      saved = characterDetailSchema.parse({ ...saved, profile: { ...saved.profile, voice: "Clipped sentences" }, authoringRevision: 2 });
+      finish({ ok: true, data: { character: saved, diagnostics: [], materializedSuggestions: [] } });
+    });
+    expect(bio.value).toBe("An edit made while Voice was saving");
+    expect(screen.getByText("Unsaved changes")).toBeTruthy();
+
+    await advance(1500);
+    expect(mocks.update).toHaveBeenCalledTimes(2);
+    expect(mocks.update.mock.calls[1]?.[1]).toMatchObject({
+      expectedAuthoringRevision: 2, profile: { bio: bio.value, voice: "Clipped sentences" },
+    });
+    expect(screen.getByText("Unsaved changes")).toBeTruthy();
+    expect(screen.queryByText("All changes saved")).toBeNull();
+
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save" })); });
+    expect(mocks.update).toHaveBeenCalledTimes(3);
+    expect(saved.profile).toMatchObject({ bio: bio.value, voice: "Clipped sentences" });
+    expect(screen.getByText("All changes saved")).toBeTruthy();
+    await advance(4500);
+    expect(mocks.update).toHaveBeenCalledTimes(3);
   });
 });

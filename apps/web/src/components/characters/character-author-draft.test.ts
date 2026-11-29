@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { itemDefinitionSchema } from "@/contracts";
 import { characterDraftSchema, emptyCharacterDraft } from "@/lib/client/api";
 import { characterSaveSchema, characterSaveConflictSchema } from "@/lib/client/api/library";
-import { authorModelConflict, authorRecoveryDisposition, authorRecoveryProposal, characterAuthorRecoverySchema, hasUnfinishedRhythm, projectAuthorSnapshotForSave, rebaseAuthorRecovery, reconcileCharacterSave, type CharacterAuthorSnapshot } from "./character-author-draft";
+import { authorModelConflict, authorRecoveryDisposition, authorRecoveryProposal, characterAuthorRecoverySchema, hasUnfinishedRhythm, projectAuthorSnapshotForSave, rebaseAuthorRecovery, reconcileCharacterSave, sameAuthorSnapshot, type CharacterAuthorSnapshot } from "./character-author-draft";
 import { proposalConflicts } from "./character-proposals";
 
 const snapshot = (bio: string, chatModel = "model-a"): CharacterAuthorSnapshot => ({ draft: characterDraftSchema.parse({ name: "Iris", profile: { bio, creationBrief: "Original human concept" } }), chatModel });
@@ -63,6 +63,18 @@ describe("saved author recovery", () => {
     expect(recovered?.authored.draft.profile.schedule).toEqual(partial.draft.profile.schedule);
     expect(characterDraftSchema.parse(partial.draft).profile.schedule).toEqual([]);
   });
+});
+
+it("ignores object key order but catches meaningful outfit reordering", () => {
+  const baseline = snapshot("Before");
+  const work = { id: "work", name: "Work", items: ["coat"] };
+  const casual = { id: "casual", name: "Casual", items: ["jeans"] };
+  const first = { ...baseline, draft: { ...baseline.draft, profile: { ...baseline.draft.profile, outfits: [work, casual] } } };
+  const same = { ...first, draft: { ...first.draft, profile: { ...first.draft.profile, outfits: [{ items: ["coat"], name: "Work", id: "work" }, casual] } } };
+  const reordered = { ...first, draft: { ...first.draft, profile: { ...first.draft.profile, outfits: [casual, work] } } };
+
+  expect(sameAuthorSnapshot(first, same)).toBe(true);
+  expect(sameAuthorSnapshot(first, reordered)).toBe(false);
 });
 
 describe("unfinished Daily rhythm save projection", () => {
