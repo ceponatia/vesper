@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { outfitItems, type CharacterProfile } from "@/contracts";
 import {
   charactersApi,
   imageProfilesApi,
@@ -43,6 +44,7 @@ export interface PortraitStudioProps {
   /** Identity of the saved apparent-age plan used by portrait references. */
   referencePlanKey: string;
   name: string;
+  outfits: CharacterProfile["outfits"];
   /** The portrait CANDIDATE — what this studio shows and edits. */
   avatarImageId: string | null;
   /**
@@ -160,6 +162,7 @@ export function PortraitStudio({
   characterId,
   referencePlanKey,
   name,
+  outfits,
   avatarImageId,
   acceptance,
   onAvatarChanged,
@@ -168,6 +171,8 @@ export function PortraitStudio({
   pendingProposalCount = 0,
 }: PortraitStudioProps) {
   const toast = useToast();
+  const clothingWarningId = useId();
+  const noClothingAssigned = outfitItems({ outfits }).length === 0;
   const [kind, setKind] = useState<PortraitVariantKind>("pose");
   // Both pickers default to the first profile their task offers, which is the
   // registry's stored sort order — the seeded defaults sort first.
@@ -611,6 +616,7 @@ export function PortraitStudio({
                 void generateAvatar(avatarImageId ? { mode: "new_variation", sourceImageId: avatarImageId } : undefined)
               }
               busy={generatingAvatar}
+              aria-describedby={noClothingAssigned ? clothingWarningId : undefined}
               disabled={generationDisabled || pendingProposalCount > 0}
               title={pendingProposalCount > 0 ? "Review pending character suggestions before generating a portrait" : undefined}
             >
@@ -632,6 +638,11 @@ export function PortraitStudio({
               Upload image
             </Button>
           </div>
+          {noClothingAssigned ? (
+            <p id={clothingWarningId} className="text-xs text-warning">
+              No clothing is assigned. Some image models may block this portrait.
+            </p>
+          ) : null}
           {pendingProposalCount > 0 ? (
             <p className="text-xs text-warning">Review the {pendingProposalCount} pending character suggestion{pendingProposalCount === 1 ? "" : "s"} above before generating. Only accepted details belong in a portrait.</p>
           ) : avatarPhase === "saving" ? (

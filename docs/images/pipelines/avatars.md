@@ -163,6 +163,10 @@ load with zero rows — still states its bare regions.
 
 ## Model switch
 
+Next to Generate portrait, the studio warns if the character’s default outfit has no items.
+Other saved outfits do not count unless made the default. The warning does not block generation
+or change the chosen model.
+
 The portrait studio offers **two** pickers, both reading the registry
 ([../providers/README.md](../providers/README.md)) rather than a code-side key union: the
 canonical-avatar picker lists models with `canGenerate` and the New Variant picker lists models
