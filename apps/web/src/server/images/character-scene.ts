@@ -23,6 +23,7 @@ import { imageMeta, readImageBytes } from "./asset-storage";
 import { paidOutputOffer } from "./paid-output";
 import { identityPackRenderReferences } from "./identity-pack-consume";
 import { latestChatLook } from "./chat-look";
+import { visibleChatReference } from "./chat-reference-tracking";
 import type { SceneComposerContext, ScenePresentCharacter } from "./prompts-scene-composer";
 import type { SceneRenderPlan } from "./prompts-scene-plan";
 import { composeSceneSpec, renderResolvedScene, SCENE_SUBMISSION_UNCONFIRMED_META_KEY, type SceneRenderReferenceView } from "./scene";
@@ -225,7 +226,7 @@ async function loadChatPlaceImage(ownerId: string, imageId: string): Promise<{ i
   const [row] = await db()
     .select()
     .from(images)
-    .where(and(eq(images.id, imageId), eq(images.ownerId, ownerId), eq(images.kind, "chat_place"), eq(images.status, "ready")))
+    .where(and(eq(images.id, imageId), eq(images.ownerId, ownerId), eq(images.kind, "chat_place"), eq(images.status, "ready"), visibleChatReference()))
     .limit(1);
   if (!row) return null;
   const buffer = await readImageBytes(row);

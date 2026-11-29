@@ -15,6 +15,12 @@ export function isChatReference(kind: ImageRow["kind"]): kind is "chat_look" | "
   return kind === "chat_look" || kind === "chat_place";
 }
 
+/** Legacy anchors remain visible; tracked rows need an authority-checked publication. */
+export function visibleChatReference() {
+  return or(sql`${images.meta}->>${CHAT_REFERENCE_KEY}::text IS NULL`,
+    sql`${images.meta}->>${CHAT_REFERENCE_PUBLISHED}::text = 'true'`);
+}
+
 /** Inputs, not endpoint choice, define the retry boundary. */
 export function chatReferenceKey(parts: readonly string[]): string {
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");

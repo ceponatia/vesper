@@ -1455,6 +1455,10 @@ describe.skipIf(!ready)("image lab experiment runs", () => {
     const lookBytes = await readImageBytes(look);
     const placeBytes = await readImageBytes(place);
     if (!lookBytes || !placeBytes) throw new Error("baseline reference fixtures were not saved");
+    // A newer ready file can precede the background job's publication check.
+    // The baseline must keep the actual anchors instead of using unlinked bytes.
+    const unpublished = await createImageAsset({ ownerId, chatId, kind: "chat_look", meta: { chatReferenceRequestKey: "stale-look" } });
+    await saveImageBuffer(unpublished.id, await testPngBuffer(192, 128));
 
     const instruction = "Two people talking outside a station.";
     const created = await createImageLabExperiment({

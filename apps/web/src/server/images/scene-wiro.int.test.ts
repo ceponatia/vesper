@@ -133,7 +133,8 @@ describe.runIf(ready)("Wiro scene profiles and tracked renders", () => {
       const pick = (stored = "") => picker(apiRequest("/api/image-profiles", { query: { task: "scene", stored } }), routeCtx());
       const listed = await expectJson<{ profiles: { id: string }[] }>(await pick(), 200);
       expect(listed.profiles.map(({ id }) => id)).toContain(profileId);
-      expect((await loadImageModelProfiles()).filter(({ id }) => oldProfiles.some((profile) => profile.id === id))).toEqual(oldProfiles);
+      expect((await loadImageModelProfiles()).filter(({ id }) => oldProfiles.some((profile) => profile.id === id))
+        .sort((a, b) => a.id.localeCompare(b.id))).toEqual(oldProfiles.slice().sort((a, b) => a.id.localeCompare(b.id)));
       if (oldDefault) expect((await loadImageModelProfiles()).find(({ id }) => id === oldDefault.id)?.isDefault).toBe(true);
       await expectJson(await setDefault(apiRequest("/api/admin/self/image-models/defaults", {
         method: "PATCH", body: { key: "scene", profileId },

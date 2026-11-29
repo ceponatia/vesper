@@ -12,6 +12,7 @@ import { characterChats, characters, chatParticipants, db, imageModelProfiles, i
 import { runChatPlaceImage } from "../engine/chat-reference-images";
 import { loadChatScenario, saveChatScenario } from "../engine/chat-state/store";
 import { imageMeta, readImageBytes } from "./asset-storage";
+import { purgeRetiredFailedRows } from "./asset-maintenance";
 import { loadImageCatalog } from "./image-model-catalog";
 import { loadImageModelProfiles } from "./model-profiles";
 
@@ -209,7 +210,10 @@ describe.runIf(ready)("Wiro places through the background job", () => {
       expect(cleaned.has("Hall")).toBe(true);
 
       await render("Lost");
-      expect((await assetForPlace("Lost"))?.status).toBe("failed");
+      const lost = await assetForPlace("Lost");
+      expect(lost?.status).toBe("failed");
+      if (!lost) throw new Error("Missing the unconfirmed place submission");
+      expect(await purgeRetiredFailedRows([lost.id], ownerId)).toEqual([]);
       await expectJson(await choose(oldDefault.id), 200);
       await render("Lost");
       expect(submits.get("Lost")).toBe(1);

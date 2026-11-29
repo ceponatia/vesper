@@ -45,7 +45,7 @@ import { resolveImageProfileForTask } from "./model-profiles";
 import { runGameplayImage } from "./gameplay-image-system";
 import { renderAttemptMeta } from "./render-intent";
 import { currentChatPlace, publishChatPlace, type ChatPlaceIntent } from "./chat-place-publication";
-import { CHAT_REFERENCE_KEY, CHAT_REFERENCE_NOT_SENT, CHAT_REFERENCE_PUBLISHED, chatReferenceKey, publishReadyChatReference, reserveChatReference } from "./chat-reference-tracking";
+import { CHAT_REFERENCE_KEY, CHAT_REFERENCE_NOT_SENT, chatReferenceKey, publishReadyChatReference, reserveChatReference, visibleChatReference } from "./chat-reference-tracking";
 import { recoverImageOutput } from "./image-output-recovery";
 import { paidOutputOffer } from "./paid-output";
 
@@ -170,7 +170,7 @@ export async function latestChatLook(
         eq(images.entityId, characterId),
         eq(images.kind, "chat_look"),
         eq(images.status, "ready"),
-        sql`(${images.meta}->>${CHAT_REFERENCE_KEY}::text IS NULL OR ${images.meta}->>${CHAT_REFERENCE_PUBLISHED}::text = 'true')`,
+        visibleChatReference(),
       ),
     )
     .orderBy(desc(images.createdAt))
@@ -708,7 +708,7 @@ async function reclaimOldPublishedLooks(kept: ImageRow): Promise<void> {
       eq(images.ownerId, kept.ownerId), eq(images.chatId, kept.chatId), eq(images.entityId, kept.entityId),
       eq(images.kind, "chat_look"), eq(images.status, "ready"), ne(images.id, kept.id),
       sql`${images.createdAt} < (SELECT preserved.created_at FROM images AS preserved WHERE preserved.id = ${kept.id})`,
-      sql`(${images.meta}->>${CHAT_REFERENCE_KEY}::text IS NULL OR ${images.meta}->>${CHAT_REFERENCE_PUBLISHED}::text = 'true')`,
+      visibleChatReference(),
       sql`NOT EXISTS (SELECT 1 FROM ${imageProviderTasks} WHERE ${imageProviderTasks.imageId} = ${images.id})`,
     ));
   } catch {

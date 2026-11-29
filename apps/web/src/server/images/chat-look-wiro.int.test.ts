@@ -51,8 +51,9 @@ describe.runIf(ready)("Wiro looks through the background job", () => {
     vi.stubEnv("WIRO_API_KEY", "synthetic-wiro-look-key");
     vi.stubEnv("WIRO_SECRET", "synthetic-wiro-look-secret");
 
+    const adultProfile = { age: "33", attributes: [{ id: "identity.apparent_age", value: "early_thirties", source: "base" }] };
     const [alice, robin] = await db().insert(characters).values([
-      { ownerId, name: "Look subject Ada" }, { ownerId, name: "Look subject Robin" },
+      { ownerId, name: "Look subject Ada", profile: adultProfile }, { ownerId, name: "Look subject Robin", profile: adultProfile },
     ]).returning({ id: characters.id });
     const [chat] = await db().insert(characterChats).values({ ownerId }).returning({ id: characterChats.id });
     if (!alice || !robin || !chat) throw new Error("Missing look roster");
@@ -209,7 +210,7 @@ describe.runIf(ready)("Wiro looks through the background job", () => {
         .toBe(latestPortraitLook.id);
       const [authored] = await db().select({ profile: characters.profile }).from(characters).where(eq(characters.id, alice.id));
       if (!authored) throw new Error("Missing authored character profile");
-      await db().update(characters).set({ profile: { attributes: [{ id: "hair.color", value: "auburn", source: "base" }] } })
+      await db().update(characters).set({ profile: { ...adultProfile, attributes: [...adultProfile.attributes, { id: "hair.color", value: "auburn", source: "base" }] } })
         .where(eq(characters.id, alice.id));
       expect(await latestChatLook(chat.id, alice.id, String(staleKey), { ownerId, acceptedPortraitId: currentPortrait })).toBeNull();
       await db().update(characters).set({ profile: authored.profile }).where(eq(characters.id, alice.id));
