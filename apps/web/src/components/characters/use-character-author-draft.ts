@@ -148,7 +148,13 @@ export function useCharacterAuthorDraft(characterId: string, ownerId: string, de
       const acknowledged = authorSnapshotFromDetail(response.data.character);
       callbacks.current(sent.draft, response.data.character, response.data.diagnostics);
       const latest = current.current;
-      const reconciled = { draft: reconcileCharacterSave(latest.draft, sent.draft, acknowledged.draft, response.data.materializedSuggestions), chatModel: latest.chatModel === sent.chatModel ? acknowledged.chatModel : latest.chatModel };
+      // If the editor still matches what we submitted, the response owns the
+      // entire snapshot, including normalization the Forge merge ignores.
+      // A newer edit or a browser-only rhythm must instead be reconciled.
+      const reconciled = sameAuthorSnapshot(latest, sent) ? acknowledged : {
+        draft: reconcileCharacterSave(latest.draft, sent.draft, acknowledged.draft, response.data.materializedSuggestions),
+        chatModel: latest.chatModel === sent.chatModel ? acknowledged.chatModel : latest.chatModel,
+      };
       baseline.current = {
         snapshot: acknowledged,
         updatedAt: response.data.character.updatedAt,
