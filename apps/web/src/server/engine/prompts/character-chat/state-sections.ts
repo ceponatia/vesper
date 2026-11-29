@@ -221,7 +221,11 @@ export function feelingPhrase(feeling: ChatFeelingState | undefined): string {
  */
 const STATE_SECTION_METER_DEFINITIONS = meterDefinitions.filter((def) => def.id !== "arousal");
 
-export function buildStateSection(state: NonNullable<CharacterChatPromptInput["state"]>, minor = false): string {
+export function buildStateSection(
+  state: NonNullable<CharacterChatPromptInput["state"]>,
+  minor = false,
+  includeOutfit = true,
+): string {
   const { foreground, standing } = splitStateCues(state.meters, state.surfacedCues ?? {}, STATE_SECTION_METER_DEFINITIONS);
   const lines: string[] = [];
   const mood = deriveMoodDescriptor(state.meters);
@@ -271,7 +275,7 @@ export function buildStateSection(state: NonNullable<CharacterChatPromptInput["s
     );
   }
   const outfit = state.outfit?.trim();
-  if (outfit) {
+  if (includeOutfit && outfit) {
     lines.push(
       `- You're wearing ${outfit}${state.outfitExposed ? ", and more exposed than usual — what it bares is there to be seen" : ""}. Let it show: when movement or the player's attention makes it noticeable, give their eye what it would catch.`,
     );
@@ -628,8 +632,11 @@ export function buildTransientAppearanceSection(
     input.state?.hairOcclusion,
   );
   const stableById = new Map(stableResolved.map((v) => [v.id, v]));
+  // These effective values already appear in the turn-owned glance packet.
+  const glanceIds = new Set(input.appearance?.facts.map((fact) => fact.attributeId));
   const lines: string[] = [];
   for (const value of fullResolved) {
+    if (glanceIds.has(value.id)) continue;
     if (value.id === "identity.apparent_age") continue;
     const def = attributeRegistry.byId(value.id);
     if (!def) continue;

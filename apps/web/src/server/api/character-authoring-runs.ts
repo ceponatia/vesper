@@ -56,7 +56,12 @@ export const authoringSourceSchema = z.object({
   imageContentHash: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional(),
   authoringFingerprint: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional(),
 });
-const creationStartSchema = z.object({ draft: characterDraftSchema, prompt: z.string(), initialPreview: z.boolean() });
+const creationStartSchema = z.object({
+  draft: characterDraftSchema,
+  prompt: z.string(),
+  initialPreview: z.boolean(),
+  useSubmittedBrief: z.literal(true).optional(),
+});
 /**
  * The stored create snapshot. `origin: "reserved_row"` marks one the server
  * derived from the reserved character row. Only that snapshot's
@@ -151,8 +156,8 @@ function intentDigest(value: Omit<StoredIntent, "intentHash">): string {
 /**
  * The idempotency identity of a start request. Content is reconstructed from
  * the reserved server row, so the untrusted browser base and the browser's
- * create snapshot are absent; only the snapshot's prompt, the author's intent,
- * takes part.
+ * create snapshot are absent; only the snapshot's prompt and explicit brief
+ * override, the author's intent, take part.
  */
 function requestDigest(input: DigestInput, retryOf: string | null, rootRunId: string): string {
   return createHash("sha256").update(JSON.stringify({
@@ -161,7 +166,10 @@ function requestDigest(input: DigestInput, retryOf: string | null, rootRunId: st
     operation: input.operation,
     scope: input.scope,
     label: input.label,
-    creationStart: input.creationStart ? { prompt: input.creationStart.prompt } : null,
+    creationStart: input.creationStart ? {
+      prompt: input.creationStart.prompt,
+      ...(input.creationStart.useSubmittedBrief ? { useSubmittedBrief: true } : {}),
+    } : null,
     source: input.source ? { authoringRevision: input.source.authoringRevision, imageId: input.source.imageId } : null,
     retryOf,
     rootRunId,
@@ -188,7 +196,7 @@ function projectCreationStart(start: StoredIntent["creationStart"], result: Stor
   if (!start) return null;
   const initialPreview = start.initialPreview && start.origin === "reserved_row"
     && !(result && isDegradedForgeResult(result.diagnostics));
-  return { draft: start.draft, prompt: start.prompt, initialPreview };
+  return { draft: start.draft, prompt: start.prompt, initialPreview, ...(start.useSubmittedBrief ? { useSubmittedBrief: true as const } : {}) };
 }
 
 function projectRun(row: typeof jobs.$inferSelect, payload: StoredPayload) {
@@ -322,15 +330,20 @@ function isUntouchedBlankCharacter(row: Pick<CharacterAuthoringActionSource, "au
 
 /**
  * The create snapshot comes from the reserved row, never from the browser. A
- * character's saved original brief outranks a typed one; with neither there is
- * nothing to forge from. The first Forge may apply without review only while
- * the character has no brief and is still an untouched blank.
+ * character's saved original brief outranks a typed one unless the explicit
+ * Forge dialog asked to use the submitted brief. The first Forge may apply
+ * without review only with no original brief and an untouched blank.
  */
-function deriveCreationStart(row: CharacterAuthoringActionSource, base: CharacterDraft, requestedPrompt: string): NonNullable<CanonicalStart["creationStart"]> | null {
+function deriveCreationStart(row: CharacterAuthoringActionSource, base: CharacterDraft, submitted: StartInput["creationStart"]): NonNullable<CanonicalStart["creationStart"]> | null {
   const savedBrief = base.profile.creationBrief;
-  const prompt = savedBrief || boundCharacterCreationBrief(requestedPrompt);
+  const requestedBrief = boundCharacterCreationBrief(submitted?.prompt ?? "");
+  const useSubmittedBrief = submitted?.useSubmittedBrief;
+  const prompt = useSubmittedBrief ? requestedBrief : savedBrief || requestedBrief;
   if (!prompt) return null;
-  return { draft: base, prompt, initialPreview: !savedBrief && isUntouchedBlankCharacter(row), origin: "reserved_row" };
+  return {
+    draft: base, prompt, initialPreview: !savedBrief && isUntouchedBlankCharacter(row), origin: "reserved_row",
+    ...(useSubmittedBrief ? { useSubmittedBrief } : {}),
+  };
 }
 
 /**
@@ -413,7 +426,7 @@ async function canonicalizeStart(ownerId: string, input: StartInput): Promise<Ca
   }
   let creationStart: CanonicalStart["creationStart"] = null;
   if (input.operation === "create") {
-    creationStart = deriveCreationStart(reserved.source, base, input.creationStart?.prompt ?? "");
+    creationStart = deriveCreationStart(reserved.source, base, input.creationStart);
     // A refusal before admission: no job row, no budget charge, no provider call.
     if (!creationStart) return { conflict: "brief_required" };
   }

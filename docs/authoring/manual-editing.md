@@ -34,8 +34,8 @@ The section registry owns placement, generation scopes and section detail counts
 ## Reviewing character suggestions
 
 - **Fill in blanks** fills absent values in the current section. **Rewrite section** can propose
-  changes to authored values within that section. **Fill all blanks** fills absent values across
-  the whole character. The visible section and generation scope agree.
+  changes to authored values within that section. **✦ Forge** opens the
+  [whole-character creation-brief dialog](character-forge.md#the-creation-brief).
 - Completion, section rewrites, Forge regeneration and portrait-derived attributes return a
   reviewable proposal. The author draft stays unchanged until an explicit acceptance. The first
   Forge on a still-blank character applies directly, with no review step
@@ -118,6 +118,22 @@ The section registry owns placement, generation scopes and section detail counts
   item ids and completed suggestions converge without repeated item submission. Per-suggestion
   acknowledgments keep an in-flight discard discarded while retaining other completed garments. Browser storage
   failures keep the in-memory draft available and show a notice to keep the page open until saved.
+
+## Publishing playable appearance
+
+- **Save** preserves edits; **Publish**, to its right, prepares the current saved
+  character for the appearance helper. The server checks the owned character’s
+  authoring revision before recording Publish. Publish does not change library
+  visibility or gate game entry.
+- Publish records a private background job keyed to selected appearance facts and
+  the wording recipe. It survives leaving the editor. A startup sweep resumes
+  queued jobs; an interrupted paid claim is not resubmitted blindly. A failed or
+  obsolete result cannot overwrite current facts.
+- DeepSeek Flash chooses among short, approved descriptions of selected stable
+  features. The job does not receive the full character sheet or current outfit.
+  The stored result is separate from ordinary character reads and copies.
+  One-on-one chat uses it only for matching visible facts; otherwise the turn
+  sends selected field values. Neither turn nor game entry awaits generation.
 
 ## Revision-bound portrait actions
 

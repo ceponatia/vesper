@@ -8,28 +8,26 @@ character creation. Three agent legs run in parallel: the profile leg
 **New** creates a blank character (create-on-new: `POST /api/characters` with a randomized
 placeholder name) and opens its editing page. Manual New requests the
 [attribute prefill](../guide/creating-characters.md#manual-editing); **Forge** reserves a blank
-without the preset and opens the page with the creation-brief panel expanded (`?forge=1`). Save and
-autosave on the character page ([manual-editing.md](manual-editing.md)) are the only save paths;
-there is no separate creation draft.
+without the preset and opens the creation-brief dialog on its editing page (`?forge=1`). There
+is no separate creation draft; ordinary editing uses [the character save queue](manual-editing.md).
 
 ## Owns / does not own
 
-This page owns character generation, the creation-brief panel and the first-Forge auto-apply rule.
+This page owns character generation, the creation-brief dialog and the first-Forge auto-apply rule.
 Manual form placement, autosave and proposal acceptance belong to
 [manual-editing.md](manual-editing.md). Portrait creation and reference approval belong to
 [../ui/library.md](../ui/library.md).
 
 ## The creation brief
 
-- With no saved brief, the character page's creation-brief panel opens expanded when reached with
-  `?forge=1`, collapsed otherwise. It holds an editable textarea and **Forge character**. With a
-  saved brief, **View original brief** in the character actions menu opens a dialog showing the
-  brief read-only and offering **Regenerate character suggestions**.
+- **✦ Forge** in the character editor opens the creation-brief dialog. **Submit** starts a full
+  Forge using the text in the dialog; **Cancel** leaves the sheet unchanged. **View original brief**
+  in the character actions menu is read-only.
 - A `create` authoring run targets a saved character (`{ kind: "character", id }`). The server
-  rebuilds the generation base and the creation snapshot from the saved row: it uses the row's
-  saved brief when present, else the submitted prompt, and refuses a run whose effective brief is
-  empty. The brief is written to the character only when the resulting proposal is accepted, never
-  on an unresolved or rejected run.
+  rebuilds the generation base from the saved row. The dialog explicitly selects its submitted
+  brief for this run; a request without that selection uses the saved original brief when one
+  exists. An empty effective brief is refused before generation. The original brief is set only
+  when a first proposal is accepted and the character doesn't already have one.
 - The brief is stored in the existing profile JSON as `creationBrief`, with an empty default for
   legacy records, and stays private in public profile projections. Before the first AI action on a
   manual or legacy saved character with no brief, the editor captures the original authored details
@@ -57,8 +55,8 @@ Manual form placement, autosave and proposal acceptance belong to
   output never silently replaces authored values otherwise.
 - A refused auto-accept (the character changed underneath the run) leaves the run as an ordinary
   pending proposal; nothing else happens automatically.
-- A failed or empty first response leaves the brief editable and unsaved. The panel may prefill
-  the textarea from the failed attempt's prompt so a retry does not start from a blank field.
+- A failed or empty first response leaves the brief editable and unsaved. The dialog can prefill
+  the last unsuccessful attempt so a retry does not start from a blank field.
 
 ## Species matching runs first
 

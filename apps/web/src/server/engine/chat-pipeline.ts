@@ -1074,6 +1074,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
     const promptStage = exchangeTrace.begin("narrator.prompt", "narrator");
     const { system, modelHistory, assembledNarratorPrompt, narratorPromptNodes } = await prepareChatTurnPrompt({
       chatId,
+      ownerId: owner,
       characterId,
       characterName,
       sink,

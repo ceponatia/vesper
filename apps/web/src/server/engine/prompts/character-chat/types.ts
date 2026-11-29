@@ -1,3 +1,4 @@
+import type { ChatAppearanceContext } from "./appearance";
 import type { AttributeValue } from "@/contracts/attributes/value";
 import type { ActiveCondition } from "@/contracts/conditions/condition";
 import type { HairOcclusion } from "@/contracts/items/hair-occlusion";
@@ -34,6 +35,8 @@ import type { NarrationShapeId } from "../constants";
 export interface CharacterChatPromptInput {
   name: string;
   profile: CharacterProfile;
+  /** Live solo-chat appearance selected once for the whole exchange. */
+  appearance?: ChatAppearanceContext;
   /**
    * Running recap of the conversation OLDER than the verbatim window. Context
    * only — carries continuity past the message window. Empty/undefined ⇒ no recap

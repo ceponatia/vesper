@@ -1142,6 +1142,13 @@
       "when": 1795838973590,
       "tag": "0162_civitai_evaluation_checkpoints",
       "breakpoints": true
+    },
+    {
+      "idx": 163,
+      "version": "7",
+      "when": 1795967103632,
+      "tag": "0163_character-appearance-blurbs",
+      "breakpoints": true
     }
   ]
 }

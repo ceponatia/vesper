@@ -55,6 +55,7 @@ export const characterAuthoringRunSchema = z.object({
     draft: characterDraftSchema,
     prompt: z.string(),
     initialPreview: z.boolean(),
+    useSubmittedBrief: z.literal(true).optional(),
   }).nullable(),
   source: characterAuthoringSourceSchema.nullable(),
   status: z.enum(["pending", "completed", "failed"]),

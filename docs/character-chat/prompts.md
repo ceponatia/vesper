@@ -141,6 +141,20 @@ opening-beat instruction or the per-turn **Response-shape** line.
   prefix and turn data sits adjacent to the input it governs. Applies to real player turns
   only, and to 1-on-1 conversations only.
 
+## At-a-glance appearance
+
+The one-on-one prompt takes one small appearance packet instead of repeating a
+flat visual attribute list. It uses the private prepared wording only when the
+selected facts match what can be shown now. Otherwise it renders those same
+allowed fields as values. Unavailable wardrobe coverage withholds the new
+outfit line; the ordinary current outfit uses the existing layer and opacity
+resolver. Appearance never waits for a model call during a turn. The exchange
+trace records the wording path, applicable field IDs and fallback cause
+without retaining the blurb or full prompt.
+
+[Publishing playable appearance](../authoring/manual-editing.md#publishing-playable-appearance)
+owns the editor and background job.
+
 ## Character-chat state as a narration system
 
 The chat lane *enacts* the tracked `character_chat_state`, not just lists it. All of this is

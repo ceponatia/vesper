@@ -14,10 +14,12 @@ export interface SaveBarProps {
   status?: ReactNode;
   /** Extra actions (delete, cancel) rendered on the left. */
   secondary?: ReactNode;
+  /** An editor-specific action immediately after Save. */
+  trailing?: ReactNode;
 }
 
 /** Sticky save bar with dirty-state indication for long editors (docs/ui/conventions.md §Forms and drafts). */
-export function SaveBar({ dirty, saving, onSave, saveLabel = "Save", secondary, disabled = false, status }: SaveBarProps) {
+export function SaveBar({ dirty, saving, onSave, saveLabel = "Save", secondary, trailing, disabled = false, status }: SaveBarProps) {
   return (
     // Offset above the mobile bottom tab bar (bottom-tab-bar.tsx: fixed, h-14, `md:hidden`)
     // so the bar is never hidden underneath it; the calc mirrors app-shell.tsx's own
@@ -32,6 +34,7 @@ export function SaveBar({ dirty, saving, onSave, saveLabel = "Save", secondary, 
           <Button variant="primary" onClick={onSave} busy={saving} disabled={disabled || (!dirty && !saving)}>
             {saveLabel}
           </Button>
+          {trailing}
         </div>
       </div>
     </div>

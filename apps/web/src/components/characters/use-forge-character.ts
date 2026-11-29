@@ -7,7 +7,7 @@ import { useToast } from "@/components/ui/toast";
 
 /**
  * Forge reserves a blank character without the manual New preset, then opens
- * it with the creation-brief panel expanded (`character-edit-page.tsx`). Shared by the
+ * the creation-brief dialog (`character-edit-page.tsx`). Shared by the
  * library's Forge control and the dashboard's "forge someone" link so both
  * create-and-open the same way, with their own busy state guarding double-clicks.
  */

@@ -46,6 +46,8 @@ export interface GenerateCheckedOptions<T> {
    * sequential LLM call whose result a tight timeout would discard anyway.
    */
   repair?: boolean;
+  /** SDK transport retry limit for calls that must not resubmit ambiguous requests. */
+  maxRetries?: number;
   /**
    * Send OpenRouter `reasoning:{enabled:false}`. For fast classifiers (intake)
    * where reasoning tokens blow the latency + output-token budget (the cause of
@@ -210,6 +212,7 @@ export async function generateChecked<T>(opts: GenerateCheckedOptions<T>): Promi
       model: textModel(modelId),
       ...settings,
       abortSignal: opts.signal,
+      ...(opts.maxRetries === undefined ? {} : { maxRetries: opts.maxRetries }),
       providerOptions,
       system: [
         opts.system,
