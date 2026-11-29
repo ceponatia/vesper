@@ -395,6 +395,10 @@ export async function resolveChatWardrobe(
     // FULLY_COVERED and the resolve is marked, while the phrase and occlusion
     // keep the real items (their names parsed fine; only coverage is unknown).
     const coverageUnreliable = (load.coverageUnreliableIds?.length ?? 0) > 0;
+    // Without the full legacy stack we cannot know which survivors are visible.
+    // Keep this narrower read out of the existing image and overlay pathways.
+    const resolvedIds = new Set(items.map((item) => item.id));
+    const missingEquipped = !modelled && state.wornItemIds.some((id) => !resolvedIds.has(id));
     // Overlay text is wardrobe too: an "Also / instead" reading "pale lavender
     // gown" used to contribute NOTHING, so a modelled thong alone computed
     // torso-bare and the scene prompt drew chest anatomy through the gown. The
@@ -420,7 +424,8 @@ export async function resolveChatWardrobe(
       // coverage read through an unreliable row would claim bare skin at the
       // locations it actually covers, so the rows are withheld and the
       // affordance adapter fails closed.
-      ...(coverageUnreliable ? { unreliable: true } : { worn, visibleEquipped: garmentPhrase }),
+      ...(coverageUnreliable ? { unreliable: true } : { worn }),
+      ...(!coverageUnreliable && !missingEquipped ? { visibleEquipped: garmentPhrase } : {}),
     };
   }
   // Free-text / legacy path: heal any id-marker, then decide exposure.
