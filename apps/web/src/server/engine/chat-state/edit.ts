@@ -34,7 +34,7 @@ import type { SelfieEntry } from "../chat-selfie";
 import type { ChatPresence, ChatState, ChatScenario } from "./types";
 import { type CalendarStart, calendarStartSchema } from "@/lib/clock";
 import { healOutfitMarker } from "../chat-wardrobe";
-import { loadChatState, loadChatScenario, persistChatState, saveChatScenario } from "./store";
+import { loadChatState, loadChatScenario, persistChatScenarioAndStates } from "./store";
 import { seedChatState, seedChatScenario } from "./seed";
 import { clampMeters, seedConditionEffects } from "./pulse-rules";
 import { newId } from "@/lib/ids";
@@ -240,7 +240,6 @@ export async function editChatState(args: {
     }
   }
 
-  await persistChatState(chatId, characterId, next);
-  await saveChatScenario(chatId, nextScenario);
+  await persistChatScenarioAndStates(chatId, nextScenario, [{ characterId, state: next }]);
   return { state: next, scenario: nextScenario };
 }

@@ -541,6 +541,8 @@ describe("a wardrobe that failed to load keeps the covered default", () => {
       profile,
     );
     expect(partial.visibleEquipped).toBeUndefined();
+    expect(partial.sceneWardrobe).toEqual({ status: "unavailable" });
+    expect(partial.exposure).toEqual(FULLY_COVERED);
     itemRows([shirt]);
     const complete = await resolveChatWardrobe(
       { wornItemIds: [shirt.id], outfit: "", outfitExposed: false },

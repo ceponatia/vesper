@@ -72,9 +72,12 @@ chat's scene memory, never from prose. Each present character arrives with:
   kept), with visible garments phrased by description + appearance like the avatar. There is
   **no waist-up filter** here, so below-the-waist clothing reaches full-body scene shots.
 
-The same phrasing feeds both the composer prompt and the final render prompt. The composer also
-gets the scene setting and time-of-day from scene memory, for lighting, and the **last 2
-exchanges' narration** as budgeted excerpts, newest largest.
+The scene job reads the shared garment store and participant state together at admission. Its
+shot planner receives the resolved wardrobe, distinguishing confirmed empty from unavailable.
+Recent narration can suggest the shot but is not clothing authority: a proposed action that
+describes an unsupported worn garment is omitted. Holding a garment or placing it in the room
+does not make it worn. The composer also gets the scene setting and time of day from scene memory
+and the **last 2 exchanges' narration** as budgeted excerpts, newest largest.
 
 It designates ONE focal character from the pool — or none, since an empty room composes a
 **location-only POV shot**, a legitimate output rather than an error — plus which other roster
@@ -170,9 +173,10 @@ Two consequences are specific to a cast:
   subject count: the claim that arms the single-subject guard on a solo shot and tells the
   anatomy guards how many bodies to defend on an ensemble one.
 
-Wardrobe and exposure are claimed from each member's committed coverage readout rather than from
-what the anchor image happens to show, so a shed garment cannot be repainted back onto a
-fully-dressed reference avatar. Fitting is the bound model's own declared prompt budget, and it
+The worn-clothing facts and coverage come from each member's committed cut, not from the anchor
+image, the default outfit, or old narration. A held garment is a current action, a loose one is
+setting, and garments moved to storage are not included. These rules are applied before the app
+compiles the prompt for a particular provider; existing reveal and reference rules still apply. Fitting is the bound model's own declared prompt budget, and it
 may never drop the mandatory floor.
 
 `scripts/image-reference-numbering.test.ts` fails the build if any module under

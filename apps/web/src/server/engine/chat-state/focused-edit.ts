@@ -42,7 +42,7 @@ import {
 import { healOutfitMarker, playerWornIds } from "../chat-wardrobe";
 import { clampMeters, seedConditionEffects } from "./pulse-rules";
 import { seedChatScenario, seedChatState } from "./seed";
-import { loadChatScenario, loadChatState, persistChatState, saveChatScenario } from "./store";
+import { loadChatScenario, loadChatState, persistChatState, persistChatScenarioAndStates, saveChatScenario } from "./store";
 import type { ChatScenario, ChatState } from "./types";
 
 export interface ScenarioEdit {
@@ -221,8 +221,7 @@ export async function editParticipantWardrobe(args: {
     }
   }
 
-  await persistChatState(args.chatId, args.characterId, next);
-  await saveChatScenario(args.chatId, nextScenario);
+  await persistChatScenarioAndStates(args.chatId, nextScenario, [{ characterId: args.characterId, state: next }]);
   return { state: next, scenario: nextScenario };
 }
 

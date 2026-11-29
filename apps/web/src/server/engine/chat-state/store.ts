@@ -118,8 +118,12 @@ export function sceneOrEmpty(raw: unknown, sink?: DiagnosticSink): SceneState {
 }
 
 /** Load the conversation's scenario off its chat row; null when the chat is gone. */
-export async function loadChatScenario(chatId: string, sink?: DiagnosticSink): Promise<ChatScenario | null> {
-  const [row] = await db()
+export async function loadChatScenario(
+  chatId: string,
+  sink?: DiagnosticSink,
+  reader: Pick<Db, "select"> = db(),
+): Promise<ChatScenario | null> {
+  const [row] = await reader
     .select({
       premise: characterChats.premise,
       activeSocialCards: characterChats.activeSocialCards,
@@ -287,8 +291,9 @@ export async function loadChatState(
   chatId: string,
   characterId: string,
   sink?: DiagnosticSink,
+  reader: Pick<Db, "select"> = db(),
 ): Promise<ChatState | null> {
-  const [row] = await db()
+  const [row] = await reader
     .select({
       meters: characterChatState.meters,
       metersAtMinutes: characterChatState.metersAtMinutes,
@@ -514,14 +519,11 @@ export async function persistChatState(
 }
 
 /**
- * Commit a time skip's durable halves as ONE transaction: the advanced scenario
- * (clock, skip note, history ring) and every roster member's post-skip row land
- * together or not at all. A member write that fails therefore rolls the clock
- * back with it, so the shared clock can never stand past a member — present or
- * away, primary or not — whose meters, conditions and scene resets still sit at
- * the old boundary. Throws on failure; nothing is written then.
+ * Commit the shared scenario and each updated participant together. Readers
+ * cannot see a new wardrobe projection or clock paired with an old scenario.
+ * Throws on failure; nothing is written then.
  */
-export async function persistChatTimeSkip(
+export async function persistChatScenarioAndStates(
   chatId: string,
   scenario: ChatScenario,
   members: readonly { characterId: string; state: ChatState }[],
@@ -533,3 +535,5 @@ export async function persistChatTimeSkip(
     }
   });
 }
+
+export const persistChatTimeSkip = persistChatScenarioAndStates;

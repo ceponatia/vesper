@@ -170,7 +170,6 @@ export async function queueChatScene(args: QueueChatSceneArgs): Promise<string |
       .reverse();
     const anchorMessageId = args.anchorMessageId ?? recent.find((row) => row.role === "assistant")?.id;
 
-    const scenario = await loadChatScenario(args.chatId, collected);
     // Read separately from the scenario, and outside it, on purpose: the composer-model
     // override is operational config that a retake must not revert (chat-state/snapshots.ts).
     const composerModel = await loadChatComposerModel(args.chatId);
@@ -181,9 +180,16 @@ export async function queueChatScene(args: QueueChatSceneArgs): Promise<string |
     // not drawn into the picture. A selfie is the sender's own phone camera, so it
     // stays single-subject whoever else is in the room.
     const roster = args.roster.length > 0 ? args.roster : [args.character];
-    const states = await Promise.all(
-      roster.map(async (member) => ({ member, stored: await loadChatState(args.chatId, member.id, collected) })),
-    );
+    // The scene gets one committed wardrobe cut, not a mix of participant and
+    // shared garment rows from either side of a concurrent save.
+    const { scenario, states } = await db().transaction(async (reader) => {
+      const scenario = await loadChatScenario(args.chatId, collected, reader);
+      const states: SceneCastEntry[] = [];
+      for (const member of roster) {
+        states.push({ member, stored: await loadChatState(args.chatId, member.id, collected, reader) });
+      }
+      return { scenario, states };
+    }, { isolationLevel: "repeatable read", accessMode: "read only" });
     // Everyone away is not a reason to render an empty room: the pure selection falls
     // back to the subject, so the cast is never empty.
     const { filedCharacterId, castStates } = selectSceneCast({
@@ -298,6 +304,7 @@ export async function queueChatScene(args: QueueChatSceneArgs): Promise<string |
             // still trying out never becomes the face this scene renders.
             identityImageId: accepted.get(member.id) ?? null,
             outfit: wardrobe.garments,
+            wardrobeAuthority: wardrobe.sceneWardrobe,
             outfitExposed: wardrobe.exposed,
             exposure: wardrobe.exposure,
             hairOcclusion: wardrobe.hairOcclusion,
