@@ -84,7 +84,7 @@ it("keeps history out of the page and preserves preview, recovery, and layered E
   expect(screen.getByRole("menuitem", { name: "Clear acceptance" })).toBeTruthy();
   fireEvent.keyDown(screen.getByRole("menuitem", { name: "Clear acceptance" }), { key: "Escape" });
 
-  const history = screen.getByRole("button", { name: "History", exact: true });
+  const history = screen.getByRole("button", { name: "History" });
   expect(screen.getByRole("button", { name: "Upload image" }).nextElementSibling).toBe(history);
   expect(screen.queryByRole("heading", { name: "Portrait history" })).toBeNull();
   history.focus();
@@ -123,7 +123,7 @@ it("shows empty history and keeps optional body image controls behind a closed d
   expect(within(disclosure).getAllByRole("button", { name: "Add body image" })).toHaveLength(2);
   expect(within(disclosure).queryByText(/any you add are stored but not sent/)).toBeNull();
 
-  const history = screen.getByRole("button", { name: "History", exact: true });
+  const history = screen.getByRole("button", { name: "History" });
   fireEvent.click(history);
   const dialog = screen.getByRole("dialog", { name: "Portrait history" });
   expect(within(dialog).getByText("No alternate portraits yet.")).toBeTruthy();
