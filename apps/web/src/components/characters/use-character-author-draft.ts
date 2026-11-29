@@ -100,7 +100,7 @@ export function useCharacterAuthorDraft(characterId: string, ownerId: string, de
       const settleNoop = async () => {
         if (!current.current || !baseline.current || !sameAuthorSnapshot(current.current, baseline.current.snapshot)) {
           if (alive.current && !options.silent && current.current && hasUnfinishedRhythm(current.current.draft))
-            toast.push({ title: "Unfinished Daily rhythm", description: "Complete the row to save it. Your draft is retained in this browser.", tone: "error" });
+            toast.push({ title: "An unfinished schedule row", description: "Complete the row to save it. Your draft is retained in this browser.", tone: "error" });
           return false;
         }
         await storage.clear(storage.revision.current);
@@ -167,7 +167,7 @@ export function useCharacterAuthorDraft(characterId: string, ownerId: string, de
       else await storage.clear(storage.revision.current);
       // A new edit may land during clear: it already published its own UI state.
       if (alive.current && !options.silent) toast.push(unfinishedAtSend
-        ? { title: "Complete changes saved", description: "Unfinished Daily rhythm stays in this browser until you complete the row.", tone: "success" }
+        ? { title: "Complete changes saved", description: "An unfinished schedule row stays in this browser until you complete the row.", tone: "success" }
         : { title: "Character saved", tone: "success" });
       return !unfinishedAtSend;
     }).catch(() => { if (alive.current) toast.push({ title: "Save failed", description: "Your browser draft is retained for retry.", tone: "error" }); return false; })

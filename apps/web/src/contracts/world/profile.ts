@@ -86,13 +86,8 @@ export function scheduleExceedsComplexityBudget(schedule: readonly ScheduleEntry
   return schedule.length > CHARACTER_SCHEDULE_MAX_ROWS;
 }
 
-/**
- * The day-part vocabulary the schedule authoring surfaces speak — rows, not a
- * timetable grid: the editor
- * offers these as row presets and the forge drafts in them; the stored shape
- * stays raw minutes, so hand-authored windows and the session movement engine
- * (`scheduleEntryAt` — wrap-past-midnight supported) are untouched.
- */
+/** Named day parts for Forge's starter rows, chat plans and the story clock.
+ * Character Schedule editing and prompt summaries use the stored exact times. */
 export const SCHEDULE_DAY_PARTS = [
   { id: "morning", label: "Morning", startMinute: 360, endMinute: 720 }, // 6:00am–12:00pm
   { id: "afternoon", label: "Afternoon", startMinute: 720, endMinute: 1080 }, // 12:00pm–6:00pm
@@ -103,12 +98,6 @@ export type ScheduleDayPartId = (typeof SCHEDULE_DAY_PARTS)[number]["id"];
 
 export function scheduleDayPartById(id: string): (typeof SCHEDULE_DAY_PARTS)[number] | undefined {
   return SCHEDULE_DAY_PARTS.find((p) => p.id === id);
-}
-
-/** The day part whose window exactly matches this entry's minutes, if any (the editor's select state). */
-export function matchScheduleDayPart(entry: Pick<ScheduleEntry, "startMinute" | "endMinute">): ScheduleDayPartId | null {
-  const match = SCHEDULE_DAY_PARTS.find((p) => p.startMinute === entry.startMinute && p.endMinute === entry.endMinute);
-  return match?.id ?? null;
 }
 
 /** "6:00am" / "2:30pm" — minute-of-day for the custom-window editor rows and window descriptions. */
@@ -122,18 +111,17 @@ export function formatScheduleMinute(minute: number): string {
 
 const WEEKDAY_ABBREV = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
-/** "mornings" for a preset window, else "6:00am–2:30pm"; a day mask appends "(Mon/Wed/Fri)". */
+/** Exact story-clock window; an overnight end belongs to the next day. */
 export function describeScheduleWindow(entry: ScheduleEntry): string {
-  const part = matchScheduleDayPart(entry);
-  const window = part ? `${part}s` : `${formatScheduleMinute(entry.startMinute)}–${formatScheduleMinute(entry.endMinute)}`;
+  const nextDay = entry.endMinute < entry.startMinute ? " next day" : "";
+  const window = `${formatScheduleMinute(entry.startMinute)}–${formatScheduleMinute(entry.endMinute)}${nextDay}`;
   const days = entry.days?.length ? ` (${entry.days.map((d) => WEEKDAY_ABBREV[d] ?? "?").join("/")})` : "";
   return `${window}${days}`;
 }
 
 /**
  * One compact rhythm line for prompts (the initiative opener's "a life
- * meanwhile" grounding): "mornings: waiting tables at the Dockside Café;
- * evenings: sketching at the pier". Empty for an empty schedule. PURE.
+ * meanwhile" grounding): "6am–12pm (Mon/Wed): waiting tables at the Dockside Café". Empty for an empty schedule. PURE.
  */
 export function formatScheduleRhythm(schedule: readonly ScheduleEntry[], max = 4): string {
   return schedule

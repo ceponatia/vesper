@@ -99,8 +99,9 @@ one fits, and an unrecognized value reads as no kind. The day-part vocabulary li
 in `contracts/world/profile.ts` (`SCHEDULE_DAY_PARTS`); rows missing an activity or a place drop,
 duplicate windows drop, and over-cap rows drop with `forge.character.profile.schedule_capped`.
 
-Chat initiative openers read the schedule as one rhythm line (`formatScheduleRhythm`), and chat
-time-skips re-dress the character from a row's `outfitPresetId`.
+Chat initiative openers read the schedule as one line of exact story-clock windows and weekdays
+(`formatScheduleRhythm`). Chat time-skips can apply a matching row's outfit preset. See
+[the Schedule tab](manual-editing.md#the-character-editor) for authoring behavior.
 
 ## Two concept-conditional families
 

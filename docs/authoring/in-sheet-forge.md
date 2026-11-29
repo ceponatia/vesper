@@ -17,11 +17,10 @@ review belong to [../ui/library.md](../ui/library.md).
 counts. The editor uses those definitions for section navigation and actions. Counts describe
 authored details; an empty optional section is not a validation failure.
 
-- **Profile** owns background bio and daily rhythm. Scoped generation represents full schedule
-  rows, including exact custom/overnight windows, weekdays, the optional typed `kind` and outfit
-  preset mappings; it does not reduce an authored routine to the create leg's four-row day-part
-  sketch. Name, real age, aliases, library tags and species controls live here but remain fixed
-  during section generation.
+- **Profile** owns background bio. Name, real age, aliases, library tags and species controls
+  live here but remain fixed during section generation.
+- **Schedule** owns recurring activities. Scoped generation preserves the full windows, weekdays,
+  activity kinds and outfit choices instead of reducing them to the full Forge's starter sketch.
 - **Appearance** owns physical attributes and optional intimate anatomy. Nonempty authored body
   configuration stays fixed; an empty configuration can adopt the grounded seed from generated
   identity attributes. Visual attribute grounding uses that same resulting body. Attribute values, including manually authored ones, are reviewable
@@ -37,7 +36,7 @@ authored details; an empty optional section is not a validation failure.
 - **Outfit** owns outfit presets and suggested garments.
 
 The stable scope identifiers are `profile`, `attributes`, `personality`, `disposition`,
-`relationships` and `outfit`; labels are presentation, not generation routing keys. The original
+`relationships`, `outfit` and `schedule`; labels are presentation, not generation routing keys. The original
 creation brief remains part of generation context and is never rewritten by a section action.
 
 The Relationships panel stays mounted across section changes, preserving debounced and in-flight

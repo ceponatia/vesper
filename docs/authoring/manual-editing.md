@@ -15,8 +15,7 @@ original concept capture and the first-Forge auto-apply rule belong to
 
 The section registry owns placement, generation scopes and section detail counts:
 
-- **Profile** contains identity, biography and Daily rhythm. Schedule rows describe activity,
-  place, day-part or custom times and optional weekdays. An incomplete row drops independently.
+- **Profile** contains identity and biography.
 - **Appearance** contains body configuration and physical attributes. The registry-driven picker
   shows applicable attributes with explicit empty values, preserving sparse storage. Species and
   subtype changes seed their body defaults; anatomy toggles control the applicable attribute rows.
@@ -28,6 +27,11 @@ The section registry owns placement, generation scopes and section detail counts
 - **Outfit** contains named outfit presets and pending garment suggestions.
 - **Relationships** contains the character's starting relationship toward the player and saved
   links to other library characters. The latter keep their dedicated replace-set save operation.
+- **Schedule** sits immediately before Portrait Studio. Select **Every day** or specific weekdays,
+  then set **From** and **Until** in story time. An earlier end is on the next day, and the activity
+  belongs to the day it starts. Each row describes what the character is doing and where, with an
+  optional activity kind and outfit preset. Character Chat uses these entries as context and for
+  supported time-skip effects; the entries do not move characters automatically.
 - **Portrait** opens Portrait Studio. **Chat** contains narrator choice and the chat entry point.
   Narrator choice joins the character's ordinary authoring save queue.
 
@@ -57,7 +61,7 @@ The section registry owns placement, generation scopes and section detail counts
 - Ordinary saved-character edits autosave during generation and while proposals wait. Explicit
   saves and narrator-model changes share the same serialized write queue. A successful save
   settles the submitted draft even if the server normalizes it or returns fields in a different
-  order. Newer edits and incomplete Daily rhythm entries remain in the editor; a failed save
+  order. Newer edits and incomplete Schedule entries remain in the editor; a failed save
   never clears the unsaved indicator.
 - Acceptance shows a brief, non-blocking success toast. The editor has no persistent accepted
   panel or undo control. The underlying undo receipt remains stored; materialized outfit item ids

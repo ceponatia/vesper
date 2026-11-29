@@ -22,8 +22,8 @@ const draftOf = (over: Partial<FillableDraft> = {}, profile: Partial<CharacterPr
   profile: { ...emptyCharacterProfile(), ...profile },
 });
 
-describe("mergeRedraftScope — profile (background and daily rhythm)", () => {
-  it("rewrites bio and rhythm without changing identity, personality or voice", () => {
+describe("mergeRedraftScope — profile (background)", () => {
+  it("rewrites bio without changing identity, personality or voice", () => {
     const base = draftOf(
       { name: "Mira", tags: ["old-tag"] },
       {
@@ -176,7 +176,7 @@ describe("section ownership and scoped fill", () => {
     });
     for (const scope of characterSheetScopes) {
       const merged = mergeRedraftScope(base, incoming, scope);
-      expect(merged.profile.schedule).toEqual(scope === "profile" ? incoming.profile.schedule : base.profile.schedule);
+      expect(merged.profile.schedule).toEqual(scope === "schedule" ? incoming.profile.schedule : base.profile.schedule);
       expect(merged.profile.socialCards).toEqual(scope === "disposition" ? incoming.profile.socialCards : base.profile.socialCards);
       expect(merged.profile.playerRelationship).toEqual(scope === "relationships" ? incoming.profile.playerRelationship : base.profile.playerRelationship);
       expect(merged.profile.creationBrief).toBe(base.profile.creationBrief);

@@ -8,7 +8,6 @@ import {
   formatScheduleMinute,
   formatScheduleRhythm,
   hasVoiceAnchors,
-  matchScheduleDayPart,
   SCHEDULE_DAY_PARTS,
   scheduleDayPartById,
   scheduleEntrySchema,
@@ -28,12 +27,10 @@ const entry = (over: Partial<ScheduleEntry> = {}): ScheduleEntry => ({
 });
 
 describe("schedule day parts", () => {
-  it("round-trips: every day part matches its own window", () => {
+  it("looks up only named day parts", () => {
     for (const part of SCHEDULE_DAY_PARTS) {
       expect(scheduleDayPartById(part.id)).toBe(part);
-      expect(matchScheduleDayPart({ startMinute: part.startMinute, endMinute: part.endMinute })).toBe(part.id);
     }
-    expect(matchScheduleDayPart({ startMinute: 400, endMinute: 720 })).toBeNull();
     expect(scheduleDayPartById("brunch")).toBeUndefined();
   });
 
@@ -44,10 +41,11 @@ describe("schedule day parts", () => {
     expect(formatScheduleMinute(1439)).toBe("11:59pm");
   });
 
-  it("describes preset windows by name, custom ones by clock, with the day mask appended", () => {
-    expect(describeScheduleWindow(entry())).toBe("mornings");
+  it("keeps exact times and weekdays, even for preset and overnight windows", () => {
+    expect(describeScheduleWindow(entry())).toBe("6am–12pm");
     expect(describeScheduleWindow(entry({ startMinute: 570, endMinute: 840 }))).toBe("9:30am–2pm");
-    expect(describeScheduleWindow(entry({ days: [1, 3, 5] }))).toBe("mornings (Mon/Wed/Fri)");
+    expect(describeScheduleWindow(entry({ days: [1, 3, 5] }))).toBe("6am–12pm (Mon/Wed/Fri)");
+    expect(describeScheduleWindow(entry({ startMinute: 1380, endMinute: 360, days: [5] }))).toBe("11pm–6am next day (Fri)");
   });
 
   it("renders the compact rhythm line the initiative cue consumes", () => {
@@ -55,7 +53,7 @@ describe("schedule day parts", () => {
       entry(),
       entry({ startMinute: 1080, endMinute: 1380, activity: "sketching", locationName: "the pier" }),
     ]);
-    expect(rhythm).toBe("mornings: waiting tables at the Dockside Café; evenings: sketching at the pier");
+    expect(rhythm).toBe("6am–12pm: waiting tables at the Dockside Café; 6pm–11pm: sketching at the pier");
     expect(formatScheduleRhythm([])).toBe("");
   });
 });

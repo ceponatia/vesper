@@ -272,11 +272,17 @@ describe.skipIf(!ready)("characters CRUD + search", () => {
     expect(again.character.profile.outfits[0]?.items).toEqual(outfit);
   });
 
-  it("PATCH merges a partial profile without clobbering unsent fields", async () => {
+  it("PATCH persists exact schedule windows without clobbering unsent profile fields", async () => {
+    const schedule = [{
+      startMinute: 555, endMinute: 750, activity: "Harbor shift", locationName: "Dockside",
+      days: [1, 3], kind: "work", outfitPresetId: "harbor-uniform",
+    }];
+    const url = `/api/characters/${characterId}`;
+    const ctx = routeCtx({ id: characterId });
     const patched = await expectJson<{ character: { profile: { bio: string; personality: string; aliases: string[] } } }>(
       await patchCharacterRoute(
-        apiRequest(`/api/characters/${characterId}`, { method: "PATCH", body: { profile: { bio: "Updated bio." } } }),
-        routeCtx({ id: characterId }),
+        apiRequest(url, { method: "PATCH", body: { profile: { bio: "Updated bio.", schedule } } }),
+        ctx,
       ),
       200,
     );
@@ -284,6 +290,10 @@ describe.skipIf(!ready)("characters CRUD + search", () => {
     expect(profile.bio).toBe("Updated bio.");
     expect(profile.personality).toBe("dry humor");
     expect(profile.aliases).toEqual(["Captain Voss"]);
+    const reloaded = await expectJson<{ character: { profile: { schedule: unknown[] } } }>(
+      await getCharacterRoute(apiRequest(url), ctx),
+    );
+    expect(reloaded.character.profile.schedule).toEqual(schedule);
   });
 
   it("materializes the persisted-baseline foot facts on every create, and re-materializes on PATCH", async () => {
