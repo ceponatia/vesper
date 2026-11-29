@@ -87,10 +87,10 @@ import { settledReferenceViewSelectionKeys } from "./reference-view-selection";
  * view, or uploading one, builds the views made from it, and both controls say
  * how many before they are used.
  *
- * **Body images come first** (`body-references-section.tsx`): once a portrait
- * is accepted, the panel opens with the up-to-two full-body images every view
- * is built with. They are read with the set, so changing one and the views it
- * made out of date show up in the same refresh.
+ * **Body images are optional** (`body-references-section.tsx`): once a portrait
+ * is accepted, the collapsed disclosure holds the up-to-two full-body inputs.
+ * They are read with the set, so changing one and the views it made out of
+ * date show up in the same refresh.
  */
 
 const POLL_MS = 3000;
@@ -424,13 +424,6 @@ export function ReferenceViewsPanel({ characterId, name, planKey, acceptance, on
           <p className="text-sm text-paper-400">
             Check each angle against the accepted portrait, then approve the views that look right. Only approved views
             are used in new images.
-          </p>
-          <p className="text-xs text-paper-500">
-            The front view builds first. Approving it builds the other angles from the same body, and approving each
-            dressed view builds its undressed one.
-          </p>
-          <p className="text-xs text-paper-500">
-            Open an image for a closer look. Select attempted views to regenerate them together.
           </p>
           {inFlight || submitting ? <p className="text-xs text-paper-400">Slots that are not building remain available.</p> : null}
         </div>
