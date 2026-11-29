@@ -288,7 +288,7 @@ describe("character autosave acknowledgments (D-430)", () => {
     await openEditor();
     vi.useFakeTimers();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Voice & manner" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Voice & manner\b/ }));
     const voice = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Voice notes" });
     fireEvent.change(voice, { target: { value: "Quiet and direct" } });
     expect(screen.getByText("Unsaved changes")).toBeTruthy();
@@ -307,7 +307,7 @@ describe("character autosave acknowledgments (D-430)", () => {
     for (let interval = 0; interval < 3; interval++) await advance(1500);
     expect(mocks.update).toHaveBeenCalledOnce();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Profile" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Profile\b/ }));
     fireEvent.change(screen.getByRole("textbox", { name: "Bio" }), { target: { value: "Keeps the harbor charts" } });
     await advance(1500);
     expect(mocks.update).toHaveBeenCalledTimes(2);
@@ -325,13 +325,13 @@ describe("character autosave acknowledgments (D-430)", () => {
       finishVoiceSave = resolve;
     })).mockResolvedValueOnce({ ok: false, error: { status: 503, code: "unavailable", message: "Offline" } });
 
-    fireEvent.click(screen.getByRole("tab", { name: "Voice & manner" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Voice & manner\b/ }));
     fireEvent.change(screen.getByRole("textbox", { name: "Voice notes" }), { target: { value: "Clipped sentences" } });
     await advance(1500);
     expect(mocks.update).toHaveBeenCalledOnce();
     expect(screen.getByText("Saving…")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Profile" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Profile\b/ }));
     const bio = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Bio" });
     fireEvent.change(bio, { target: { value: "An edit made while Voice was saving" } });
     const finish = finishVoiceSave;
