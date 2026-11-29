@@ -5,7 +5,7 @@ import { emptyCharacterPortraitAcceptance } from "@/contracts";
 import { charactersApi, imageProfilesApi } from "@/lib/client/api";
 import { PortraitStudio, type PortraitStudioProps } from "./portrait-studio";
 
-vi.mock("./reference-views-panel", () => ({ ReferenceViewsPanel: () => null }));
+vi.mock("./reference-views-panel", () => ({ ReferenceViewsPanel: vi.fn(() => null) }));
 
 afterEach(() => {
   cleanup();
