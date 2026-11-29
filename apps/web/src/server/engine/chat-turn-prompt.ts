@@ -186,7 +186,7 @@ export async function prepareChatTurnPrompt(args: {
   // Narrator-mode lines carry their marker into the MODEL history only (the stored
   // rows stay byte-verbatim) — so past authored narration never re-reads as the
   // player's own words on later turns.
-  const appearance = ensembleActive ? undefined : await readChatAppearanceContext(ownerId, characterId, promptInput, !wardrobe.unreliable);
+  const appearance = ensembleActive ? undefined : await readChatAppearanceContext(ownerId, characterId, promptInput, wardrobe.visibleEquipped ?? "");
   const soloInput = appearance ? { ...promptInput, appearance } : promptInput;
   if (appearance) {
     exchangeTrace.coverage({

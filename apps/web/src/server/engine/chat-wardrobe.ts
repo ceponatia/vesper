@@ -209,6 +209,8 @@ export function wardrobeDescriptors(items: readonly AvatarWardrobeItem[]): Garme
 export interface ResolvedChatWardrobe {
   /** Rendered garment phrase — structured worn items (occlusion-filtered, subtype-led) + free-text overlay. */
   garments: string;
+  /** Checked equipped items only; absent for free-text or unreliable wardrobe reads. */
+  visibleEquipped?: string;
   /**
    * Per-region coverage — COMPUTED from the worn items PLUS whatever garments the
    * free-text overlay names (`overlayWornInputs`, contracts). On the structured
@@ -418,7 +420,7 @@ export async function resolveChatWardrobe(
       // coverage read through an unreliable row would claim bare skin at the
       // locations it actually covers, so the rows are withheld and the
       // affordance adapter fails closed.
-      ...(coverageUnreliable ? { unreliable: true } : { worn }),
+      ...(coverageUnreliable ? { unreliable: true } : { worn, visibleEquipped: garmentPhrase }),
     };
   }
   // Free-text / legacy path: heal any id-marker, then decide exposure.

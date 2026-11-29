@@ -58,6 +58,22 @@ describe("solo chat appearance context", () => {
     expect(result).toContain("horn shape: swept back");
   });
 
+  it("offers the approved plain-and-natural shape, without filling missing facts", () => {
+    const loose = selectAppearanceBlurbFacts({
+      ...profile,
+      attributes: [
+        ...profile.attributes.filter(({ id }) => id !== "hair.arrangement" && id !== "hair.style"),
+        { id: "hair.arrangement", value: "loose", source: "creation" },
+        { id: "hair.texture", value: "straight", source: "creation" },
+      ],
+    });
+    expect(appearanceBlurbCandidates(loose)[0]).toBe(
+      "They are of average height with a slight frame. They have light skin, an oval face, and almond-shaped blue eyes. Their straight brown hair falls loosely to their shoulders.",
+    );
+    expect(appearanceBlurbCandidates(loose.filter(({ attributeId }) => attributeId === "eyes.color"))[0])
+      .toBe("They have blue eyes.");
+  });
+
   it("only normalizes known, compatible authored style text", () => {
     const withoutStyle = profile.attributes.filter(({ id }) => id !== "hair.style");
     const altered = (value: string) => selectAppearanceBlurbFacts({
@@ -114,7 +130,7 @@ describe("solo chat appearance context", () => {
     const updated = input({ outfit: wardrobeOutfitText([{ ...sweater, name: "red sweater" }, cami]) });
     for (const candidate of [null, saved]) {
       const render = (current: CharacterChatPromptInput) => buildCharacterChatSystemPrompt({
-        ...current, appearance: resolveChatAppearanceContext(current, candidate),
+        ...current, appearance: resolveChatAppearanceContext(current, candidate, current.state?.outfit ?? ""),
       });
       expect(render(opaque)).toContain("You're wearing blue sweater.");
       expect(render(opaque)).not.toContain("black camisole");
@@ -123,5 +139,9 @@ describe("solo chat appearance context", () => {
       expect(render(updated)).not.toContain("blue sweater");
     }
     expect(resolveChatAppearanceContext(updated, saved).reason).toBe("prepared");
+    const legacy = input({ outfit: "she is hiding a ring under her sweater" });
+    expect(buildCharacterChatSystemPrompt({
+      ...legacy, appearance: resolveChatAppearanceContext(legacy, saved, ""),
+    })).not.toContain("hiding a ring");
   });
 });

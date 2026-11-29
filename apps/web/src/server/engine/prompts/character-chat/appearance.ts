@@ -18,7 +18,7 @@ export interface SavedChatAppearance {
 export function resolveChatAppearanceContext(
   input: Pick<CharacterChatPromptInput, "profile" | "state">,
   saved: SavedChatAppearance | null,
-  outfitReliable = true,
+  visibleEquipped = "",
 ): ChatAppearanceContext {
   const { profile, state } = input;
   const values = withholdHairAttributes(resolveAttributes(profile.attributes, [
@@ -41,7 +41,7 @@ export function resolveChatAppearanceContext(
   return {
     facts, fingerprint, reason,
     blurb: reason === "prepared" ? saved?.blurb ?? null : null,
-    outfit: outfitReliable ? state?.outfit?.trim() ?? "" : "",
+    outfit: visibleEquipped.trim(),
   };
 }
 

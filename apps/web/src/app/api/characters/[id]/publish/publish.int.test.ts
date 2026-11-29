@@ -88,6 +88,23 @@ describe.skipIf(!ready)("owner-private character Publish", () => {
     });
   });
 
+  it("can publish the same facts again after a job conclusively skipped provider dispatch", async () => {
+    const row = await subject();
+    await expectJson(await request(row.id, row.authoringRevision), 202);
+    await db().update(characters).set({ profile: profileWithEyes("brown") }).where(eq(characters.id, row.id));
+    select.mockClear();
+    await runQueuedAppearanceBlurbs({ select });
+    expect(select).not.toHaveBeenCalled();
+    expect(await receipts(row.id)).toMatchObject([{ status: "failed", failure: "not_dispatched" }]);
+
+    await db().update(characters).set({ profile: profileWithEyes("blue") }).where(eq(characters.id, row.id));
+    await expectJson(await request(row.id, row.authoringRevision + 2), 202);
+    expect(await receipts(row.id)).toMatchObject([{ status: "queued", failure: null }]);
+    await runQueuedAppearanceBlurbs({ select });
+    expect(select).toHaveBeenCalledTimes(1);
+    expect(await receipts(row.id)).toMatchObject([{ status: "ready", failure: null }]);
+  });
+
   it("leaves Save alone, refuses a late result, and does not resubmit an interrupted claim", async () => {
     const row = await subject();
     await expectJson(await PATCH(apiRequest(`/api/characters/${row.id}`, {

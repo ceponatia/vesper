@@ -570,7 +570,7 @@ export async function previewChatPrompt(input: {
   }
   const promptState = promptStateSlice(state, scenario, wardrobe, profile, previewGarmentNarration);
   const appearance = input.soloAppearance
-    ? await readChatAppearanceContext(owner, input.character.id, { profile, state: promptState }, !wardrobe.unreliable)
+    ? await readChatAppearanceContext(owner, input.character.id, { profile, state: promptState }, wardrobe.visibleEquipped ?? "")
     : undefined;
   const parts = buildCharacterChatPromptParts({
     name: input.character.name,

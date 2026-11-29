@@ -7,7 +7,7 @@ export async function readChatAppearanceContext(
   ownerId: string,
   characterId: string,
   input: Pick<CharacterChatPromptInput, "profile" | "state">,
-  outfitReliable: boolean,
+  visibleEquipped: string,
 ): Promise<ChatAppearanceContext> {
   let saved: Awaited<ReturnType<typeof readCharacterAppearanceState>> = null;
   try {
@@ -15,5 +15,5 @@ export async function readChatAppearanceContext(
   } catch {
     // Appearance prose is derived context, not a play prerequisite.
   }
-  return resolveChatAppearanceContext(input, saved, outfitReliable);
+  return resolveChatAppearanceContext(input, saved, visibleEquipped);
 }
