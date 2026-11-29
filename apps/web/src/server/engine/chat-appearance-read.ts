@@ -1,4 +1,4 @@
-import { readCharacterAppearanceState } from "@/server/authoring/appearance-blurb-read";
+import { readCharacterAppearanceState } from "@/server/authoring";
 import type { ChatAppearanceContext, CharacterChatPromptInput } from "./prompts/character-chat/types";
 import { resolveChatAppearanceContext } from "./prompts/character-chat/appearance";
 

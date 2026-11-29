@@ -29,7 +29,7 @@ vi.mock("@/server/ai", async (importOriginal) => {
 import { embedTexts } from "@/server/ai";
 import { parseChatMessageMeta } from "@/contracts/turns/chat-message-meta";
 import { characterAppearanceBlurbs, characterChatMessages, db } from "@/server/db";
-import { appearanceBlurbCandidates, appearanceBlurbFingerprint, selectAppearanceBlurbFacts } from "@/server/authoring/appearance-blurb-facts";
+import { appearanceBlurbCandidates, appearanceBlurbFingerprint, selectAppearanceBlurbFacts } from "@/server/authoring";
 import { submitChatMessage } from "@/server/engine";
 import { loadChatExchangeTraces } from "@/server/memory";
 import {

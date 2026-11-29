@@ -7,13 +7,13 @@ const authState = vi.hoisted(() => ({
   user: { id: "", email: "", name: "Appearance publish", role: "admin" as const },
 }));
 vi.mock("@/server/auth", async () => (await import("@/server/test-support")).routeAuthModule(authState));
-vi.mock("@/server/authoring/appearance-blurb", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@/server/authoring/appearance-blurb")>(),
+vi.mock("@/server/api", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/server/api")>(),
   kickAppearanceBlurbs: vi.fn(),
 }));
 
-import { kickAppearanceBlurbs, runQueuedAppearanceBlurbs } from "@/server/authoring/appearance-blurb";
-import { readCharacterAppearanceState } from "@/server/authoring/appearance-blurb-read";
+import { kickAppearanceBlurbs, runQueuedAppearanceBlurbs } from "@/server/api";
+import { readCharacterAppearanceState } from "@/server/authoring";
 import {
   apiRequest, bindAuthUser, endTestPool, expectApiError, expectJson,
   probeIntegrationDb, purgeOwnerRows, routeCtx, seedTestUser, withAuthUser,

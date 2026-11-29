@@ -4,7 +4,7 @@ import {
   appearanceBlurbCandidates,
   appearanceBlurbFingerprint,
   selectAppearanceBlurbFacts,
-} from "@/server/authoring/appearance-blurb-facts";
+} from "@/server/authoring";
 import { withholdHairAttributes } from "./sensory-sections";
 import type { ChatAppearanceContext, CharacterChatPromptInput } from "./types";
 

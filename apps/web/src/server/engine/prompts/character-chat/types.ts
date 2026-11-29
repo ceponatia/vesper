@@ -1,4 +1,4 @@
-import type { AppearanceBlurbFact } from "@/server/authoring/appearance-blurb-facts";
+import type { AppearanceBlurbFact } from "@/server/authoring";
 import type { AttributeValue } from "@/contracts/attributes/value";
 import type { ActiveCondition } from "@/contracts/conditions/condition";
 import type { HairOcclusion } from "@/contracts/items/hair-occlusion";

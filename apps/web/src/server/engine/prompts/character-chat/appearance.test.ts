@@ -4,7 +4,7 @@ import {
   appearanceBlurbCandidates,
   appearanceBlurbFingerprint,
   selectAppearanceBlurbFacts,
-} from "@/server/authoring/appearance-blurb-facts";
+} from "@/server/authoring";
 import { wardrobeOutfitText, type AvatarWardrobeItem } from "@/server/images";
 import { buildCharacterChatSystemPrompt } from "./single";
 import { resolveChatAppearanceContext } from "./appearance";

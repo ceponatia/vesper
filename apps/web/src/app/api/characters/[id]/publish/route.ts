@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { jsonError, jsonOk, readBody, withAuthorizedResource } from "@/server/api";
-import { kickAppearanceBlurbs, publishCharacterAppearance } from "@/server/authoring/appearance-blurb";
+import { jsonError, jsonOk, kickAppearanceBlurbs, publishCharacterAppearance, readBody, withAuthorizedResource } from "@/server/api";
 import { findOwnedCharacter } from "../owned";
 
 const inputSchema = z.object({ expectedAuthoringRevision: z.number().int().positive() }).strict();
