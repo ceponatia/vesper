@@ -474,6 +474,7 @@ export function CharacterEditor({
           name={draft.name || "Untitled"}
           avatarImageId={avatarImageId}
           referencePlanKey={referencePlanKey}
+          outfits={draft.profile.outfits}
           acceptance={acceptance}
           onAvatarChanged={onAvatarChanged ?? (() => {})}
           prepareGeneration={preparePortraitGeneration ?? (async () => null)}
