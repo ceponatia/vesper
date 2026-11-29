@@ -47,6 +47,10 @@ vi.mock("./asset-storage", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./asset-storage")>();
   return { ...actual, readImageBytes: vi.fn() };
 });
+vi.mock("./chat-reference-tracking", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./chat-reference-tracking")>();
+  return { ...actual, reserveChatReference: vi.fn(), publishReadyChatReference: vi.fn() };
+});
 vi.mock("./model-profiles", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./model-profiles")>();
   return { ...actual, resolveImageProfileForTask: vi.fn() };
@@ -76,6 +80,7 @@ import { hasReplicate, isDemoMode } from "../ai";
 import { db } from "../db";
 import { readImageBytes, type ImageRow } from "./asset-storage";
 import { ImageProduceError, runImagePipeline, type ImagePipelineOptions } from "./assets";
+import { publishReadyChatReference, reserveChatReference } from "./chat-reference-tracking";
 import { identityPackRenderReferences, type IdentityPackRenderReferencesResult } from "./identity-pack-consume";
 import { resolveImageProfileForTask } from "./model-profiles";
 import { runGameplayImage } from "./gameplay-image-system";
@@ -128,7 +133,7 @@ const packOk = (): Extract<IdentityPackRenderReferencesResult, { ok: true }> => 
     {
       reference: { role: "identity", required: true, priority: 1, sourceImageId: "imgportrait", buffer: packBuffer },
       provenance: record("canonical_identity", "imgportrait"),
-      candidate: candidate("canonical_identity", true, "imgportrait"),
+      candidate: { ...candidate("canonical_identity", true, "imgportrait"), sourceImageId: "imgportrait" },
       source: "uploaded",
       appearanceRevision: null,
     },
@@ -158,12 +163,17 @@ beforeEach(() => {
     };
     return chain as unknown as ReturnType<typeof db>;
   });
+  vi.mocked(reserveChatReference).mockImplementation(async (_asset, _key, _isCurrent, mayReserve = true) =>
+    mayReserve ? { kind: "reserved", asset: { id: "imgnew" } as ImageRow } : { kind: "stale" });
+  vi.mocked(publishReadyChatReference).mockResolvedValue(true);
   // The reserve → produce → settle shell, minus the database: precondition
   // failures reserve-and-fail, produce failures fail, successes read ready.
   mockPipeline.mockImplementation(async (opts) => {
     pipelineCalls.push(opts);
     if ((opts.failedPrecondition ?? null) !== null) return { imageId: "imgnew", status: "failed" };
-    const produced = await opts.produce({ id: "imgnew" } as unknown as ImageRow);
+    const asset = { id: "imgnew" } as ImageRow;
+    const produced = await opts.produce(asset);
+    if (produced.ok) await opts.onReady?.(asset);
     return { imageId: "imgnew", status: produced.ok ? "ready" : "failed" };
   });
   mockIntent.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
@@ -255,6 +265,9 @@ describe("chat_look lane", () => {
       userId: "user1",
       characterId: characterRow.id,
       lookKey: "key1",
+      acceptedPortraitId: "imgportrait",
+      lookRequestKey: "look-request",
+      lookAuthority: { version: 1, fingerprint: "look-authority" },
       outfit: "a linen sundress",
       outfitExposed: false,
       exposure: FULLY_COVERED,
@@ -362,7 +375,7 @@ describe("chat_look lane", () => {
 
 describe("chat_place lane", () => {
   const run = (sketch = "Warm terracotta tiles; copper pans.") =>
-    renderChatPlaceImage({ chatId: "chat1", userId: "user1", placeName: "the kitchen", sketch });
+    renderChatPlaceImage({ chatId: "chat1", ownerId: "user1", placeName: "the kitchen", sketch, sketchGeneration: "sketch-v1" });
 
   /**
    * PROTECTS (#686): a failed place-shot render keeps this lane's ruled THROW

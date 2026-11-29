@@ -10,6 +10,7 @@ import {
   emptyChatSceneMemory,
   isEmptyChatSceneMemory,
   mergeSceneMemory,
+  preserveScenePlaceAssets,
   samePlaceName,
   SCENE_MEMORY_MAX_DETAILS,
   SCENE_MEMORY_MAX_PLACES,
@@ -143,13 +144,14 @@ describe("withPlaceSketch", () => {
   };
 
   it("writes a sketch onto its place (case-insensitive) and preserves it through mergeSceneMemory", () => {
-    const sketched = withPlaceSketch(base, "Kitchen", "A narrow galley kitchen under a skylight.");
+    const sketched = withPlaceSketch(base, "Kitchen", "A narrow galley kitchen under a skylight.", "sketch-1");
     expect(currentScenePlace(sketched)?.sketch).toBe("A narrow galley kitchen under a skylight.");
     // The archivist merge copies places field-by-field — the agent-written sketch must survive it.
     const merged = mergeSceneMemory(sketched, {
       places: [{ name: "kitchen", details: ["kettle on the stove"], connections: [] }],
     });
     expect(currentScenePlace(merged)?.sketch).toBe("A narrow galley kitchen under a skylight.");
+    expect(currentScenePlace(merged)?.sketchGeneration).toBe("sketch-1");
     expect(currentScenePlace(merged)?.details).toContain("kettle on the stove");
   });
 
@@ -167,6 +169,27 @@ describe("withPlaceSketch", () => {
     const bad = chatSceneMemorySchema.parse({ current: "kitchen", places: [{ name: "kitchen", sketch: 42 }] });
     expect(currentScenePlace(bad)).not.toBeNull();
     expect(currentScenePlace(bad)?.sketch).toBeUndefined();
+  });
+});
+
+it("preserves live background assets without restoring an evicted place's old assets", () => {
+  const snapshot = chatSceneMemorySchema.parse({
+    current: "Back porch",
+    places: [
+      { name: "Kitchen", details: ["copper pans"], sketch: "warm tiles", sketchGeneration: "old", imageId: "old-image" },
+      { name: "Back porch", sketch: "flower boxes", imageId: "evicted-image" },
+    ],
+  });
+  const live = chatSceneMemorySchema.parse({
+    current: "kitchen",
+    places: [{ name: "kitchen", sketch: "warm tiles", sketchGeneration: "new", imageId: "new-image" }],
+  });
+  expect(preserveScenePlaceAssets(snapshot, live)).toEqual({
+    current: "Back porch",
+    places: [
+      { name: "Kitchen", details: ["copper pans"], connections: [], sketch: "warm tiles", sketchGeneration: "new", imageId: "new-image" },
+      { name: "Back porch", details: [], connections: [] },
+    ],
   });
 });
 

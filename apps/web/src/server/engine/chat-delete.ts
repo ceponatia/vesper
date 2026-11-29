@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { PROVISIONING_STALE_AFTER_DELETE } from "@vesper/simulation-core/provisioning";
 import {
   characterChats,
@@ -12,6 +12,7 @@ import {
   simWorlds,
 } from "../db";
 import { deleteChatAssets } from "../images";
+import { unlinkImageFile } from "../images/asset-deletion";
 import { log } from "../log";
 import { deleteChatMemory } from "./chat-memory";
 
@@ -90,13 +91,19 @@ export async function deleteChat(chatId: string, ownerId: string): Promise<void>
     .from(chatParticipants)
     .where(eq(chatParticipants.chatId, chat.id));
 
-  // Chat-private assets (player uploads + the look/place render anchors) are chat
-  // content, not Gallery assets: hard-delete them BEFORE the chat row goes (the FK
-  // would SET NULL their chat_id and strand them invisibly — scenes deliberately
-  // survive that way, these must not).
-  await deleteChatAssets(chat.id, ["chat_upload", "chat_look", "chat_place"]);
+  await deleteChatAssets(chat.id, ["chat_upload"]);
 
-  await db().transaction(async (tx) => {
+  const removedAnchors = await db().transaction(async (tx) => {
+    const [owned] = await tx.select({ id: characterChats.id }).from(characterChats).where(and(
+      eq(characterChats.id, chat.id), eq(characterChats.ownerId, chat.ownerId),
+    )).limit(1).for("update");
+    if (!owned) return [];
+    // Same chat lock as new reservations: a concurrent background reference
+    // cannot slip into the gap before ON DELETE SET NULL. The private provider
+    // receipt survives local deletion for terminal cleanup (authorized by this delete).
+    const anchors = await tx.delete(images).where(and(eq(images.ownerId, chat.ownerId),
+      eq(images.chatId, chat.id), inArray(images.kind, ["chat_look", "chat_place"]),
+    )).returning({ id: images.id, ownerId: images.ownerId, path: images.path });
     await tx.update(images).set({ prompt: "" }).where(eq(images.chatId, chat.id));
     for (const p of participants) {
       await tx
@@ -172,5 +179,7 @@ export async function deleteChat(chatId: string, ownerId: string): Promise<void>
         await tx.delete(chatVisualCues).where(eq(chatVisualCues.memoryGroupId, p.memoryGroupId));
       }
     }
+    return anchors;
   });
+  await Promise.all(removedAnchors.map(unlinkImageFile));
 }

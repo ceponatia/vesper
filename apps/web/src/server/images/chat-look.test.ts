@@ -38,6 +38,7 @@ import {
 import { hasImageProviderForModel, isDemoMode } from "../ai";
 import type { ImageRow } from "./asset-storage";
 import { runImagePipeline } from "./assets";
+import { publishReadyChatReference, reserveChatReference } from "./chat-reference-tracking";
 import { isCharacterPromptCompiled } from "./character-prompt-program";
 import { identityPackRenderReferences } from "./identity-pack-consume";
 import { resolveImageProfileForTask } from "./model-profiles";
@@ -55,6 +56,10 @@ vi.mock("./assets", async (importOriginal) => {
 vi.mock("./identity-pack-consume", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./identity-pack-consume")>();
   return { ...actual, identityPackRenderReferences: vi.fn() };
+});
+vi.mock("./chat-reference-tracking", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./chat-reference-tracking")>();
+  return { ...actual, reserveChatReference: vi.fn(), publishReadyChatReference: vi.fn() };
 });
 vi.mock("./model-profiles", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./model-profiles")>();
@@ -229,10 +234,7 @@ describe("activeChatLookProgram — a function of the look key's inputs alone", 
     if (cut === null) throw new Error("the probe cut did not assemble");
     const program = activeChatLookProgram(
       {
-        chatId: "chat1",
-        userId: "user1",
         characterId: LANE_PROBE_SUBJECT_ID,
-        lookKey: "key1",
         outfit: "a linen sundress",
         outfitExposed: false,
         visual,
@@ -455,7 +457,7 @@ it("mints an owned look with the committed cut and its accepted identity referen
   vi.mocked(identityPackRenderReferences).mockResolvedValue({
     ok: true,
     references: [{
-      candidate: identityCandidateFixture("canonical_identity", true, LANE_PROBE_IMAGE_ID),
+      candidate: { ...identityCandidateFixture("canonical_identity", true, LANE_PROBE_IMAGE_ID), sourceImageId: LANE_PROBE_IMAGE_ID },
       reference: { role: "identity", sourceImageId: LANE_PROBE_IMAGE_ID, buffer: anchor },
       appearanceRevision: null,
       source: "generated",
@@ -464,13 +466,19 @@ it("mints an owned look with the committed cut and its accepted identity referen
     provenance: [provenance],
   });
   vi.mocked(renderWithModel).mockResolvedValueOnce({ ok: true, image: rendered, predictionId: "look-prediction" });
+  const asset = { id: "img-look" } as ImageRow;
+  vi.mocked(reserveChatReference)
+    .mockResolvedValueOnce({ kind: "stale" })
+    .mockResolvedValueOnce({ kind: "reserved", asset });
+  vi.mocked(publishReadyChatReference).mockResolvedValueOnce(true);
   vi.mocked(runImagePipeline).mockImplementationOnce(async (opts) => {
-    const produced = await opts.produce({ id: "img-look" } as ImageRow);
+    const produced = await opts.produce(asset);
     expect(produced).toMatchObject({
       ok: true,
       image: rendered,
       meta: { render: { predictionId: "look-prediction", sentReferenceRoles: ["identity"] } },
     });
+    await opts.onReady?.(asset);
     return { imageId: "img-look", status: "ready" };
   });
 
@@ -479,6 +487,9 @@ it("mints an owned look with the committed cut and its accepted identity referen
     userId: "user1",
     characterId: LANE_PROBE_SUBJECT_ID,
     lookKey: "key1",
+    acceptedPortraitId: LANE_PROBE_IMAGE_ID,
+    lookRequestKey: "look-request",
+    lookAuthority: { version: 1 as const, fingerprint: "look-authority" },
     outfit: "a linen sundress",
     outfitExposed: false,
     exposure: FULLY_COVERED,

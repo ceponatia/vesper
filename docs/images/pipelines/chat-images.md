@@ -139,13 +139,33 @@ always-dressed avatar, so render prompts stop fighting the reference's clothes.
 
 ## The place anchor
 
-`kind: "chat_place"` is a text-to-image establishing shot of the current scene-memory place,
-minted lazily from its sketch (`chat_place_image`, CAS onto `ScenePlace.imageId`). Once present,
-chat scenes render **multi-reference** (look or avatar, plus place) through the same
-multi-reference rung the scene ladder already carries.
+`kind: "chat_place"` is a text-to-image establishing shot of a named place in
+scene memory. The job uses that entry's sketch and asks for no people. It can
+finish after the player navigates away, but cannot attach to an evicted,
+replaced, or already imaged entry. Saving a turn retains a concurrently
+published reference for the same entry and sketch generation. Once present,
+chat scenes use the existing multi-reference rung (look or accepted portrait,
+plus place).
 
-Both anchor kinds are chat-keyed, Gallery-hidden, and hard-deleted with the conversation
-(`deleteChatAssets`).
+## Reference tracking and recovery
+
+Both anchors are optional background jobs. Settings → Image Models can enable
+an independent Chat Look or Chat Place profile for a compatible endpoint;
+existing defaults and scene/selfie reference priority do not change. Chat Look
+edits the accepted portrait using that character's committed look. Chat Place
+starts from text. A pending request is identified by owner and chat plus the
+character, accepted portrait and look, or the named place and sketch generation.
+Separate places and characters do not suppress each other's work.
+
+For Wiro, Vesper records the private task receipt before polling. A retry of an
+unresolved request checks the original output, even after a default change; a
+submission without a confirmed response stays held. A result is usable only
+after the file is saved and the publication still matches the exact inputs.
+Unpublished or recoverable work is not removed by ordinary look replacement.
+If the inputs changed, the old result is not attached and its provider files
+are not deleted as though it had published. Both anchor kinds are excluded
+from the Gallery. Deleting the conversation discards its anchors; provider
+files for a discarded task are cleaned up only once it is confirmed terminal.
 
 ## Player photo attachments
 

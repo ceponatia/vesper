@@ -22,6 +22,7 @@ import {
   ownedExperiment,
 } from "./image-lab-store";
 import { benchWorkflowProblem, loadImageCatalog, profileWorkflowProblem } from "./image-model-catalog";
+import { visibleChatReference } from "./chat-reference-tracking";
 import { claimLabWiroSubmission, cleanImportedLabWiroTask, labComparisonProfile, labComparisonSlug, recordLabWiroTask } from "./image-lab-wiro";
 import { resolveImageProfileForTask } from "./model-profiles";
 
@@ -271,7 +272,7 @@ async function newestChatAsset(
     .select({ id: images.id })
     .from(images)
     .where(
-      and(eq(images.chatId, chatId), eq(images.ownerId, ownerId), eq(images.kind, kind), eq(images.status, "ready")),
+      and(eq(images.chatId, chatId), eq(images.ownerId, ownerId), eq(images.kind, kind), eq(images.status, "ready"), visibleChatReference()),
     )
     .orderBy(desc(images.createdAt))
     .limit(1);

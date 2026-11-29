@@ -665,19 +665,22 @@ describe.skipIf(!ready)("demo-mode pipelines (AI_FAKE=1)", () => {
   });
 
   it("chat place saves a ready asset and returns null on a failed provider call", async () => {
-    const [chat] = await db().insert(characterChats).values({ ownerId: userId }).returning({ id: characterChats.id });
+    const [chat] = await db().insert(characterChats).values({ ownerId: userId, sceneMemory: { places: [
+      { name: "The study", sketch: "A walnut desk beside a window." },
+      { name: "The kitchen", sketch: "A tiled wall behind the counter." },
+    ] } }).returning({ id: characterChats.id });
     if (!chat) throw new Error("missing chat fixture");
     const sink = new DiagnosticCollector();
     const runModel = vi.fn<ReturnType<typeof replicateClient>["runRegistryImageModel"]>()
       .mockResolvedValueOnce({ ok: true, image: await testPngBuffer(96, 64), predictionId: "place-prediction" })
       .mockResolvedValueOnce({ ok: false, error: "place provider failed", predictionId: "place-failure" });
     const client = { ...replicateClient(), runRegistryImageModel: runModel };
-    const place = { chatId: chat.id, userId, placeName: "The study", sketch: "A walnut desk beside a window.", sink };
-    const renderPlace = async () => {
+    const place = { chatId: chat.id, ownerId: userId, placeName: "The study", sketch: "A walnut desk beside a window.", sketchGeneration: null, sink };
+    const renderPlace = async (intent = place) => {
       vi.mocked(isDemoMode).mockReturnValueOnce(false);
       vi.mocked(hasImageProviderForModel).mockReturnValueOnce(true);
       vi.mocked(replicateClient).mockReturnValueOnce(client);
-      return renderChatPlaceImage(place);
+      return renderChatPlaceImage(intent);
     };
 
     const imageId = await renderPlace();
@@ -691,7 +694,7 @@ describe.skipIf(!ready)("demo-mode pipelines (AI_FAKE=1)", () => {
     expect(endpoint?.slug).toBe("qwen/qwen-image-2512");
     expect(request).toMatchObject({ references: [], prompt: expect.stringContaining(place.sketch) });
 
-    await expect(renderPlace()).resolves.toBeNull();
+    await expect(renderPlace({ ...place, placeName: "The kitchen", sketch: "A tiled wall behind the counter." })).resolves.toBeNull();
     expect(runModel).toHaveBeenCalledTimes(2);
     expect(sink.items.map(({ code }) => code)).toContain("images.chat_place.failed");
     const [failed] = await db().select().from(images)

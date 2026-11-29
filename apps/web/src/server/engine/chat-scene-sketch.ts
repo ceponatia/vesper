@@ -14,6 +14,7 @@ import {
 import { agentReasoningPlan, resolveAgentReasoningProfile } from "@/lib/agent-reasoning";
 import { calendarStartSchema } from "@/lib/clock";
 import { parseOr, parseOrNull } from "@/lib/parse";
+import { newId } from "@/lib/ids";
 import { agentModelId, generateChecked, isDemoMode, withGenerateTimeout, type AgentTelemetry } from "../ai";
 import { characterChatMessages, characterChats, db, hasLiveChatJob } from "../db";
 import { log } from "../log";
@@ -177,7 +178,7 @@ export async function runChatSceneSketch(input: z.infer<typeof sketchJobPayloadS
     undefined,
     "character_chats.scene_memory",
   );
-  const after = withPlaceSketch(before, place.name, sketch);
+  const after = withPlaceSketch(before, place.name, sketch, newId());
   if (after === before) return; // place vanished or got a sketch meanwhile
   const beforeJson = JSON.stringify(fresh.sceneMemory ?? {});
   const afterJson = JSON.stringify(after);

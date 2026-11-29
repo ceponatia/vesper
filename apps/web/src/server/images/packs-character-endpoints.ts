@@ -91,6 +91,11 @@ const GENERATE_POSITIVE = imagePositivePackManifestSchema.parse({
   renderingIntent: ["sharp focus throughout", "high detail"],
 });
 
+const CHAT_LOOK_POSITIVE = imagePositivePackManifestSchema.parse({
+  ...NEUTRAL_POSITIVE,
+  suppressedConcepts: ["subject.body_language", "subject.current_state"],
+});
+
 /** No block has earned its wording on any of these endpoints — see the module doc. */
 const NO_BLOCKS = imageNegativePackManifestSchema.parse({
   version: 1,
@@ -483,12 +488,14 @@ export const characterEndpointPacks: readonly CharacterEndpointPacks[] = [
 // A shared prose starting point for this family, not a claim of identical weights or live prompt efficacy.
 for (const { slug } of WIRO_SEEDREAM_55_MODELS) {
   for (const lane of [generateLane("portrait-standard"), generateLane("item-standard", "item"),
-    generateLane("location-standard", "location"), editLane("variant-standard", "variant"), ...sceneLanes("scene-standard")]) {
+    generateLane("location-standard", "location"), editLane("variant-standard", "variant"),
+    editLane("chat-look-standard", "chat_look"), ...sceneLanes("scene-standard")]) {
     seedCharacterEndpoint({
       name: `wiro-${slug.split("/").at(-1)}-${lane.task}${lane.task === "scene" ? `-${lane.promptStrategy}` : ""}`,
       modelSlug: slug,
       dialectId: "seedream_5_lite_prose",
-      positiveManifest: lane.promptStrategy === "text_to_image_description" && lane.task !== "scene" ? GENERATE_POSITIVE : NEUTRAL_POSITIVE,
+      positiveManifest: lane.task === "chat_look" ? CHAT_LOOK_POSITIVE :
+        lane.promptStrategy === "text_to_image_description" && lane.task !== "scene" ? GENERATE_POSITIVE : NEUTRAL_POSITIVE,
       evidence: [],
       lanes: [lane],
     });

@@ -40,6 +40,8 @@ function candidate(imageModelId: string, task: ImageProfileTask) {
   });
 }
 
+const workflowKey = (task: ImageProfileTask) => task === "chat_look" ? "chatLook" : task === "chat_place" ? "chatPlace" : task;
+
 describe("exact Wiro endpoint to workflow coverage matrix", () => {
   it.each([...wiroCatalog, customEndpoint])("uses signed inputs and reviewed app lanes for $slug", (entry) => {
     const model = signedSchema(entry);
@@ -62,10 +64,11 @@ describe("exact Wiro endpoint to workflow coverage matrix", () => {
       expect(referenceCapacity(model).max).toBe(entry.binding === "standard" ? 1 : 10);
       expect(empty.availableWiroProfileTasks).toEqual(wiroProfileTasks);
       for (const profile of profiles) {
-        expect(empty.workflows[profile.task]).toBe("Requires a compatible enabled task profile");
+        const workflow = workflowKey(profile.task);
+        expect(empty.workflows[workflow]).toBe("Requires a compatible enabled task profile");
         expect(wiroProfileConfigurationProblem(model, profile)).toBeNull();
         expect(profileWorkflowProblem(model, profile)).toBeNull();
-        expect(ready.workflows[profile.task]).toBeNull();
+        expect(ready.workflows[workflow]).toBeNull();
       }
       expect(ready.workflows.referenceViews).toBeNull();
       expect(ready.workflows.bareReferenceViews).toBe(model.slug === REFERENCE_MODEL_SLUG
@@ -73,12 +76,29 @@ describe("exact Wiro endpoint to workflow coverage matrix", () => {
     } else {
       expect(ready.availableWiroProfileTasks).toEqual([]);
       for (const profile of profiles) {
-        expect(ready.workflows[profile.task]).toBe("Requires a reviewed Wiro endpoint");
-        expect(profileWorkflowProblem(model, profile)).toBe(ready.workflows[profile.task]);
+        const workflow = workflowKey(profile.task);
+        expect(ready.workflows[workflow]).toBe("Requires a reviewed Wiro endpoint");
+        expect(profileWorkflowProblem(model, profile)).toBe(ready.workflows[workflow]);
       }
     }
     for (const task of ["text_repair", "example_transform", "image_set"] as const) {
       expect(wiroProfileConfigurationProblem(model, candidate(model.id, task))).toBe("No authored Vesper workflow uses this task");
+    }
+  });
+
+  it("shows the same chat contract refusal in Settings and in execution", () => {
+    const entry = wiroCatalog.find(({ slug }) => slug === REFERENCE_MODEL_SLUG);
+    if (!entry) throw new Error("The reviewed reference-view endpoint is missing");
+    const model = signedSchema(entry);
+    for (const [task, role, reason] of [
+      ["chat_look", "location", "Chat Look must be able to send the accepted portrait as an identity reference"],
+      ["chat_place", "identity", "Chat Place is a text-only establishing shot; it cannot require reference images"],
+    ] as const) {
+      const workflow = candidate(model.id, task);
+      const profile = { ...workflow, referencePolicy: { ...workflow.referencePolicy, requiredRoles: [role] } };
+      expect(wiroProfileConfigurationProblem(model, profile)).toBe(reason);
+      expect(profileWorkflowProblem(model, profile)).toBe(reason);
+      expect(describeCatalogModel(model, [profile]).workflows[workflowKey(task)]).toBe(reason);
     }
   });
 

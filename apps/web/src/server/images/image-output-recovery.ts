@@ -39,6 +39,9 @@ import {
 import type { ShapedProviderOutput } from "./provider-output-shape";
 import { absoluteImagePath } from "./paths";
 import { linkWiroEntityImage } from "./entity-image-link";
+import { publishChatPlace } from "./chat-place-publication";
+import { currentChatLook } from "../engine/chat-reference-look-authority";
+import { CHAT_REFERENCE_KEY, isChatReference, markChatReferencePublished, markChatReferenceStale } from "./chat-reference-tracking";
 
 /**
  * **RECOVERING A PAID OUTPUT IN PLACE** — a failed portrait variant, avatar or
@@ -116,7 +119,7 @@ export const IMAGE_OUTPUT_EXPIRED = `${SCOPE}.expired`;
 export const IMAGE_OUTPUT_UNAVAILABLE = `${SCOPE}.unavailable`;
 
 /** The kinds recovered in place. A reference view has its own recovery and answers `ineligible` here. */
-export const RECOVERABLE_IMAGE_KINDS = ["avatar", "portrait_variant", "scene", "entity"] as const satisfies readonly ImageKind[];
+export const RECOVERABLE_IMAGE_KINDS = ["avatar", "portrait_variant", "scene", "entity", "chat_place", "chat_look"] as const satisfies readonly ImageKind[];
 
 type RecoverableImageKind = (typeof RECOVERABLE_IMAGE_KINDS)[number];
 
@@ -135,6 +138,8 @@ const LANE_SHAPES: Readonly<Record<RecoverableImageKind, PaidOutputLaneShape>> =
   portrait_variant: { task: "variant", targetRatio: IMAGE_TARGET_ASPECT, expectedAspect: null },
   scene: { task: "scene", targetRatio: IMAGE_TARGET_ASPECT, expectedAspect: null },
   entity: { task: "item", targetRatio: 1, expectedAspect: null },
+  chat_place: { task: "chat_place", targetRatio: 1.5, expectedAspect: null },
+  chat_look: { task: "chat_look", targetRatio: IMAGE_TARGET_ASPECT, expectedAspect: null },
 };
 
 /** Reuse the ordinary lane's job vocabulary; the payload marks this as recovery. */
@@ -143,6 +148,8 @@ const RECOVERY_JOB_TYPES = {
   portrait_variant: "portrait_variant",
   scene: "scene_image",
   entity: "entity_image",
+  chat_place: "chat_place_image",
+  chat_look: "chat_look_image",
 } as const satisfies Readonly<Record<RecoverableImageKind, JobType>>;
 
 const RECOVERY_JOB_TYPE_VALUES = Object.values(RECOVERY_JOB_TYPES);
@@ -158,7 +165,12 @@ export const RECOVERY_CLAIM_META_KEY = "recoveryClaim";
 export function imageOutputRecoverable(row: Pick<ImageRow, "id" | "kind" | "status" | "meta">): boolean {
   const offer = paidOutputOffer(row);
   return isRecoverableKind(row.kind) && offer.state === "on_offer" &&
-    (row.kind !== "entity" || offer.output.provider === "wiro");
+    eligibleLaneOffer(row, offer.output);
+}
+
+function eligibleLaneOffer(row: Pick<ImageRow, "kind" | "meta">, output: PaidOutput): boolean {
+  if (isChatReference(row.kind)) return output.provider === "wiro" && typeof imageMeta(row.meta)[CHAT_REFERENCE_KEY] === "string";
+  return row.kind !== "entity" || output.provider === "wiro";
 }
 
 /**
@@ -213,7 +225,7 @@ function readOffer(row: ImageRow | undefined): OfferRead {
   if (row.status !== "failed") return { ok: false, refusal: "ineligible" };
   const offer = paidOutputOffer(row);
   if (offer.state === "withdrawn") return { ok: false, refusal: "expired" };
-  if (offer.state === "none" || (row.kind === "entity" && offer.output.provider !== "wiro")) return { ok: false, refusal: "ineligible" };
+  if (offer.state === "none" || !eligibleLaneOffer(row, offer.output)) return { ok: false, refusal: "ineligible" };
   return { ok: true, kind: row.kind, output: offer.output };
 }
 
@@ -507,6 +519,20 @@ async function installRecovered(
       bytes: staged.bytes,
     };
     if (kind === "entity" && !(await linkWiroEntityImage(tx, admission.row, true))) return { status: "lost" };
+    if (kind === "chat_place") {
+      if (!(await publishChatPlace(tx, admission.row))) {
+        await markChatReferenceStale(tx, admission.row);
+        return { status: "lost" };
+      }
+      await markChatReferencePublished(tx, admission.row);
+    }
+    if (kind === "chat_look") {
+      if (!(await currentChatLook(tx, admission.row))) {
+        await markChatReferenceStale(tx, admission.row);
+        return { status: "lost" };
+      }
+      await markChatReferencePublished(tx, admission.row);
+    }
     await promoteStagedWebp(staged);
     const [row] = await tx
       .update(images)

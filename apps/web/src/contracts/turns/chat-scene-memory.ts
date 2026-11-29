@@ -57,6 +57,8 @@ export const scenePlaceSchema = z.object({
    * (the absent-sketch trigger simply re-fires).
    */
   sketch: z.string().trim().min(1).max(SCENE_SKETCH_MAX_CHARS).optional().catch(undefined),
+  /** Distinguishes regenerated sketches, even when their text is identical. Legacy sketches have no stamp. */
+  sketchGeneration: z.string().trim().min(1).optional().catch(undefined),
   /**
    * The place's rendered reference image: a
    * `chat_place` asset minted lazily from the sketch on the first render there,
@@ -191,6 +193,7 @@ export function mergeSceneMemory(memory: ChatSceneMemory, proposal: ChatScenePro
     connections: [...p.connections],
     // Sketch + place image are agent/render-written, never archivist-proposed — carry both.
     ...(p.sketch !== undefined ? { sketch: p.sketch } : {}),
+    ...(p.sketchGeneration !== undefined ? { sketchGeneration: p.sketchGeneration } : {}),
     ...(p.imageId !== undefined ? { imageId: p.imageId } : {}),
   }));
 
@@ -251,7 +254,7 @@ export function degradedChatSceneSketch(): ChatSceneSketch {
  * exists AND has no sketch yet (first write wins — a racing regeneration never clobbers).
  * Returns the original memory object when nothing changed, so callers can cheap-compare.
  */
-export function withPlaceSketch(memory: ChatSceneMemory, placeName: string, sketch: string): ChatSceneMemory {
+export function withPlaceSketch(memory: ChatSceneMemory, placeName: string, sketch: string, sketchGeneration?: string): ChatSceneMemory {
   const text = sketch.trim().slice(0, SCENE_SKETCH_MAX_CHARS);
   if (!text) return memory;
   const key = normalizeName(placeName);
@@ -259,8 +262,26 @@ export function withPlaceSketch(memory: ChatSceneMemory, placeName: string, sket
   const place = index >= 0 ? memory.places[index] : undefined;
   if (!place || place.sketch) return memory;
   const places = [...memory.places];
-  places[index] = { ...place, sketch: text };
+  places[index] = { ...place, sketch: text, ...(sketchGeneration === undefined ? {} : { sketchGeneration }) };
   return { ...memory, places };
+}
+
+/**
+ * Turns own the current place, details and eviction. Background jobs own the
+ * sketch and image on each live entry; a turn snapshot must not undo a later
+ * attachment, restore an old sketch, or carry over an evicted entry's image.
+ */
+export function preserveScenePlaceAssets(snapshot: ChatSceneMemory, live: ChatSceneMemory): ChatSceneMemory {
+  const currentPlaces = new Map(live.places.map((place) => [normalizeName(place.name), place]));
+  return { ...snapshot, places: snapshot.places.map((place) => {
+    const stored = currentPlaces.get(normalizeName(place.name));
+    return {
+      name: place.name, details: place.details, connections: place.connections,
+      ...(stored?.sketch === undefined ? {} : { sketch: stored.sketch }),
+      ...(stored?.sketchGeneration === undefined ? {} : { sketchGeneration: stored.sketchGeneration }),
+      ...(stored?.imageId === undefined ? {} : { imageId: stored.imageId }),
+    };
+  }) };
 }
 
 /**

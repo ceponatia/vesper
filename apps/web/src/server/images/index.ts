@@ -369,6 +369,7 @@ export * from "./render-intent";
 export * from "./render-fingerprint";
 export * from "./route-safe";
 export * from "./chat-look";
+export { lookCharactersWithRetryableReference } from "./chat-reference-tracking";
 export * from "./monogram";
 export { type AvatarStyle, type AvatarWardrobeItem, toWornInputs, wardrobeGarmentKey } from "./avatar-wardrobe";
 export {

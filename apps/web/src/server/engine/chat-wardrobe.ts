@@ -38,6 +38,8 @@ import {
   type AvatarWardrobeItem,
   type AvatarWardrobeLoad,
 } from "../images";
+import { seededOutfitMarker } from "./chat-outfit-marker";
+export { seededOutfitMarker } from "./chat-outfit-marker";
 
 /**
  * The chat wardrobe resolution seam. The ONE place worn state is turned into what the
@@ -53,16 +55,6 @@ import {
  * `resolveSeededOutfit`, in `chat-state/outfit-fold.ts`, whose return type is the concrete
  * `ChatState`) — keeping the load direction one-way: chat-state/outfit-fold → chat-wardrobe → images.
  */
-
-/**
- * The raw id-join marker `seedChatState` once wrote into the free-text `outfit`
- * column (the pure seed has no DB access to resolve ids to a phrase). Kept for
- * healing LEGACY rows that persisted the ids verbatim; new chats seed
- * `wornItemIds` directly. PURE.
- */
-export function seededOutfitMarker(profile: CharacterProfile, presetId?: string | null): string {
-  return outfitItems(profile, presetId).join(", ").trim();
-}
 
 /**
  * Heal a legacy free-text `outfit` marker (comma-joined item ids) into the readable

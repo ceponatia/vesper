@@ -83,16 +83,16 @@ takes a resolution tier and up to one reference; advanced takes dimensions and
 up to ten references if the signed schema allows them. No row implies a live
 quality result, LoRA support, or an immutable revision.
 
-| Exact endpoint after `wiro/` | Generator | Lab portrait comparison | Portrait / Variant | Reference views | Scene | Item / Location |
-| --- | --- | --- | --- | --- | --- | --- |
-| `bytedance/seedream-5-5` | Yes | Yes | Yes | Clothed | Yes | Yes |
-| `bytedance/seedream-5-5-advanced` | Yes | Yes | Yes | Clothed | Yes | Yes |
-| `bytedance/seedream-5-5-uncensored` | Yes | Yes | Yes | Clothed | Yes | Yes |
-| `bytedance/seedream-5-5-uncensored-advanced` | Yes | Yes | Yes | Clothed and unclothed under the existing policy | Yes | Yes |
-| `bytedance/seedream-v5-lite-uncensored` | Yes | Yes, with a compatible edit schema | Bench only | Bench only | Bench only | Bench only |
-| `bytedance/seedream-v4-5-uncensored` | Yes | Yes, with a compatible edit schema | Bench only | Bench only | Bench only | Bench only |
-| `qwen/qwen-image-2-1` | Yes | Yes, with a compatible edit schema | Bench only | Bench only | Bench only | Bench only |
-| Owner-added Wiro endpoint | Yes, with a compatible single-image schema | Not exposed for newly registered endpoints | Bench only | Bench only | Bench only | Bench only |
+| Exact endpoint after `wiro/` | Generator | Lab portrait comparison | Portrait / Variant | Reference views | Scene | Item / Location | Chat Look / Place |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `bytedance/seedream-5-5` | Yes | Yes | Yes | Clothed | Yes | Yes | Yes |
+| `bytedance/seedream-5-5-advanced` | Yes | Yes | Yes | Clothed | Yes | Yes | Yes |
+| `bytedance/seedream-5-5-uncensored` | Yes | Yes | Yes | Clothed | Yes | Yes | Yes |
+| `bytedance/seedream-5-5-uncensored-advanced` | Yes | Yes | Yes | Clothed and unclothed under the existing policy | Yes | Yes | Yes |
+| `bytedance/seedream-v5-lite-uncensored` | Yes | Yes, with a compatible edit schema | Bench only | Bench only | Bench only | Bench only | Bench only |
+| `bytedance/seedream-v4-5-uncensored` | Yes | Yes, with a compatible edit schema | Bench only | Bench only | Bench only | Bench only | Bench only |
+| `qwen/qwen-image-2-1` | Yes | Yes, with a compatible edit schema | Bench only | Bench only | Bench only | Bench only | Bench only |
+| Owner-added Wiro endpoint | Yes, with a compatible single-image schema | Not exposed for newly registered endpoints | Bench only | Bench only | Bench only | Bench only | Bench only |
 
 A Lab comparison is an explicit, unpinned edit using one identity reference.
 Portrait starts from text; Variant and reference views use existing reference
@@ -100,11 +100,13 @@ selection and capacity rules. Scene Images (including automatic scenes and
 selfies) require both a text-only route and a reference edit. Item and location
 art start from text and promote one image at a time. They only let Wiro clean
 up after the file is saved, readable, and linked to the library entry.
+Chat Look uses the accepted portrait and committed look for an identity edit;
+Chat Place sends a named place sketch with no references. Both use independently
+enabled profiles and publish only to matching current inputs. The scene and
+selfie render can proceed without those references.
 
 | Other workflows | Why Wiro is not offered |
 | --- | --- |
-| Chat character look | A future implementation needs a durable guard against a second submission for the same look and recovery of the first task. |
-| Chat place images | A future implementation needs original-task recovery and proof that the recovered image was linked to the chat's current place. |
 | Lab portrait and scene baselines | They follow saved production selections, not the explicit comparison. These paths need their own original-input capture and recovery/discard coverage before they can offer Wiro. |
 | Lab finishing, pinned trials, and version controls | They require the existing immutable provider revision or a Replicate candidate revision. Wiro does not enter those workflows. |
 | Face Repair | A general reference edit is not an approved face-repair method. The lane also requires two input references. |

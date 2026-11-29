@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DiagnosticCollector, FULLY_COVERED } from "@/contracts";
+import { DiagnosticCollector, emptyCharacterProfile, FULLY_COVERED } from "@/contracts";
 import { expectDiagnostic } from "@/test/diagnostics";
 
 vi.mock("../ai", async (importOriginal) => {
@@ -24,6 +24,10 @@ vi.mock("./chat-state/store", () => ({
 vi.mock("./chat-state/seed", () => ({
   seedChatScenario: vi.fn(() => ({ garments: {}, clockMinutes: 0 })),
 }));
+vi.mock("./chat-reference-look-authority", () => ({
+  readChatLookAuthority: vi.fn(),
+  chatLookRequestKey: vi.fn(() => "stable-look-request"),
+}));
 vi.mock("./chat-wardrobe", () => ({
   resolveChatWardrobe: vi.fn(),
 }));
@@ -39,6 +43,7 @@ import { renderChatLookImage } from "../images";
 import { runChatLookImage } from "./chat-reference-images";
 import { loadChatState } from "./chat-state/store";
 import { resolveChatWardrobe } from "./chat-wardrobe";
+import { readChatLookAuthority } from "./chat-reference-look-authority";
 
 /**
  * The look job over a degraded wardrobe resolve (docs/resilience.md §8 —
@@ -63,8 +68,16 @@ describe("runChatLookImage over a degraded wardrobe resolve", () => {
     ...(unreliable ? { unreliable: true } : {}),
   });
 
+  const authority = {
+    acceptedPortraitId: "img-avatar",
+    profile: emptyCharacterProfile(),
+    authority: { version: 1 as const, fingerprint: "state-fingerprint" },
+    capture: "read-capture",
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(readChatLookAuthority).mockResolvedValue(authority);
     // loadRenderContext's two limited selects: the chat row, then the
     // character — then, past the unreliable-wardrobe gate, the participant row
     // the digest cut's `memoryGroupId` comes from.
@@ -104,11 +117,28 @@ describe("runChatLookImage over a degraded wardrobe resolve", () => {
     expect(renderChatLookImage).toHaveBeenCalledTimes(1);
     expect(vi.mocked(renderChatLookImage).mock.calls[0]?.[0]).toMatchObject({
       lookKey: "look-key",
+      lookRequestKey: "stable-look-request",
+      lookAuthority: authority.authority,
+      acceptedPortraitId: "img-avatar",
       outfit: "a linen shirt",
       // The digest cut travels with the mint since Stage 4 — a mint that lost
       // it would silently drop back to the route-owned prompt with no record.
       visual: { subjectId: "chr-1", cutId: "cut-1" },
     });
     expect(sink.items).toEqual([]);
+  });
+
+  it("does not submit while the committed look changes during preparation", async () => {
+    vi.mocked(resolveChatWardrobe).mockResolvedValue(resolved(false));
+    vi.mocked(readChatLookAuthority).mockResolvedValueOnce(authority)
+      .mockResolvedValueOnce({ ...authority, capture: "new-commit" });
+    await runChatLookImage(payload);
+    expect(renderChatLookImage).not.toHaveBeenCalled();
+  });
+
+  it("preserves retry-only admission when invoked to recover an old request", async () => {
+    vi.mocked(resolveChatWardrobe).mockResolvedValue(resolved(false));
+    await runChatLookImage({ ...payload, retryOnly: true });
+    expect(renderChatLookImage).toHaveBeenCalledWith(expect.objectContaining({ retryOnly: true }));
   });
 });

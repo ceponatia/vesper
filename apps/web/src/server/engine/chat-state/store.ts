@@ -8,6 +8,7 @@ import {
   skipRecordSchema,
   chatSceneMemorySchema,
   emptyChatSceneMemory,
+  preserveScenePlaceAssets,
   chatPlayerStateSchema,
   emptyChatPlayerState,
   chatGarmentStoreSchema,
@@ -41,7 +42,7 @@ import {
 import { attributeValueSchema } from "@/contracts/attributes/value";
 import { calendarStartSchema } from "@/lib/clock";
 import type { ChatScenario, ChatState } from "./types";
-import { db, characterChats, type DbWriter, characterChatMessages, characterChatState } from "../../db";
+import { db, characterChats, type Db, type DbWriter, characterChatMessages, characterChatState } from "../../db";
 import { eq, sql, and } from "drizzle-orm";
 import { parseOr } from "@/lib/parse";
 import { voiceExemplarsSchema } from "../chat-voice";
@@ -220,17 +221,27 @@ export async function loadChatComposerModel(chatId: string): Promise<string> {
  * lands while that prompting message still exists — the same clear-mid-stream
  * guard as the state save.
  *
- * `writer` defaults to the root client, so every ordinary caller is unchanged;
- * pass a `db().transaction` handle to make this write part of a caller's atomic
- * settlement (`persistSurfaceTransferSettlement`). Historical affordance cue
- * memory remains readable but is deliberately not written by this path.
+ * Without a writer, the save opens a short transaction to merge independently
+ * published place assets; pass an existing transaction handle to include it in
+ * the caller's atomic settlement (`persistSurfaceTransferSettlement`). Historical
+ * affordance cue memory remains readable but is deliberately not written here.
  */
 export async function saveChatScenario(
   chatId: string,
   scenario: ChatScenario,
   guardMessageId?: string,
-  writer: DbWriter = db(),
+  writer?: DbWriter & Pick<Db, "select">,
 ): Promise<void> {
+  if (writer === undefined) {
+    return db().transaction((tx) => saveChatScenario(chatId, scenario, guardMessageId, tx));
+  }
+  // Serialize the shared memory write with background sketch/image publication.
+  // The caller can be holding an older turn snapshot while those jobs finish.
+  const [current] = await writer.select({ sceneMemory: characterChats.sceneMemory }).from(characterChats)
+    .where(eq(characterChats.id, chatId)).limit(1).for("update");
+  if (!current) return;
+  const sceneMemory = preserveScenePlaceAssets(scenario.sceneMemory,
+    parseOr(chatSceneMemorySchema, current.sceneMemory, emptyChatSceneMemory(), undefined, "character_chats.scene_memory"));
   const guard = guardMessageId
     ? sql`exists (select 1 from ${characterChatMessages} where id = ${guardMessageId})`
     : sql`true`;
@@ -240,7 +251,7 @@ export async function saveChatScenario(
       active_social_cards = ${JSON.stringify(scenario.activeSocialCards)}::jsonb,
       scene_auto = ${scenario.sceneAuto},
       scene_model = ${scenario.sceneModel},
-      scene_memory = ${JSON.stringify(scenario.sceneMemory)}::jsonb,
+      scene_memory = ${JSON.stringify(sceneMemory)}::jsonb,
       player_state = ${JSON.stringify(scenario.playerState)}::jsonb,
       garments = ${JSON.stringify(scenario.garments)}::jsonb,
       environment = ${JSON.stringify(scenario.environment)}::jsonb,
