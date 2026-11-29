@@ -1149,6 +1149,13 @@
       "when": 1795967103632,
       "tag": "0163_character-appearance-blurbs",
       "breakpoints": true
+    },
+    {
+      "idx": 164,
+      "version": "7",
+      "when": 1795970288354,
+      "tag": "0164_drop-character-creation-receipts",
+      "breakpoints": true
     }
   ]
 }
