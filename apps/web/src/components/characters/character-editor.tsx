@@ -328,19 +328,6 @@ export function CharacterEditor({
           <Field label="Aliases" hint="Other names the narrative may use.">
             {(id) => <TagInput id={id} value={draft.profile.aliases} onChange={(aliases) => patchProfile({ aliases })} />}
           </Field>
-          <Disclosure
-            title="Daily rhythm"
-            description={draft.profile.schedule.length > 0
-              ? `${draft.profile.schedule.length} scheduled ${draft.profile.schedule.length === 1 ? "activity" : "activities"}`
-              : "Optional · Work, rest and the places they spend time"}
-            className="sm:col-span-2"
-          >
-            <ScheduleEditor
-              schedule={draft.profile.schedule}
-              onChange={(schedule) => patchProfile({ schedule })}
-              outfitPresets={draft.profile.outfits.map((o) => ({ id: o.id, name: o.name }))}
-            />
-          </Disclosure>
         </div>
       ) : null}
 
@@ -461,6 +448,14 @@ export function CharacterEditor({
       ) : null}
 
 
+
+      {tab === "schedule" ? (
+        <ScheduleEditor
+          schedule={draft.profile.schedule}
+          onChange={(schedule) => patchProfile({ schedule })}
+          outfitPresets={draft.profile.outfits}
+        />
+      ) : null}
 
       {tab === "portrait" ? (
         <PortraitStudio

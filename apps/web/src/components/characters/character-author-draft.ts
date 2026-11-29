@@ -8,7 +8,14 @@ import { applyCharacterProposal, proposalConflicts, type CharacterProposal, type
 // must retain rows between keystrokes, including a temporarily cleared field on
 // an existing row. This schema only parses local editor state; API responses
 // and persisted profiles continue to use characterDraftSchema.
-const editorScheduleEntrySchema = scheduleEntrySchema.extend({ activity: z.string(), locationName: z.string() });
+export const UNSPECIFIED_SCHEDULE_MINUTE = -1;
+const editorScheduleMinuteSchema = z.number().int().min(UNSPECIFIED_SCHEDULE_MINUTE).max(1439);
+const editorScheduleEntrySchema = scheduleEntrySchema.extend({
+  startMinute: editorScheduleMinuteSchema,
+  endMinute: editorScheduleMinuteSchema,
+  activity: z.string(),
+  locationName: z.string(),
+});
 export const characterEditorDraftSchema = characterDraftSchema.extend({
   profile: characterProfileObjectSchema.extend({
     schedule: z.array(editorScheduleEntrySchema.nullable().catch(null)).catch([]).default([])
@@ -37,7 +44,9 @@ function snapshotJson(snapshot: CharacterAuthorSnapshot): string {
 export const sameAuthorSnapshot = (a: CharacterAuthorSnapshot, b: CharacterAuthorSnapshot) =>
   a === b || snapshotJson(a) === snapshotJson(b);
 export const hasUnfinishedRhythm = (draft: CharacterDraft): boolean =>
-  draft.profile.schedule.some((row) => !row.activity.trim() || !row.locationName.trim());
+  draft.profile.schedule.some((row) =>
+    row.startMinute === UNSPECIFIED_SCHEDULE_MINUTE || row.endMinute === UNSPECIFIED_SCHEDULE_MINUTE
+    || !row.activity.trim() || !row.locationName.trim());
 
 /** Keep a valid saved rhythm as a unit until every edited row is complete.
  * Rows have no stable ids, so matching an incomplete row by position could

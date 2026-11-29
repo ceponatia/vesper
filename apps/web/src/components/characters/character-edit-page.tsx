@@ -455,9 +455,9 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
         disabled={author.blocked}
         status={author.blocked ? "Resolve recovered edits to save"
           : author.unfinishedRhythm ? author.storage.notice
-            ? "Unfinished Daily rhythm is not saved. Keep this page open until browser storage returns or complete the row."
-            : saving ? "Saving complete changes; unfinished Daily rhythm stays in this browser"
-              : "Unfinished Daily rhythm stays in this browser until completed"
+            ? "An unfinished schedule row is not saved. Keep this page open until browser storage returns or complete the row."
+            : saving ? "Saving complete changes; an unfinished schedule row stays in this browser"
+              : "An unfinished schedule row stays in this browser until completed"
             : undefined}
         onSave={() => { if (!author.isBlocked()) void save(); }}
         trailing={<Button onClick={() => void publish()} busy={publishing} disabled={author.blocked || busy !== null}>Publish</Button>}

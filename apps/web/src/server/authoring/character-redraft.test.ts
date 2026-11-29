@@ -77,14 +77,13 @@ describe("scoped authored field round trips", () => {
       days: [1, 3, 5],
       outfitPresetId: "storm-watch",
     }));
-    const parsed = buildProfileSectionSchema("profile").parse({ bio: "Keeper", schedule: routine });
+    const parsed = buildProfileSectionSchema("schedule").parse({ schedule: routine });
     expect(groundScopedSchedule(parsed.schedule, [])).toEqual(routine);
   });
 
   it("a scoped rewrite's unrecognized kind self-heals to no kind instead of rejecting the row (#320 owner ruling)", () => {
     const routine = [{ startMinute: 1300, endMinute: 200, activity: "Watch", locationName: "Tower" }];
-    const parsed = buildProfileSectionSchema("profile").parse({
-      bio: "Keeper",
+    const parsed = buildProfileSectionSchema("schedule").parse({
       schedule: [{ ...routine[0], kind: "commute" }],
     });
     expect(groundScopedSchedule(parsed.schedule, [])).toEqual(routine);

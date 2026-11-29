@@ -273,11 +273,11 @@ full faceted browse:
   flight. Character AI suggestions stay outside the authored draft until explicitly accepted, so
   pending review does not pause ordinary edits. The item editor retains its own staged-draft
   review through the SaveBar. Advisory inline validation covers empty Name and a
-  drive with a blank want. Unfinished Daily rhythm rows remain in the browser draft
-  through saves, tab changes, and recovery. While any row lacks Doing or Where,
-  the entire last complete rhythm remains saved on the server; unrelated complete
+  drive with a blank want. Unfinished Schedule rows remain in the browser draft
+  through saves, tab changes, and recovery. While any row lacks a time, Doing, or Where,
+  the entire last complete schedule remains saved on the server; unrelated complete
   edits can still save. Completing or removing unfinished rows allows the edited
-  rhythm to save. The SaveBar distinguishes browser-only rhythm from server-saved
+  schedule to save. The SaveBar distinguishes browser-only schedule from server-saved
   changes, and warns when browser recovery storage is unavailable.
 - **Attribute accordion summaries**: each collapsed section header previews its set values
   ("auburn, shoulder-length, wavy"), prioritizing defining appearance from the registry's visual
@@ -340,7 +340,7 @@ pre-filtered to that slot's categories **and the character's wearer target** (fr
 long clothing library arrives as "the tops that fit her". Empty slots read "Nothing worn." A
 trailing "+ Add from the whole wardrobe…" opens the unscoped picker.
 
-The Profile tab's Daily-rhythm rows carry an optional **Kind** pick — sleep, wash, meal, work or
+The Schedule tab’s rows carry an optional **Kind** pick — sleep, wash, meal, work or
 leisure — the typed vocabulary body/location systems key an effect on; blank is the default and
 causes none. Rows also gain a **Wearing** preset pick — rhythm auto-dress, so a
 pickup skip landing in that window dresses the character for it. The chat Character sheet carries

@@ -3,7 +3,7 @@ import { isPersonalityAttributeId } from "@/contracts";
 import { mergeFillDraft, type FillableDraft } from "./character-fill";
 
 /** The editor, generation request, merge and section summary share this ownership. */
-export const characterSheetScopes = ["profile", "attributes", "personality", "disposition", "outfit", "relationships"] as const;
+export const characterSheetScopes = ["profile", "attributes", "personality", "disposition", "outfit", "relationships", "schedule"] as const;
 export const characterSheetScopeSchema = z.enum(characterSheetScopes);
 export type CharacterSheetScope = z.infer<typeof characterSheetScopeSchema>;
 export const characterEditorTabs = [...characterSheetScopes, "portrait", "chat"] as const;
@@ -20,7 +20,7 @@ interface CharacterSectionDefinition {
 }
 export const characterSections = {
   profile: {
-    label: "Profile", fields: ["bio", "schedule"], legs: ["profile"], profileOutput: ["bio", "schedule"],
+    label: "Profile", fields: ["bio"], legs: ["profile"], profileOutput: ["bio"],
   },
   attributes: {
     label: "Appearance", fields: ["intimateRegions"], legs: ["attributes"], profileOutput: [], attributes: "body",
@@ -37,6 +37,7 @@ export const characterSections = {
   relationships: {
     label: "Relationships", fields: ["playerRelationship"], legs: ["profile"], profileOutput: ["playerRelationship"],
   },
+  schedule: { label: "Schedule", fields: ["schedule"], legs: ["profile"], profileOutput: ["schedule"] },
 } as const satisfies Record<CharacterSheetScope, CharacterSectionDefinition>;
 
 export function sectionOwnsAttribute(scope: CharacterSheetScope, id: string): boolean {

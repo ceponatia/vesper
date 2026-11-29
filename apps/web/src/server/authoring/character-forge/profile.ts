@@ -547,7 +547,7 @@ function profilePrompt(context: CharacterForgeContext): string {
   }
   if (context.scope) {
     lines.push("", `Section boundary: return ONLY ${characterSections[context.scope].profileOutput.join(", ")}. Instructions for other fields above do not apply to this request.`);
-    if (context.scope === "profile") {
+    if (context.scope === "schedule") {
       lines.push(`For this rewrite, schedule uses exact startMinute/endMinute (0-1439), activity, locationName, optional kind (${scheduleKinds.join(", ")}), days and outfitPresetId. Preserve custom windows, weekdays, kinds and outfit mappings unless a requested revision changes them. Do not reduce an authored schedule to a four-row sketch.`);
     }
     if (context.scope === "relationships") {
@@ -590,7 +590,7 @@ export async function forgeProfileSection(context: CharacterForgeContext): Promi
     microExemplars: groundMicroExemplars(section.microExemplars, context.sink),
     voiceAnchors: groundVoiceAnchors(section.voiceAnchors),
     drives: groundDrives(section.drives, context.sink),
-    schedule: context.scope === "profile"
+    schedule: context.scope === "schedule"
       ? groundScopedSchedule(value?.schedule, context.draft?.profile.schedule ?? [], context.sink)
       : groundSchedule(section.schedule, context.sink),
   };

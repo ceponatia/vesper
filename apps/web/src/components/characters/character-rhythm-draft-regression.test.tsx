@@ -32,9 +32,9 @@ function itemAt<T>(items: readonly T[], index: number): T {
   return item;
 }
 
-function RhythmDraftHarness({ delayMs = 20, onAction }: { delayMs?: number; onAction?: (value: string) => void }) {
+function RhythmDraftHarness({ delayMs = 20, onAction, server = detail }: { delayMs?: number; onAction?: (value: string) => void; server?: CharacterDetail }) {
   const [tab, setTab] = useState<"rhythm" | "profile">("rhythm");
-  const author = useCharacterAuthorDraft("iris", "owner", detail, () => {});
+  const author = useCharacterAuthorDraft("iris", "owner", server, () => {});
   const autosave = useAutosave({ enabled: author.canAutosave, dirty: author.dirty, saving: author.saving, save: () => author.save({ silent: true }), signal: author.draft, delayMs });
   const draft = author.draft;
   if (!draft) return <p>Loading draft</p>;
@@ -84,6 +84,42 @@ describe("Daily rhythm browser draft regression (#710)", () => {
     render(<RhythmDraftHarness />);
     await screen.findByRole("button", { name: "+ Add row" });
     expect((itemAt(screen.getAllByLabelText("Doing"), 1) as HTMLInputElement).value).toBe("Late lunch");
+  });
+
+  it("withholds a cleared time, then saves and reloads exact hours and selected weekdays", async () => {
+    const actions: string[] = [];
+    let saved: CharacterDetail = detail;
+    update.mockImplementation((_id: unknown, patch: { profile: CharacterDetail["profile"] }) => {
+      saved = characterDetailSchema.parse({
+        ...detail, profile: patch.profile, updatedAt: "2026-10-05T12:04:00.000Z", authoringRevision: 2,
+      });
+      return Promise.resolve({ ok: true, data: { character: saved, diagnostics: [], materializedSuggestions: [] } });
+    });
+    const first = render(<RhythmDraftHarness delayMs={60_000} onAction={(value) => actions.push(value)} />);
+    await screen.findByRole("button", { name: "+ Add row" });
+    const until = itemAt(screen.getAllByLabelText("Until"), 0);
+    fireEvent.change(until, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(actions).toEqual(["blocked"]));
+    expect(update).not.toHaveBeenCalled();
+
+    fireEvent.change(itemAt(screen.getAllByLabelText("From"), 0), { target: { value: "09:15" } });
+    fireEvent.change(until, { target: { value: "12:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Every day" }));
+    for (const name of ["Mon", "Fri"]) fireEvent.click(screen.getByRole("button", { name }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(actions).toEqual(["blocked", "saved"]));
+    expect(saved.profile.schedule).toEqual([{ ...savedRow, startMinute: 555, endMinute: 750, days: [1, 5] }]);
+    expect(localStorage.getItem("vesper:character-author:owner:iris")).toBeNull();
+    first.unmount();
+
+    render(<RhythmDraftHarness server={saved} />);
+    await screen.findByRole("button", { name: "Every day" });
+    expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("09:15");
+    expect((screen.getByLabelText("Until") as HTMLInputElement).value).toBe("12:30");
+    expect(screen.getByRole("button", { name: "Mon" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Wed" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "Fri" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("settles an added-and-removed row after debounce without sending a PATCH", async () => {

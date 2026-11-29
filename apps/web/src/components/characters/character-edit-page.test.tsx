@@ -213,6 +213,21 @@ describe("character editor controls", () => {
     expect(mocks.publish).not.toHaveBeenCalled();
   });
 
+  it("shows Schedule immediately before Portrait Studio and only shows its fields on Schedule", async () => {
+    await openEditor();
+    const sections = screen.getByLabelText("Character section") as HTMLSelectElement;
+    const tabs = Array.from(sections.options).map((option) => option.value);
+    expect(tabs[tabs.indexOf("portrait") - 1]).toBe("schedule");
+    expect(screen.queryByText("Daily rhythm")).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Add row" })).toBeNull();
+
+    fireEvent.change(sections, { target: { value: "schedule" } });
+    fireEvent.click(screen.getByRole("button", { name: "+ Add row" }));
+    expect(screen.getByLabelText("From")).toBeTruthy();
+    expect(screen.getByLabelText("Until")).toBeTruthy();
+    expect(screen.queryByText("Complete this row to save the rhythm.")).toBeNull();
+  });
+
   it.each(characterEditorTabs)("keeps full Forge on %s and offers section tools only for supported scopes", async (tab) => {
     await openEditor();
     fireEvent.change(screen.getByLabelText("Character section"), { target: { value: tab } });
