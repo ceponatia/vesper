@@ -44,10 +44,6 @@ export function bodyReferenceUseNote(tag: BodyReferenceTag, routes: BodyReferenc
 /** An image no view it would reach can take, on the current image model. */
 export const BODY_REFERENCE_NOT_USED = "Not used by the current image model: it takes no body images for these views.";
 
-/** Said once above the slots when neither route takes body images. */
-export const BODY_REFERENCE_NO_ROUTE =
-  "The current image model for reference views takes no body images, so any you add are stored but not sent.";
-
 export function bodyReferenceSlotLabel(slot: BodyReferenceSlot): string {
   return `Body image ${String(slot)}`;
 }

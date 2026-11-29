@@ -27,6 +27,7 @@ import { ImageProfileSelect, pickedProfileId } from "./image-profile-select";
 import { avatarGenerationRows, isAvatarGenerationComplete, type AvatarGenerationRequest } from "./portrait-studio-state";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { Disclosure } from "@/components/ui/disclosure";
 import { EntityImage } from "@/components/ui/entity-image";
 import { ErrorState } from "@/components/ui/error-state";
@@ -210,6 +211,12 @@ export function PortraitStudio({
   const [recovering, setRecovering] = useState<ReadonlySet<string>>(new Set());
   const [enlarged, setEnlarged] = useState<{ id: string; prompt: string | null } | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyTrigger = useRef<HTMLButtonElement>(null);
+  const closeHistory = () => {
+    setHistoryOpen(false);
+    historyTrigger.current?.focus();
+  };
   const [acceptingPortrait, setAcceptingPortrait] = useState(false);
 
   useEffect(() => {
@@ -573,18 +580,16 @@ export function PortraitStudio({
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-base font-medium text-paper-100">
-              {hasPortrait ? "Create another portrait" : "Create a portrait"}
+              {name}&apos;s portrait
             </h3>
             {acceptance.acceptedImageId ? (
               <ActionMenu
-                label="Portrait actions"
+                label=""
+                ariaLabel="Portrait actions"
                 items={[{ label: "Clear acceptance", onSelect: () => void clearAcceptance(), busy: acceptingPortrait }]}
               />
             ) : null}
           </div>
-          <p className="text-sm text-paper-400">
-            Generate from the character&apos;s saved appearance, or choose an image of your own.
-          </p>
           <Field label="Image model">
             {(id) => (
               <ImageProfileSelect
@@ -636,6 +641,12 @@ export function PortraitStudio({
             ) : null}
             <Button variant="ghost" onClick={() => setUploadOpen(true)}>
               Upload image
+            </Button>
+            <Button variant="ghost" aria-haspopup="dialog" onClick={(event) => {
+              historyTrigger.current = event.currentTarget;
+              setHistoryOpen(true);
+            }}>
+              History
             </Button>
           </div>
           {noClothingAssigned ? (
@@ -752,9 +763,14 @@ export function PortraitStudio({
         </Disclosure>
       ) : null}
 
-      {hasPortrait || portraits.loading || portraits.error || variants.length > 0 || showPainting ? (
+      <Dialog
+        open={historyOpen}
+        onClose={closeHistory}
+        title="Portrait history"
+        size="xl"
+        footer={<Button onClick={closeHistory}>Close</Button>}
+      >
         <div className="flex flex-col gap-3">
-          <h3 className="text-xs font-medium tracking-wide text-paper-400 uppercase">Portrait history</h3>
           {variants.some((img) => candidateLabel(img) !== null) ? (
             <p className="text-sm text-paper-400">
               Two candidates were generated from the same settings — pick the one you like with{" "}
@@ -865,7 +881,7 @@ export function PortraitStudio({
             </div>
           )}
         </div>
-      ) : null}
+      </Dialog>
 
       <AvatarUploadDialog
         open={uploadOpen}

@@ -1,32 +1,48 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { emptyCharacterPortraitAcceptance } from "@/contracts";
-import { charactersApi, imageProfilesApi } from "@/lib/client/api";
+import { emptyBodyReferenceSet, emptyCharacterPortraitAcceptance } from "@/contracts";
+import { charactersApi, imageProfilesApi, ownedImagesApi, referenceViewsApi } from "@/lib/client/api";
+import { imageRecordSchema, type ImageRecord } from "@/lib/client/api/images";
 import { PortraitStudio, type PortraitStudioProps } from "./portrait-studio";
 
-vi.mock("./reference-views-panel", () => ({ ReferenceViewsPanel: vi.fn(() => null) }));
+vi.mock("@/components/hooks/use-is-admin", () => ({ useIsAdmin: vi.fn(() => false) }));
+vi.mock("./identity-reference-panel", () => ({ IdentityReferencePanel: vi.fn(() => null) }));
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
-it("warns only for an empty default outfit and leaves Generate available", async () => {
+function studioFixture(portraits: ImageRecord[] = [], acceptedImageId: string | null = null): PortraitStudioProps {
   vi.spyOn(charactersApi, "portraits").mockResolvedValue({
-    ok: true, data: { portraits: [], rendering: false, replay: {} },
+    ok: true, data: { portraits, rendering: false, replay: {} },
   });
   vi.spyOn(imageProfilesApi, "list").mockResolvedValue({ ok: true, data: [] });
-  const props: PortraitStudioProps = {
+  vi.spyOn(referenceViewsApi, "get").mockResolvedValue({
+    ok: true,
+    data: {
+      set: { acceptedImageId, building: false, views: [] },
+      planned: 0,
+      bodyReferences: { ...emptyBodyReferenceSet(), routes: { clothed: false, bare: false } },
+    },
+  });
+  return {
     characterId: "char-1",
     referencePlanKey: "plan-1",
     name: "Maya",
     outfits: [],
-    avatarImageId: null,
-    acceptance: emptyCharacterPortraitAcceptance(),
+    avatarImageId: acceptedImageId,
+    acceptance: acceptedImageId
+      ? { acceptedImageId, acceptedAt: "2026-11-28T00:00:00.000Z", isCurrent: true }
+      : emptyCharacterPortraitAcceptance(),
     onAvatarChanged: vi.fn(),
     prepareGeneration: vi.fn().mockResolvedValue(null),
   };
+}
+
+it("warns only for an empty default outfit and leaves Generate available", async () => {
+  const props = studioFixture();
   const warning = "No clothing is assigned. Some image models may block this portrait.";
   const everyday = { id: "everyday", name: "Everyday", items: [] };
   const formal = { id: "formal", name: "Formal", items: ["jacket-1"] };
@@ -48,4 +64,69 @@ it("warns only for an empty default outfit and leaves Generate available", async
   view.rerender(<PortraitStudio {...props} outfits={[everyday, formal]} />);
   expect(screen.getByText(warning)).toBeTruthy();
   expect(generate.disabled).toBe(false);
+});
+
+it("keeps history out of the page and preserves preview, recovery, and layered Escape behavior", async () => {
+  const ready = imageRecordSchema.parse({ id: "past-ready", kind: "avatar", status: "ready" });
+  const failed = imageRecordSchema.parse({ id: "past-failed", kind: "avatar", status: "failed", recoverable: true });
+  const props = studioFixture([ready, failed], "accepted");
+  const recover = vi.spyOn(ownedImagesApi, "recover").mockResolvedValue({
+    ok: true, data: { image: { ...failed, status: "ready", recoverable: false } },
+  });
+  render(<PortraitStudio {...props} />);
+  await screen.findByText("No portrait profile is offered.");
+
+  expect(screen.getByRole("heading", { name: "Maya's portrait" })).toBeTruthy();
+  expect(screen.queryByText(/Generate from the character's saved appearance/)).toBeNull();
+  const actions = screen.getByRole("button", { name: "Portrait actions" });
+  expect(actions.textContent).toBe("⋯");
+  fireEvent.click(actions);
+  expect(screen.getByRole("menuitem", { name: "Clear acceptance" })).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole("menuitem", { name: "Clear acceptance" }), { key: "Escape" });
+
+  const history = screen.getByRole("button", { name: "History" });
+  expect(screen.getByRole("button", { name: "Upload image" }).nextElementSibling).toBe(history);
+  expect(screen.queryByRole("heading", { name: "Portrait history" })).toBeNull();
+  history.focus();
+  fireEvent.click(history);
+  const dialog = screen.getByRole("dialog", { name: "Portrait history" });
+  expect(document.activeElement).toBe(dialog);
+
+  const preview = within(dialog).getByRole("button", { name: "Enlarge portrait" });
+  preview.focus();
+  fireEvent.click(preview);
+  const lightbox = screen.getByRole("dialog", { name: "Maya" });
+  expect(document.activeElement).toBe(lightbox);
+  fireEvent.keyDown(lightbox, { key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "Maya" })).toBeNull();
+  expect(document.activeElement).toBe(preview);
+  expect(within(dialog).getByRole("button", { name: "Promote" })).toBeTruthy();
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Recover image" }));
+  await waitFor(() => expect(recover).toHaveBeenCalledWith("past-failed"));
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "Portrait history" })).toBeNull();
+  expect(document.activeElement).toBe(history);
+});
+
+it("shows empty history and keeps optional body image controls behind a closed disclosure", async () => {
+  render(<PortraitStudio {...studioFixture([], "accepted")} />);
+  await screen.findByText("No portrait profile is offered.");
+
+  const summary = screen.getByText("Body images").closest("summary");
+  const disclosure = summary?.closest("details");
+  if (!summary || !disclosure) throw new Error("expected a Body images disclosure");
+  expect(disclosure.open).toBe(false);
+  expect(screen.queryByText(/The front view builds first|Open an image for a closer look/)).toBeNull();
+  fireEvent.click(summary);
+  expect(disclosure.open).toBe(true);
+  expect(within(disclosure).getAllByRole("button", { name: "Add body image" })).toHaveLength(2);
+  expect(within(disclosure).queryByText(/any you add are stored but not sent/)).toBeNull();
+
+  const history = screen.getByRole("button", { name: "History" });
+  fireEvent.click(history);
+  const dialog = screen.getByRole("dialog", { name: "Portrait history" });
+  expect(within(dialog).getByText("No alternate portraits yet.")).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  expect(document.activeElement).toBe(history);
 });

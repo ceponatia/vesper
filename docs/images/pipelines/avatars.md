@@ -224,7 +224,8 @@ failed rows. The portrait detail
 (`GET /api/characters/:id/portraits/:imageId`) and portrait list return the viewer-safe
 `meta.runReport` on generated avatars and variants. Legacy rows can omit it.
 
-Failed candidates remain in Portrait history with an owner-safe explanation. The host keeps the
+Open **History** beside **Upload image** to see past candidates and variants. Failed candidates
+remain in the modal with an owner-safe explanation. The host keeps the
 existing internal attempt record and recovery metadata. Portrait responses project recovery
 eligibility without exposing workflow and blob IDs, cleanup tokens, or provider error bodies.
 

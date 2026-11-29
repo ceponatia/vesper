@@ -16,6 +16,7 @@ import { referenceViewsApi } from "@/lib/client/api";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import { EntityImage } from "@/components/ui/entity-image";
 import { Tag } from "@/components/ui/tag";
 import { useToast } from "@/components/ui/toast";
@@ -23,7 +24,6 @@ import { PortraitCropUploadDialog } from "./avatar-upload-dialog";
 import {
   BODY_REFERENCE_BUILDING,
   BODY_REFERENCE_CHANGE_EFFECT,
-  BODY_REFERENCE_NO_ROUTE,
   BODY_REFERENCE_NOT_USED,
   BODY_REFERENCE_REAL_PERSON_NOTE,
   BODY_REFERENCE_UNCLOTHED_REFUSED,
@@ -77,7 +77,6 @@ interface UploadTarget {
 
 export function BodyReferencesSection({ characterId, name, body, building, onChanged }: BodyReferencesSectionProps) {
   const toast = useToast();
-  const headingId = useId();
   const [busySlot, setBusySlot] = useState<BodyReferenceSlot | null>(null);
   const [upload, setUpload] = useState<UploadTarget | null>(null);
   const [removing, setRemoving] = useState<BodyReferenceSummary | null>(null);
@@ -148,81 +147,77 @@ export function BodyReferencesSection({ characterId, name, body, building, onCha
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3">
-      <div className="flex min-w-0 max-w-2xl flex-col gap-1">
-        <h4 id={headingId} className="text-sm font-medium text-paper-200">
-          Body images
-        </h4>
-        <p className="text-sm text-paper-400">
-          Optional. Give up to two full-body images for the reference views to follow this character&apos;s real
-          body. The face still comes from the accepted portrait.
-        </p>
-        {body.routes !== null && !body.routes.clothed && !body.routes.bare ? (
-          <p className="text-xs text-paper-400">{BODY_REFERENCE_NO_ROUTE}</p>
-        ) : null}
-        {building ? (
-          <p role="status" className="text-xs text-paper-400">
-            {BODY_REFERENCE_BUILDING}
+    <>
+      <Disclosure title="Body images">
+        <div className="flex min-w-0 max-w-2xl flex-col gap-1">
+          <p className="text-sm text-paper-400">
+            Optional. Give up to two full-body images for the reference views to follow this character&apos;s real
+            body. The face still comes from the accepted portrait.
           </p>
-        ) : null}
-      </div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {bodyReferenceSlots.map((slot) => {
-          const image = bySlot.get(slot);
-          const label = bodyReferenceSlotLabel(slot);
-          const busy = busySlot === slot;
-          return (
-            <div key={slot} className="flex min-w-0 gap-3 rounded-card border border-ink-600 bg-ink-800 p-3">
-              <div className="flex aspect-[3/4] w-24 shrink-0 items-center justify-center overflow-hidden rounded-card border border-ink-700 bg-ink-900">
-                {image ? (
-                  <EntityImage imageId={image.imageId} name={label} alt={`${label} of ${name}`} className="h-full w-full" />
-                ) : (
-                  <span className="px-2 text-center text-xs text-paper-500">No image</span>
-                )}
-              </div>
-              <div className="flex min-w-0 flex-1 flex-col gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium text-paper-100">{label}</span>
-                  {image !== undefined && (image.withheld || bodyReferenceUse(image.tag, body.routes).unused) ? (
-                    <Tag tone="danger" title={image.withheld ? BODY_REFERENCE_UNCLOTHED_REFUSED : BODY_REFERENCE_NOT_USED}>
-                      not used
-                    </Tag>
-                  ) : null}
+          {building ? (
+            <p role="status" className="text-xs text-paper-400">
+              {BODY_REFERENCE_BUILDING}
+            </p>
+          ) : null}
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {bodyReferenceSlots.map((slot) => {
+            const image = bySlot.get(slot);
+            const label = bodyReferenceSlotLabel(slot);
+            const busy = busySlot === slot;
+            return (
+              <div key={slot} className="flex min-w-0 gap-3 rounded-card border border-ink-600 bg-ink-800 p-3">
+                <div className="flex aspect-[3/4] w-24 shrink-0 items-center justify-center overflow-hidden rounded-card border border-ink-700 bg-ink-900">
                   {image ? (
-                    <ActionMenu
-                      label="More"
-                      ariaLabel={`${label} actions`}
-                      items={[
-                        { label: "Replace image", onSelect: () => openUpload(slot), disabled: locked },
-                        { label: "Remove", onSelect: () => setRemoving(image), danger: true, disabled: locked },
-                      ]}
-                    />
-                  ) : null}
+                    <EntityImage imageId={image.imageId} name={label} alt={`${label} of ${name}`} className="h-full w-full" />
+                  ) : (
+                    <span className="px-2 text-center text-xs text-paper-500">No image</span>
+                  )}
                 </div>
-                {image ? (
-                  <>
-                    <BodyReferenceTagChoice
-                      legend={`What ${label.toLowerCase()} shows`}
-                      value={image.tag}
-                      unclothedAllowed={body.unclothedAllowed}
-                      routes={body.routes}
-                      disabled={locked}
-                      onChange={(tag) => void retag(image, tag)}
-                    />
-                    <BodyReferenceUseLine image={image} routes={body.routes} />
-                  </>
-                ) : (
-                  <div className="mt-auto">
-                    <Button size="sm" busy={busy} disabled={locked} title={building ? BODY_REFERENCE_BUILDING : undefined} onClick={() => openUpload(slot)}>
-                      Add body image
-                    </Button>
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium text-paper-100">{label}</span>
+                    {image !== undefined && (image.withheld || bodyReferenceUse(image.tag, body.routes).unused) ? (
+                      <Tag tone="danger" title={image.withheld ? BODY_REFERENCE_UNCLOTHED_REFUSED : BODY_REFERENCE_NOT_USED}>
+                        not used
+                      </Tag>
+                    ) : null}
+                    {image ? (
+                      <ActionMenu
+                        label="More"
+                        ariaLabel={`${label} actions`}
+                        items={[
+                          { label: "Replace image", onSelect: () => openUpload(slot), disabled: locked },
+                          { label: "Remove", onSelect: () => setRemoving(image), danger: true, disabled: locked },
+                        ]}
+                      />
+                    ) : null}
                   </div>
-                )}
+                  {image ? (
+                    <>
+                      <BodyReferenceTagChoice
+                        legend={`What ${label.toLowerCase()} shows`}
+                        value={image.tag}
+                        unclothedAllowed={body.unclothedAllowed}
+                        routes={body.routes}
+                        disabled={locked}
+                        onChange={(tag) => void retag(image, tag)}
+                      />
+                      <BodyReferenceUseLine image={image} routes={body.routes} />
+                    </>
+                  ) : (
+                    <div className="mt-auto">
+                      <Button size="sm" busy={busy} disabled={locked} title={building ? BODY_REFERENCE_BUILDING : undefined} onClick={() => openUpload(slot)}>
+                        Add body image
+                      </Button>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      </Disclosure>
 
       {upload ? (
         <PortraitCropUploadDialog
@@ -260,7 +255,7 @@ export function BodyReferencesSection({ characterId, name, body, building, onCha
       >
         <p>{BODY_REFERENCE_CHANGE_EFFECT}</p>
       </ConfirmDialog>
-    </section>
+    </>
   );
 }
 

@@ -3,7 +3,8 @@
 Up to two full-body images an owner gives Portrait Studio so the reference views follow the
 character's real body while the face still comes from the accepted portrait. Each image is tagged
 **Clothed** or **Unclothed**, every reference view is built with the images its wardrobe takes, and
-nothing else reads them — no scene, no portrait variant, no listing.
+nothing else reads them — no scene, no portrait variant, no listing. After accepting a portrait,
+expand **Body images** in **Reference views** to manage these optional inputs.
 
 ## Owns / does not own
 
