@@ -370,6 +370,19 @@ function DiagnosticList({ diagnostics }: { diagnostics: ExchangeDiagnosticEntry[
   );
 }
 
+const APPEARANCE_REASON_LABELS: Readonly<Record<string, string>> = {
+  prepared: "Prepared description",
+  fallback_unavailable: "Field values: no prepared description available",
+  fallback_changed: "Field values: current visible facts differ from saved description",
+  fallback_queued: "Field values: description is queued",
+  fallback_running: "Field values: description is still being prepared",
+  fallback_failed: "Field values: description generation failed",
+  fallback_budget: "Field values: description generation budget was unavailable",
+  fallback_interrupted: "Field values: description generation was interrupted",
+  fallback_invalid: "Field values: saved description could not be verified",
+  no_visible_facts: "No eligible visible facts",
+};
+
 function CoverageSummary({ coverage }: { coverage: ExchangeCoverageEntry[] }) {
   const groups = useMemo(() => groupCoverageByStatus(coverage), [coverage]);
   return (
@@ -394,8 +407,12 @@ function CoverageSummary({ coverage }: { coverage: ExchangeCoverageEntry[] }) {
                       className="rounded-md border border-paper-800/60 bg-paper-900/40 px-2 py-1 text-xs"
                     >
                       <div className="flex flex-wrap items-baseline gap-2">
-                        <span className="text-paper-200">{entry.family}</span>
-                        {entry.reason ? <span className="text-paper-500">{entry.reason}</span> : null}
+                        <span className="text-paper-200">{entry.family === "appearance_glance" ? "Appearance at a glance" : entry.family}</span>
+                        {entry.reason ? (
+                          <span className="text-paper-500">
+                            {entry.family === "appearance_glance" ? APPEARANCE_REASON_LABELS[entry.reason] ?? entry.reason : entry.reason}
+                          </span>
+                        ) : null}
                         <span className="ml-auto text-[11px] text-paper-600">
                           {entry.count !== undefined ? `${entry.count} items` : ""}
                           {entry.chars !== undefined ? ` · ${entry.chars}c` : ""}
@@ -404,7 +421,9 @@ function CoverageSummary({ coverage }: { coverage: ExchangeCoverageEntry[] }) {
                       {entry.summary ? <p className="mt-1 text-[11px] text-paper-500">{entry.summary}</p> : null}
                       {entry.sourceIds && entry.sourceIds.length > 0 ? (
                         <p className="mt-1 text-[11px] break-all text-paper-600">
-                          sources: {entry.sourceIds.map(shortId).join(", ")}
+                          {entry.family === "appearance_glance" ? "fields" : "sources"}: {
+                            (entry.family === "appearance_glance" ? entry.sourceIds : entry.sourceIds.map(shortId)).join(", ")
+                          }
                         </p>
                       ) : null}
                     </li>

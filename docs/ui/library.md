@@ -6,26 +6,21 @@ The grids, editors and pickers behind `/characters`, `/personas`, `/locations`, 
 ## Character editing and Forge review
 
 The character editor's **…** button is named **Character actions** for assistive technology.
-It groups Duplicate, Delete, **View original brief** when a saved brief exists, and the existing
-publish control, separated from routine actions. Opening the menu never publishes a character.
-The notification bell stays beside the menu. The sticky save bar reports author edits and saving; generated
-suggestions have their own explicit review surface. Character section navigation sticks beneath
+It groups Duplicate, Delete, and **View original brief** when a saved brief exists.
+The notification bell stays beside the menu. The sticky save bar places **Publish** immediately
+after **Save**. Publishing prepares a private appearance description and does not change who can see
+the character. Generated suggestions have their own explicit review surface. Character section navigation sticks beneath
 the global header, with a compact selector on phones. Field ownership and generation scopes share
 one registry ([../authoring/in-sheet-forge.md](../authoring/in-sheet-forge.md)). Optional voice
 examples and anchors, daily rhythm, and intimate disposition use shared disclosures. Detailed
 anatomy remains in the attribute accordion.
 
 **New** and **Forge** both create the character immediately and open its editing page — New plain,
-Forge with the creation-brief panel expanded
-([../authoring/character-forge.md](../authoring/character-forge.md)). After a full Forge, the
-generated character leads the page; the saved brief opens in a dialog from the menu as authoring
-context. Below the single navigation divider, the **✦ Forge** toolbar offers **Fill in blanks**
-and **Rewrite section** on supported sections. **Fill all blanks** follows in a spaced group
-labelled **Whole character**, including on Portrait studio and Chat, which have no section tools.
-The toolbar wraps on narrow screens and has its own divider before the form fields.
-Save and autosave there are the only save
-paths. Generation notes remain available through a summarized disclosure. These surfaces share the
-same editor and form primitives as manual authoring.
+Forge with the creation-brief dialog open. Below section navigation, **✦ Forge** opens the
+same [full-character dialog](../authoring/character-forge.md). **Fill in blanks** and
+**Rewrite section** stay on supported sections. The toolbar wraps on narrow screens and has
+its own divider before the form fields. Generation notes remain available through a summarized
+disclosure. These surfaces share the same editor and form primitives as manual authoring.
 
 ## The portrait studio
 
@@ -270,7 +265,7 @@ full faceted browse:
 - **New** creates every entity kind immediately with a **randomized placeholder name** ("Untitled
   item k3f7" — concurrent drafts never collide) and routes to its editor: create-on-new means a
   draft can never be lost before its first save. Characters' **Forge** does the same and opens with
-  the creation-brief panel expanded ([../authoring/character-forge.md](../authoring/character-forge.md)).
+  the creation-brief dialog open ([../authoring/character-forge.md](../authoring/character-forge.md)).
 - **Editor autosave** (`components/hooks/use-autosave.ts`): the character and item editors save
   silently ~1.5s after the last change, and immediately when focus leaves a field (`onBlur` on
   the editable container — free text lands on field exit, never mid-typing). The Save button

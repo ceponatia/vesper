@@ -21,6 +21,7 @@ import { buildAttachmentsSection, buildResponseShapeLine, buildTurnNotes, chatCa
 import { buildChatIntimateSection, buildDisinhibitionSection, buildDrivesSection, buildMemorySection, buildPlansSection, buildPlayerSections, buildPlayerStateLine, buildRelationshipSection, buildSceneSection, buildSlipCorrectionLine, buildSocialFramingSection, buildStateSection, buildSupportingCastSection, buildTransientAppearanceSection, buildVoiceReanchorLine, buildVoiceRingSection, characterIntimateNote } from "./state-sections";
 import { attributePhrase, buildSensoryFocusSection, buildSensorySection, chatSensoryAllowanceLine, hairOcclusionConstraint, sensoryCues, withholdHairAttributes } from "./sensory-sections";
 import { context, sectionGroup } from "./composition";
+import { renderChatAppearance } from "./appearance";
 
 /**
  * The chat rulebook. Beyond the character-embodiment rules it carries two perception
@@ -324,6 +325,12 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
     const def = attributeRegistry.byId(value.id);
     if (!def) continue; // unknown vocabulary — never leak a raw id
     if (def.excludeFromPrompts) continue; // tracked but not wired into prompts yet (e.g. identity.natal_sex)
+    // Solo appearance now has a bounded visual packet. Keep nonvisual fields,
+    // including voice, and preserve the separate established cue/focus resolvers.
+    if (input.appearance &&
+        !["identity", "horns", "wings", "tail"].includes(def.category) &&
+        (def.kind === "physical" || def.kind === "presentation") &&
+        (def.imageAppearance || def.bodyLocationId)) continue;
     if (def.kind === "sensory" && isIntimateAttributeCategory(def.category)) continue; // intimate scent/taste: chat has no exposure signal to earn it
     if (!realizedBody.isAttributeApplicable(def)) continue;
     const phrase = attributePhrase(def, value.value);
@@ -358,7 +365,7 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
     ? `Scenario for this chat (the situation you are in — play inside it):\n${fenceUntrusted("scenario", premise)}`
     : "";
   // The dynamic "Current state" block; "" when nothing is notable.
-  const stateSection = input.state ? buildStateSection(input.state, minor) : "";
+  const stateSection = input.state ? buildStateSection(input.state, minor, !input.appearance) : "";
   // Soft social-card framing: what the character values, never the card severity.
   const socialFraming = buildSocialFramingSection(input.state?.activeSocialCards ?? []);
 
@@ -540,6 +547,7 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
     context("long_term_memory", input.memory ? buildMemorySection(input.memory) : ""),
     // Voice-exemplar ring (slice 8): "How you sound" few-shots kept past the summary horizon.
     context("voice_ring", buildVoiceRingSection(input.state?.voiceExemplars ?? [])),
+    ...(input.appearance ? [context("appearance_glance", renderChatAppearance(input.appearance))] : []),
     context("current_state", stateSection),
     // Slice 5: confidence colors the drive-reveal posture (bold vs. hesitant disclosure).
     context(

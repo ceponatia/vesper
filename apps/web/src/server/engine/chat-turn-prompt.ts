@@ -1,5 +1,6 @@
 import type { CharacterProfile, DiagnosticSink } from "@/contracts";
 import type { NarratorPromptNode } from "@/contracts/narrator-prompts";
+import { readChatAppearanceContext } from "./chat-appearance-read";
 import { loadChatRelationships } from "./chat-relationships";
 import type { detectSensoryFocus } from "./chat-intent";
 import type { retrieveChatMemory } from "./chat-memory";
@@ -29,6 +30,7 @@ import type { ChatTurnMember } from "./chat-turn-types";
 
 export async function prepareChatTurnPrompt(args: {
   chatId: string;
+  ownerId: string;
   characterId: string;
   characterName: string;
   sink: DiagnosticSink;
@@ -59,6 +61,7 @@ export async function prepareChatTurnPrompt(args: {
 }) {
   const {
     chatId,
+    ownerId,
     characterId,
     characterName,
     sink,
@@ -183,6 +186,19 @@ export async function prepareChatTurnPrompt(args: {
   // Narrator-mode lines carry their marker into the MODEL history only (the stored
   // rows stay byte-verbatim) — so past authored narration never re-reads as the
   // player's own words on later turns.
+  const appearance = ensembleActive ? undefined : await readChatAppearanceContext(ownerId, characterId, promptInput, wardrobe.visibleEquipped ?? "");
+  const soloInput = appearance ? { ...promptInput, appearance } : promptInput;
+  if (appearance) {
+    exchangeTrace.coverage({
+      family: "appearance_glance",
+      status: appearance.facts.length || appearance.outfit ? "present" : "empty",
+      reason: appearance.reason,
+      count: appearance.facts.length,
+      hash: appearance.fingerprint,
+      sourceIds: appearance.facts.map(({ attributeId }) => attributeId),
+    });
+  }
+
   const markedHistory = history.map((m) =>
     m.role === "user" && m.narrator ? { ...m, content: wrapNarratorInput(m.content, player.name) } : m,
   );
@@ -201,7 +217,7 @@ export async function prepareChatTurnPrompt(args: {
     assembledNarratorPrompt = system;
     modelHistory = syntheticCue ? [...markedHistory, { role: "user" as const, content: syntheticCue }] : markedHistory;
   } else if (chatPromptLayout() === "turn_context" && playerContent) {
-    const parts = buildCharacterChatPromptParts(promptInput);
+    const parts = buildCharacterChatPromptParts(soloInput);
     system = parts.prefix;
     assembledNarratorPrompt = [parts.prefix, parts.tail].filter(Boolean).join("\n\n");
     // The window's last entry is the current player message (inserted before the window
@@ -219,7 +235,7 @@ export async function prepareChatTurnPrompt(args: {
       },
     ];
   } else {
-    system = buildCharacterChatSystemPrompt(promptInput);
+    system = buildCharacterChatSystemPrompt(soloInput);
     assembledNarratorPrompt = system;
     modelHistory = syntheticCue ? [...markedHistory, { role: "user" as const, content: syntheticCue }] : markedHistory;
   }
@@ -234,7 +250,7 @@ export async function prepareChatTurnPrompt(args: {
   const narratorPromptNodes = (): readonly NarratorPromptNode[] => {
     const nodes = ensemble
       ? buildEnsembleChatPromptNodes(promptInput, ensemble, ensembleExtras)
-      : buildCharacterChatPromptNodes(promptInput);
+      : buildCharacterChatPromptNodes(soloInput);
     return [...nodes.prefix, ...nodes.tail];
   };
   return { system, modelHistory, assembledNarratorPrompt, narratorPromptNodes };

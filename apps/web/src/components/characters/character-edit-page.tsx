@@ -1,19 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CHARACTER_CREATION_BRIEF_MAX, VISUAL_IMAGE_AGE_ATTRIBUTE_ID, type Diagnostic } from "@/contracts";
 import { characterEditorTabs, characterSections, type CharacterEditorTab, type CharacterSheetScope } from "@/lib/character-scopes";
 import { charactersApi } from "@/lib/client/api";
 import { useSession } from "@/components/auth/auth-client";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { useAutosave } from "@/components/hooks/use-autosave";
-import { PublishToggle } from "@/components/library/publish-toggle";
 import { PageContainer } from "@/components/shell/app-shell";
-import { ActionMenu, type ActionMenuItem } from "@/components/ui/action-menu";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Disclosure } from "@/components/ui/disclosure";
 import { Dialog } from "@/components/ui/dialog";
 import { EntityImage } from "@/components/ui/entity-image";
 import { ErrorState } from "@/components/ui/error-state";
@@ -52,6 +50,8 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
   const [tab, setTab] = useState<CharacterEditorTab>("profile");
   const editor = useRef<HTMLDivElement>(null);
   const [forgeOpen, setForgeOpen] = useState(false);
+  const forgeFormId = useId();
+  const forgeTrigger = useRef<HTMLButtonElement | null>(null);
   const [originalBriefOpen, setOriginalBriefOpen] = useState(false);
   const briefTrigger = useRef<HTMLElement | null>(null);
   const [briefPrompt, setBriefPrompt] = useState("");
@@ -60,6 +60,7 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [cloning, setCloning] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const alive = useRef(true);
   const reviewStore = useCharacterDraftStorage(`vesper:character-review:${ownerId}:${characterId}`, characterReviewStateSchema, emptyCharacterReview);
   const author = useCharacterAuthorDraft(characterId, ownerId, detail.data ?? null, (sent, saved, diagnostics) => {
@@ -151,15 +152,16 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
   });
   const busy = preparing ?? generation.active?.operation ?? null;
   const scopeBusy = preparingScope ?? generation.active?.scope ?? null;
-  const generate = async (mode: "create" | "fill" | "redraft" | "portrait", scope?: CharacterSheetScope) => {
+  const generate = async (mode: "create" | "fill" | "redraft" | "portrait", scope?: CharacterSheetScope, submittedBrief?: string) => {
     const currentDraft = author.current.current?.draft;
     if (!currentDraft || busyRef.current || generation.isRunning() || !reviewStore.ready || author.isBlocked() || reviewStore.isBlocked()) return;
-    if (mode === "create" && !briefPrompt.trim() && !currentDraft.profile.creationBrief.trim()) return;
+    const prompt = submittedBrief?.trim() ?? "";
+    if (mode === "create" && !prompt) return;
     busyRef.current = true;
     setPreparing(mode); setPreparingScope(scope ?? null);
     try {
-      // A create run's brief is server-derived (from the saved brief, else the
-      // typed prompt), so it never touches draft.profile.creationBrief here.
+      // Full Forge uses the modal input for this run. The server retains the
+      // original brief as provenance; only an accepted first run may set it.
       if (mode !== "create") {
         const withBrief = withCreationBrief(currentDraft);
         if (withBrief !== currentDraft) changeDraft(withBrief);
@@ -176,16 +178,15 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
         return;
       }
       if (mode === "create") {
-        await generation.start({
+        return await generation.start({
           operation: "create", scope: null, label: "forged character", base: prepared.draft,
-          creationStart: { draft: prepared.draft, prompt: briefPrompt, initialPreview: false },
+          creationStart: { draft: prepared.draft, prompt, initialPreview: false, useSubmittedBrief: true },
           source: { authoringRevision: prepared.authoringRevision, imageId: null },
         });
-        return;
       }
       const base = prepared.draft;
       const section = scope ? characterSections[scope].label : "character";
-      await generation.start({ operation: mode, scope: scope ?? null, base: structuredClone(base), creationStart: null,
+      return await generation.start({ operation: mode, scope: scope ?? null, base: structuredClone(base), creationStart: null,
         source: { authoringRevision: prepared.authoringRevision, imageId: mode === "portrait" ? displayedPortraitId : null },
         label: mode === "portrait" ? "portrait changes" : mode === "fill" ? `missing ${section} details` : `${section} rewrite` });
     } finally { if (alive.current) { busyRef.current = false; setPreparing(null); setPreparingScope(null); } }
@@ -203,6 +204,29 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
     const prompt = retry.creationStart.prompt;
     void Promise.resolve().then(() => { if (alive.current) setBriefPrompt((current) => current || prompt); });
   }, [generation.records, draft?.profile.creationBrief]);
+
+  const closeForge = () => {
+    setForgeOpen(false);
+    forgeTrigger.current?.focus();
+  };
+  const publish = async () => {
+    if (busyRef.current || generation.isRunning() || author.isBlocked()) return;
+    busyRef.current = true;
+    setPublishing(true);
+    try {
+      const prepared = await author.prepareAction();
+      // The click belongs to this saved character even if the editor unmounts
+      // during the save. Only the UI acknowledgment requires a live editor.
+      if (!prepared) return;
+      const result = await charactersApi.publish(characterId, prepared.authoringRevision);
+      if (!alive.current) return;
+      if (result.ok) toast.push({ title: "Character published", tone: "success" });
+      else toast.push({ title: "Publish failed", description: result.error.message, tone: "error" });
+    } finally {
+      busyRef.current = false;
+      if (alive.current) setPublishing(false);
+    }
+  };
 
   const clone = async () => {
     if (cloning || author.isBlocked()) return;
@@ -282,7 +306,7 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
     );
   }
 
-  const characterActions = (publish?: ActionMenuItem) => (
+  const characterActions = (
     <ActionMenu
       label=""
       ariaLabel="Character actions"
@@ -302,7 +326,6 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
           disabled: busy !== null || author.blocked,
         },
         { label: "Delete character", onSelect: () => setConfirmDelete(true), danger: true },
-        ...(publish ? [{ ...publish, separatorBefore: true }] : []),
       ]}
     />
   );
@@ -310,42 +333,13 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
     setOriginalBriefOpen(false);
     briefTrigger.current?.focus();
   };
-  const briefFields = <>
-    <Field label={draft.profile.creationBrief ? "Original brief (read only)" : "Describe your character"}>
-      {(id) => (
-        <Textarea
-          id={id}
-          rows={5}
-          maxLength={CHARACTER_CREATION_BRIEF_MAX}
-          value={draft.profile.creationBrief || briefPrompt}
-          readOnly={!!draft.profile.creationBrief || busy === "create"}
-          onChange={(event) => setBriefPrompt(event.target.value)}
-          placeholder="A human woman in her forties, a harbor-master with dry humor, auburn hair and a weathered blue coat…"
-        />
-      )}
-    </Field>
-    <Button
-      className="mt-3"
-      variant={draft.profile.creationBrief ? "ghost" : "primary"}
-      busy={busy === "create"}
-      disabled={!(briefPrompt.trim() || draft.profile.creationBrief) || busy !== null || author.blocked || !reviewStore.ready || reviewStore.conflict}
-      onClick={() => void generate("create")}
-    >
-      {draft.profile.creationBrief ? "Regenerate character suggestions" : "Forge character"}
-    </Button>
-    {draft.profile.creationBrief ? (
-      <p className="mt-2 text-xs text-paper-400">Use the section actions to refine one part. Regenerating proposes a full replacement for review.</p>
-    ) : null}
-  </>;
 
   return (
     <PageContainer>
       <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <h1 className="prose-display min-w-0 truncate text-2xl">{draft.name || "Untitled character"}</h1>
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          {detail.data ? <PublishToggle kind="character" id={characterId} visibility={detail.data.visibility}
-            onChanged={() => { void author.refreshServer(); detail.reload({ silent: true }); }}
-            renderAction={characterActions} /> : characterActions()}
+          {characterActions}
           <CharacterNotifications
             ownerId={ownerId}
             characterId={characterId}
@@ -374,16 +368,28 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
       <CharacterGenerationStatus active={generation.active} />
       {draft.profile.creationBrief ? <Dialog open={originalBriefOpen} onClose={closeOriginalBrief} title="Original brief" size="lg"
         footer={<Button onClick={closeOriginalBrief}>Close</Button>}>
-        <p className="mb-3 text-sm text-paper-400">Kept as context for later suggestions</p>
-        {briefFields}
-      </Dialog> : <Disclosure
-        title="Creation brief"
-        description="Describe the character to draft with the Forge"
-        defaultOpen={forgeOpen}
-        className="mb-5"
-      >
-        {briefFields}
-      </Disclosure>}
+        <Field label="Original brief (read only)">
+          {(id) => <Textarea id={id} rows={5} value={draft.profile.creationBrief} readOnly />}
+        </Field>
+      </Dialog> : null}
+      <Dialog open={forgeOpen} onClose={() => { if (!busyRef.current) closeForge(); }} title="Forge" size="lg"
+        footer={<>
+          <Button disabled={preparing === "create"} onClick={closeForge}>Cancel</Button>
+          <Button type="submit" form={forgeFormId} variant="primary" busy={preparing === "create"}
+            disabled={!briefPrompt.trim() || busy !== null || publishing || author.blocked || !reviewStore.ready || reviewStore.conflict}>
+            Submit
+          </Button>
+        </>}>
+        <form id={forgeFormId} onSubmit={(event) => {
+          event.preventDefault();
+          void generate("create", undefined, briefPrompt).then((started) => { if (started && alive.current) closeForge(); });
+        }}>
+          <Field label="Creation brief">
+            {(id) => <Textarea id={id} rows={5} maxLength={CHARACTER_CREATION_BRIEF_MAX}
+              value={briefPrompt} readOnly={preparing === "create"} onChange={(event) => setBriefPrompt(event.target.value)} />}
+          </Field>
+        </form>
+      </Dialog>
       <CharacterProposalReview draft={draft} review={reviewStore.data} onReviewChange={reviewStore.update} onChange={changeDraft}
         onDecision={async (proposal, action, choices) => {
           let expectedAuthoringRevision: number | undefined;
@@ -425,9 +431,16 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
         redrafting={busy === "redraft" ? scopeBusy : null}
         onComplete={(scope) => void generate("fill", scope)}
         completing={busy === "fill" ? scopeBusy : null}
-        onCompleteAll={() => void generate("fill")}
-        completingAll={busy === "fill" && scopeBusy === null}
-        generationDisabled={busy !== null || !reviewStore.ready || reviewStore.conflict || author.blocked}
+        onForge={(trigger) => {
+          forgeTrigger.current = trigger;
+          const previous = generation.records.find((record) => record.operation === "create"
+            && (record.status === "failed" || record.proposal.status === "rejected")
+            && record.creationStart?.prompt.trim());
+          setBriefPrompt(previous?.creationStart?.prompt ?? draft.profile.creationBrief);
+          setForgeOpen(true);
+        }}
+        forging={busy === "create"}
+        generationDisabled={publishing || busy !== null || !reviewStore.ready || reviewStore.conflict || author.blocked}
         pendingProposalCount={pendingProposalCount}
         preparePortraitGeneration={author.prepareAction}
         onPortraitAttributes={() => void generate("portrait")}
@@ -447,6 +460,7 @@ function CharacterEditSession({ characterId, ownerId }: { characterId: string; o
               : "Unfinished Daily rhythm stays in this browser until completed"
             : undefined}
         onSave={() => { if (!author.isBlocked()) void save(); }}
+        trailing={<Button onClick={() => void publish()} busy={publishing} disabled={author.blocked || busy !== null}>Publish</Button>}
       />
       <ConfirmDialog
         open={confirmDelete}

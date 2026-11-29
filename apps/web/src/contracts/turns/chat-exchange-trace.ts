@@ -134,6 +134,7 @@ export const RECOMMENDED_COVERAGE_FAMILIES = [
   "memory.callback",
   "scene",
   "actor_state",
+  "appearance_glance",
   "relationship",
   "schedule_time",
   "physical_guidance",

@@ -317,6 +317,29 @@ export const characters = pgTable(
 );
 
 /**
+ * Owner-private Publish receipts and reusable appearance prose, outside the
+ * character profile and its common owner/public/clone DTOs.
+ */
+export const characterAppearanceBlurbs = pgTable(
+  "character_appearance_blurbs",
+  {
+    characterId: text("character_id").notNull().references(() => characters.id, { onDelete: "cascade" }),
+    fingerprint: text("fingerprint").notNull(),
+    authoringRevision: integer("authoring_revision").notNull(),
+    status: text("status", { enum: ["queued", "running", "ready", "failed", "empty"] }).notNull(),
+    failure: text("failure", { enum: ["not_dispatched", "stale_inputs", "provider", "budget", "interrupted"] }),
+    blurb: text("blurb"),
+    publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.characterId, t.fingerprint] }),
+    index("character_appearance_blurbs_queue_idx").on(t.status, t.publishedAt),
+    index("character_appearance_blurbs_latest_idx").on(t.characterId, t.publishedAt.desc()),
+  ],
+);
+
+/**
  * Retained receipts from the retired replayable character create, one per
  * owner-scoped creation request id. No code path reads or writes this table.
  * Deleting a character still cascades its rows.

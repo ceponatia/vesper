@@ -42,6 +42,7 @@ import { loadChatScenario, loadChatState } from "./chat-state/store";
 import { resolveChatWardrobe, resolvePlayerWardrobe } from "./chat-wardrobe";
 import { buildChatGarmentNarration, chatGarmentNarrationActors } from "./chat-garments";
 import { loadChatSummary } from "./chat-summary";
+import { readChatAppearanceContext } from "./chat-appearance-read";
 import { buildCharacterChatPromptParts } from "./prompts/character-chat";
 import {
   chatContactActionsEnabled,
@@ -480,6 +481,8 @@ export async function previewChatPrompt(input: {
   chatId: string;
   memoryGroupId: string;
   character: { id: string; name: string; profile: unknown };
+  /** The new glance packet is a solo Character Chat feature. */
+  soloAppearance?: boolean;
 }): Promise<ChatPromptPreview> {
   const sink = new DiagnosticCollector();
   // The inspector SHOWS the narrator prompt, so it has to show the one the next
@@ -502,7 +505,7 @@ export async function previewChatPrompt(input: {
     sink,
   );
   const cut = await loadChatPreviewCut({ chatId: input.chatId, character: input.character, sink });
-  const { profile, scenario, state, player, wardrobe, playerWardrobe } = cut;
+  const { profile, owner, scenario, state, player, wardrobe, playerWardrobe } = cut;
   const summaryState = await loadChatSummary(input.chatId);
   const memory = await retrieveChatMemory({
     groupId: input.memoryGroupId,
@@ -565,6 +568,10 @@ export async function previewChatPrompt(input: {
       sink,
     });
   }
+  const promptState = promptStateSlice(state, scenario, wardrobe, profile, previewGarmentNarration);
+  const appearance = input.soloAppearance
+    ? await readChatAppearanceContext(owner, input.character.id, { profile, state: promptState }, wardrobe.visibleEquipped ?? "")
+    : undefined;
   const parts = buildCharacterChatPromptParts({
     name: input.character.name,
     profile,
@@ -572,13 +579,8 @@ export async function previewChatPrompt(input: {
     priorSummary: summaryState?.summary,
     memory,
     player: playerPromptSlice(player, playerWardrobe),
-    state: promptStateSlice(
-      state,
-      scenario,
-      wardrobe,
-      profile,
-      previewGarmentNarration,
-    ),
+    state: promptState,
+    ...(appearance ? { appearance } : {}),
     narrationShape: narrationShapeId("chat"),
     // Conditional spread, exactly as the live path threads it: absent when the flag
     // is off, so the previewed prompt is byte-identical to the pre-feature build.

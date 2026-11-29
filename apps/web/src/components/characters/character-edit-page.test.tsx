@@ -8,7 +8,7 @@ import type { CharacterGeneration } from "./character-generation-record";
 import type { CharacterProposal, CharacterReviewState } from "./character-proposals";
 
 const mocks = vi.hoisted(() => ({
-  get: vi.fn(), update: vi.fn(), start: vi.fn(), decide: vi.fn(),
+  get: vi.fn(), update: vi.fn(), publish: vi.fn(), start: vi.fn(), decide: vi.fn(),
   refresh: vi.fn(), retry: vi.fn(), dismiss: vi.fn(),
   active: null as CharacterGeneration | null,
 }));
@@ -19,7 +19,7 @@ vi.mock("@/lib/client/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/client/api")>();
   return {
     ...actual,
-    charactersApi: { ...actual.charactersApi, get: mocks.get, update: mocks.update },
+    charactersApi: { ...actual.charactersApi, get: mocks.get, update: mocks.update, publish: mocks.publish },
     characterMediaJobsApi: { ...actual.characterMediaJobsApi, list: vi.fn().mockResolvedValue({ ok: true, data: { jobs: [] } }) },
   };
 });
@@ -59,7 +59,7 @@ function proposal(): CharacterProposal {
 
 async function openEditor() {
   const view = render(<ToastProvider><CharacterEditPage characterId="iris" /></ToastProvider>);
-  await waitFor(() => expect((screen.getByRole("button", { name: "Fill all blanks" }) as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() => expect((screen.getByRole("button", { name: /^Forge$/ }) as HTMLButtonElement).disabled).toBe(false));
   return view;
 }
 
@@ -76,6 +76,7 @@ beforeEach(() => {
   mocks.active = null;
   mocks.get.mockImplementation(async () => ({ ok: true, data: saved }));
   mocks.start.mockResolvedValue(true);
+  mocks.publish.mockResolvedValue({ ok: true, data: null });
   mocks.update.mockImplementation(async (_id: string, patch: Partial<CharacterDetail>) => {
     saved = characterDetailSchema.parse({ ...saved, ...patch, authoringRevision: saved.authoringRevision + 1 });
     return { ok: true, data: { character: saved, diagnostics: [], materializedSuggestions: [] } };
@@ -88,12 +89,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("character editor controls (D-411)", () => {
+describe("character editor controls", () => {
   it("opens the icon-only menu by keyboard, restores focus, and keeps the adjacent bell usable", async () => {
     await openEditor();
     const trigger = screen.getByRole("button", { name: "Character actions" });
     expect(trigger.textContent).toBe("⋯");
-    expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
     trigger.focus();
     fireEvent.keyDown(trigger, { key: "ArrowDown" });
     const menu = screen.getByRole("menu", { name: "Character actions" });
@@ -101,7 +101,8 @@ describe("character editor controls (D-411)", () => {
     expect(document.activeElement).toBe(brief);
     expect(within(menu).getByRole("menuitem", { name: "Duplicate" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Delete character" })).toBeTruthy();
-    expect(within(menu).getByRole("separator")).toBeTruthy();
+    expect(within(menu).queryByRole("menuitem", { name: /publish|public/i })).toBeNull();
+    expect(mocks.publish).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
     expect(mocks.start).not.toHaveBeenCalled();
     fireEvent.keyDown(brief, { key: "Escape" });
@@ -109,7 +110,6 @@ describe("character editor controls (D-411)", () => {
     expect(document.activeElement).toBe(trigger);
 
     const bell = screen.getByRole("button", { name: "Character notifications" });
-    expect(trigger.parentElement?.parentElement?.parentElement).toBe(bell.parentElement?.parentElement);
     fireEvent.click(bell);
     expect(await screen.findByText("No recent media jobs.")).toBeTruthy();
     fireEvent.keyDown(document.activeElement ?? bell, { key: "Escape" });
@@ -125,7 +125,7 @@ describe("character editor controls (D-411)", () => {
     const brief = screen.getByLabelText("Original brief (read only)") as HTMLTextAreaElement;
     expect(brief.value).toBe(saved.profile.creationBrief);
     expect(brief.readOnly).toBe(true);
-    expect(screen.getByRole("button", { name: "Regenerate character suggestions" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Regenerate character suggestions" })).toBeNull();
     expect(mocks.start).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
@@ -133,83 +133,115 @@ describe("character editor controls (D-411)", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it("preserves the creation-brief entry point for a character without a saved brief", async () => {
+  it("opens the creation-brief modal from the Forge link for a new character", async () => {
     saved = { ...saved, profile: { ...saved.profile, creationBrief: "" } };
     window.history.replaceState(null, "", "/characters/iris?forge=1");
     await openEditor();
-    const brief = screen.getByLabelText("Describe your character") as HTMLTextAreaElement;
-    await waitFor(() => expect(brief.closest("details")?.open).toBe(true));
-    expect(brief.readOnly).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Character actions" }));
-    expect(screen.queryByRole("menuitem", { name: "View original brief" })).toBeNull();
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    fireEvent.change(brief, { target: { value: "A new harbor-master" } });
-    fireEvent.click(screen.getByRole("button", { name: "Forge character" }));
-    await waitFor(() => expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ operation: "create", scope: null })));
+    const dialog = await screen.findByRole("dialog", { name: "Forge" });
+    expect((within(dialog).getByLabelText("Creation brief") as HTMLTextAreaElement).value).toBe("");
+    expect((within(dialog).getByRole("button", { name: "Submit" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Submit" }));
+    expect(mocks.start).not.toHaveBeenCalled();
+    expect(mocks.publish).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByLabelText("Creation brief")).toBeNull();
   });
 
-  it("opens the existing publish confirmation only on selection, then publishes only on confirmation", async () => {
+  it("submits an explicit new brief for the full Forge and never publishes", async () => {
     await openEditor();
-    const trigger = screen.getByRole("button", { name: "Character actions" });
-    fireEvent.click(trigger);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByLabelText("Creation brief")).toBeNull();
+    const forge = screen.getByRole("button", { name: /^Forge$/ });
+    fireEvent.click(forge);
+    let dialog = screen.getByRole("dialog", { name: "Forge" });
+    fireEvent.change(within(dialog).getByLabelText("Creation brief"), { target: { value: "Discard this brief" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Forge" })).toBeNull();
+    expect(document.activeElement).toBe(forge);
+    expect(mocks.start).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Publish" }));
-    expect(screen.getByText("Publish this character?")).toBeTruthy();
+
+    fireEvent.click(forge);
+    dialog = screen.getByRole("dialog", { name: "Forge" });
+    const brief = within(dialog).getByLabelText("Creation brief") as HTMLTextAreaElement;
+    expect(brief.value).toBe("A harbor-master with dry humor.");
+    fireEvent.change(brief, { target: { value: "  A new harbor-master  " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Submit" }));
+    await waitFor(() => expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({
+      operation: "create",
+      scope: null,
+      creationStart: expect.objectContaining({ prompt: "A new harbor-master", useSubmittedBrief: true }),
+    })));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Forge" })).toBeNull());
+    expect(mocks.publish).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Keep private" }));
-    expect(document.activeElement).toBe(trigger);
-    expect(mocks.update).not.toHaveBeenCalled();
-    fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Publish" }));
-    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith("iris", { visibility: "public" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    fireEvent.click(trigger);
-    expect(screen.getByRole("menuitem", { name: "● Public" })).toBeTruthy();
   });
 
-  it("keeps unpublishing available in the same menu for a public character", async () => {
-    saved = { ...saved, visibility: "public" };
+  it.each(["private", "public"] as const)("publishes the saved revision without changing %s visibility", async (visibility) => {
+    saved = { ...saved, visibility };
     await openEditor();
-    fireEvent.click(screen.getByRole("button", { name: "Character actions" }));
+    const button = screen.getByRole("button", { name: /^Publish$/ });
+    expect(screen.getByRole("button", { name: /^Save$/ }).nextElementSibling).toBe(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(mocks.publish).toHaveBeenCalledWith("iris", 1));
+    expect(mocks.publish).toHaveBeenCalledTimes(1);
     expect(mocks.update).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("menuitem", { name: "● Public" }));
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith("iris", { visibility: "private" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await screen.findByText("Character published")).toBeTruthy();
   });
 
-  it.each(characterEditorTabs)("keeps whole-character filling on %s and offers section tools only for supported scopes", async (tab) => {
+  it("does not publish on a manual save, then publishes only the successfully saved revision", async () => {
+    await openEditor();
+    const name = screen.getByLabelText("Name");
+    fireEvent.change(name, { target: { value: "Iris Vale" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+    await screen.findByText("All changes saved");
+    expect(mocks.publish).not.toHaveBeenCalled();
+
+    fireEvent.change(name, { target: { value: "Iris Vale II" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Publish$/ }));
+    await waitFor(() => expect(mocks.publish).toHaveBeenCalledWith("iris", 3));
+    expect(mocks.publish).toHaveBeenCalledTimes(1);
+    expect(mocks.update).toHaveBeenLastCalledWith("iris", expect.objectContaining({ name: "Iris Vale II", expectedAuthoringRevision: 2 }));
+  });
+
+  it("does not publish when the latest save is refused", async () => {
+    await openEditor();
+    mocks.update.mockResolvedValueOnce({ ok: false, error: { status: 500, code: "save_failed", message: "Try again" } });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Iris Vale" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Publish$/ }));
+    await screen.findByText("Save failed");
+    expect(mocks.publish).not.toHaveBeenCalled();
+  });
+
+  it.each(characterEditorTabs)("keeps full Forge on %s and offers section tools only for supported scopes", async (tab) => {
     await openEditor();
     fireEvent.change(screen.getByLabelText("Character section"), { target: { value: tab } });
     const forge = within(screen.getByRole("group", { name: "Forge tools" }));
-    expect(forge.getByText("Forge")).toBeTruthy();
-    expect(forge.getByText("Whole character")).toBeTruthy();
+    expect(forge.getByRole("button", { name: /^Forge$/ })).toBeTruthy();
+    expect(forge.queryByRole("button", { name: "Fill all blanks" })).toBeNull();
     const isSection = characterSheetScopes.some((scope) => scope === tab);
-    expect(forge.queryAllByRole("button").map((button) => button.textContent)).toEqual(
-      isSection ? ["Fill in blanks", "Rewrite section", "Fill all blanks"] : ["Fill all blanks"],
-    );
     if (isSection) {
       fireEvent.click(forge.getByRole("button", { name: "Fill in blanks" }));
       await waitFor(() => expect(mocks.start).toHaveBeenLastCalledWith(expect.objectContaining({ operation: "fill", scope: tab })));
       await waitFor(() => expect((forge.getByRole("button", { name: "Rewrite section" }) as HTMLButtonElement).disabled).toBe(false));
       fireEvent.click(forge.getByRole("button", { name: "Rewrite section" }));
       await waitFor(() => expect(mocks.start).toHaveBeenLastCalledWith(expect.objectContaining({ operation: "redraft", scope: tab })));
+    } else {
+      expect(forge.queryByRole("button", { name: "Fill in blanks" })).toBeNull();
+      expect(forge.queryByRole("button", { name: "Rewrite section" })).toBeNull();
     }
-    await waitFor(() => expect((forge.getByRole("button", { name: "Fill all blanks" }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(forge.getByRole("button", { name: "Fill all blanks" }));
-    await waitFor(() => expect(mocks.start).toHaveBeenLastCalledWith(expect.objectContaining({ operation: "fill", scope: null })));
+    expect(mocks.publish).not.toHaveBeenCalled();
   });
 
-  it("retains progress and disables Forge actions while whole-character filling is active", async () => {
+  it("retains progress and disables Forge actions while a full Forge is active", async () => {
     await openEditor();
     mocks.active = {
-      id: "fill-all",
+      id: "full-forge",
       ownerId: "owner",
       target: { kind: "character", id: "iris" },
-      operation: "fill",
+      operation: "create",
       scope: null,
-      label: "missing character details",
+      label: "forged character",
       base: { name: saved.name, tags: saved.tags, profile: saved.profile, suggestedItems: [] },
       creationStart: null,
       source: { authoringRevision: saved.authoringRevision, imageId: null },
@@ -217,7 +249,7 @@ describe("character editor controls (D-411)", () => {
       result: null,
       error: null,
       retryOf: null,
-      rootRunId: "fill-all",
+      rootRunId: "full-forge",
       persisted: true,
       proposal: { revision: 1, status: "unresolved", choices: {}, appliedDraft: null, undo: null },
       createdAt: "2026-11-23T12:00:00.000Z",
@@ -227,8 +259,8 @@ describe("character editor controls (D-411)", () => {
     fireEvent.change(screen.getByLabelText("Character section"), { target: { value: "personality" } });
     const controls = within(screen.getByRole("group", { name: "Forge tools" })).getAllByRole("button");
     expect(controls.every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
-    expect(screen.getByRole("button", { name: "Fill all blanks" }).getAttribute("aria-busy")).toBe("true");
-    expect(screen.getByText(/missing character details/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Forge$/ }).getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByText(/Generating forged character/)).toBeTruthy();
   });
 
   it("reviews before accepting, keeps autosave active, and acknowledges acceptance without a persistent panel or undo button", async () => {

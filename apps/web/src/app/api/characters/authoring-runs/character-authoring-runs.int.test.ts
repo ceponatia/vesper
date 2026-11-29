@@ -328,6 +328,44 @@ describe.skipIf(!ready)("server-authoritative character authoring runs", () => {
     expect(listed.runs.find((run) => run.id === regenerated.run.id)?.result?.proposed.profile.creationBrief).toBe("Original harbor concept");
   });
 
+  it("uses the explicit modal brief for a full Forge without changing the original brief", async () => {
+    const originalBrief = "A harbor master";
+    const newBrief = "A quiet cartographer with a wry laugh";
+    const [row] = await db().insert(characters).values({
+      ownerId: authState.user.id,
+      name: "An authored character",
+      profile: { ...emptyCharacterProfile(), creationBrief: originalBrief, bio: "Written by the author" },
+    }).returning();
+    if (!row) throw new Error("failed to create authored character fixture");
+    const makeRequest = (prompt: string, requestId: string, explicit: boolean) => {
+      const start = createRunBody(row, prompt, requestId);
+      return startRun(apiRequest("/api/characters/authoring-runs", {
+        method: "POST",
+        body: { ...start, creationStart: { ...start.creationStart, ...(explicit ? { useSubmittedBrief: true } : {}) } },
+      }), routeCtx({}));
+    };
+
+    await expectApiError(await makeRequest("   ", crypto.randomUUID(), true), 400, "invalid_body");
+    const requestId = crypto.randomUUID();
+    const started = await expectJson<{ run: CreateRun }>(await makeRequest(newBrief, requestId, true), 202);
+    expect(started.run.creationStart).toMatchObject({ prompt: newBrief, initialPreview: false });
+    await expectApiError(await makeRequest(newBrief, requestId, false), 409, "idempotency_conflict");
+    await waitForJob(started.run.id);
+
+    const listed = await expectJson<{ runs: CreateRun[] }>(await list("character", row.id));
+    const completed = listed.runs.find((run) => run.id === started.run.id);
+    expect(completed).toMatchObject({ status: "completed", proposal: { status: "unresolved" } });
+    expect(completed?.result?.proposed.profile.creationBrief).toBe(newBrief);
+    const [before] = await db().select().from(characters).where(eq(characters.id, row.id));
+    expect(before?.profile).toMatchObject({ creationBrief: originalBrief, bio: "Written by the author" });
+
+    const accepted = await expectJson<{ run: CreateRun }>(await decide(started.run.id, {
+      action: "accept", expectedProposalRevision: 1, expectedAuthoringRevision: row.authoringRevision, choices: {},
+    }));
+    expect(accepted.run.proposal.status).toBe("accepted");
+    expect(await storedBrief(row.id)).toBe(originalBrief);
+  });
+
   it("never marks a blank that carries a chosen name or clone provenance for direct apply", async () => {
     // Revision 1 and blank content are not enough: an API create with a real
     // name, or a clone of a blank, still carries something the owner chose.

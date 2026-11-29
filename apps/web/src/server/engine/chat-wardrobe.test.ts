@@ -529,6 +529,27 @@ describe("a wardrobe that failed to load keeps the covered default", () => {
     expect(freeText.exposure.pelvis).toBe("bare");
   });
 
+  it("does not describe surviving equipped layers when a legacy worn item is missing", async () => {
+    const shirt = {
+      id: "def_shirt", name: "silk shirt", description: null,
+      definition: { coverage: ["chest"], opacity: "opaque", layer: 0 }, updatedAt: new Date(0),
+    };
+    itemRows([shirt]);
+    const partial = await resolveChatWardrobe(
+      { wornItemIds: [shirt.id, "missing_outer_layer"], outfit: "", outfitExposed: false },
+      "owner",
+      profile,
+    );
+    expect(partial.visibleEquipped).toBeUndefined();
+    itemRows([shirt]);
+    const complete = await resolveChatWardrobe(
+      { wornItemIds: [shirt.id], outfit: "", outfitExposed: false },
+      "owner",
+      profile,
+    );
+    expect(complete.visibleEquipped).toContain("silk shirt");
+  });
+
   it("the player's overlay cannot either", async () => {
     // Seeded with a worn list that resolves to nothing: a persona whose items
     // failed to load stays dressed. `seeded` alone would read as stripped only

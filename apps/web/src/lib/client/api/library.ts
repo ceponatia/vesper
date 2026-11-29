@@ -364,6 +364,8 @@ export const charactersApi = {
    */
   update: (id: string, body: unknown) =>
     apiPatch(characterSaveSchema, `/api/characters/${id}`, body),
+  publish: (id: string, expectedAuthoringRevision: number) =>
+    apiPost(z.unknown(), `/api/characters/${id}/publish`, { expectedAuthoringRevision }),
   remove: (id: string) => apiDelete(`/api/characters/${id}`),
   /** Clone a public (or own) character into your library as an owned, private copy. */
   clone: (id: string) =>

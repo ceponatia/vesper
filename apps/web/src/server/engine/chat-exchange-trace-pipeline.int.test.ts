@@ -28,7 +28,8 @@ vi.mock("@/server/ai", async (importOriginal) => {
 
 import { embedTexts } from "@/server/ai";
 import { parseChatMessageMeta } from "@/contracts/turns/chat-message-meta";
-import { characterChatMessages, db } from "@/server/db";
+import { characterAppearanceBlurbs, characterChatMessages, db } from "@/server/db";
+import { appearanceBlurbCandidates, appearanceBlurbFingerprint, selectAppearanceBlurbFacts } from "@/server/authoring";
 import { submitChatMessage } from "@/server/engine";
 import { loadChatExchangeTraces } from "@/server/memory";
 import {
@@ -57,11 +58,11 @@ afterAll(async () => {
 });
 
 /** One `send` exchange, drained to completion (which is what settles it). */
-async function drive(chat: ChatSeat, content: string): Promise<void> {
+async function drive(chat: ChatSeat, content: string, profile = fixture.profile): Promise<void> {
   const result = await submitChatMessage({
     chatId: chat.chatId,
     memoryGroupId: chat.memoryGroupId,
-    character: { id: fixture.characterId, name: fixture.characterName, profile: fixture.profile },
+    character: { id: fixture.characterId, name: fixture.characterName, profile },
     kind: "send",
     content,
   });
@@ -182,6 +183,46 @@ describe.runIf(ready)("the #637 exchange trace, end to end through submitChatMes
     expect(coverage("visual_state")?.status).toBe("suppressed");
     expect(coverage("relationship")?.status).toBe("suppressed");
     expect(coverage("relationship")?.reason).toBe("policy:solo");
+  });
+
+  it("records which solo appearance path each turn actually used", async () => {
+    const chat = await newChat(fixture);
+    const profile: ChatFixture["profile"] = {
+      ...fixture.profile,
+      attributes: [{ id: "eyes.color", value: "blue", source: "creation" }],
+    };
+    const facts = selectAppearanceBlurbFacts(profile);
+    const fingerprint = appearanceBlurbFingerprint(facts);
+    const blurb = appearanceBlurbCandidates(facts)[0]!;
+    await db().insert(characterAppearanceBlurbs).values({
+      characterId: fixture.characterId, fingerprint, authoringRevision: 1, status: "queued",
+    });
+    async function coverageForLastReply() {
+      return vi.waitFor(async () => {
+        const meta = await latestAssistantMeta(chat.chatId);
+        if (!meta.traceId) throw new Error("reply has no trace id");
+        const [trace] = await loadChatExchangeTraces({ chatId: chat.chatId, traceId: meta.traceId });
+        expect(trace?.finish?.kind).toBe("ok");
+        const entry = trace?.coverage.find((item) => item.family === "appearance_glance");
+        expect(trace?.header.narrator?.promptUnits?.some((unit) => unit.id === "appearance_glance")).toBe(true);
+        return entry;
+      });
+    }
+
+    await drive(chat, "Hello again.", profile);
+    expect(await coverageForLastReply()).toMatchObject({
+      status: "present", reason: "fallback_queued", count: 1, sourceIds: ["eyes.color"],
+    });
+    await db().update(characterAppearanceBlurbs).set({ status: "ready", blurb }).where(and(
+      eq(characterAppearanceBlurbs.characterId, fixture.characterId),
+      eq(characterAppearanceBlurbs.fingerprint, fingerprint),
+    ));
+    await drive(chat, "What do you think?", profile);
+    const entry = await coverageForLastReply();
+    expect(entry).toMatchObject({
+      status: "present", reason: "prepared", count: 1, sourceIds: ["eyes.color"],
+    });
+    expect(JSON.stringify(entry)).not.toContain(blurb);
   });
 
   it("distinguishes a degraded memory.facts/memory.episodes leg (forced embed failure) from an ordinarily empty family in the SAME exchange", async () => {
