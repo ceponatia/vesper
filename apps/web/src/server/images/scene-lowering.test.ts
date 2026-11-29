@@ -210,6 +210,7 @@ function compileScene(
   referenced: (subjectId: string) => boolean = () => true,
   members: readonly LaneProbeCastSubject[] = laneProbeCastSubjects(),
   profile: ResolvedImageProfile = sceneProfile(),
+  intimateReveal = false,
 ): CompiledScene {
   const built = applySceneCastVisual({ plan, members });
   expect(built.refusal).toBeNull();
@@ -248,6 +249,7 @@ function compileScene(
     scene: lowered.scene,
     location: lowered.location,
     camera: lowered.camera,
+    intimateReveal,
     read: { kind: "committed_cut", token: cast[0]?.cutId ?? "" },
     references,
     operation: () => characterSceneImageOperation({ subjectCount: cast.length, kind: "edit" }),
@@ -503,7 +505,7 @@ describe("production chat cuts are narrowed to the scene cast", () => {
     const base = sceneProfile();
     const profile = { ...base, model: { ...base.model, slug } };
     for (const reveal of [false, true]) {
-      const { program } = compileScene(plan, reveal, undefined, () => true, members, profile);
+      const { program } = compileScene(plan, reveal, undefined, () => true, members, profile, reveal);
       const wornClaims = program.subjects.flatMap((entry) =>
         entry.facts.filter((fact) => fact.concept === "subject.wardrobe").map((fact) => fact.value));
       expect(wornClaims).toEqual(expect.arrayContaining([
@@ -512,7 +514,7 @@ describe("production chat cuts are narrowed to the scene cast", () => {
       expect(wornClaims).toHaveLength(2);
       expect(program.prompt).toMatch(/holding[^.]*white socks/i);
       expect(program.prompt).not.toMatch(/boot cut jeans/i);
-      expect(program.prompt).toContain("sneakers beside the bed");
+      expect(program.prompt).toMatch(/sneakers beside the bed/i);
     }
   });
 

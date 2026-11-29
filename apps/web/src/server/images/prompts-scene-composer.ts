@@ -319,7 +319,7 @@ const composerRules = (embodied: boolean): readonly string[] => {
     // Staging is the embodied lane's alone: every catalog entry places the viewer's own body
     // against the subject's, which the disembodied lane cannot draw at all.
     ...(embodied ? [COMPOSER_STAGING_RULE] : []),
-    '- Wardrobe: only the visible wardrobe line states what someone wears. Do not put clothing claims in pose, activity, or setting. Unavailable is not empty: do not infer clothing from narration. Garments off the body may be described separately as props.',
+    '- Wardrobe: only the visible wardrobe line states what someone wears. Do not put clothing claims in pose, activity, or setting. Unavailable is not empty; never infer clothing from the narration. Garments off the body may be described separately as props.',
     "- setting: the current location's appearance and atmosphere as seen from where the player stands.",
     "- lighting and mood: match the time of day and the atmosphere of the recent narration.",
     '- NEVER describe skin colour or reddening in any field — no "flushed", "blushing", "rosy", "red-faced", "colour rising". An image model paints those as makeup, not feeling. State the same beat as physiology instead: eyes bright or heavy-lidded, lips parted, breath shallow, a sheen of sweat, damp hairline, loosened posture. The narration you are given WILL say "flushed" — translate it, never copy it.',

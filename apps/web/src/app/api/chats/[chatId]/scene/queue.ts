@@ -182,12 +182,14 @@ export async function queueChatScene(args: QueueChatSceneArgs): Promise<string |
     const roster = args.roster.length > 0 ? args.roster : [args.character];
     // The scene gets one committed wardrobe cut, not a mix of participant and
     // shared garment rows from either side of a concurrent save.
-    const { scenario, states } = await db().transaction(async (reader) => ({
-      scenario: await loadChatScenario(args.chatId, collected, reader),
-      states: await Promise.all(roster.map(async (member) => ({
-        member, stored: await loadChatState(args.chatId, member.id, collected, reader),
-      }))),
-    }), { isolationLevel: "repeatable read", accessMode: "read only" });
+    const { scenario, states } = await db().transaction(async (reader) => {
+      const scenario = await loadChatScenario(args.chatId, collected, reader);
+      const states: SceneCastEntry[] = [];
+      for (const member of roster) {
+        states.push({ member, stored: await loadChatState(args.chatId, member.id, collected, reader) });
+      }
+      return { scenario, states };
+    }, { isolationLevel: "repeatable read", accessMode: "read only" });
     // Everyone away is not a reason to render an empty room: the pure selection falls
     // back to the subject, so the cast is never empty.
     const { filedCharacterId, castStates } = selectSceneCast({
