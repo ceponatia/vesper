@@ -71,6 +71,7 @@ export interface SceneCastMember {
   /** The resolved wardrobe's hair-occlusion band (`ResolvedChatWardrobe.hairOcclusion`); absent reads `none`. */
   hairOcclusion?: HairOcclusion;
   garmentNotes?: readonly string[];
+  wardrobeAuthority?: ScenePresentCharacter["wardrobeAuthority"];
   meters?: Record<string, number>;
   conditions?: ActiveCondition[];
   /**
@@ -189,7 +190,8 @@ function presentCharacter(member: SceneCastMember): ScenePresentCharacter {
       .filter(Boolean)
       .join("; "),
     exposure,
-    wardrobeTracked: true,
+    wardrobeTracked: member.wardrobeAuthority?.status !== "unavailable",
+    wardrobeAuthority: member.wardrobeAuthority,
   };
 }
 

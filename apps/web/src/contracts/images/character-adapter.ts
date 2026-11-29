@@ -861,7 +861,9 @@ const ownerResolvedAppearanceValue: CharacterKindRenderer = (input) =>
 
 const wardrobeValue: CharacterKindRenderer = (input) => {
   const parsed = visualStateWardrobeValueSchema.safeParse(input.value);
-  return parsed.success ? garmentPromptValue(parsed.data) : null;
+  if (!parsed.success) return null;
+  const garment = garmentPromptValue(parsed.data);
+  return parsed.data.locus.kind === "held" ? `holding ${garment}` : garment;
 };
 
 const speciesFeatureGroupValue: CharacterKindRenderer = (input) => {

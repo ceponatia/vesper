@@ -209,6 +209,7 @@ function compileScene(
   viewer?: SceneLoweringViewer,
   referenced: (subjectId: string) => boolean = () => true,
   members: readonly LaneProbeCastSubject[] = laneProbeCastSubjects(),
+  profile: ResolvedImageProfile = sceneProfile(),
 ): CompiledScene {
   const built = applySceneCastVisual({ plan, members });
   expect(built.refusal).toBeNull();
@@ -232,7 +233,7 @@ function compileScene(
   const result = buildCharacterPromptProgram({
     lane: "scene",
     task: "scene",
-    profile: sceneProfile(),
+    profile,
     bindingProfileKey: "scene-standard",
     bindingStrategy: "instruction_edit",
     cuts: cast.map((slice) => ({
@@ -473,6 +474,48 @@ describe("a ruled meter effect in a scene (issue #427)", () => {
 });
 
 describe("production chat cuts are narrowed to the scene cast", () => {
+  it.each([
+    ["Replicate / Qwen", "qwen/qwen-image-edit-2511"],
+    ["Wiro / Seedream", "wiro/bytedance/seedream-5-5-uncensored-advanced"],
+  ])("keeps worn, held, stored and loose garments distinct for %s", (_provider, slug) => {
+    const [subject, bystander] = laneProbeCastSubjects();
+    if (!subject || !bystander) throw new Error("expected two cast fixtures");
+    const actor = `c:${subject.member.characterId}`;
+    const bystanderActor = `c:${bystander.member.characterId}`;
+    const wardrobe = [
+      visualStateGarmentFixture({ id: "g_top", name: "Olive tank top", locus: { kind: "worn", actorId: actor } }),
+      visualStateGarmentFixture({ id: "g_socks", name: "White socks", locus: { kind: "held", actorId: actor } }),
+      visualStateGarmentFixture({ id: "g_jeans", name: "Boot Cut Jeans", locus: { kind: "wardrobe", ownerId: actor } }),
+      visualStateGarmentFixture({ id: "g_boots", name: "Black boots", locus: { kind: "worn", actorId: bystanderActor } }),
+    ];
+    const store: ChatGarmentStore = {
+      seeded: true,
+      blueprints: Object.fromEntries(wardrobe.map(({ instance, blueprint }) => [instance.blueprintHash, blueprint])),
+      instances: wardrobe.map(({ instance }) => instance),
+      cues: emptyGarmentCueState(),
+      coverage: {},
+    };
+    const members = [subject, bystander].map((entry) => ({
+      ...entry,
+      shadow: { ...entry.shadow, garments: { store, actorId: `c:${entry.member.characterId}` } },
+    }));
+    const plan = { ...laneProbeCastScenePlan(members.map(({ member }) => member)), setting: "sneakers beside the bed" };
+    const base = sceneProfile();
+    const profile = { ...base, model: { ...base.model, slug } };
+    for (const reveal of [false, true]) {
+      const { program } = compileScene(plan, reveal, undefined, () => true, members, profile);
+      const wornClaims = program.subjects.flatMap((entry) =>
+        entry.facts.filter((fact) => fact.concept === "subject.wardrobe").map((fact) => fact.value));
+      expect(wornClaims).toEqual(expect.arrayContaining([
+        expect.stringMatching(/olive tank top/i), expect.stringMatching(/black boots/i),
+      ]));
+      expect(wornClaims).toHaveLength(2);
+      expect(program.prompt).toMatch(/holding[^.]*white socks/i);
+      expect(program.prompt).not.toMatch(/boot cut jeans/i);
+      expect(program.prompt).toContain("sneakers beside the bed");
+    }
+  });
+
   /**
    * The shared chat factory carries three visual owners in one cut: the cast
    * character, the player (whose committed posture lives in scene state), and

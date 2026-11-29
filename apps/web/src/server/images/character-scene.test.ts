@@ -5,7 +5,7 @@ import { attr, makeProfile } from "@/server/test-support";
 import { VISUAL_STATE_SHADOW_FAILED, type VisualStateShadowInput } from "@/server/visual-state";
 import { buildCharacterSceneContext, type SceneCastMember } from "./character-scene";
 import { resolveScenePlan } from "./prompts-scene-plan";
-import { sceneSpecSchema } from "./prompts-scene-composer";
+import { buildSceneComposerPrompt, sceneSpecSchema } from "./prompts-scene-composer";
 import {
   applySceneSubjectVisual,
   SCENE_VISUAL_DIGEST_UNAVAILABLE,
@@ -37,6 +37,41 @@ describe("buildCharacterSceneContext", () => {
     expect(context.present[0]?.name).toBe("Mira");
     expect(context.locationDescription).toBe("a rain-streaked library");
     expect(context.embodiedViewer).toBe(true);
+  });
+
+  it("tells the planner what is currently worn, confirmed empty, or unavailable", () => {
+    const context = buildCharacterSceneContext({ ...base, cast: [
+      member("Mira", "red", { wardrobeAuthority: { status: "known", description: "olive tank top" } }),
+      member("Sayed", "black", { wardrobeAuthority: { status: "known", description: "" } }),
+      member("Ada", "brown", { wardrobeAuthority: { status: "unavailable" }, outfitExposed: true }),
+    ] });
+    const prompt = buildSceneComposerPrompt(context);
+    expect(prompt).toMatch(/Mira[^\n]+visible wardrobe \(authoritative\): olive tank top/);
+    expect(prompt).toMatch(/Sayed[^\n]+visible wardrobe \(authoritative\): none worn/);
+    expect(prompt).toMatch(/Ada[^\n]+visible wardrobe \(authoritative\): unavailable — do not infer clothing/);
+    expect(prompt).not.toMatch(/Ada[^\n]+exposed:/);
+  });
+
+  it("does not lower stale wearing claims but retains another member's real shoes and a loose prop", () => {
+    const context = buildCharacterSceneContext({ ...base, cast: [
+      member("Mira", "red", { wardrobeAuthority: { status: "known", description: "olive tank top" } }),
+      member("Sayed", "black", { wardrobeAuthority: { status: "known", description: "black boots" } }),
+    ] });
+    const sink = new DiagnosticCollector();
+    const plan = resolveScenePlan(sceneSpecSchema.parse({
+      focalCharacter: "Mira",
+      pose: "sitting upright; wearing faded jeans and white socks",
+      activity: "holding sneakers beside the bed",
+      setting: "sneakers beside the bed",
+      others: [{ name: "Sayed", action: "standing in his black boots" }],
+    }), context, sink);
+    expect(plan.focal?.pose).toBe("sitting upright");
+    expect(plan.focal?.activity).toContain("holding sneakers");
+    expect(plan.others[0]?.action).toContain("black boots");
+    expect(plan.setting).toContain("sneakers beside the bed");
+    expect(sink.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "images.scene_composer.wardrobe_claim_dropped" }),
+    ]));
   });
 
   it("builds one composer entry per cast member, in cast order", () => {

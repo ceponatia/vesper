@@ -282,6 +282,15 @@ describe("visualImageFactSegmentKind", () => {
       visualImageFactSegmentKind({
         layer: "presentation",
         kindId: VISUAL_STATE_WARDROBE_GARMENT_KIND_ID,
+        sourceRef: { kind: "garment", garmentInstanceId: "g_held" },
+        priors: { ...OPTIONAL_PRIORS, mandatoryForContinuity: true },
+        semanticTags: ["held"],
+      }),
+    ).toBe("current_state");
+    expect(
+      visualImageFactSegmentKind({
+        layer: "presentation",
+        kindId: VISUAL_STATE_WARDROBE_GARMENT_KIND_ID,
         sourceRef: { kind: "garment", garmentInstanceId: "g_left_behind" },
         priors: OPTIONAL_PRIORS,
       }),

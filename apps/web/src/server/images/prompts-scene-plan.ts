@@ -1,4 +1,5 @@
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
+import { garmentIdentitiesIn } from "@/contracts/items/garment-nouns";
 import type { RegionExposure } from "@/contracts/items/visibility";
 import {
   DEFAULT_SCENE_CAMERA,
@@ -480,7 +481,7 @@ export function resolveScenePlan(
   // has a body in frame — otherwise "her hand on the viewer's arm" would ask for an arm the
   // shot doesn't contain.
   const embodied = Boolean(context.embodiedViewer) && resolvedViewerBody.length > 0;
-  const focal = focalEntry ? characterSpec(focalEntry, spec.pose, spec.activity, embodied) : null;
+  const focal = focalEntry ? characterSpec(focalEntry, spec.pose, spec.activity, embodied, sink) : null;
   const seen = new Set(focalEntry ? [normalizeName(focalEntry.name)] : []);
   const others: SceneCharacterSpec[] = [];
   for (const other of spec.others) {
@@ -502,7 +503,7 @@ export function resolveScenePlan(
     // into the same prompt segment, so nothing about the sentence changes; what
     // would change is the provenance, if a single action were filed as a posture
     // the composer never claimed.
-    others.push(characterSpec(entry, "", other.action, embodied));
+    others.push(characterSpec(entry, "", other.action, embodied, sink));
   }
 
   // MEMBERSHIP IS THE ROSTER'S, NOT THE COMPOSER'S. The caller has already
@@ -517,7 +518,7 @@ export function resolveScenePlan(
   for (const entry of roster) {
     if (seen.has(normalizeName(entry.name))) continue;
     seen.add(normalizeName(entry.name));
-    others.push(characterSpec(entry, "", "", embodied));
+    others.push(characterSpec(entry, "", "", embodied, sink));
     sink?.push(
       diag("info", "images.scene_composer.present_character_added", "composer omitted a present character — added from the roster", {
         context: { added: entry.name, roster: roster.map((c) => c.name) },
@@ -927,19 +928,48 @@ function scrubActionField(text: string, owner: string, embodied: boolean): strin
   return embodied ? bound : viewerGazeToCamera(bound);
 }
 
+/**
+ * Action fields describe this actor's pose or motion, not their outfit. Check
+ * wardrobe-shaped clauses against that actor's own current evidence; a loose
+ * or held object can still appear as such and setting facts are not filtered.
+ * The final worn list is still compiled from the committed cut, not this prose.
+ */
+const WORN_CLAIM = /\b(?:wear(?:s|ing)?|dressed\s+in|clad\s+in|outfitted\s+in|(?:in|with)\s+(?:her|his|their|an?|the)\s+|(?:her|his|their)\s+)\b/i;
+const OFF_BODY_ACTION = /\b(?:holds?|holding|carr(?:y|ies|ying)|pick(?:s|ing)?\s+up|put(?:s|ting)?\s+down|tak(?:es?|ing)\s+off|remov(?:es?|ing)|on\s+the\s+(?:floor|bed|chair)|(?:beside|near)\s+the\s+(?:bed|door|chair))\b/i;
+const EXPLICIT_WEAR = /\b(?:wear(?:s|ing)?|dressed\s+in|clad\s+in|outfitted\s+in)\b/i;
+
+function withoutUnbackedWardrobe(text: string, entry: ScenePresentCharacter, sink?: DiagnosticSink): string {
+  // Older fixture/lab lanes without this contract keep their own action rules.
+  const wardrobe = entry.wardrobeAuthority;
+  if (!wardrobe || !text.trim()) return text;
+  const worn = garmentIdentitiesIn(wardrobe.status === "known" ? wardrobe.description : "");
+  const clauses = text.split(/;\s*|(?<=\.)\s+/);
+  const safe = clauses.filter((clause) => {
+    const wear = WORN_CLAIM.exec(clause);
+    if (!wear || (OFF_BODY_ACTION.test(clause) && !EXPLICIT_WEAR.test(clause))) return true;
+    const garments = garmentIdentitiesIn(clause.slice(wear.index));
+    return [...garments].every((garment) => worn.has(garment));
+  });
+  if (safe.length === clauses.length) return text;
+  sink?.push(diag("info", "images.scene_composer.wardrobe_claim_dropped",
+    "unbacked worn clothing was omitted from a scene action", { context: { count: clauses.length - safe.length } }));
+  return safe.join("; ");
+}
+
 function characterSpec(
   entry: ScenePresentCharacter,
   pose: string,
   activity: string,
   embodied = false,
+  sink?: DiagnosticSink,
 ): SceneCharacterSpec {
   // The roster fallback fires only when the composer wrote NEITHER field, which
   // is what "the composer said nothing about this person" means — a pose with an
   // empty activity is an answer, and backfilling state over it would state a
   // stale activity beside a fresh pose.
   const composed = pose.trim().length > 0 || activity.trim().length > 0;
-  const scrubbedPose = scrubActionField(composed ? pose : (entry.posture ?? ""), entry.name, embodied);
-  const scrubbedActivity = scrubActionField(composed ? activity : (entry.activity ?? ""), entry.name, embodied);
+  const scrubbedPose = scrubActionField(withoutUnbackedWardrobe(composed ? pose : (entry.posture ?? ""), entry, sink), entry.name, embodied);
+  const scrubbedActivity = scrubActionField(withoutUnbackedWardrobe(composed ? activity : (entry.activity ?? ""), entry, sink), entry.name, embodied);
   return {
     name: entry.name,
     ...(entry.species ? { species: entry.species } : {}),

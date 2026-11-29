@@ -126,6 +126,8 @@ export interface ScenePresentCharacter {
    * supplies a described outfit directly. Sessions never set this (they have item state).
    */
   outfitDescription?: string;
+  /** Resolved chat wardrobe, including confirmed empty vs unable to establish it. */
+  wardrobeAuthority?: { status: "known"; description: string } | { status: "unavailable" };
   /**
    * Per-region coverage (exposedRegions). The composer prompt states it so the
    * shot planner knows what is bare; the staging gate reads it so an act that
@@ -317,7 +319,7 @@ const composerRules = (embodied: boolean): readonly string[] => {
     // Staging is the embodied lane's alone: every catalog entry places the viewer's own body
     // against the subject's, which the disembodied lane cannot draw at all.
     ...(embodied ? [COMPOSER_STAGING_RULE] : []),
-    '- Wardrobe: each character\'s "visible wardrobe" line is the authoritative outfit state; never infer clothing from the narration — prose lies.',
+    '- Wardrobe: only the visible wardrobe line states what someone wears. Do not put clothing claims in pose, activity, or setting. Unavailable is not empty: do not infer clothing from narration. Garments off the body may be described separately as props.',
     "- setting: the current location's appearance and atmosphere as seen from where the player stands.",
     "- lighting and mood: match the time of day and the atmosphere of the recent narration.",
     '- NEVER describe skin colour or reddening in any field — no "flushed", "blushing", "rosy", "red-faced", "colour rising". An image model paints those as makeup, not feeling. State the same beat as physiology instead: eyes bright or heavy-lidded, lips parted, breath shallow, a sheen of sweat, damp hairline, loosened posture. The narration you are given WILL say "flushed" — translate it, never copy it.',
@@ -385,7 +387,11 @@ export function buildSceneComposerPrompt(context: SceneComposerContext): string 
         c.species ? `species: ${c.species}` : "",
         c.activity ? `activity: ${c.activity}` : "",
         c.posture ? `posture: ${c.posture}` : "",
-        `visible wardrobe (authoritative): ${wardrobeLines(c.wornVisible)}`,
+        `visible wardrobe (authoritative): ${c.wardrobeAuthority?.status === "unavailable"
+          ? "unavailable — do not infer clothing"
+          : c.wardrobeAuthority?.status === "known"
+            ? c.wardrobeAuthority.description || "none worn"
+            : c.outfitDescription?.trim() || wardrobeLines(c.wornVisible)}`,
         exposed ? `exposed: ${exposed}` : "",
       ].filter(Boolean);
       lines.push(`- ${c.name} — ${bits.join("; ")}`);

@@ -149,7 +149,7 @@ const WARDROBE_KIND_IDS: readonly string[] = [
 export type VisualImageClassifiableFeature = Pick<
   VisualStateFeature,
   "layer" | "kindId" | "sourceRef" | "priors"
->;
+> & Partial<Pick<VisualStateFeature, "semanticTags">>;
 
 function isAgeAttributeSource(sourceRef: VisualStateSourceRef): boolean {
   return (
@@ -172,7 +172,7 @@ function isAgeAttributeSource(sourceRef: VisualStateSourceRef): boolean {
  * - anatomy and species feature groups are `morphology` — the lane the
  *   negative-prompt conflict checker reads;
  * - the apparent-age attribute is `age`, the owner-ruling-protected kind;
- * - a worn or carried piece is `wardrobe`; a garment left at a scene locus is
+ * - a worn piece is `wardrobe`; a held piece is `current_state`, never worn. A garment at a scene locus is
  *   `setting` — a jacket over a chair is scenery, not an outfit, and `setting`
  *   is droppable exactly as an optional garment fact is;
  * - non-item presentation and every current-layer fact are `current_state`.
@@ -188,6 +188,7 @@ function isAgeAttributeSource(sourceRef: VisualStateSourceRef): boolean {
  */
 export function visualImageFactSegmentKind(feature: VisualImageClassifiableFeature): ImagePromptSegmentKind {
   if (WARDROBE_KIND_IDS.includes(feature.kindId)) {
+    if (feature.semanticTags?.includes("held")) return "current_state";
     return isMandatoryVisualStateFact(feature.priors) ? "wardrobe" : "setting";
   }
   switch (feature.layer) {

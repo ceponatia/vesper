@@ -211,6 +211,8 @@ export interface ResolvedChatWardrobe {
   garments: string;
   /** Checked equipped items only; absent for free-text or unreliable wardrobe reads. */
   visibleEquipped?: string;
+  /** Scene planner's view from this same resolve. Empty is a confirmed empty wardrobe. */
+  sceneWardrobe?: { status: "known"; description: string } | { status: "unavailable" };
   /**
    * Per-region coverage — COMPUTED from the worn items PLUS whatever garments the
    * free-text overlay names (`overlayWornInputs`, contracts). On the structured
@@ -406,12 +408,15 @@ export async function resolveChatWardrobe(
     // the garment phrase stay real items, so no occlusion / cue / affordance read
     // can mistake described prose for something the wardrobe owns. Coverage only
     // ever accumulates, so text can hide anatomy and never bare it.
-    const exposure = coverageUnreliable
+    const exposure = coverageUnreliable || missingEquipped
       ? FULLY_COVERED
       : exposedRegions([...worn, ...overlayWornInputs(overlay)]);
     const garments = [garmentPhrase, overlay].filter(Boolean).join("; ");
     return {
       garments,
+      sceneWardrobe: coverageUnreliable || missingEquipped
+        ? { status: "unavailable" }
+        : { status: "known", description: garments },
       exposure,
       exposed: intimateRegionsBare(exposure),
       // Independent of coverage, so an unreliable coverage column still answers it.
@@ -424,7 +429,7 @@ export async function resolveChatWardrobe(
       // coverage read through an unreliable row would claim bare skin at the
       // locations it actually covers, so the rows are withheld and the
       // affordance adapter fails closed.
-      ...(coverageUnreliable ? { unreliable: true } : { worn }),
+      ...(coverageUnreliable ? { unreliable: true } : missingEquipped ? {} : { worn }),
       ...(!coverageUnreliable && !missingEquipped ? { visibleEquipped: garmentPhrase } : {}),
     };
   }
@@ -461,6 +466,9 @@ export async function resolveChatWardrobe(
   const exposed = intimateRegionsBare(exposure);
   return {
     garments: healed,
+    sceneWardrobe: load.failed !== true && (stripped || (freeText && (healed.length > 0 || state.outfitExposed)))
+      ? { status: "known", description: healed }
+      : { status: "unavailable" },
     exposure,
     exposed,
     hairOcclusion: HAIR_OCCLUSION_NONE,
