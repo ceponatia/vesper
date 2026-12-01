@@ -1058,6 +1058,7 @@ async function loadNpcSceneMaterialCut(
       visibility: playerWardrobe.partVisibility,
       environment: scenario.environment,
       clockMinutes: scenario.clockMinutes,
+      freeTextOutfit: scenario.playerState.overlay,
       wornItemIds: playerWornIds(scenario.playerState, handle.playerPersona),
       ...(sink === undefined ? {} : { sink }),
     }).material,
