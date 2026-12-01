@@ -2,10 +2,14 @@ import { imageGeneratorUploadRequestSchema } from "@/contracts/images/image-gene
 import type { ScenePoseChoices } from "@/contracts/images/scene-pose";
 import { jsonError, jsonOk, readBody, uploadRejection, withOwnedChat } from "@/server/api";
 import { isSimRoutedAuthority, loadChatScenario, readChatEngineAuthority } from "@/server/engine";
-import { getReferenceViewSet, resolveImageProfileForTask } from "@/server/images";
-import { scenePoseFrontViewRejection, scenePoseProfileRejection } from "@/server/images/scene-pose-eligibility";
-import { listScenePoseUploads } from "@/server/images/scene-pose-upload";
-import { uploadScenePoseReference } from "@/server/images/upload";
+import {
+  getReferenceViewSet,
+  listScenePoseUploads,
+  resolveImageProfileForTask,
+  scenePoseFrontViewRejection,
+  scenePoseProfileRejection,
+  uploadScenePoseReference,
+} from "@/server/images";
 import { loadOwnedChat, type OwnedChat } from "../../../owned";
 import { readScenePoseSubject } from "../queue";
 

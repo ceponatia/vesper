@@ -453,6 +453,13 @@ export {
 } from "./standalone-subject-visual";
 export * from "./variants";
 export * from "./upload";
+export {
+  resolveScenePose,
+  scenePoseFrontViewRejection,
+  scenePoseProfileRejection,
+  type ResolvedScenePose,
+} from "./scene-pose-eligibility";
+export { listScenePoseUploads } from "./scene-pose-upload";
 export * from "./entity";
 export { readItemReferenceImageId, removeItemReference, uploadItemReference } from "./item-reference";
 export * from "./scene";

@@ -170,7 +170,7 @@ describe.runIf(ready)("saved chat wardrobe → fresh scene image job", () => {
       expect(await db().select({ id: jobs.id }).from(jobs).where(eq(jobs.chatId, chatId))).toEqual([]);
     } finally {
       if (uploadId) await deleteImageGeneratorUpload(foreign.userId, uploadId);
-      await dropChatFixture(foreign);
+      await dropChatFixture(foreign, { endPool: false });
     }
   });
 

@@ -5,7 +5,7 @@ import { GET as getPoses, POST as postPose } from "@/app/api/chats/[chatId]/scen
 import { GET as getImageFile } from "@/app/api/images/[id]/file/route";
 import type { ImageGeneratorUpload } from "@/contracts/images/image-generator-upload";
 import type { ScenePoseChoices } from "@/contracts/images/scene-pose";
-import { checkStorageQuota } from "@/server/api/quota";
+import { checkStorageQuota } from "@/server/api";
 import { db, images, jobs } from "@/server/db";
 import {
   apiRequest,

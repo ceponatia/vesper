@@ -33,9 +33,8 @@ import {
   seedChatState,
 } from "@/server/engine";
 import { resolveChatPersona } from "@/server/players";
-import { chatLookKey, lookCharactersWithRetryableReference, normalizeName, renderCharacterSceneImage } from "@/server/images";
+import { chatLookKey, lookCharactersWithRetryableReference, normalizeName, renderCharacterSceneImage, type ResolvedScenePose } from "@/server/images";
 import type { VisualStateShadowInput } from "@/server/visual-state";
-import type { ResolvedScenePose } from "@/server/images/scene-pose-eligibility";
 import { log, logDiagnostics } from "@/server/log";
 
 export const SCENE_CHAT_CONTEXT = 6;

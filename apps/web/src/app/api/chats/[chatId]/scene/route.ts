@@ -5,11 +5,10 @@ import { isDefaultImageProfileSelection } from "@/contracts/images/image-model-c
 import { imageRenderRejection, jsonError, jsonOk, readBody, withOwnedChat } from "@/server/api";
 import { db, images } from "@/server/db";
 import { isSimRoutedAuthority, loadChatScenario, readChatEngineAuthority } from "@/server/engine";
-import { imageOutputRecoverable, loadSceneReferences, resolveImageProfileForTask } from "@/server/images";
+import { imageOutputRecoverable, loadSceneReferences, resolveImageProfileForTask, resolveScenePose, type ResolvedScenePose } from "@/server/images";
 import { loadOwnedChat, type OwnedChat } from "../../owned";
 import { hasLiveChatSceneJob, queueChatScene, readScenePoseSubject } from "./queue";
 import { scenePoseSelectionSchema } from "@/contracts/images/scene-pose";
-import { resolveScenePose, type ResolvedScenePose } from "@/server/images/scene-pose-eligibility";
 
 type Params = { chatId: string };
 
