@@ -755,7 +755,7 @@ describe("the portrait program's field policy", () => {
       const program = laneProbeAvatarProgram({ profile, wardrobe });
       if (program.kind !== "compiled") throw new Error(`the avatar program did not compile: ${program.kind}`);
       expect(program.prompt).toMatch(/late twenties/); // the sheet does reach the prompt…
-      expect(program.prompt).toMatch(/female/i);
+      expect(program.prompt).toMatch(/\ba woman\b/i);
       expect(program.prompt).toMatch(/brown/i);
       expect(program.prompt).toMatch(/platinum/i);
       // The one permitted intimate-region fact is a coverage-safe silhouette.

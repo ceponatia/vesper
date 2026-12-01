@@ -1185,7 +1185,7 @@ describe("the lanes beside the scene", () => {
         attr("breasts.areola", "large"),
       ],
     });
-    const tank = { name: "tank top", description: "a blue tank top", coverage: ["chest"], layer: 1, opacity: "opaque" } as const;
+    const tank = { name: "a blue tank top", coverage: ["chest"], layer: 1, opacity: "opaque" } as const;
     const trousers = { name: "trousers", description: "cargo trousers", coverage: ["groin", "hips"], layer: 1, opacity: "opaque" } as const;
     const build = (options: { covered: boolean; omit?: string; neutral?: boolean }) => {
       const profile = {

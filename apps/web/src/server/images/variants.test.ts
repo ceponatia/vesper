@@ -14,6 +14,7 @@ import {
   LANE_PROBE_SUBJECT_ID,
   laneProbeProfile,
   laneProbeVariantCut,
+  laneProbeWardrobe,
   resolvedImageProfileFixture,
 } from "@/server/test-support";
 
