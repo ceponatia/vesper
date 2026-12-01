@@ -666,7 +666,7 @@ export function EntityLibrary({ entity }: { entity: LibraryEntity }) {
 
   return (
     <PageContainer wide>
-      <nav aria-label="Library sections" className="mb-5 flex gap-1 overflow-x-auto border-b border-ink-600">
+      <nav aria-label="Library sections" className="mb-5 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-ink-600">
         {LIBRARY_TABS.map((tab) => {
           const active = tab.entity === entity;
           return (
