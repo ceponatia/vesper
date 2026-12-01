@@ -48,6 +48,7 @@ import {
 } from "./dialect-qwen-prose";
 import {
   compileDialectClaims,
+  bodyReferenceInstruction,
   registerImagePromptDialect,
   SCENE_POSE_GUIDE_INSTRUCTION,
   sceneReferenceWardrobeInstruction,
@@ -631,10 +632,8 @@ function referenceAssignment(
     case "reference":
       // The neutral role makes no semantic claim, so neither does its sentence.
       return `Image ${position} is a reference image.`;
-    // Unreachable: this dialect declares `bindsBodyReferences: false`, so the
-    // character seam never plans a body image onto it. Null rather than a
-    // guessed sentence — an unworded mandatory claim refuses before spend.
     case "body":
+      return bodyReferenceInstruction(position, subjectLabel);
     case "mask":
     case "pose":
     case "depth":
@@ -2493,9 +2492,7 @@ export const qwenImageEdit2511Dialect: ImagePromptDialectDefinition = {
   // (owner ruling 2026-08-24: a family behavior, never a single endpoint's).
   referenceSyntax: "numbered_images",
   bindsScenePoseGuide: true,
-  // No reviewed wording for a full-body image beside the identity binding; the
-  // character seam drops one before it reaches this dialect.
-  bindsBodyReferences: false,
+  bindsBodyReferences: true,
   supportsWeights: false,
   supportsLiteralQuotes: true,
   // Probed and there is nothing: no default negative (no field), no preprompt,

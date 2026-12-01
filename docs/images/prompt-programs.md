@@ -414,9 +414,9 @@ A **`body`** slot is a full-body image of a subject the payload also carries an 
 of, sent for that subject's body shape, proportions and height alone
 ([pipelines/body-reference-images.md](pipelines/body-reference-images.md)). It carries its
 subject like an identity slot, is never one, and so never joins the identity slots a lock binds.
-A dialect declares whether it words the role (`bindsBodyReferences`); only
-`qwen_21_instruction_edit` does, assigning the face to the subject's identity images and the
-clothing and backdrop to the prompt in the slot's own sentence. A dialect that declares false
+A dialect declares whether it words the role (`bindsBodyReferences`). Numbered edit and multi-image prose
+dialects describe the body input by its final position, leaving the face to the subject's
+identity references and wardrobe and setting to the prompt. A dialect that does not bind the role
 never receives a body slot: the character seam drops the image before planning.
 
 ## Packs and bindings

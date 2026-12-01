@@ -480,10 +480,16 @@ afterEach(() => {
 });
 
 describe("configured reference-view defaults", () => {
-  it("compiles both wardrobe states through the seeded Wiro reference profile, keeping the input roles distinct", async () => {
+  it.each([10, 1])("plans and words uploaded body images with Wiro capacity %i", async (maxReferences) => {
+    const seed = resolvedImageProfileFixture({
+      slug: REFERENCE_MODEL_SLUG,
+      task: "variant",
+      key: "variant-standard",
+      referencePolicy: { allowedRoles: ["identity"], requiredRoles: ["identity"], roleOrder: ["identity"] },
+    });
     const profile = {
-      model: { ...SEEDREAM45_VARIANT.model, slug: REFERENCE_MODEL_SLUG, maxReferences: 10 },
-      profile: { ...SEEDREAM45_VARIANT.profile, id: INITIAL_REFERENCE_PROFILE },
+      model: { ...seed.model, referenceField: "inputImage", maxReferences },
+      profile: { ...seed.profile, id: INITIAL_REFERENCE_PROFILE },
     };
     const actual = await vi.importActual<typeof import("./character-prompt-program")>("./character-prompt-program");
     const programs: CharacterPromptProgram[] = [];
@@ -497,36 +503,56 @@ describe("configured reference-view defaults", () => {
     const bodyImage: LoadedBodyReference = {
       slot: 1, imageId: "synthetic-body-upload", tag: "unclothed", buffer: Buffer.from("synthetic-body"),
     };
-    vi.mocked(loadBodyReferencesForBuild).mockResolvedValue({ sendable: [bodyImage], loaded: [bodyImage] });
+    const clothedImage: LoadedBodyReference = {
+      slot: 2, imageId: "synthetic-clothed-body-upload", tag: "clothed", buffer: Buffer.from("synthetic-clothed-body"),
+    };
+    const uploads = [bodyImage, clothedImage];
+    vi.mocked(loadBodyReferencesForBuild).mockResolvedValue({ sendable: uploads, loaded: uploads });
     vi.mocked(loadDefaultWardrobeWithRevisions).mockResolvedValue({
       wardrobe: [{ name: "linen travel coat", coverage: ["chest", "groin"], layer: 1 }],
       revisions: [],
     });
     const dressed: ReferenceView = { angle: "front_full", wardrobe: "clothed" };
+    const supportsBody = maxReferences > 1;
+    expect(await referenceViewBodyRoutes()).toEqual({ clothed: supportsBody, bare: supportsBody });
     const report = await build([dressed, FRONT_BARE]);
 
     expect(report).toMatchObject({ built: 2, failed: 0 });
     expect(mockResolveProfile).toHaveBeenCalledWith("variant", INITIAL_REFERENCE_PROFILE, expect.anything());
-    expect(mockIntent.mock.calls.map(([intent]) => intent.profile)).toEqual([profile, profile]);
+    expect(mockIntent.mock.calls.map(([intent]) => intent.profile.profile.referencePolicy)).toEqual(
+      Array.from({ length: 2 }, () => expect.objectContaining({ allowedRoles: ["identity", "body"], roleOrder: ["identity", "body"] })),
+    );
     expect(mockResolveLora).not.toHaveBeenCalled();
     const [clothed, bare] = programs;
     if (!clothed || !bare) throw new Error("expected two compiled source-seeded Wiro views");
     expect(clothed.prompt).toContain("linen travel coat");
     expect(clothed.prompt).not.toMatch(/puffy|nipples/i);
     expect(bare.prompt).not.toContain("linen travel coat");
-    expect(bare.prompt).toContain("additional reference views show this same person");
     expect(bare.prompt).not.toContain("Render each person exactly once, matched to their own reference image");
-    expect(clothed.sentReferences.map((ref) => [ref.role, ref.sourceImageId, ref.required]))
-      .toEqual([["identity", "img-accepted", true]]);
-    expect(bare.sentReferences.map((ref) => [ref.role, ref.sourceImageId, ref.required]))
-      .toEqual([["identity", "img-accepted", true], ["identity", upstreamFor(dressed).imageId, false]]);
+    const portrait = ["identity", "img-accepted", true];
+    const body = ["body", bodyImage.imageId, false];
+    const upstream = ["identity", upstreamFor(dressed).imageId, false];
+    const references = (program: CharacterPromptProgram) =>
+      program.sentReferences.map((ref) => [ref.role, ref.sourceImageId, ref.required]);
+    expect(references(clothed)).toEqual(supportsBody ? [portrait, ["body", clothedImage.imageId, false], body] : [portrait]);
+    expect(references(bare)).toEqual(supportsBody ? [portrait, upstream, body] : [portrait]);
+    expect(mockIntent.mock.calls.map(([intent]) => intent.references))
+      .toEqual([clothed.sentReferences, bare.sentReferences]);
     for (const program of [clothed, bare]) {
       expect(program.binding.promptDialectId).toBe("seedream_5_lite_prose");
-      expect(program.droppedReferences).toEqual(expect.arrayContaining([
-        { reference: expect.objectContaining({ role: "body", sourceImageId: bodyImage.imageId }), reason: "dialect_unbound" },
-      ]));
+      if (supportsBody) {
+        const ordinal = program === clothed ? 2 : 3;
+        expect(program.prompt).toContain(`Image ${ordinal} is a body reference`);
+        expect(program.prompt).toContain("Image 3 is a body reference");
+        expect(program.prompt).toContain("Follow the identity references for the face and the prompt for wardrobe");
+      } else {
+        expect(program.prompt).not.toContain("is a body reference");
+        expect(program.droppedReferences).toEqual(expect.arrayContaining([
+          { reference: expect.objectContaining({ role: "body", sourceImageId: bodyImage.imageId }), reason: "model_capacity" },
+        ]));
+      }
     }
-    console.info("[D-405 source-seeded reference compile] seedream_5_lite_prose: clothed sends accepted identity; bare sends accepted identity plus approved clothed front; optional synthetic body upload dropped by both as dialect_unbound.");
+    if (supportsBody) expect(bare.prompt).toContain("additional reference views show this same person");
   });
 
   it("does not render or substitute when the selected profile is missing", async () => {
@@ -1152,15 +1178,10 @@ describe("the body images' route, as a sheet read reports it", () => {
     expect(await referenceViewBodyRoutes()).toEqual({ clothed: true, bare: true });
   });
 
-  it("sends to no view when the variant default's dialect cannot word a body image", async () => {
-    mockResolveProfile.mockResolvedValue(QWEN2511_VARIANT);
-    expect(await referenceViewBodyRoutes()).toEqual({ clothed: false, bare: false });
-  });
-
-  it("sends to no view when the profile's policy does not allow the role", async () => {
+  it("honors an explicit zero body cap", async () => {
     mockResolveProfile.mockResolvedValue({
       ...QWEN21_VARIANT,
-      profile: { ...QWEN21_VARIANT.profile, referencePolicy: { ...QWEN21_VARIANT.profile.referencePolicy, allowedRoles: ["identity", "style"] } },
+      profile: { ...QWEN21_VARIANT.profile, referencePolicy: { ...QWEN21_VARIANT.profile.referencePolicy, maxPerRole: { body: 0 } } },
     });
     expect(await referenceViewBodyRoutes()).toEqual({ clothed: false, bare: false });
   });

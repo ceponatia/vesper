@@ -874,9 +874,8 @@ function dialectBindsBodyReferences(binding: ImagePromptProfileBinding): boolean
  * use, answered by the same rules a compile applies rather than a second copy:
  * the binding this seam would resolve must name a dialect that words the role
  * (it drops one otherwise), and the profile's reference policy must admit the
- * role — an empty allowlist admits every role, as reference planning reads it,
- * and a per-role cap of zero admits none. Capacity is not asked: a body image
- * is an optional reference a full model cuts, which is not "never sent".
+ * role with at least one slot beyond the required identity. Individual views
+ * with additional references can still run out of space.
  */
 export function characterPromptSendsBodyReferences(input: {
   readonly profile: ResolvedImageProfile;
@@ -889,10 +888,12 @@ export function characterPromptSendsBodyReferences(input: {
     ...(input.bindingProfileKey === undefined ? {} : { profileKey: input.bindingProfileKey }),
   });
   if (binding === null || !dialectBindsBodyReferences(binding)) return false;
-  const policy = input.profile.profile.referencePolicy;
-  const allowed = new Set<string>([...policy.allowedRoles, ...policy.requiredRoles]);
-  if (allowed.size > 0 && !allowed.has("body")) return false;
-  return policy.maxPerRole?.body !== 0;
+  const body = { role: "body", required: false } as const;
+  const plan = planIntentReferences(input.profile.model, input.profile.profile.referencePolicy, [
+    { role: "identity", required: true },
+    body,
+  ]);
+  return plan.primary.includes(body) && plan.primary.some(({ role }) => role === "identity");
 }
 
 /** The same edit binding and reference planner used for the actual scene request. */
