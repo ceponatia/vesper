@@ -208,6 +208,7 @@ export async function editParticipantWardrobe(args: {
 
   if ((args.patch.garmentOperations?.length ?? 0) > 0) {
     const result = applyGarmentOperations(nextScenario.garments, args.patch.garmentOperations ?? [], {
+      itemBackedOnly: true,
       atMinutes: nextScenario.clockMinutes,
       sink: args.sink,
     });
@@ -254,6 +255,7 @@ export async function editPlayerWardrobe(args: {
 
   if ((args.patch.garmentOperations?.length ?? 0) > 0) {
     const result = applyGarmentOperations(store, args.patch.garmentOperations ?? [], {
+      itemBackedOnly: true,
       atMinutes: scenario.clockMinutes,
       sink: args.sink,
     });

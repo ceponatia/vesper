@@ -228,6 +228,7 @@ export async function editChatState(args: {
   // one store, persisted once, whatever the edit touched.
   if (patch.garmentOperations !== undefined && patch.garmentOperations.length > 0) {
     const result = applyGarmentOperations(nextScenario.garments, patch.garmentOperations, {
+      itemBackedOnly: true,
       atMinutes: nextScenario.clockMinutes,
       sink: args.sink,
     });

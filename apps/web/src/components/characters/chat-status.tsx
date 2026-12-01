@@ -92,7 +92,6 @@ export function outfitSummary(outfit: string): string {
 export function StatusStrip({ state, onOpenScenario }: { state: ChatStateSnapshot; onOpenScenario: () => void }) {
   const pips = meterPips(state.meterReads);
   const [outfitOpen, setOutfitOpen] = useState(false);
-  // The rendered garment phrase (structured worn items + overlay); falls back to the
   const outfit = state.outfitLabel.trim();
   const time = chatGameTime(state.clockMinutes, state.calendarStart);
   // Sim-routed chats show the WORLD clock (R3 + R5 calendar) — the branch's

@@ -8,7 +8,6 @@ import {
 } from "@/contracts";
 import { parseOr } from "@/lib/parse";
 import { jsonError, jsonOk, readBody, withOwnedChat } from "@/server/api";
-import { hasOwnedWardrobeItems } from "@/server/engine/chat-wardrobe-items";
 import {
   editParticipantWardrobe,
   isSimRoutedAuthority,
@@ -18,9 +17,9 @@ import {
   readChatEngineAuthority,
   readSimChatGarments,
   readSimChatOutfit,
-  resolveSeededOutfit,
   seedChatScenario,
   seedChatState,
+  hasOwnedWardrobeItems,
 } from "@/server/engine";
 import { chatBusyResponse, loadOwnedChat, type OwnedChat } from "../../../../owned";
 
@@ -53,7 +52,7 @@ async function readView(
   if (!member) return null;
   const profile = profileFor(member);
   const stored = await loadChatState(chatId, characterId);
-  const state = await resolveSeededOutfit(stored ?? seedChatState(profile), ownerId, profile);
+  const state = stored ?? seedChatState(profile);
   const scenario = (await loadChatScenario(chatId)) ?? seedChatScenario(profile);
   const legacy = await participantWardrobeView({ characterId, state, scenario, ownerId, profile, diagnostics });
 

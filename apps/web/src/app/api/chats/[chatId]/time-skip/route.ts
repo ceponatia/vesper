@@ -26,7 +26,6 @@ import {
   persistChatTimeSkip,
   readSimChatClock,
   reconcileActorWardrobes,
-  resolveSeededOutfit,
   saveChatScenario,
   seedChatScenario,
   seedChatState,
@@ -90,13 +89,7 @@ export const POST = withUser<Params>(async (user, req: NextRequest, ctx) => {
     );
   }
   const primaryStored = await loadChatState(chatId, owned.participant.characterId, sink);
-  // This path persists a possibly-fresh seed — resolve the outfit marker first.
-  const primaryBase = await resolveSeededOutfit(
-    primaryStored ?? seedChatState(primaryProfile),
-    user.id,
-    primaryProfile,
-    sink,
-  );
+  const primaryBase = primaryStored ?? seedChatState(primaryProfile);
 
   const scenario = (await loadChatScenario(chatId, sink)) ?? seedChatScenario(primaryProfile);
   const nextScenario = applyTimeSkipToScenario(
@@ -133,12 +126,7 @@ export const POST = withUser<Params>(async (user, req: NextRequest, ctx) => {
     }
     const base = isPrimary
       ? primaryBase
-      : await resolveSeededOutfit(
-          (await loadChatState(chatId, member.characterId, sink)) ?? seedChatState(profile),
-          user.id,
-          profile,
-          sink,
-        );
+      : (await loadChatState(chatId, member.characterId, sink)) ?? seedChatState(profile);
     const skipped = skipChatMember(base, body.value.amount, nextScenario.clockMinutes, profile, nextScenario.calendarStart);
     if (!skipped.ok) {
       return jsonError(
@@ -147,7 +135,7 @@ export const POST = withUser<Params>(async (user, req: NextRequest, ctx) => {
         409,
       );
     }
-    const next = await resolveSeededOutfit(skipped.state, user.id, profile, sink);
+    const next = skipped.state;
     memberWrites.push({ characterId: member.characterId, state: next });
     if (next.wornItemIds.join(",") !== base.wornItemIds.join(",")) {
       wardrobeChanges.push({

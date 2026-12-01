@@ -8,13 +8,13 @@ import {
 } from "@/contracts";
 import { parseOr } from "@/lib/parse";
 import { jsonError, jsonOk, readBody, withOwnedChat } from "@/server/api";
-import { hasOwnedWardrobeItems } from "@/server/engine/chat-wardrobe-items";
 import { resolveChatPersona } from "@/server/players";
 import {
   editPlayerWardrobe,
   loadChatScenario,
   playerWardrobeView,
   seedChatScenario,
+  hasOwnedWardrobeItems,
 } from "@/server/engine";
 import { chatBusyResponse, loadOwnedChat, type OwnedChat } from "../../../owned";
 

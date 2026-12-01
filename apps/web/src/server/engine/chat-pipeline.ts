@@ -97,7 +97,6 @@ import {
   spokeInReply,
 } from "./chat-intent";
 import { reconcileMessageMemory } from "./chat-memory";
-import { resolveSeededOutfit } from "./chat-state/outfit-fold";
 import {
   chatMeterReads,
   decayExchangeFeeling,
@@ -563,9 +562,6 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
       "characters.profile",
     );
     const now = new Date();
-    // Owner id hoisted above the state seed: resolveSeededOutfit swaps the seeded
-    // outfit marker (raw item ids — also persisted verbatim by pre-fix rows) for
-    // the readable garment phrase before the narrator or archivist see it.
     const owner = await chatOwnerId(chatId);
 
     // --- The exchange's narrator instructions --------------------------------
@@ -678,7 +674,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
     let driftedState = await exchangeTrace.time("state.drift", "prepare", async () =>
       decayExchangeFeeling(
         driftChatState(
-          await resolveSeededOutfit(storedState ?? seedChatState(profile), owner, profile, sink),
+          storedState ?? seedChatState(profile),
           profile,
           { clockMinutes: tickedClock, calendarStart: baseScenario.calendarStart },
         ),
@@ -811,8 +807,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
                       : await loadChatState(chatId, member.characterId, sink);
                   const preExchangeState = storedMember;
                   const seededMember = storedMember ?? seedChatState(memberProfile);
-                  const resolved = await resolveSeededOutfit(seededMember, owner, memberProfile, sink);
-                  const caughtUp = driftChatState(resolved, memberProfile, {
+                  const caughtUp = driftChatState(seededMember, memberProfile, {
                     clockMinutes: tickedClock,
                     calendarStart: baseScenario.calendarStart,
                   });

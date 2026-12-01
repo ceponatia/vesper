@@ -365,22 +365,23 @@ describe("syncChatGarments over a degraded definition load", () => {
     ]);
   });
 
-  it("still mints the unresolved instance for a genuinely deleted definition", async () => {
+  it("does not mint a wearable instance for a deleted definition", async () => {
     vi.mocked(db).mockImplementationOnce(
       () =>
         ({
           select: () => ({ from: () => ({ where: () => Promise.resolve([]) }) }),
         }) as unknown as ReturnType<typeof db>,
     );
+    const sink = new DiagnosticCollector();
     const store = await syncChatGarments({
       store: emptyChatGarmentStore(),
       ownerId: "owner",
       actors: [{ actorId: ACTOR, wornItemIds: ["def_gone"] }],
       atMinutes: 0,
-      sink: new DiagnosticCollector(),
+      sink,
     });
-    expect(store.instances).toHaveLength(1);
-    expect(store.instances[0]).toMatchObject({ definitionId: "def_gone" });
+    expect(store.instances).toEqual([]);
+    expect(sink.items.map((item) => item.code)).toContain("chat_garments.definition_missing");
   });
 });
 

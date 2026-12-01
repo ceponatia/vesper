@@ -7,8 +7,8 @@ import {
   socialReactionCardSchema,
 } from "@/contracts";
 import { jsonError, jsonOk, readBody, withUser } from "@/server/api";
+import { hasOwnedWardrobeItems } from "@/server/engine";
 import { chatScenarioPresets, db } from "@/server/db";
-import { hasOwnedWardrobeItems } from "@/server/engine/chat-wardrobe-items";
 
 /**
  * Scenario presets: reusable premise/outfit/cards/starting-relationship

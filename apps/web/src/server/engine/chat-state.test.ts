@@ -40,11 +40,9 @@ import {
   type ChatState,
 } from "./chat-state";
 import { matchOutfitPresetInText, outfitChangeEvidenceValidated } from "./chat-state/outfit-evidence";
-import { resolveSeededOutfit } from "./chat-state/outfit-fold";
 import { runChatPulse } from "./chat-state/pulse-agent";
 import { rollbackScenario } from "./chat-state/snapshots";
 import { CHAT_ASLEEP_CONDITION_LABEL, CHAT_COLLAPSE_SLEEP_MINUTES } from "./chat-state/time";
-import { seededOutfitMarker } from "./chat-wardrobe";
 
 // These run with AI_FAKE=1 (src/test/setup.ts): demo mode short-circuits the
 // pulse LLM, so runChatPulse exercises the drift-only degrade path.
@@ -75,28 +73,6 @@ describe("seedChatState", () => {
     expect(dressed.outfitPresetId).toBe("everyday");
     expect(dressed.outfit).toBe("");
     expect(dressed.outfitExposed).toBe(false);
-  });
-
-  it("seededOutfitMarker resolves a NAMED preset; unknown ids degrade to the default", () => {
-    const wardrobe = makeProfile({
-      outfits: [
-        { id: "everyday", name: "Everyday", items: ["itemid1abc"] },
-        { id: "work", name: "Work", items: ["itemid9xyz"] },
-      ],
-    });
-    expect(seededOutfitMarker(wardrobe, "work")).toBe("itemid9xyz");
-    expect(seededOutfitMarker(wardrobe, "nope")).toBe("itemid1abc");
-    expect(seededOutfitMarker(wardrobe)).toBe("itemid1abc");
-  });
-
-  it("resolveSeededOutfit is a no-op for author-edited outfit text and for empty outfits", async () => {
-    const dressed = makeProfile({ outfits: [{ id: "everyday", name: "Everyday", items: ["itemid1abc"] }] });
-    const edited = { ...seedChatState(dressed), outfit: "a linen sundress, nothing else" };
-    // Author text ≠ the marker → untouched, and no item lookup happens (db is unmocked here;
-    // a lookup would throw, so resolution being reached at all would fail this test).
-    expect(await resolveSeededOutfit(edited, "u-1", dressed)).toBe(edited);
-    const bare = seedChatState(makeProfile());
-    expect(await resolveSeededOutfit(bare, "u-1", makeProfile())).toBe(bare);
   });
 
   it("matchOutfitPresetInText: exact name or name + outfit word; prose garments never hijack (slice 8.3)", () => {

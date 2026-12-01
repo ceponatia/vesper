@@ -149,22 +149,15 @@ export interface ChatState {
    * location entity.
    */
   whereabouts: string;
-  /**
-   * Structured worn item-definition ids, seeded from the active preset. When
-   * non-empty this is the wardrobe truth — the narrator renders these garments and
-   * exposure is COMPUTED from their coverage; empty ⇒ the free-text path applies.
-   */
+  /** Equipped library item-definition IDs, projected from instances when available. */
   wornItemIds: string[];
+  /** An explicitly set wardrobe, including an empty set. */
   wardrobeKnown?: boolean;
-  /** The active outfit preset id — which named look is "on"; "" ⇒ default/none. */
+  /** The active authored preset, when selected. */
   outfitPresetId: string;
-  /**
-   * Free-text outfit OVERLAY / fallback: narrated-but-unowned garments ("a borrowed
-   * hoodie") ride alongside the worn list; legacy chats carry their whole
-   * look here until re-dressed. The scene-image outfit source when no items are worn.
-   */
+  /** Retained historical text; no longer used by the wardrobe. */
   outfit: string;
-  /** Manual intimate-reveal flag — authoritative only on the free-text path (empty worn list); computed from coverage otherwise. */
+  /** Retained historical preference; coverage is derived from equipment. */
   outfitExposed: boolean;
   /**
    * Meter bands last surfaced to the narrator as a "just shifted" beat:

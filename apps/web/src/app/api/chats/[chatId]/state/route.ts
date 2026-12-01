@@ -23,7 +23,6 @@ import { isDefaultImageProfileSelection } from "@/contracts/images/image-model-c
 import { calendarStartSchema } from "@/lib/clock";
 import { parseOr } from "@/lib/parse";
 import { jsonError, jsonOk, readBody, withOwnedChat } from "@/server/api";
-import { hasOwnedWardrobeItems } from "@/server/engine/chat-wardrobe-items";
 import { resolveImageProfileForTask } from "@/server/images";
 import {
   chatFeelingStateSchema,
@@ -41,9 +40,9 @@ import {
   readSimChatOutfit,
   readSimChatRelationship,
   resolveChatWardrobe,
-  resolveSeededOutfit,
   seedChatScenario,
   seedChatState,
+  hasOwnedWardrobeItems,
 } from "@/server/engine";
 import { chatBusyResponse, loadOwnedChat, type OwnedChat } from "../../owned";
 
@@ -80,7 +79,12 @@ const editBodySchema = z.object({
   feeling: chatFeelingStateSchema.optional(),
   selfieHistory: selfieHistorySchema.optional(),
   drives: chatDrivesSchema.optional(),
-  playerState: z.looseObject({ overlay: z.never().optional() }).pipe(chatPlayerStateSchema).optional(),
+  playerState: z.looseObject({ overlay: z.never().optional() }).transform((value, ctx) => {
+    const result = chatPlayerStateSchema.safeParse(value);
+    if (result.success) return result.data;
+    ctx.addIssue({ code: "custom", message: "invalid player wardrobe" });
+    return z.NEVER;
+  }).optional(),
   supportingCast: supportingCastSchema.optional(),
   plans: chatPlansSchema.optional(),
   calendarStart: calendarStartSchema.optional(),
@@ -129,7 +133,7 @@ export const GET = withOwnedChat<Params, OwnedChat>(
     const sink = new DiagnosticCollector();
     const profile = parseOr(characterProfileSchema, target.profile ?? {}, emptyCharacterProfile(), sink, "characters.profile");
     const stored = await loadChatState(chatId, target.characterId, sink);
-    const base = await resolveSeededOutfit(stored ?? seedChatState(profile), user.id, profile, sink);
+    const base = stored ?? seedChatState(profile);
     const scenario = (await loadChatScenario(chatId, sink)) ?? seedChatScenario(profile);
     // A read catches the stored meters up to the clock WITHOUT persisting, so an
     // away character reads as caught up and a re-read at one clock is identical.
@@ -214,8 +218,7 @@ export const PATCH = withOwnedChat<Params, OwnedChat>(
         );
       }
 
-      const stored = (await loadChatState(chatId, target.characterId)) ?? seedChatState(profile);
-      const current = await resolveSeededOutfit(stored, user.id, profile);
+      const current = (await loadChatState(chatId, target.characterId)) ?? seedChatState(profile);
       const [simMeters, simRelationship] = await Promise.all([
         readSimChatMeters(chatId),
         readSimChatRelationship(chatId),

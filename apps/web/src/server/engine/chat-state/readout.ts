@@ -84,7 +84,7 @@ export function chatStateSnapshot(
     outfit: "",
     outfitLabel: "",
     outfitExposed: false,
-    playerState: scenario.playerState,
+    playerState: { ...scenario.playerState, overlay: "" },
     activeSocialCards: scenario.activeSocialCards,
     surfacedCues: state.surfacedCues,
     openLoops: state.openLoops,

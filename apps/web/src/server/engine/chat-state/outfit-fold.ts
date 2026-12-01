@@ -18,16 +18,6 @@ import {
   outfitChangeEvidenceValidated,
 } from "./outfit-evidence";
 
-/** Compatibility entry point; the persisted legacy prose is left untouched. */
-export async function resolveSeededOutfit(
-  state: ChatState,
-  _ownerId: string,
-  _profile: CharacterProfile,
-  _sink?: DiagnosticSink,
-): Promise<ChatState> {
-  return state;
-}
-
 /** The archivist's outfit proposal shape — structural, so the fold never imports the schema type. */
 export interface OutfitProposal {
   description: string;

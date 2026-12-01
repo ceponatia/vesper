@@ -18,6 +18,7 @@ import {
   facts,
   imageReferences,
   images,
+  items,
 } from "@/server/db";
 
 // Conversation-route integration suite: the /api/chats create handler plus the
@@ -845,6 +846,10 @@ describe.runIf(ready)("POST /api/chats/:chatId — kind=regenerate (another take
       { id: nia.id, name: "Nia", regard: 22 },
       { id: oren.id, name: "Oren", regard: 33 },
     ];
+    const [shirt] = await db().insert(items).values({
+      ownerId: authState.user.id, kind: "clothing", name: "Rollback shirt", definition: { coverage: ["chest"] },
+    }).returning({ id: items.id });
+    if (!shirt) throw new Error("missing wardrobe fixture");
     const baselines = new Map<string, NonNullable<Awaited<ReturnType<typeof loadChatState>>>>();
 
     // Give every participant a distinctive, valid state before the exchange. The
@@ -857,7 +862,7 @@ describe.runIf(ready)("POST /api/chats/:chatId — kind=regenerate (another take
             regard: member.regard,
             familiarity: index + 3,
             mindNote: `baseline-${member.name}`,
-            outfit: `baseline-outfit-${member.name}`,
+            wornItemIds: [shirt.id],
           },
           member.id,
         ),
@@ -903,7 +908,7 @@ describe.runIf(ready)("POST /api/chats/:chatId — kind=regenerate (another take
           {
             regard: 90 + index,
             mindNote: marker,
-            outfit: marker,
+            wornItemIds: [],
           },
           member.id,
         ),
@@ -956,6 +961,7 @@ describe.runIf(ready)("POST /api/chats/:chatId — kind=regenerate (another take
       if (!settled) throw new Error(`missing settled state for ${member.name}`);
       expect(JSON.stringify(settled)).not.toContain(`DISCARDED-${member.name}`);
       expect(settled.regard).not.toBe(90 + index);
+      expect(settled.wornItemIds).toEqual([shirt.id]);
     }
   });
 

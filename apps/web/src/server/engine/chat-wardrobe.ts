@@ -32,7 +32,6 @@ import {
   type AvatarWardrobeItem,
   type AvatarWardrobeLoad,
 } from "../images";
-export { seededOutfitMarker } from "./chat-outfit-marker";
 
 /**
  * The chat wardrobe resolution seam. The ONE place worn state is turned into what the

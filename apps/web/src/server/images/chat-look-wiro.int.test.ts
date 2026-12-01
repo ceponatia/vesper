@@ -7,7 +7,7 @@ import {
   apiRequest, bindAuthUser, endTestPool, expectJson, probeIntegrationDb, purgeOwnerRows,
   routeCtx, seedTestUser, testPngBuffer, withTempDataRoot, type TempDataRoot,
 } from "@/server/test-support";
-import { characterChats, characterChatState, characters, chatParticipants, db, imageModelProfiles, imageProviderTasks, images } from "../db";
+import { characterChats, characterChatState, characters, chatParticipants, db, imageModelProfiles, imageProviderTasks, images, items } from "../db";
 import { runChatLookImage } from "../engine/chat-reference-images";
 import { createImageAsset, imageMeta, readImageBytes, saveImageBuffer } from "./asset-storage";
 import { latestChatLook } from "./chat-look";
@@ -77,8 +77,14 @@ describe.runIf(ready)("Wiro looks through the background job", () => {
     await acceptPortrait(robin.id);
     const activatingScene = await createImageAsset({ ownerId, chatId: chat.id, kind: "scene" });
     expect((await saveImageBuffer(activatingScene.id, png))?.status).toBe("ready");
-    const setOutfit = (outfit: string) => db().update(characterChatState).set({ outfit })
-      .where(and(eq(characterChatState.chatId, chat.id), eq(characterChatState.characterId, alice.id)));
+    const setOutfit = async (name: string) => {
+      const [coat] = await db().insert(items).values({
+        ownerId, kind: "clothing", name, definition: { coverage: ["chest"], category: "outerwear" },
+      }).returning({ id: items.id });
+      if (!coat) throw new Error("Missing coat fixture");
+      await db().update(characterChatState).set({ wornItemIds: [coat.id], wardrobeKnown: true })
+        .where(and(eq(characterChatState.chatId, chat.id), eq(characterChatState.characterId, alice.id)));
+    };
     const render = (characterId: string, retryOnly = false) => runChatLookImage({ chatId: chat.id, characterId, retryOnly });
     const looks = () => db().select().from(images).where(and(eq(images.chatId, chat.id), eq(images.kind, "chat_look")));
     const published = async (characterId: string) => (await looks()).find((row) =>

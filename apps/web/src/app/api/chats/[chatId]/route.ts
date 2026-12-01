@@ -7,6 +7,7 @@ import {
   chatReplyFailureSchema,
   characterProfileSchema,
   emptyCharacterProfile,
+  garmentActorForCharacter,
 } from "@/contracts";
 import { resolveChatModelId } from "@/lib/narrative-models";
 import { parseOr } from "@/lib/parse";
@@ -29,6 +30,7 @@ import {
   chatExchangeLockKey,
   deleteChat,
   isSimRoutedAuthority,
+  loadChatScenario,
   readChatEngineAuthority,
   readSimChatOutfit,
   readSimChatPresence,
@@ -179,15 +181,13 @@ export const GET = withUser<Params>(async (user, req: NextRequest, ctx) => {
       characterId: characterChatState.characterId,
       presence: characterChatState.presence,
       wornItemIds: characterChatState.wornItemIds,
-      outfit: characterChatState.outfit,
-      outfitExposed: characterChatState.outfitExposed,
+      wardrobeKnown: characterChatState.wardrobeKnown,
     })
     .from(characterChatState)
     .where(eq(characterChatState.chatId, chatId));
   const stateBy = new Map(stateRows.map((r) => [r.characterId, r]));
-  // The roster outfit line renders the RESOLVED garments (chat-wardrobe-parity): worn item
-  // ids → the rendered phrase via the shared seam, else the free-text overlay. One resolve
-  // per member (≤4), on the once-per-open envelope.
+  // Reuse the same active wardrobe and presentation as the sheet and prompts.
+  const scenario = await loadChatScenario(chatId);
   const outfitLabels = new Map<string, string>(
     await Promise.all(
       owned.roster.map(async (m): Promise<[string, string]> => {
@@ -195,7 +195,11 @@ export const GET = withUser<Params>(async (user, req: NextRequest, ctx) => {
         if (!row) return [m.characterId, ""];
         const profile = parseOr(characterProfileSchema, m.character.profile ?? {}, emptyCharacterProfile(), undefined, "characters.profile");
         const wardrobe = await resolveChatWardrobe(
-          { wornItemIds: Array.isArray(row.wornItemIds) ? (row.wornItemIds as string[]) : [], outfit: row.outfit, outfitExposed: row.outfitExposed },
+          {
+            wornItemIds: z.array(z.string()).catch([]).parse(row.wornItemIds),
+            wardrobeKnown: row.wardrobeKnown,
+            ...(scenario ? { garments: scenario.garments, garmentActorId: garmentActorForCharacter(m.characterId) } : {}),
+          },
           owned.chat.ownerId,
           profile,
         );
@@ -258,7 +262,7 @@ export const GET = withUser<Params>(async (user, req: NextRequest, ctx) => {
               : ("away" as const)
             : (stateBy.get(m.characterId)?.presence ?? "present"),
         outfit:
-          simOutfit !== null && m.sort === 0 ? simOutfit : (outfitLabels.get(m.characterId) ?? ""),
+          simRouted && m.sort === 0 ? simOutfit ?? "" : outfitLabels.get(m.characterId) ?? "",
       }));
     })(),
   });

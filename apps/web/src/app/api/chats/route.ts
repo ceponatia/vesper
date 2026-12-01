@@ -25,8 +25,7 @@ import { newId } from "@/lib/ids";
 import { parseOr } from "@/lib/parse";
 import { jsonError, jsonOk, readBody, withUser } from "@/server/api";
 import { characterChats, characterChatState, characters, chatParticipants, chatScenarioPresets, db } from "@/server/db";
-import { editChatState, saveChatScenario, seedChatRelationships, seedChatScenario } from "@/server/engine";
-import { hasOwnedWardrobeItems } from "@/server/engine/chat-wardrobe-items";
+import { hasOwnedWardrobeItems, editChatState, saveChatScenario, seedChatRelationships, seedChatScenario } from "@/server/engine";
 import { loadOwnedRoster, resolveChatMemoryGroupId } from "./owned";
 
 /**

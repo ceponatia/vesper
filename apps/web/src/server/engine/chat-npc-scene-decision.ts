@@ -960,6 +960,7 @@ function contactRowRefsFor(
 const npcSceneWardrobeRowSchema = z.object({
   wornItemIds: z.array(z.string()),
   wardrobeKnown: z.boolean(),
+  outfit: z.string(),
 });
 
 /**
@@ -1000,6 +1001,7 @@ async function loadNpcSceneMaterialCut(
             characterId: characterChatState.characterId,
             wornItemIds: characterChatState.wornItemIds,
             wardrobeKnown: characterChatState.wardrobeKnown,
+            outfit: characterChatState.outfit,
           })
           .from(characterChatState)
           .where(
@@ -1033,6 +1035,7 @@ async function loadNpcSceneMaterialCut(
         visibility: resolved.partVisibility,
         environment: scenario.environment,
         clockMinutes: scenario.clockMinutes,
+        freeTextOutfit: wardrobeState.outfit,
         wornItemIds: wardrobeState.wornItemIds,
         ...(sink === undefined ? {} : { sink }),
       }).material,

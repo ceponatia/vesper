@@ -195,6 +195,7 @@ export async function prepareChatTurnContact(args: {
           environment: scenario.environment,
           clockMinutes: scenario.clockMinutes,
           captured,
+          freeTextOutfit: member.state.outfit,
           wornItemIds: member.state.wornItemIds,
           sink,
         });
