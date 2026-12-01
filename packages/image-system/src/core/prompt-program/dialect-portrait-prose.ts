@@ -113,7 +113,8 @@ export function compilePortraitProse(input: ImageDialectPositiveInput, compile: 
   // never expand a provider hard limit or silently restore a compressed claim.
   const { recommendedCharacters, maxCharacters } = input.budget;
   if (maxCharacters === undefined && recommendedCharacters !== undefined) {
-    const { sink: _sink, ...dry } = neutral;
+    const dry = { ...neutral };
+    delete dry.sink;
     const trial = group(compile({ ...dry, budget: {} }));
     if (trial.text.length <= recommendedCharacters) return group(compile({ ...neutral, budget: {} }));
   }
