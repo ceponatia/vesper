@@ -26,6 +26,7 @@ import {
   LANE_PROBE_SECOND_NAME,
   LANE_PROBE_SECOND_SUBJECT_ID,
   LANE_PROBE_SUBJECT_ID,
+  laneProbeAvatarCut,
   laneProbeAvatarProgram,
   laneProbeCastScenePlan,
   laneProbeCastSubjects,
@@ -48,6 +49,7 @@ import {
   type CharacterPromptReference,
   type CharacterPromptProgramResult,
 } from "./character-prompt-program";
+import { buildAvatarProgram } from "./avatar";
 import { qwenImageEdit2511NegativePack, qwenImageEdit2511PositivePack } from "./packs-qwen-2511";
 import { applySceneCastVisual } from "./scene-subject-visual";
 
@@ -761,7 +763,7 @@ describe("what a variant render actually sends", () => {
 describe("hair the headwear fully hides", () => {
   const HIJAB = { name: "hijab", coverage: ["hair", "ears"], layer: 2, opacity: "opaque" } as const;
   /** The avatar lane's sentence: 2512, no identity reference, so the subject is named. */
-  const CONCEALED = `${LANE_PROBE_NAME}'s hair is fully covered by the headwear; no hair is visible.`;
+  const CONCEALED = "Her hair is fully covered by the headwear; no hair is visible.";
   /**
    * The variant lane's: 2511 with the subject's own identity image, so the
    * binding introduces her once and this refers back by pronoun (#544 F2).
@@ -1116,7 +1118,7 @@ describe("the lanes beside the scene", () => {
   it("names the avatar lane's subject and states their apparent age on 2512", () => {
     const program = compiled(laneProbeAvatarProgram({ wardrobe: laneProbeWardrobe() }));
 
-    expect(program.prompt).toContain(`${LANE_PROBE_NAME} appears`);
+    expect(program.prompt.split(LANE_PROBE_NAME)).toHaveLength(2);
     expect(program.prompt).toMatch(/late twenties/);
   });
 
@@ -1148,6 +1150,109 @@ describe("the lanes beside the scene", () => {
     });
     const degraded = laneProbeAvatarProgram({ profile: withoutFaceShape, wardrobe: laneProbeWardrobe() });
     expect(degraded.kind).toBe("refused");
+  });
+
+  it.each([
+    ["qwen/qwen-image-2512", "qwen_2512_description"],
+    ["wiro/bytedance/seedream-5-5", "seedream_5_lite_prose"],
+  ] as const)("compiles covered, uncovered and unset-weight base portraits on %s", (slug, dialect) => {
+    const characterName = "Lara Croft";
+    const sheet = laneProbeProfile({
+      speciesId: "human",
+      age: "29",
+      attributes: [
+        attr("identity.apparent_age", "late_twenties"),
+        attr("identity.gender", "female"),
+        attr("identity.heritage", "British"),
+        attr("skin.tone", "tan"),
+        attr("eyes.color", "brown"),
+        attr("face.shape", "oval"),
+        attr("face.expression_default", "guarded"),
+        attr("hair.color", "brown"),
+        attr("hair.length", "shoulder_length"),
+        attr("hair.texture", "wavy"),
+        attr("hair.arrangement", "ponytail"),
+        attr("hair.style", "high ponytail"),
+        attr("build.frame", "average"),
+        attr("build.weight_presentation", "slim"),
+        attr("build.musculature", "toned"),
+        attr("arms.build", "toned"),
+        attr("shoulders.width", "average"),
+        attr("shoulders.slope", "square"),
+        attr("neck.length", "average"),
+        attr("breasts.size", "very_large"),
+        attr("breasts.nipples", "large"),
+        attr("breasts.areola", "large"),
+      ],
+    });
+    const tank = { name: "tank top", description: "a blue tank top", coverage: ["chest"], layer: 1, opacity: "opaque" } as const;
+    const trousers = { name: "trousers", description: "cargo trousers", coverage: ["groin", "hips"], layer: 1, opacity: "opaque" } as const;
+    const build = (options: { covered: boolean; omit?: string; neutral?: boolean }) => {
+      const profile = {
+        ...sheet,
+        attributes: sheet.attributes
+          .filter((value) => value.id !== options.omit)
+          .map((value) => options.neutral && value.id === "identity.gender" ? { ...value, value: "nonbinary" } : value),
+      };
+      return buildAvatarProgram({
+        characterId: LANE_PROBE_SUBJECT_ID,
+        characterName,
+        revision: REVISION,
+        extraRevisions: [],
+        cut: laneProbeAvatarCut(options.covered ? [tank, trousers] : [trousers], profile),
+        profile: resolvedImageProfileFixture({ slug, task: "portrait", key: "portrait-standard" }),
+      });
+    };
+    const covered = compiled(build({ covered: true }));
+    const uncovered = compiled(build({ covered: false }));
+    const unset = compiled(build({ covered: true, omit: "build.weight_presentation" }));
+    for (const result of [covered, uncovered, unset]) {
+      expect(result.binding.promptDialectId).toBe(dialect);
+      expect(result.sentReferences).toEqual([]);
+      expect(result.prompt.split(characterName)).toHaveLength(2);
+      for (const wording of [/late twenties/i, /one person/i, /waist.up/i, /faces the camera/i,
+        /an average build/i, /square shoulders of average width/i, /toned musculature/i, /toned arms/i,
+        /very large bust/i, /brown eyes/i, /oval face/i, /high ponytail/i]) {
+        expect(result.prompt).toMatch(wording);
+      }
+      expect(result.prompt.match(/ponytail/gi)).toHaveLength(1);
+      expect(`${result.prompt}
+${result.negativePrompt ?? ""}`).not.toMatch(/nipple|areola/i);
+      expect(result.keptClaimIds.some((key) => /breasts\.(?:nipples|areola)/u.test(key))).toBe(false);
+    }
+    expect(covered.prompt).toContain("an average build with a slim weight presentation");
+    expect(uncovered.prompt).toContain("an average build with a slim weight presentation");
+    expect(covered.prompt).toContain("blue tank top");
+    expect(uncovered.prompt).not.toContain("blue tank top");
+    expect(unset.prompt).not.toContain("weight presentation");
+    expect(build({ covered: true, omit: "build.frame" }).kind).toBe("refused");
+    const neutral = compiled(build({ covered: true, neutral: true }));
+    expect(neutral.prompt).toMatch(/\bThey have an average build/);
+    expect(neutral.prompt).not.toMatch(/\bThey has\b/);
+    // CI evidence uses only the test character and makes no provider request.
+    console.info(`[D-405 ${dialect}] covered: ${covered.prompt}
+uncovered: ${uncovered.prompt}
+unset weight: ${unset.prompt}`);
+  });
+
+  it("keeps missing weight required in the ordinary unanchored variant projection", () => {
+    const sheet = laneProbeProfile({
+      attributes: laneProbeProfile().attributes.filter((value) => value.id !== "build.weight_presentation"),
+    });
+    const cut = laneProbeVariantCut(laneProbeWardrobe(), sheet);
+    const program = variantProgram({
+      references: [],
+      cuts: [{
+        subjectId: LANE_PROBE_SUBJECT_ID,
+        name: LANE_PROBE_NAME,
+        digest: cut.digest,
+        attributes: cut.resolved,
+        exposure: cut.exposure,
+        hairOcclusion: cut.hairOcclusion,
+        realizedBody: cut.realizedBody,
+      }],
+    });
+    expect(program.missingRequired).toEqual(expect.arrayContaining([expect.stringContaining("build.weight_presentation")]));
   });
 
   /**

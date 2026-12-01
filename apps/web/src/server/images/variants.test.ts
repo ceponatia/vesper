@@ -229,6 +229,33 @@ function programFor(
   });
 }
 
+it("audits the ordinary Wiro New Variant compile against the accepted identity", () => {
+  const target = resolvedImageProfileFixture({
+    slug: "wiro/bytedance/seedream-5-5-uncensored-advanced", task: "variant", key: "variant-standard",
+  });
+  const result = compiled(activeVariantProgram({
+    character: CHARACTER,
+    resolved: target,
+    cut: laneProbeVariantCut(laneProbeWardrobe(), SURFACE_PROFILE),
+    nsfwRoute: null,
+    packSelection: packSelection(),
+    input: {
+      characterId: LANE_PROBE_SUBJECT_ID,
+      userId: "user-probe",
+      kind: "pose",
+      instruction: "look to the left",
+    },
+    revisions: [],
+  }));
+  expect(result.binding.promptDialectId).toBe("seedream_5_lite_prose");
+  expect(result.sentReferences.map((ref) => [ref.role, ref.sourceImageId, ref.required]))
+    .toEqual([["identity", "img-probe-nyx", true]]);
+  expect(result.prompt).toContain("look to the left");
+  expect(result.prompt).toContain("exact same person");
+  expect(result.prompt).not.toMatch(/teardrop|obviously augmented|plump/i);
+  console.info("[D-405 fixture New Variant compile] seedream_5_lite_prose: one required accepted identity; explicit pose edit and likeness lock retained; no covered surface detail.");
+});
+
 function compiled(result: ReturnType<typeof programFor>): CharacterPromptProgram {
   if (result === null || !isCharacterPromptCompiled(result)) {
     throw new Error(`expected a compiled program, got ${result === null ? "null" : result.kind}`);

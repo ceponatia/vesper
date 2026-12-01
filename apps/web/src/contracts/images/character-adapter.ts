@@ -467,6 +467,8 @@ export interface CharacterWorldSlicesInput {
   readonly apparentAge?: CharacterApparentAgePolicy;
   /** Subjects actually bound to planned, required identity references. */
   readonly identityReferenceSubjects?: ReadonlySet<string>;
+  /** Only the reference-free Portrait Studio operation uses this projection. */
+  readonly basePortrait?: true;
 }
 
 /** The completed subject slices plus everything the join lost, ready for `buildImageWorldDigest`. */
@@ -1475,6 +1477,67 @@ function speciesIdentityFact(
 // The join
 // ---------------------------------------------------------------------------
 
+/** Build phrasing from admitted facts only; leave the standalone form intact for other dialects. */
+function basePortraitAppearanceFact(fact: ImageWorldFact, sources: CharacterSubjectSources | undefined): ImageWorldFact {
+  if (fact.concept !== "subject.appearance") return fact;
+  const id = fact.source.key;
+  const original = imageAppearancePhrase(fact.value);
+  const text = original?.text ?? (typeof fact.value === "string" ? fact.value : undefined);
+  const definition = attributeRegistry.byId(id);
+  const value = sources?.attributes?.find((entry) => entry.id === id)?.value;
+  if (!text || !definition || value === undefined) return fact;
+  const readable = formatAttributeValue(definition, value);
+  if (!readable) return fact;
+
+  let phrase: ImageAppearancePhraseValue["phrase"];
+  switch (id) {
+    case "build.weight_presentation":
+      phrase = { group: "build", role: "with", fragment: `${value === "average" || value === "underweight" ? "an" : "a"} ${readable} weight presentation`, order: -1 };
+      break;
+    case "build.musculature": {
+      const fragment = value === "defined" ? "well-defined" : value === "powerfully_built" ? "powerful" : readable;
+      phrase = { group: "other", role: "with", fragment: `${fragment} musculature` };
+      break;
+    }
+    case "arms.build":
+    case "breasts.size":
+      if (original === null) return fact;
+      phrase = { ...original.phrase, group: "other" };
+      break;
+    case "shoulders.width":
+      phrase = { group: "shoulders", role: "trailer", fragment: `of ${readable} width` };
+      break;
+    case "shoulders.slope":
+      phrase = { group: "shoulders", role: "adjective", fragment: readable };
+      break;
+    case "hair.length":
+      if (value !== "chin_length" && value !== "shoulder_length" && value !== "waist_length" && value !== "feet_length") return fact;
+      phrase = { group: "hair", role: "adjective", fragment: `${value === "feet_length" ? "floor" : value.split("_")[0]}-length`, order: -1 };
+      break;
+    case "hair.style": {
+      // Shape only known simple descriptions; arbitrary text keeps its own label.
+      // A specific style refines the generic wording only if it agrees.
+      const style = readable.toLowerCase();
+      if (!/^(?:(?:high|low|side|loose|tight|messy|sleek|long|short) )+(?:ponytail|braid|bun)$/u.test(style)) return fact;
+      const arrangement = sources?.attributes?.find((entry) => entry.id === "hair.arrangement")?.value;
+      const knownArrangement = arrangement === "ponytail" || arrangement === "braid" || arrangement === "bun" || arrangement === "loose";
+      if (knownArrangement && !style.endsWith(` ${arrangement}`)) return fact;
+      phrase = { group: "hair", role: "trailer", fragment: `in a ${style}` };
+      break;
+    }
+    case "identity.heritage":
+      phrase = { group: "other", role: "with", fragment: `of ${readable} heritage` };
+      break;
+    case "neck.length":
+      if (value !== "average") return fact;
+      phrase = { group: "other", role: "with", fragment: "an average-length neck" };
+      break;
+    default:
+      return fact;
+  }
+  return { ...fact, value: { text, phrase } satisfies ImageAppearancePhraseValue };
+}
+
 /**
  * Every subject in one committed visual digest, joined to its canonical owners:
  * the scaffold's translation, plus the four gap-closures documented at the top
@@ -1638,7 +1701,8 @@ export function projectCharacterWorldSlices(input: CharacterWorldSlicesInput): C
         continue;
       }
 
-      const required = appearance.referenceFreeRequired && !referenceAnchored;
+      const required = appearance.referenceFreeRequired && !referenceAnchored &&
+        !(input.basePortrait === true && appearance.attributeId === "build.weight_presentation");
       const inFrame =
         framing === undefined ||
         (APPEARANCE_FRAMING_RANK[framing] >= APPEARANCE_FRAMING_RANK[appearance.minimumFraming] &&
@@ -1686,6 +1750,7 @@ export function projectCharacterWorldSlices(input: CharacterWorldSlicesInput): C
     if (!referenceAnchored) {
       for (const definition of attributeRegistry.definitions) {
         if (!definition.imageAppearance?.referenceFreeRequired) continue;
+        if (input.basePortrait === true && definition.id === "build.weight_presentation") continue;
         if (definition.id === VISUAL_IMAGE_AGE_ATTRIBUTE_ID) continue;
         if (sources?.realizedBody !== undefined && !sources.realizedBody.isAttributeApplicable(definition)) continue;
         if (hairConcealed && definition.bodyLocationId === "hair") continue;
@@ -1824,7 +1889,7 @@ export function projectCharacterWorldSlices(input: CharacterWorldSlicesInput): C
     return {
       ...slice,
       ...(pronouns === undefined ? {} : { pronouns }),
-      facts,
+      facts: input.basePortrait === true ? facts.map((fact) => basePortraitAppearanceFact(fact, sources)) : facts,
       morphology,
       missingRequired: [...new Set(missingRequired)],
     };

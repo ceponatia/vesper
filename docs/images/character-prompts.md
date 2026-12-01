@@ -202,8 +202,11 @@ must provide every applicable reference-free core value:
 - species and subtype when the realized body is not a plain human.
 
 `identity.heritage`, hair texture, build musculature and categorical height may
-reinforce the description but do not satisfy a missing required core value. An
-unresolved required value enters `missingRequired`; a production lane compiled
+reinforce the description but do not satisfy a missing required core value.
+A reference-free Portrait Studio base portrait is the one exception for weight
+presentation: it states the value when available and does not assume it when
+absent. The frame and other required facts still gate the render. An unresolved
+required value enters `missingRequired`; a production lane compiled
 with `refuseOnMissingRequired` refuses before provider spend instead of drawing
 an unspecified person.
 
@@ -215,6 +218,18 @@ appearance values still reinforce the reference in the compiled prompt, while
 missing optional sheet values alone do not refuse the render. Reference-carried
 identity does not satisfy current morphology, coverage, concealment, required
 reference roles or any other fact the image cannot honestly supply.
+
+### Base portrait prose
+
+Qwen Image 2512 and Seedream prose bindings group the selected facts for a
+single text-to-image base portrait. They introduce the subject once, then use
+resolved pronouns or a neutral subject label. Frame, weight presentation and
+musculature remain distinct; shoulder slope and width share one description.
+A compatible specific hairstyle replaces redundant generic wording without
+adding an appearance fact. Coverage, framing and applicability decide which
+facts are available before prose is written. A base portrait never adds
+intimate surface details, including when uncovered, and the dedicated
+reference-view eligibility rules are separate.
 
 ### Chest and bust silhouette
 
