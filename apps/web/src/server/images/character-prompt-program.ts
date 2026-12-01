@@ -13,6 +13,7 @@ import {
   IMAGE_WORLD_STATE_META_KEY,
   type ImageConceptId,
   type ImageDialectReference,
+  type SceneReferenceUse,
   type ImageOperationContract,
   type ImagePromptProfileBinding,
   type ImagePromptRegister,
@@ -269,6 +270,7 @@ export interface CharacterPromptReference {
    * existed.
    */
   readonly appearanceRevision?: string | null;
+  readonly sceneUse?: SceneReferenceUse;
 }
 
 export interface CharacterPromptProgramInput {
@@ -597,7 +599,7 @@ function referenceFacts(
       // `required` follows the ROLE, not the binding: an identity image the
       // caller could not attribute is still an identity image, and marking it
       // optional would let the compile drop the one reference the render is of.
-      required: reference.role === "identity",
+      required: reference.role === "identity" || (reference.role === "pose" && reference.required === true),
       source: { owner: PATH, key: `${lane}.reference.${index}` },
     };
   });
@@ -628,18 +630,21 @@ function dialectReferences(
   subjectOf: (reference: ImageRenderReference) => string | undefined,
   describe: (reference: ImageRenderReference) => string | undefined,
   preserve: (reference: ImageRenderReference) => AppearancePreservationMode | undefined,
+  sceneUseOf: (reference: ImageRenderReference) => SceneReferenceUse | undefined,
   references: readonly ImageRenderReference[],
 ): ImageDialectReference[] {
   return references.map((reference, index) => {
     const subjectId = bindsSubject(reference.role) ? subjectOf(reference) : undefined;
     const description = describe(reference);
     const preservation = preserve(reference);
+    const sceneUse = sceneUseOf(reference);
     return {
       position: index + 1,
       role: reference.role,
       ...(subjectId === undefined ? {} : { subjectRef: `subject.${subjectId}` }),
       ...(description === undefined ? {} : { description }),
       ...(preservation === undefined ? {} : { preservation }),
+      ...(sceneUse === undefined ? {} : { sceneUse }),
     };
   });
 }
@@ -779,6 +784,22 @@ const NO_CHARACTER_REFERENCE_AUTHORITY: CharacterReferenceAuthority = {
   whenAppearanceMatches: new Set(),
 };
 
+const SCENE_REFERENCE_AUTHORITY: Readonly<Partial<Record<string, CharacterReferenceAuthority>>> = {
+  seedream_45_prose: {
+    base: new Set(),
+    whenAppearanceMatches: new Set(["face", "skin_tone", "hair", "build"]),
+  },
+  seedream_5_lite_prose: {
+    base: new Set(),
+    whenAppearanceMatches: new Set(["face", "skin_tone", "hair", "build"]),
+  },
+  qwen_21_instruction_edit: {
+    base: new Set(["face", "skin_tone"]),
+    whenAppearanceMatches: new Set(["face", "skin_tone"]),
+  },
+};
+
+
 /**
  * Drop the OPTIONAL `subject.appearance` facts a resolved render contract's
  * identity reference already makes redundant, for each subject the payload
@@ -874,6 +895,28 @@ export function characterPromptSendsBodyReferences(input: {
   return policy.maxPerRole?.body !== 0;
 }
 
+/** The same edit binding and reference planner used for the actual scene request. */
+export function sceneProfileSupportsPose(profile: ResolvedImageProfile | null | undefined): boolean {
+  if (!profile || !profile.model.canEdit) return false;
+  if (profile.model.advancedCapabilities.additionalImageInputs.some((input) =>
+    input.binding.required && input.binding.field !== profile.model.referenceField)) return false;
+  const binding = activeImagePromptBinding({
+    modelSlug: baseImageModelSlug(profile.model.slug),
+    task: "scene",
+    profileKey: profile.profile.key,
+    promptStrategy: "instruction_edit",
+  });
+  if (!binding || imagePromptDialectForBinding(binding)?.bindsScenePoseGuide !== true) return false;
+  if (profile.profile.referencePolicy.requiredRoles.some((role) => role !== "pose" && role !== "identity")) return false;
+  // Both must ride on the ordinary reference array for the dialect to word
+  // them as distinct visual inputs. Dedicated skeleton/control fields are a
+  // different product and are not part of this feature.
+  return planIntentReferences(profile.model, profile.profile.referencePolicy, [
+    { role: "pose", required: true },
+    { role: "identity", required: true },
+  ]).primary.length === 2;
+}
+
 /**
  * Resolve, assemble, compile — the whole semantic path, once.
  *
@@ -949,10 +992,12 @@ export function buildCharacterPromptProgram(input: CharacterPromptProgramInput):
   const subjectByReference = new Map<ImageRenderReference, string>();
   const descriptionByReference = new Map<ImageRenderReference, string>();
   const revisionByReference = new Map<ImageRenderReference, string>();
+  const sceneUseByReference = new Map<ImageRenderReference, SceneReferenceUse>();
   for (const entry of input.references) {
     if (entry.subjectId !== undefined) subjectByReference.set(entry.reference, entry.subjectId);
     if (entry.description !== undefined) descriptionByReference.set(entry.reference, entry.description);
     if (entry.appearanceRevision) revisionByReference.set(entry.reference, entry.appearanceRevision);
+    if (lane === "scene" && entry.sceneUse !== undefined) sceneUseByReference.set(entry.reference, entry.sceneUse);
   }
   const subjectOf = (reference: ImageRenderReference): string | undefined => subjectByReference.get(reference);
   // Recovered by object identity for the same reason the subject is: planning
@@ -1017,7 +1062,10 @@ export function buildCharacterPromptProgram(input: CharacterPromptProgramInput):
   // would invite it to word a wider lock over text that still states hair
   // ({@link CHARACTER_REFERENCE_AUTHORITY_BY_DIALECT} is the one table that
   // says which dialects reviewed this contract).
-  const referenceAuthority = CHARACTER_REFERENCE_AUTHORITY_BY_DIALECT[binding.promptDialectId];
+  const explicitSceneRoles = sceneUseByReference.size > 0;
+  const referenceAuthority = CHARACTER_REFERENCE_AUTHORITY_BY_DIALECT[binding.promptDialectId] ??
+    (explicitSceneRoles ? SCENE_REFERENCE_AUTHORITY[binding.promptDialectId] : undefined);
+
   const currentRevisionBySubject = new Map(
     input.cuts.map((cut) => [cut.subjectId, appearanceRevisionOf(cut.attributes)] as const),
   );
@@ -1084,7 +1132,9 @@ export function buildCharacterPromptProgram(input: CharacterPromptProgramInput):
       ...(input.camera === undefined ? {} : { camera: input.camera }),
     },
     input.intimateReveal === true,
-    CHARACTER_LANE_SUBJECT_NAMING[lane],
+    explicitSceneRoles && dialect?.referenceSyntax === "role_labels" && input.cuts.length > 1
+      ? "label"
+      : CHARACTER_LANE_SUBJECT_NAMING[lane],
     anchoredSubjects,
   );
   if ("code" in cast) {
@@ -1131,7 +1181,12 @@ export function buildCharacterPromptProgram(input: CharacterPromptProgramInput):
   const authorityBySubject = new Map<string, ReadonlySet<CharacterAppearanceAspect>>();
   for (const ref of anchoredSubjects) {
     const verdict = preservationBySubject.get(ref) ?? "unknown";
-    const aspects = currentLookLockCoversSubject(lockScope, verdict) ? authority.whenAppearanceMatches : authority.base;
+    const aspects = explicitSceneRoles && verdict !== "matches"
+      ? NO_CHARACTER_REFERENCE_AUTHORITY.base
+      : (explicitSceneRoles && (dialect?.referenceSyntax === "role_labels" && verdict === "matches")) ||
+          currentLookLockCoversSubject(lockScope, verdict)
+        ? authority.whenAppearanceMatches
+        : authority.base;
     if (aspects.size > 0) authorityBySubject.set(ref, aspects);
   }
   const selected = selectRequestAwareAppearance(
@@ -1156,12 +1211,23 @@ export function buildCharacterPromptProgram(input: CharacterPromptProgramInput):
   }
 
   // --- 4. Compile -----------------------------------------------------------
+  // Only the first surviving identity slot of each subject speaks the wardrobe
+  // rule; it still follows that subject after trimming or anchor substitution.
+  const statedWardrobe = new Set<string>();
+  const sceneUseOf = (reference: ImageRenderReference): SceneReferenceUse | undefined => {
+    const use = sceneUseByReference.get(reference);
+    const subject = subjectOf(reference);
+    if (use?.kind !== "identity" || subject === undefined || use.wardrobe === undefined) return use;
+    if (statedWardrobe.has(subject)) return { kind: "identity", front: use.front };
+    statedWardrobe.add(subject);
+    return use;
+  };
   const compiled = compileImagePromptProgram({
     digest: built.digest,
     binding,
     positivePack,
     negativePack,
-    references: dialectReferences(subjectOf, describe, preservationOf, planned.primary),
+    references: dialectReferences(subjectOf, describe, preservationOf, sceneUseOf, planned.primary),
     ...(input.register === undefined ? {} : { register: input.register }),
     // The route's own permission, the same decision that projected the reveal
     // facts above — never re-derived from the facts. A dialect that must state

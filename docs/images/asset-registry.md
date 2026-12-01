@@ -76,7 +76,7 @@ foreign viewer's strip also omits the chat-private kinds; the owner's lists them
 ## Hidden kinds
 
 `identity_face_crop`, `identity_trial_output`, `lab_control`, `lab_output`, `generator_output`,
-`reference_view` and `body_reference` rows are **internal operational assets, not user content**.
+`reference_view` and `body_reference` rows do not appear in the main image library.
 `HIDDEN_IMAGE_KINDS` keeps them out of:
 
 - the portrait strip and the portrait studio's routes;
@@ -84,17 +84,19 @@ foreign viewer's strip also omits the chat-private kinds; the owner's lists them
 - entity cloning;
 - the file route's public widening; and
 - the per-owner storage quota — the stored sum and the admission reservation alike, since
-  `imageRenderRejection` skips its storage leg for a declared hidden `outputKind`.
+  `imageRenderRejection` skips its storage leg for a declared hidden `outputKind`. Saved scene
+  poses are an exception: they are private player uploads and count toward the owner's quota.
 
 `identity_face_crop` is hard-deleted with its character, one case of the Gallery-listable
 survival rule below ([identity-packs.md](identity-packs.md)); the two lab kinds belong to the
 [Advanced Image Lab](../image-lab/README.md) and are deleted with their experiment or by an admin's
 explicit fixture delete; `generator_output` is either an
 [Image Generator](../image-generator/README.md) run's render, hard-deleted with its run, or a
-reference/control image the admin uploaded directly to the bench (`meta.source` is
-`generator_upload` or `admin_files_import` rather than absent), explicitly deletable through its own
-uploads panel and never through a run's own delete path — the two subtypes share the hidden kind but
-never the `meta.source` value, which is the entire authorization boundary between them;
+private reusable reference (`meta.source` is `generator_upload`, `admin_files_import`, or
+`scene_pose_upload`). The Image Generator's **Uploads** panel shows all three together, and
+Character Chat's pose picker shows only saved poses. Clearing a pose selection or leaving a chat
+does not delete its image. The uploads panel deletes uploads, not render outputs; deleting a
+run deletes only its outputs.
 `reference_view` is one slot of a character's reference view set
 ([pipelines/reference-views.md](pipelines/reference-views.md)), hard-deleted with its character by
 the same Gallery-listable survival rule, and read by its owner through the ordinary owner file

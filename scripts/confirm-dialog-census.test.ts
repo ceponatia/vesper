@@ -39,6 +39,7 @@ const ALLOWED_DIALOG_IMPORTERS: readonly string[] = [
   "apps/web/src/components/characters/identity-crop-dialog.tsx",
   "apps/web/src/components/characters/portrait-studio.tsx", // Portrait history is a browsing surface.
   "apps/web/src/components/characters/reference-view-history.tsx",
+  "apps/web/src/components/characters/scene-pose-picker.tsx", // Selects or uploads a reference; never confirms a render.
   "apps/web/src/components/chat/calendar-start-dialog.tsx",
   "apps/web/src/components/chat/chat-clock-card.tsx",
   "apps/web/src/components/chat/chat-conversation-menu.tsx",

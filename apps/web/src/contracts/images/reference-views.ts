@@ -97,7 +97,7 @@ export interface ReferenceViewAngle {
   /**
    * How a SCENE that sends this view introduces it — the clause appended to the
    * sentence that already names whose image it is ("Image 2 shows Mira, seen
-   * from behind, the same person").
+   * from behind for the silhouette and body proportions").
    *
    * Separate from {@link instruction}, which asks a model to MAKE the view. This
    * one tells a later render what the extra image already is, and it exists
@@ -143,7 +143,7 @@ export const referenceViewAngles: readonly ReferenceViewAngle[] = [
     id: "front_full",
     camera: { orientation: "toward_viewer", distance: REFERENCE_VIEW_FRAMING, height: "eye_level" },
     cameraId: "reference_view_front_full",
-    sceneBinding: "seen at full length, the same person",
+    sceneBinding: "in a full-length front view for body proportions",
     instruction: `{name} standing squarely facing the camera, ${REFERENCE_VIEW_FULL_LENGTH_CLAUSE}`,
     label: "Front",
   },
@@ -151,7 +151,7 @@ export const referenceViewAngles: readonly ReferenceViewAngle[] = [
     id: "back_full",
     camera: { orientation: "away", distance: REFERENCE_VIEW_FRAMING, height: "eye_level" },
     cameraId: "reference_view_back_full",
-    sceneBinding: "seen from behind, the same person",
+    sceneBinding: "from behind for the silhouette and body proportions",
     // "head turned away from the lens" (pre-#669) names a TURN, and a model
     // asked for a turn away from the camera routinely resolves it as a glance
     // back over the shoulder rather than a head that simply faces the same way
@@ -173,7 +173,7 @@ export const referenceViewAngles: readonly ReferenceViewAngle[] = [
     id: "side_left",
     camera: { orientation: "profile", distance: REFERENCE_VIEW_FRAMING, height: "eye_level" },
     cameraId: "reference_view_side_left",
-    sceneBinding: "seen in profile, the same person",
+    sceneBinding: "from their left side for profile and body proportions",
     instruction:
       "{name} standing in a full side-on profile, {name}'s own left side toward the camera and " +
       "{name}'s own right side turned away from it, {name} facing toward the left edge of the frame, " +
@@ -184,7 +184,7 @@ export const referenceViewAngles: readonly ReferenceViewAngle[] = [
     id: "side_right",
     camera: { orientation: "profile", distance: REFERENCE_VIEW_FRAMING, height: "eye_level" },
     cameraId: "reference_view_side_right",
-    sceneBinding: "seen in profile, the same person",
+    sceneBinding: "from their right side for profile and body proportions",
     instruction:
       "{name} standing in a full side-on profile, {name}'s own right side toward the camera and " +
       "{name}'s own left side turned away from it, {name} facing toward the right edge of the frame, " +

@@ -1,8 +1,11 @@
 import { and, eq } from "drizzle-orm";
+import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { appearanceRevisionOf } from "@/contracts/images/appearance-revision";
 import { REFERENCE_MODEL_SLUG } from "@/contracts/images/image-workflow-defaults";
 import {
   apiRequest, bindAuthUser, endTestPool, expectJson, laneProbeCastSceneRender,
+  LANE_PROBE_SUBJECT_ID, LANE_PROBE_SECOND_SUBJECT_ID,
   probeIntegrationDb, purgeOwnerRows, routeCtx, seedTestUser, testPngBuffer,
   withTempDataRoot, type TempDataRoot,
 } from "@/server/test-support";
@@ -16,7 +19,7 @@ import { describeCatalogModel, loadImageCatalog } from "./image-model-catalog";
 import { WIRO_OUTPUT_OFFER_KEY } from "./image-provider-tasks";
 import { recoverImageOutput } from "./image-output-recovery";
 import { loadImageModelProfiles, resolveImageProfileForTask } from "./model-profiles";
-import { renderResolvedScene, SCENE_SUBMISSION_UNCONFIRMED_META_KEY } from "./scene";
+import { renderResolvedScene, sceneProfileSupportsPose, SCENE_SUBMISSION_UNCONFIRMED_META_KEY, type RenderResolvedSceneInput } from "./scene";
 
 const auth = vi.hoisted(() => ({
   user: { id: "", email: "", name: "Scene settings", role: "admin" as const },
@@ -61,6 +64,8 @@ describe.runIf(ready)("Wiro scene profiles and tracked renders", () => {
     vi.stubEnv("WIRO_SECRET", "synthetic-wiro-secret");
 
     const png = await testPngBuffer(96, 128);
+    const poseWebp = await sharp(await testPngBuffer(64, 96)).webp().toBuffer();
+    const frontWebp = await sharp(png).webp().toBuffer();
     let submits = 0;
     let polls = 0;
     let deletes = 0;
@@ -85,7 +90,33 @@ describe.runIf(ready)("Wiro scene profiles and tracked renders", () => {
       if (url === `https://api.wiro.ai/v1/Run/${REFERENCE_MODEL_SLUG.slice("wiro/".length)}`) {
         submits += 1;
         expect(init?.body).toBeInstanceOf(FormData);
-        if (init?.body instanceof FormData) expect(init.body.getAll("inputImage")).toHaveLength(2);
+        if (init?.body instanceof FormData) {
+          const inputs = init.body.getAll("inputImage");
+          const prompt = init.body.get("prompt");
+          expect(inputs).toHaveLength(2);
+          expect(prompt).toEqual(expect.any(String));
+          if (ambiguous) {
+            const [pose, front] = inputs;
+            expect(pose).toBeInstanceOf(Blob);
+            expect(front).toBeInstanceOf(Blob);
+            if (!(pose instanceof Blob) || !(front instanceof Blob)) throw new Error("Wiro did not receive the two files");
+            expect(Buffer.from(await pose.arrayBuffer())).toEqual(poseWebp);
+            expect(Buffer.from(await front.arrayBuffer())).toEqual(frontWebp);
+            expect(prompt).toContain("Exactly one person");
+            expect(prompt).toContain("pose and camera guide");
+            expect(prompt).toContain("front likeness reference");
+            expect(prompt).toContain("not the reference clothing");
+            expect(prompt).toContain("lamplit study");
+            expect(prompt).not.toContain("settling into the chair");
+          } else {
+            expect(prompt).toContain("The identity reference shows Nyx");
+            expect(prompt).toContain("The identity reference shows Ilsa");
+            expect(prompt).toContain("Use the current scene outfit for Nyx");
+            expect(prompt).toContain("The current outfit for Ilsa is unspecified");
+            expect(prompt).not.toContain("platinum");
+            expect(prompt).toMatch(/teal/i);
+          }
+        }
         return ambiguous ? new Response(null, { status: 503 }) :
           Response.json({ result: true, errors: [], taskid: taskId, socketaccesstoken: token });
       }
@@ -144,10 +175,17 @@ describe.runIf(ready)("Wiro scene profiles and tracked renders", () => {
       if (!selected) throw new Error("New scene default did not resolve");
       expect(selected.model.slug).toBe(REFERENCE_MODEL_SLUG);
       const scene = laneProbeCastSceneRender();
-      const render = () => renderResolvedScene({
+      const identity = scene.references[0];
+      const focal = scene.cast[0];
+      if (!identity?.imageId || !focal) throw new Error("Missing probe focal");
+      const frontImageId = identity.imageId;
+      const render = (overrides: Partial<RenderResolvedSceneInput> = {}) => renderResolvedScene({
         ...scene, mode: "multi", profile: selected,
         referenceBuffers: new Map(scene.references.map(({ imageId }) => [imageId ?? "", png])),
+        sceneWardrobe: new Map([[LANE_PROBE_SUBJECT_ID, "known"], [LANE_PROBE_SECOND_SUBJECT_ID, "unavailable"]]),
+        referenceAppearanceRevisions: new Map([[frontImageId, appearanceRevisionOf(focal.attributes)]]),
         linkage: { ownerId, anchorMessageId: "fixture-scene-anchor" }, logResult: vi.fn(),
+        ...overrides,
       });
       const imageId = await render();
       expect(receiptImageId).toBe(imageId);
@@ -164,8 +202,24 @@ describe.runIf(ready)("Wiro scene profiles and tracked renders", () => {
       expect(submits).toBe(1);
       expect(deletes).toBe(1);
 
+      const pose: Partial<RenderResolvedSceneInput> = {
+        plan: { ...scene.plan, others: [] },
+        cast: [focal],
+        references: [identity],
+        referenceBuffers: new Map([[frontImageId, frontWebp], ["fixture-pose", poseWebp]]),
+        poseReference: { imageId: "fixture-pose", characterId: LANE_PROBE_SUBJECT_ID, frontImageId },
+      };
+      expect(sceneProfileSupportsPose(selected)).toBe(true);
+      const singleInput = { ...selected, model: { ...selected.model, maxReferences: 1 } };
+      expect(sceneProfileSupportsPose(singleInput)).toBe(false);
+      const unsupported = await render({ ...pose, profile: singleInput });
+      expect(submits).toBe(1);
+      const [refused] = await db().select().from(images).where(eq(images.id, unsupported));
+      expect(refused?.status).toBe("failed");
+      expect(imageMeta(refused?.meta).error).toContain("accepts a pose and a character reference together");
+
       ambiguous = true;
-      const ambiguousId = await render();
+      const ambiguousId = await render(pose);
       expect(submits).toBe(2);
       const [unconfirmed] = await db().select().from(images).where(eq(images.id, ambiguousId));
       expect(imageMeta(unconfirmed?.meta)[SCENE_SUBMISSION_UNCONFIRMED_META_KEY]).toBe(true);

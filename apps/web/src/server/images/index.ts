@@ -37,6 +37,7 @@ export {
   GALLERY_IMAGE_KINDS,
   PORTRAIT_IMAGE_KINDS,
   HIDDEN_IMAGE_KINDS,
+  imageStorageQuotaCondition,
   storageQuotaBytes,
   CHAT_PRIVATE_IMAGE_KINDS,
   UNSHAREABLE_IMAGE_KINDS,
@@ -452,6 +453,13 @@ export {
 } from "./standalone-subject-visual";
 export * from "./variants";
 export * from "./upload";
+export {
+  resolveScenePose,
+  scenePoseFrontViewRejection,
+  scenePoseProfileRejection,
+  type ResolvedScenePose,
+} from "./scene-pose-eligibility";
+export { listScenePoseUploads } from "./scene-pose-upload";
 export * from "./entity";
 export { readItemReferenceImageId, removeItemReference, uploadItemReference } from "./item-reference";
 export * from "./scene";

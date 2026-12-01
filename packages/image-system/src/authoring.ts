@@ -43,6 +43,8 @@ export type {
   ImageChangeContract,
   ImageConceptId,
   ImageDialectReference,
+  SceneReferenceUse,
+  SceneReferenceWardrobe,
   ImageItemDigest,
   ImageLocationDigest,
   ImageNegativePackVersion,

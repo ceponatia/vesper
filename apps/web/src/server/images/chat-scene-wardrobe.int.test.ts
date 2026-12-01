@@ -1,3 +1,4 @@
+import { imageModelProfileSchema, imageModelSchema } from "@vesper/image-system";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -13,6 +14,7 @@ import {
   bindAuthUser,
   dropChatFixture,
   emptyChatFixture,
+  expectApiError,
   expectJson,
   itemId,
   laneProbeProfile,
@@ -20,9 +22,13 @@ import {
   probeIntegrationDb,
   routeCtx,
   seedChatFixture,
+  testPngDataUrl,
 } from "@/server/test-support";
 import { applySceneCastVisual, buildCharacterSceneContext, emptySceneSpec, resolveScenePlan } from "@/server/images";
 import type { RenderCharacterSceneInput } from "./character-scene";
+import { resolveImageProfileForTask } from "./model-profiles";
+import { uploadScenePoseReference } from "./upload";
+import { deleteImageGeneratorUpload } from "./image-generator-store";
 
 const auth = vi.hoisted(() => ({ user: { id: "", email: "", name: "Scene Wardrobe", role: "admin" as const } }));
 const render = vi.hoisted(() => vi.fn<(input: RenderCharacterSceneInput) => Promise<string>>());
@@ -31,6 +37,20 @@ vi.mock("@/server/images", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/server/images")>(),
   // The queue and its persisted cut are real; do not send a paid render.
   renderCharacterSceneImage: render,
+}));
+
+
+vi.mock("@/server/ai", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/server/ai")>(),
+  hasImageProviderForModel: () => true,
+}));
+vi.mock("./scene", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./scene")>(),
+  sceneProfileSupportsPose: () => true,
+}));
+vi.mock("./model-profiles", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./model-profiles")>(),
+  resolveImageProfileForTask: vi.fn(),
 }));
 
 const ready = await probeIntegrationDb("chat-scene-wardrobe", "character_chat_state");
@@ -55,6 +75,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   resetRateLimits();
+  vi.mocked(resolveImageProfileForTask).mockReset();
   render.mockReset().mockResolvedValue("simulated-scene-image");
 });
 
@@ -122,4 +143,35 @@ describe.runIf(ready)("saved chat wardrobe → fresh scene image job", () => {
       .filter((fact) => fact.segmentKind === "wardrobe").map((fact) => fact.value);
     expect(visibleWardrobe).toEqual(keepTop ? [expect.objectContaining({ name: "Olive tank top" })] : []);
   });
+  it("rejects another account's valid saved pose before queueing a scene", async () => {
+    const foreign = await seedChatFixture({ slug: "scene-wardrobe-foreign" });
+    let uploadId: string | undefined;
+    try {
+      const model = imageModelSchema.parse({
+        id: "scene-pose-test-model", slug: "vesper/scene-pose-test", label: "Scene pose test",
+        canGenerate: false, canEdit: true, maxReferences: 2,
+      });
+      const profile = imageModelProfileSchema.parse({
+        id: "scene-pose-test-profile", imageModelId: model.id, task: "scene",
+        key: "scene-standard", label: "Scene pose test", operation: "edit", promptStrategy: "instruction_edit",
+      });
+      vi.mocked(resolveImageProfileForTask).mockResolvedValue({ model, profile });
+      const upload = await uploadScenePoseReference({ userId: foreign.userId, dataUrl: await testPngDataUrl(32, 32) });
+      if (!upload.ok) throw new Error(upload.error);
+      uploadId = upload.imageId;
+      const { chatId } = await newChat(fixture);
+      const { message } = await expectApiError(await postScene(
+        apiRequest(`/api/chats/${chatId}/scene`, { body: { pose: { imageId: uploadId, wardrobe: "clothed" } } }),
+        routeCtx({ chatId }),
+      ), 409, "scene_pose_unavailable");
+      // No clue whether the foreign ID exists, and no look at this chat's front.
+      expect(message).toContain("pose image is no longer available");
+      expect(render).not.toHaveBeenCalled();
+      expect(await db().select({ id: jobs.id }).from(jobs).where(eq(jobs.chatId, chatId))).toEqual([]);
+    } finally {
+      if (uploadId) await deleteImageGeneratorUpload(foreign.userId, uploadId);
+      await dropChatFixture(foreign, { endPool: false });
+    }
+  });
+
 });

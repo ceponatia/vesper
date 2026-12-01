@@ -48,8 +48,13 @@ vi.mock("./identity-pack-consume", () => ({ identityPackRenderReferences: vi.fn(
 vi.mock("./model-profiles", () => ({ resolveImageProfileForTask: vi.fn() }));
 vi.mock("./scene", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./scene")>();
-  return { ...actual, composeSceneSpec: vi.fn(), renderResolvedScene: vi.fn() };
+  return { ...actual, composeSceneSpec: vi.fn(), renderResolvedScene: vi.fn(), sceneProfileSupportsPose: vi.fn() };
 });
+vi.mock("./scene-pose-upload", () => ({ loadScenePoseUpload: vi.fn() }));
+vi.mock("./reference-view-consume", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./reference-view-consume")>(),
+  loadConsumableReferenceView: vi.fn(),
+}));
 vi.mock("./models", () => ({ loadImageModels: vi.fn() }));
 vi.mock("./image-loras", () => ({ resolveImageLoraForRender: vi.fn() }));
 vi.mock("@/server/log", () => ({
@@ -58,7 +63,7 @@ vi.mock("@/server/log", () => ({
 }));
 
 import { logDiagnostics } from "@/server/log";
-import { classifyImageFailure } from "../ai";
+import { classifyImageFailure, hasImageProviderForModel } from "../ai";
 import { db } from "../db";
 import { deleteOwnedImage } from "./asset-deletion";
 import { imageMeta } from "./asset-storage";
@@ -68,7 +73,9 @@ import { resolveImageLoraForRender } from "./image-loras";
 import { resolveImageProfileForTask } from "./model-profiles";
 import { loadImageModels } from "./models";
 import { emptySceneRenderPlan, type SceneRenderPlan } from "./prompts-scene-plan";
-import { composeSceneSpec, renderResolvedScene, type RenderResolvedSceneInput } from "./scene";
+import { composeSceneSpec, renderResolvedScene, sceneProfileSupportsPose, type RenderResolvedSceneInput } from "./scene";
+import { loadScenePoseUpload } from "./scene-pose-upload";
+import { loadConsumableReferenceView } from "./reference-view-consume";
 import { INTIMATE_SCENE_LORA_ID, INTIMATE_SCENE_LORA_MODEL_SLUG } from "./scene-lora";
 
 const mockRender = vi.mocked(renderResolvedScene);
@@ -653,5 +660,61 @@ describe("the selfie retry's disposition guard", () => {
     expect(retry.references.some((reference) => reference.allowForIntimate)).toBe(true);
     expect(loggedCodes()).toContain("images.selfie.retry");
     expect(loggedCodes()).not.toContain("images.selfie.retry_skipped");
+  });
+});
+
+describe("manual scene pose", () => {
+  const pose = {
+    imageId: "img-pose",
+    wardrobe: "clothed" as const,
+    characterId: member.characterId,
+    frontImageId: "img-front",
+    sceneProfileId: stockProfile.profile.id,
+  };
+
+  beforeEach(() => {
+    vi.mocked(hasImageProviderForModel).mockReturnValue(true);
+    vi.mocked(sceneProfileSupportsPose).mockReturnValue(true);
+    vi.mocked(loadScenePoseUpload).mockResolvedValue(Buffer.from("pose"));
+    vi.mocked(loadConsumableReferenceView).mockResolvedValue({
+      ok: true,
+      attemptId: "attempt-front",
+      lineageId: "lineage-front",
+      imageId: pose.frontImageId,
+      buffer: Buffer.from("front"),
+      sourceImageId: "img-avatar",
+      faceVisibility: "full",
+      appearanceRevision: null,
+    });
+  });
+
+  it.each(["clothed", "bare"] as const)("loads only the chosen approved %s front and private pose", async (wardrobe) => {
+    await render({ pose: { ...pose, wardrobe }, poseCastIsSolo: true });
+    expect(loadScenePoseUpload).toHaveBeenCalledWith("usr-1", pose.imageId);
+    expect(loadConsumableReferenceView).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      ownerId: "usr-1", characterId: member.characterId, view: { angle: "front_full", wardrobe },
+    }));
+    expect(latestChatLook).not.toHaveBeenCalled();
+    expect(requestAt(0)).toMatchObject({
+      mode: "multi",
+      poseReference: { imageId: pose.imageId, frontImageId: pose.frontImageId, characterId: member.characterId },
+      references: [{ imageId: pose.frontImageId, entityId: member.characterId }],
+    });
+    expect(requestAt(0).referenceBuffers.get(pose.imageId)).toEqual(Buffer.from("pose"));
+  });
+
+  it("fails before composition when the previously approved front has become stale", async () => {
+    vi.mocked(loadConsumableReferenceView).mockResolvedValue({ ok: false, reason: "stale" });
+    await render({ pose, poseCastIsSolo: true });
+    expect(mockCompose).not.toHaveBeenCalled();
+    expect(requestAt(0)).toMatchObject({ failedPrecondition: expect.stringContaining("Approve a current front") });
+  });
+
+  it("fails before loading refs or composing when the profile no longer accepts both references", async () => {
+    vi.mocked(sceneProfileSupportsPose).mockReturnValue(false);
+    await render({ pose, poseCastIsSolo: true });
+    expect(loadScenePoseUpload).not.toHaveBeenCalled();
+    expect(mockCompose).not.toHaveBeenCalled();
+    expect(requestAt(0)).toMatchObject({ failedPrecondition: expect.stringContaining("accepts both") });
   });
 });

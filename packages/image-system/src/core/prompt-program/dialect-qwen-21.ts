@@ -45,6 +45,8 @@ import {
 import {
   compileDialectClaims,
   registerImagePromptDialect,
+  SCENE_POSE_GUIDE_INSTRUCTION,
+  sceneReferenceWardrobeInstruction,
   type ImageCompiledNegativePrompt,
   type ImageCompiledPositivePrompt,
   type ImageDialectNegativeInput,
@@ -640,11 +642,23 @@ function renderClaim(
       // gets its own "Image N …" sentence rather than 2512's before/product stub.
       const slot = claimSlot(input, state, claim.value as ImageReferenceRole, claim.subjectRef);
       if (slot === null) return null;
+      if (slot.role === "pose" && slot.sceneUse?.kind === "pose_guide") {
+        return say(`Image ${slot.position} is the pose and camera guide. ${SCENE_POSE_GUIDE_INSTRUCTION}`);
+      }
       const introduction = referenceIntroduction(slot.role, slot.position, subject, slot.description, {
         identityPositions: identitySlotsFor(input, claim.subjectRef).map((identity) => identity.position),
         clothingFromPrompt: claim.subjectRef === undefined || !wearsNothingAtAll(input.claims, claim.subjectRef),
       });
-      return introduction === null ? null : say(introduction);
+      if (introduction === null) return null;
+      const use = slot.sceneUse;
+      if (use?.kind !== "identity") return say(introduction);
+      const scope = use.front
+        ? "Use this front view for likeness and proportions only; take posture and viewpoint from the pose guide."
+        : "Use this image for visible likeness only, not its pose, framing, or setting.";
+      const outfit = use.wardrobe === undefined
+        ? ""
+        : ` ${sceneReferenceWardrobeInstruction(subject ?? `the subject in Image ${slot.position}`, use.wardrobe)}`;
+      return say(`${introduction} ${scope}${outfit}`);
     }
 
     // --- Scene ----------------------------------------------------------------
@@ -897,6 +911,7 @@ export const qwenImage21Dialect: ImagePromptDialectDefinition = {
   // Qwen-family numbered references (owner ruling 2026-08-24): the checkpoint
   // takes 1-10 ordered references for its edit operation.
   referenceSyntax: "numbered_images",
+  bindsScenePoseGuide: true,
   // The reference-view build's full-body images (#671): see the module doc.
   bindsBodyReferences: true,
   supportsWeights: false,

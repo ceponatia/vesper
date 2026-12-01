@@ -477,6 +477,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
         tone: "error",
       });
     });
+    return sceneModelChainRef.current;
   };
 
   /** Archive shelves (read-only, restorable); restore reopens — the everyday lifecycle pair. */
@@ -982,6 +983,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
           {scenesOpen && ready && character ? (
             <div className="px-4 pb-3">
               <SceneStrip
+                key={chatId}
                 chatId={chatId}
                 name={name}
                 hasChat={lines.length > 0}

@@ -54,6 +54,7 @@ export interface ImageGeneratorUploadsPanelProps {
 const uploadSourceLabel: Record<ImageGeneratorUpload["source"], string> = {
   generator_upload: "uploaded",
   admin_files_import: "from Files",
+  scene_pose_upload: "scene pose",
 };
 
 /** `1.2 MB` / `840 KB` / `12 B` — one decimal only below 10 of a unit, so the

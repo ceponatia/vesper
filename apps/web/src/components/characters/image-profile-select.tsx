@@ -15,9 +15,9 @@ import { Select } from "@/components/ui/select";
  * selection remains visible so the user can replace it.
  *
  * When several profiles use the same model they group under its label, and a
- * selected profile's operator warning renders beneath the control — visible
- * BEFORE use, never
- * blocking (the Wan moderation caveat is the first occupant).
+ * selected profile's purpose, tradeoff and operator warning can appear beneath
+ * the control. Scene pickers omit those notes but keep the selection summary
+ * and actionable availability messages.
  */
 export function ImageProfileSelect({
   id,
@@ -98,8 +98,12 @@ export function ImageProfileSelect({
             <span className="text-paper-300">{selected.label}</span>{" "}
             on <span className="text-paper-300">{selected.modelLabel}</span> · {profileTierLabel(selected.tier)}
           </p>
-          <p>{selected.purpose} {selected.tradeoff}</p>
-          {selected.operatorWarning ? <p title={selected.operatorWarning}>{selected.operatorWarning}</p> : null}
+          {task !== "scene" ? (
+            <>
+              <p>{selected.purpose} {selected.tradeoff}</p>
+              {selected.operatorWarning ? <p title={selected.operatorWarning}>{selected.operatorWarning}</p> : null}
+            </>
+          ) : null}
         </div>
       ) : null}
     </div>

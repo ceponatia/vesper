@@ -25,9 +25,11 @@ import { identityPackRenderReferences } from "./identity-pack-consume";
 import { latestChatLook } from "./chat-look";
 import { visibleChatReference } from "./chat-reference-tracking";
 import type { SceneComposerContext, ScenePresentCharacter } from "./prompts-scene-composer";
-import type { SceneRenderPlan } from "./prompts-scene-plan";
+import { emptySceneRenderPlan, type SceneRenderPlan } from "./prompts-scene-plan";
 import { composeSceneSpec, renderResolvedScene, SCENE_SUBMISSION_UNCONFIRMED_META_KEY, type SceneRenderReferenceView } from "./scene";
 import { loadConsumableReferenceView } from "./reference-view-consume";
+import { loadScenePoseUpload } from "./scene-pose-upload";
+import { scenePoseProfileRejection, scenePoseFrontViewRejection, type ResolvedScenePose } from "./scene-pose-eligibility";
 import { imageAgeAllowsIntimate, referenceViewAngleById, selectReferenceView } from "@/contracts";
 import type { SceneLoweringViewer } from "./scene-lowering";
 import { resolveIntimateSceneLoraRoute } from "./scene-lora";
@@ -136,6 +138,9 @@ export interface RenderCharacterSceneInput {
   chatId?: string;
   anchorMessageId?: string;
   flavor?: "selfie";
+  pose?: ResolvedScenePose;
+  /** The queue checks the undeduplicated cast, before same-name filtering. */
+  poseCastIsSolo?: boolean;
   place?: { name: string; imageId: string };
   /** Persisted registry model id; unknown/absent values fall back to the scene default. */
   sceneModel?: string;
@@ -258,7 +263,7 @@ async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, si
   // A stored model ID still resolves to that model's own scene profile.
   // Empty selections and known legacy default aliases use the task default.
   const imageProfile = isDemoMode() ? null : await resolveImageProfileForTask("scene", input.sceneModel, sink);
-  if (!isDemoMode() && !isDefaultImageProfileSelection("scene", input.sceneModel) &&
+  if (!input.pose && !isDemoMode() && !isDefaultImageProfileSelection("scene", input.sceneModel) &&
       (!imageProfile || !hasImageProviderForModel(imageProfile.model))) {
     throw new Error("The saved scene image model is unavailable. Choose an enabled profile or Task default.");
   }
@@ -267,6 +272,59 @@ async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, si
   // A selfie is the subject's own phone camera and its framing ends "No one else
   // in frame", so it stays single-subject however many people share the room.
   const cast = selfie ? input.cast.slice(0, 1) : input.cast;
+  const renderRefusedPose = (reason: string) => renderResolvedScene({
+    plan: emptySceneRenderPlan(),
+    references: [],
+    referenceBuffers: new Map(),
+    profile: imageProfile,
+    failedPrecondition: reason,
+    linkage: {
+      ownerId: input.userId,
+      entityKind: "character",
+      entityId: input.characterId,
+      chatId: input.chatId,
+      anchorMessageId: input.anchorMessageId,
+    },
+    logResult: (imageId, status, started) => void logEvent(
+      "image.character_scene",
+      { imageId, characterId: input.characterId, status, durationMs: Date.now() - started },
+      { chatId: input.chatId ?? null },
+    ),
+    sink: input.sink,
+  });
+  const pose = input.pose;
+  let manual: { poseBuffer: Buffer; front: Extract<Awaited<ReturnType<typeof loadConsumableReferenceView>>, { ok: true }> } | null = null;
+  if (pose) {
+    const subject = cast[0];
+    if (selfie || !input.poseCastIsSolo || cast.length !== 1 || subject?.characterId !== pose.characterId) {
+      return renderRefusedPose("The scene's character changed. Choose the pose again for the current scene.");
+    }
+    const rejection = scenePoseProfileRejection(imageProfile);
+    if (rejection) return renderRefusedPose(rejection);
+    if (imageProfile?.profile.id !== pose.sceneProfileId) {
+      return renderRefusedPose("The scene model changed. Generate again with the current model.");
+    }
+    // Recheck owner, asset kind and current approval just before the render.
+    // Never silently substitute a different front or fall back to an unposed image.
+    const poseBuffer = await loadScenePoseUpload(input.userId, pose.imageId);
+    if (!poseBuffer) return renderRefusedPose("This pose image is no longer available. Choose another pose.");
+    const front = await loadConsumableReferenceView({
+      ownerId: input.userId,
+      characterId: pose.characterId,
+      view: { angle: "front_full", wardrobe: pose.wardrobe },
+      sink,
+    });
+    if (!front.ok) return renderRefusedPose(scenePoseFrontViewRejection(front.reason));
+    if (front.imageId !== pose.frontImageId) {
+      return renderRefusedPose("The character's approved front view changed. Generate again to use the current view.");
+    }
+    if (pose.wardrobe === "bare" &&
+      (!imageAgeAllowsIntimate(subject.profile) ||
+        !imageAgeAllowsIntimate({ attributes: resolveAttributes(subject.profile.attributes, subject.attributeOverlays ?? []) }))) {
+      return renderRefusedPose("This front view isn't eligible for the character.");
+    }
+    manual = { poseBuffer, front };
+  }
   const context = buildCharacterSceneContext({
     cast,
     room,
@@ -344,6 +402,9 @@ async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, si
   // 2026-10-01 — persona image generation is not in production use).
   const nonAdult = nonAdultSubjectIds(cast, appliedVisuals);
   const intimateAgeAllowed = nonAdult.length === 0;
+  if (pose?.wardrobe === "bare" && !intimateAgeAllowed) {
+    return renderRefusedPose("This front view isn't eligible for the character.");
+  }
   const gatedPlan: SceneRenderPlan =
     intimateAgeAllowed || plan.staging?.intimate !== true ? plan : { ...plan, staging: undefined };
   if (!intimateAgeAllowed && intimateContentWanted(plan, appliedVisuals, input.playerExposure)) {
@@ -395,7 +456,14 @@ async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, si
   let identityRefusal: string | null = null;
   // `imageProfile !== null` is implied by `referenceRoute` at runtime (the model
   // comes from the profile) — restated so the pack call below type-narrows.
-  if (referenceRoute && imageProfile !== null) {
+  if (pose && manual) {
+    anchors.set(pose.characterId, {
+      imageId: manual.front.imageId,
+      buffer: manual.front.buffer,
+      source: "generated",
+      appearanceRevision: manual.front.appearanceRevision,
+    });
+  } else if (referenceRoute && imageProfile !== null) {
     for (const member of cast) {
       const look =
         input.chatId && member.lookKey ? await latestChatLook(input.chatId, member.characterId, member.lookKey,
@@ -442,6 +510,7 @@ async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, si
     }
   }
   const referenceBuffers = new Map<string, Buffer>();
+  if (pose && manual) referenceBuffers.set(pose.imageId, manual.poseBuffer);
   // Keyed by stored image id, exactly as the buffers are, because that is the
   // one identifier the render's own reference objects carry all the way to the
   // prompt seam (issue #551). An image with no entry is an image nothing knows
@@ -455,7 +524,7 @@ async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, si
   // The place rides behind the people: identity is what the cast ruling protects,
   // so when capacity is short the setting is what gives way, never a character.
   const placeRef =
-    !selfie && anchors.size > 0 && input.place && input.chatId
+    !pose && !selfie && anchors.size > 0 && input.place && input.chatId
       ? await loadChatPlaceImage(input.userId, input.place.imageId)
       : null;
   if (placeRef) referenceBuffers.set(placeRef.imageId, placeRef.buffer);
@@ -494,7 +563,7 @@ async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, si
     attemptPlan: SceneRenderPlan,
     allowIntimate: boolean,
   ): Promise<SelectedReferenceView[]> => {
-    if (!referenceRoute || identityRefusal !== null || visualRefusal !== null) return [];
+    if (pose || !referenceRoute || identityRefusal !== null || visualRefusal !== null) return [];
     const selected: SelectedReferenceView[] = [];
     for (const member of cast) {
       // No accepted portrait, no sheet: a view is only ever consumable while it
@@ -564,7 +633,7 @@ async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, si
     // the collector pattern's documented tail (docs/resilience.md §2), the same
     // way `renderResolvedScene` answers for the attempt chain's.
     const routeDiagnostics = new DiagnosticCollector();
-    const lora = await resolveIntimateSceneLoraRoute({
+    const lora = pose ? null : await resolveIntimateSceneLoraRoute({
       plan: attemptPlan,
       allowIntimate,
       selfie,
@@ -608,10 +677,16 @@ async function renderCharacterSceneWithSink(input: RenderCharacterSceneInput, si
       ],
       referenceBuffers,
       referenceAppearanceRevisions,
+      sceneWardrobe: new Map(cast.map((member) => [member.characterId,
+        member.wardrobeAuthority?.status === "known"
+          ? (member.wardrobeAuthority.description.trim() ? "known" : "empty")
+          : "unavailable",
+      ] as const)),
+      ...(pose ? { poseReference: { imageId: pose.imageId, characterId: pose.characterId, frontImageId: pose.frontImageId } } : {}),
       // The views count: an extra image-bearing reference is what routes the
       // multi-reference rung, and a single-anchor scene that just gained a
       // matching back view has two images to compose rather than one.
-      mode: imageBearing + referenceViews.length >= 2 ? ("multi" as const) : ("single" as const),
+      mode: pose || imageBearing + referenceViews.length >= 2 ? ("multi" as const) : ("single" as const),
       ...(referenceViews.length === 0 ? {} : { referenceViews }),
       // The route's profile is the lane's profile paired with the intimate
       // model's registered row — or, on a model the intimate-route policy lists,

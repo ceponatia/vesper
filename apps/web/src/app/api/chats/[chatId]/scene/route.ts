@@ -5,9 +5,10 @@ import { isDefaultImageProfileSelection } from "@/contracts/images/image-model-c
 import { imageRenderRejection, jsonError, jsonOk, readBody, withOwnedChat } from "@/server/api";
 import { db, images } from "@/server/db";
 import { isSimRoutedAuthority, loadChatScenario, readChatEngineAuthority } from "@/server/engine";
-import { imageOutputRecoverable, loadSceneReferences, resolveImageProfileForTask } from "@/server/images";
+import { imageOutputRecoverable, loadSceneReferences, resolveImageProfileForTask, resolveScenePose, type ResolvedScenePose } from "@/server/images";
 import { loadOwnedChat, type OwnedChat } from "../../owned";
-import { hasLiveChatSceneJob, queueChatScene } from "./queue";
+import { hasLiveChatSceneJob, queueChatScene, readScenePoseSubject } from "./queue";
+import { scenePoseSelectionSchema } from "@/contracts/images/scene-pose";
 
 type Params = { chatId: string };
 
@@ -27,11 +28,8 @@ type Params = { chatId: string };
  * produce two different outfits for the same moment.
  */
 
-/**
- * POST body: no options today — who appears is derived, not requested. The cast
- * is the roster filtered to `presence: "present"` (see `queueChatScene`).
- */
-const sceneBodySchema = z.object({});
+/** A pose is a manual option; the subject is always server-derived. */
+const sceneBodySchema = z.object({ pose: scenePoseSelectionSchema.optional() });
 
 /**
  * GET /api/chats/:chatId/scene — this chat's scenes only (chat-scoped: keyed on the owner
@@ -98,8 +96,17 @@ export const POST = withOwnedChat<Params, OwnedChat>(
     }
 
     const stored = (await loadChatScenario(chatId))?.sceneModel;
-    if (!isDefaultImageProfileSelection("scene", stored) && !(await resolveImageProfileForTask("scene", stored))) {
+    if (!parsed.value.pose && !isDefaultImageProfileSelection("scene", stored) &&
+        !(await resolveImageProfileForTask("scene", stored))) {
       return jsonError("image_profile.pick_unavailable", "The saved scene image model is unavailable. Choose an enabled profile or Task default.", 409);
+    }
+    let pose: ResolvedScenePose | undefined;
+    if (parsed.value.pose) {
+      const subject = await readScenePoseSubject(chatId, owned.character, owned.roster.map(({ character }) => character));
+      if (!subject) return jsonError("scene_pose_unavailable", "A pose can be used only when the scene shows one character.", 409);
+      const resolved = await resolveScenePose({ ownerId: user.id, subject, selection: parsed.value.pose, sceneModel: stored });
+      if (!resolved.ok) return jsonError("scene_pose_unavailable", resolved.reason, 409);
+      pose = resolved.pose;
     }
     const blocked = await imageRenderRejection(user, req);
     if (blocked) return blocked;
@@ -109,6 +116,7 @@ export const POST = withOwnedChat<Params, OwnedChat>(
       chatId,
       character: owned.character,
       roster: owned.roster.map((member) => member.character),
+      ...(pose ? { pose } : {}),
     });
     if (!jobId) {
       return jsonError("scene_busy", "a scene render is already in flight; wait for it to finish", 409);
