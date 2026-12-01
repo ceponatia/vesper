@@ -2,15 +2,11 @@ import { and, desc, eq } from "drizzle-orm";
 import { db, images, items, jobs } from "@/server/db";
 import { generateEntityImage, prepareItemImageGeneration, readItemReferenceImageId } from "@/server/images";
 import { itemImageGenerateRequestSchema } from "@/contracts/images/item-references";
-import { ownsItem } from "@/server/api/item-owner";
-import { imageRenderRejection, jobCapRejection, jsonError, jsonOk, readBody, startJobAfterAdmission, withUser } from "@/server/api";
-
-type Params = { id: string };
+import { loadOwnedItemImageResource, type ItemImageParams } from "@/server/api/item-owner";
+import { imageRenderRejection, jobCapRejection, jsonError, jsonOk, readBody, startJobAfterAdmission, withAuthorizedResource } from "@/server/api";
 
 /** Latest image row for the item (newest first) — the studio polls this for status. */
-export const GET = withUser<Params>(async (user, req, ctx) => {
-  const { id } = await ctx.params;
-  if (!(await ownsItem(user.id, id))) return jsonError("not_found", "item not found", 404);
+export const GET = withAuthorizedResource<ItemImageParams, ItemImageParams>("item", loadOwnedItemImageResource, async (user, { id }, req) => {
   const [image] = await db()
     .select()
     .from(images)
@@ -43,11 +39,10 @@ export const GET = withUser<Params>(async (user, req, ctx) => {
  * immediately; the studio polls GET until the row leaves `pending`, and the
  * job survives client navigation.
  */
-export const POST = withUser<Params>(
-  async (user, req, ctx) => {
-    const { id } = await ctx.params;
-    if (!(await ownsItem(user.id, id))) return jsonError("not_found", "item not found", 404);
-
+export const POST = withAuthorizedResource<ItemImageParams, ItemImageParams>(
+  "item",
+  loadOwnedItemImageResource,
+  async (user, { id }, req) => {
     let expectedReferenceImageId: string | null | undefined;
     if (req.body !== null) {
       const body = await readBody(req, itemImageGenerateRequestSchema);
