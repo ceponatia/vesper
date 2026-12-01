@@ -105,8 +105,6 @@ function StateToolsDialog({
   const [mindNote, setMindNote] = useState(snapshot.mindNote);
   const [wornItemIds, setWornItemIds] = useState(snapshot.wornItemIds);
   const [outfitPresetId, setOutfitPresetId] = useState(snapshot.outfitPresetId);
-  const [outfit, setOutfit] = useState(snapshot.outfit);
-  const [outfitExposed, setOutfitExposed] = useState(snapshot.outfitExposed);
   // The presentation graph: the last-saved readout plus the operations this sheet
   // has queued but not yet sent.
   const [garments, setGarments] = useState(snapshot.garments);
@@ -186,8 +184,6 @@ function StateToolsDialog({
         mindNote,
         wornItemIds,
         outfitPresetId,
-        outfit,
-        outfitExposed,
         ...(garmentOperations.length > 0 ? { garmentOperations } : {}),
         openLoops: toLines(openLoops),
         memoryQueries: toLines(memoryQueries),
@@ -401,15 +397,11 @@ function StateToolsDialog({
       <ChatWardrobeEditor
         wornItemIds={wornItemIds}
         outfitPresetId={outfitPresetId}
-        outfit={outfit}
-        outfitExposed={outfitExposed}
         presets={outfitPresets}
         wearerHint={wearerHint}
         onChange={(patch) => {
           if (patch.wornItemIds !== undefined) setWornItemIds(patch.wornItemIds);
           if (patch.outfitPresetId !== undefined) setOutfitPresetId(patch.outfitPresetId);
-          if (patch.outfit !== undefined) setOutfit(patch.outfit);
-          if (patch.outfitExposed !== undefined) setOutfitExposed(patch.outfitExposed);
         }}
       />
 

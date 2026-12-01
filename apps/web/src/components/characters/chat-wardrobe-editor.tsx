@@ -8,22 +8,17 @@ import { useAsyncData } from "@/components/hooks/use-async";
 import { itemCardChips, itemCardGroup } from "@/components/library/item-facets";
 import { EntityPickerDialog, type EntityPickerEntry, type EntityPickerFacet } from "@/components/library/entity-picker";
 import { Tag } from "@/components/ui/tag";
-import { Textarea } from "@/components/ui/textarea";
 
 /**
  * The chat Character sheet's structured wardrobe editor: per-body-location
  * equip/remove over the conversation's worn item ids, plus a preset switcher that
- * dresses her in a named look and the free-text overlay/exposure
- * fallback. Reuses the outfit-editor's slot + picker primitives (`clothingSlots`,
+ * dresses the character in a named look. Reuses the outfit-editor's slot + picker primitives (`clothingSlots`,
  * `EntityPickerDialog`, `itemsApi`) rather than the session `participant-card` (which is
  * item-instance-coupled and dev-only). Controlled — the sheet owns the state and save.
  */
 export interface ChatWardrobeEditorProps {
   wornItemIds: string[];
   outfitPresetId: string;
-  /** Free-text overlay/fallback (ad-hoc + legacy looks). */
-  outfit: string;
-  outfitExposed: boolean;
   /** The character's authored outfit presets — the switcher's options. */
   presets: readonly OutfitPreset[];
   /** Default wearer facet for the add-picker (from identity.gender). */
@@ -31,8 +26,6 @@ export interface ChatWardrobeEditorProps {
   onChange: (patch: {
     wornItemIds?: string[];
     outfitPresetId?: string;
-    outfit?: string;
-    outfitExposed?: boolean;
   }) => void;
 }
 
@@ -57,8 +50,6 @@ function itemEntry(item: ItemSummary): EntityPickerEntry {
 export function ChatWardrobeEditor({
   wornItemIds,
   outfitPresetId,
-  outfit,
-  outfitExposed,
   presets,
   wearerHint,
   onChange,
@@ -198,29 +189,6 @@ export function ChatWardrobeEditor({
       })}
 
       {other.length > 0 ? <ul className="flex flex-col gap-1.5">{other.map(renderRow)}</ul> : null}
-
-      <label className="flex flex-col gap-1">
-        <span className="text-[11px] text-paper-500">
-          Also / instead (free text — a borrowed hoodie, an ad-hoc look; garments named here count as coverage)
-        </span>
-        <Textarea
-          rows={2}
-          value={outfit}
-          onChange={(e) => onChange({ outfit: e.target.value })}
-          placeholder="Narrated garments with no library item ride here alongside the worn list…"
-        />
-      </label>
-
-      <label className="flex items-center gap-2 text-xs text-paper-400">
-        <input
-          type="checkbox"
-          checked={outfitExposed}
-          onChange={(e) => onChange({ outfitExposed: e.target.checked })}
-          className="size-4 accent-accent-500"
-        />
-        Reveal intimate anatomy in scene images (used when nothing is equipped; off lets coverage — worn or named
-        above — decide)
-      </label>
 
       <EntityPickerDialog
         open={pickerOpen}
