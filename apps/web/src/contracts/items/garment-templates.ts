@@ -1,3 +1,4 @@
+import { resolveBraOverrides, type BraOverrides } from "./bra-overrides";
 import { clothingCategories, clothingCategoryById } from "./clothing-categories";
 import { GARMENT_MATERIAL_UNKNOWN, type GarmentMaterialProfileId } from "./garment-material";
 import {
@@ -278,6 +279,37 @@ export const garmentCategoryTemplates: Readonly<Record<string, GarmentBlueprint>
   ]),
 );
 
+/** Apply the two independent Bra choices before the definition's coverage is fitted. */
+function applyBraOverrides(blueprint: GarmentBlueprint, overrides: BraOverrides): GarmentBlueprint {
+  const { shoulderStraps, fastening } = resolveBraOverrides(overrides);
+  const claspId = "back_closure";
+  const tieId = "back_tie";
+  const keepClasp = fastening === "back_clasp";
+  const tieBack = fastening === "tie_back";
+  return {
+    ...blueprint,
+    nodes: blueprint.nodes.flatMap((node) =>
+      node.id !== claspId || keepClasp
+        ? [node]
+        : tieBack
+          ? [{ ...node, id: tieId, aliases: ["back tie", "tie strap"] }]
+          : [],
+    ),
+    edges: blueprint.edges.flatMap((edge): GarmentEdge[] =>
+      edge.from !== claspId || keepClasp
+        ? [edge]
+        : tieBack
+          ? [{ ...edge, from: tieId }]
+          : [],
+    ),
+    behaviors: blueprint.behaviors.flatMap((binding): GarmentBehaviorBinding[] => {
+      if (binding.behavior === "adjustable_strap" && shoulderStraps === "fixed") return [];
+      if (binding.partId !== claspId || keepClasp) return [binding];
+      return tieBack ? [{ partId: tieId, behavior: "tie_closure" }] : [];
+    }),
+  };
+}
+
 /**
  * The blueprint template for a clothing category, with an optional material
  * stamped onto every node. Returns `undefined` for an unknown category so
@@ -286,10 +318,12 @@ export const garmentCategoryTemplates: Readonly<Record<string, GarmentBlueprint>
 export function garmentTemplateForCategory(
   categoryId: string,
   materialProfileId: GarmentMaterialProfileId = GARMENT_MATERIAL_UNKNOWN,
+  braOverrides?: BraOverrides,
 ): GarmentBlueprint | undefined {
   const category = clothingCategoryById(categoryId);
   if (!category) return undefined;
-  return buildTemplate(category.id, category.coverage, materialProfileId);
+  const blueprint = buildTemplate(category.id, category.coverage, materialProfileId);
+  return category.id === "bra" && braOverrides ? applyBraOverrides(blueprint, braOverrides) : blueprint;
 }
 
 /**

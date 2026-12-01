@@ -3,6 +3,7 @@
 import {
   garmentDegreeBands,
   GARMENT_DEGREE_BAND_VALUES,
+  GARMENT_UNIT_ONE,
   garmentTuckStates,
   type GarmentDegreeBand,
   type GarmentOperation,
@@ -130,6 +131,11 @@ export function ChatGarmentControls({ garments, operations, diagnostics, onChang
         : queued?.kind === "set_closure"
           ? null
           : control.band;
+    const isUntied = restored
+      ? false
+      : queued?.kind === "set_closure" && queued.state.kind === "continuous"
+        ? queued.state.openness === GARMENT_UNIT_ONE
+        : control.band !== null;
     const openFasteners: number[] =
       queued?.kind === "set_closure" && queued.state.kind === "fastener_series"
         ? [...queued.state.openFastenerIndexes]
@@ -147,7 +153,22 @@ export function ChatGarmentControls({ garments, operations, diagnostics, onChang
     return (
       <li key={control.partId} className="flex flex-wrap items-center gap-1.5">
         <span className="w-28 shrink-0 text-[11px] text-paper-400">{control.label}</span>
-        {control.channel === "closure" && control.fastenerCount !== null ? (
+        {control.behavior === "tie_closure" ? (
+          <button
+            type="button"
+            onClick={() =>
+              queue({
+                kind: "set_closure",
+                garmentId,
+                partId: control.partId,
+                state: { kind: "continuous", openness: isUntied ? 0 : GARMENT_UNIT_ONE },
+              })
+            }
+            className={isUntied ? pillOn : pillOff}
+          >
+            {isUntied ? "Tie" : "Untie"}
+          </button>
+        ) : control.channel === "closure" && control.fastenerCount !== null ? (
           // A bounded fastener series: individual buttons open without becoming
           // graph nodes, so the control is one toggle per fastener, top→bottom.
           Array.from({ length: control.fastenerCount }, (_, index) => index).map((index) => (

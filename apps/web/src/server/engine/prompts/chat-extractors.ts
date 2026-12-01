@@ -272,7 +272,7 @@ const FIELDS: Record<ChatExtractorFieldKey, ExtractorField> = {
         `"garmentOperations": what the fiction DID to clothing this exchange, as typed operations on the handles in the "Garments in scene" block. [] when clothing was untouched (the common case). Copy handles verbatim — never invent one, never use a garment's name as a handle, never report clothing that only stayed the same.`,
         `   Every entry is { "op": …, "garment": "<garment handle>", … }. "part" is one part handle from that garment's list; "parts" is a list, and [] there means the WHOLE garment. Degrees are ${alt(garmentDegreeBands)}.`,
         `   • move — it changed place: { "op":"move", "garment":H, "to":"${alt(garmentMoveTargets)}", "wearer":"<actor handle, only when it goes onto someone else>", "anchor":"<'over the desk chair', only with left_here>" }`,
-        `   • closure — buttons/zip/clasp: { "op":"closure", "garment":H, "part":P, "state":"${alt(garmentClosureIntents)}", "openFasteners":<how many are undone, optional> }`,
+        `   • closure — buttons/zip/clasp/back tie (use fastened for tied and open for untied; no partial state for ties): { "op":"closure", "garment":H, "part":P, "state":"${alt(garmentClosureIntents)}", "openFasteners":<how many are undone, optional> }`,
         `   • roll — a sleeve or cuff pushed up: { "op":"roll", "garment":H, "part":P, "degree":D }`,
         `   • tuck — a hem tucked in or out: { "op":"tuck", "garment":H, "part":P, "state":"${alt(garmentTuckStates)}" }`,
         `   • displace — a strap off a shoulder, a hem lifted: { "op":"displace", "garment":H, "part":P, "displacement":"${alt(garmentDisplacementKinds)}", "degree":D }`,

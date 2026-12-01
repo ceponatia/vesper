@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { braOverridesSchema } from "./bra-overrides";
 import { hairOcclusionSchema } from "./hair-occlusion";
 
 /** How an item draws or averts a wearer's/holder's attention (relocated from the
@@ -28,8 +29,8 @@ export const itemDefinitionSchema = z.object({
   coverage: z.array(z.string().min(1)).default([]),
   /**
    * Clothing only: the category template this item started from (authoring
-   * convenience). NEVER serialized into gameplay prompts — the engine reads
-   * coverage, not the template name (docs/character-chat/prompts.md §Style
+   * convenience and part-graph selection). NEVER serialized into gameplay
+   * prompts as the garment name (docs/character-chat/prompts.md §Style
    * rules for prompt text).
    */
   category: z.string().optional().catch(undefined),
@@ -68,6 +69,8 @@ export const itemDefinitionSchema = z.object({
    * is dropped rather than trusted. Optional so existing rows stay valid.
    */
   hairOcclusion: hairOcclusionSchema.optional().catch(undefined),
+  /** Bra only: independent item settings for shoulder straps and fastening. */
+  braOverrides: braOverridesSchema.nullish().transform((value) => value ?? undefined).catch(undefined),
   layer: clothingLayerSchema.optional(),
   opacity: z.enum(["opaque", "sheer"]).default("opaque"),
   sensory: itemSensorySchema.default({}),

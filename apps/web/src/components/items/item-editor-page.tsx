@@ -31,6 +31,7 @@ import { EntityImageStudio } from "@/components/library/entity-image-studio";
 import { PublishToggle } from "@/components/library/publish-toggle";
 import { PageContainer } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
+import { GarmentTemplatePreview } from "./garment-template-preview";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cx } from "@/components/ui/cx";
 import { ErrorState } from "@/components/ui/error-state";
@@ -327,9 +328,9 @@ export function ItemEditorPage({ itemId }: { itemId: string }) {
                 // 1 · base default (same rule as create, server-side).
                 onClick={() =>
                   patch(
-                    kind === "clothing" && form.definition.layer === null
-                      ? { kind, definition: { ...form.definition, layer: 1 } }
-                      : { kind },
+                    kind === "clothing"
+                      ? { kind, definition: { ...form.definition, layer: form.definition.layer ?? 1 } }
+                      : { kind, definition: { ...form.definition, braOverrides: null } },
                   )
                 }
                 className={cx(
@@ -530,7 +531,7 @@ function ClothingFields({
   // to the subtype it corrected (a stale one is dropped at save regardless).
   const applyCategory = (id: string) => {
     if (!id) {
-      onPatch({ category: null, subtype: null, hairOcclusion: null });
+      onPatch({ category: null, subtype: null, hairOcclusion: null, braOverrides: null });
       return;
     }
     const category = clothingCategoryById(id);
@@ -539,6 +540,7 @@ function ClothingFields({
       category: id,
       subtype: null,
       hairOcclusion: null,
+      braOverrides: id === "bra" ? definition.braOverrides : null,
       coverage: [...category.coverage],
       layer: category.layer,
     });
@@ -663,8 +665,7 @@ function ClothingFields({
         </Field>
       </div>
       <p className="-mt-3 text-xs text-paper-500">
-        The category never reaches the story — the narrator only sees the name, description and coverage, so a
-        “top” with arm coverage removed plays as a tank top.
+        Category starts the coverage, layer, and parts. The item's name and description tell the narrator what it is.
       </p>
 
       <div>
@@ -681,6 +682,14 @@ function ClothingFields({
           A dimmed dash means partially covered: only the checked parts count (glasses check “eyes” alone).
         </p>
       </div>
+      {definition.category ? (
+        <GarmentTemplatePreview
+          category={definition.category}
+          coverage={definition.coverage}
+          braOverrides={definition.braOverrides}
+          onChange={(braOverrides) => onPatch({ braOverrides })}
+        />
+      ) : null}
     </div>
   );
 }

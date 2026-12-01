@@ -26,6 +26,7 @@ import {
   type GarmentOperation,
 } from "./garment-instance";
 import { garmentTemplateForCategory, mintGarmentBlueprint } from "./garment-templates";
+import type { BraOverrides } from "./bra-overrides";
 import type { HairOcclusion } from "./hair-occlusion";
 
 /**
@@ -333,6 +334,7 @@ export interface GarmentSeed {
   hairOcclusion?: HairOcclusion;
   /** `clothingCategories` id — picks the sparse part template (OQ1). */
   categoryId?: string;
+  braOverrides?: BraOverrides;
   /** The DEFINITION's own coverage, which the template is rescoped onto (see below). */
   coverage: readonly string[];
   materialProfileId?: GarmentMaterialProfileId;
@@ -365,10 +367,12 @@ export interface GarmentSeed {
  * unknown state rather than a known-droppable slot, it parks on the root as
  * before, and the gate refuses it.
  */
-export function garmentBlueprintForSeed(seed: GarmentSeed): GarmentBlueprint {
+export function garmentBlueprintForSeed(
+  seed: Partial<GarmentSeed> & Pick<GarmentSeed, "coverage">,
+): GarmentBlueprint {
   const material = seed.materialProfileId ?? GARMENT_MATERIAL_UNKNOWN;
   const template =
-    (seed.categoryId ? garmentTemplateForCategory(seed.categoryId, material) : undefined) ??
+    (seed.categoryId ? garmentTemplateForCategory(seed.categoryId, material, seed.braOverrides) : undefined) ??
     mintGarmentBlueprint({ materialProfileId: material });
   const wanted = new Set(
     seed.coverage.filter(
@@ -555,6 +559,49 @@ export interface SyncWornGarmentsInput {
   sink?: DiagnosticSink;
 }
 
+function findReusableWornGarment(
+  instances: readonly GarmentInstanceState[],
+  claimed: ReadonlySet<string>,
+  actorId: string,
+  definitionId: string,
+): GarmentInstanceState | undefined {
+  const available = (instance: GarmentInstanceState) =>
+    !claimed.has(instance.id) && instance.definitionId === definitionId;
+  return instances.find((instance) =>
+    available(instance) && instance.locus.kind === "worn" && instance.locus.actorId === actorId,
+  ) ?? instances.find((instance) => {
+    if (!available(instance)) return false;
+    switch (instance.locus.kind) {
+      case "held":
+      case "wardrobe":
+        return garmentLocusActorId(instance.locus) === actorId;
+      case "scene":
+        return true;
+      case "worn":
+      case "gone":
+        return false;
+    }
+  });
+}
+
+/** Fetch a current library definition only when no existing copy can be reused. */
+export function wornGarmentDefinitionsToMint(
+  store: ChatGarmentStore,
+  actors: readonly { actorId: string; wornItemIds: readonly string[] }[],
+): string[] {
+  const claimed = new Set<string>();
+  const wanted = new Set<string>();
+  for (const actor of actors) {
+    for (const id of actor.wornItemIds) {
+      if (id.trim().length === 0) continue;
+      const reusable = findReusableWornGarment(store.instances, claimed, actor.actorId, id);
+      if (reusable) claimed.add(reusable.id);
+      else wanted.add(id);
+    }
+  }
+  return [...wanted];
+}
+
 /**
  * Reconcile ONE actor's worn set to `wornDefinitionIds`, as instance transfers
  * (audit ruling P.5). For each wanted definition, in order:
@@ -590,42 +637,18 @@ export function syncWornGarments(input: SyncWornGarmentsInput): ChatGarmentStore
   const indexOfInstance = (instanceId: string): number => instances.findIndex((i) => i.id === instanceId);
 
   for (const definitionId of input.wornDefinitionIds) {
-    const alreadyWorn = instances.find(
-      (i) =>
-        !claimed.has(i.id) &&
-        i.definitionId === definitionId &&
-        i.locus.kind === "worn" &&
-        i.locus.actorId === actorId,
-    );
-    if (alreadyWorn) {
-      claimed.add(alreadyWorn.id);
-      order.push(alreadyWorn.id);
-      continue;
-    }
-    // Re-don: this actor's own held/wardrobe copies first, then anything left in
-    // the room. Never another actor's garment, never a `gone` one.
-    const reclaimable = instances.find((i) => {
-      if (claimed.has(i.id) || i.definitionId !== definitionId) return false;
-      switch (i.locus.kind) {
-        case "held":
-        case "wardrobe":
-          return garmentLocusActorId(i.locus) === actorId;
-        case "scene":
-          return true;
-        case "worn":
-        case "gone":
-          return false;
+    const reusable = findReusableWornGarment(instances, claimed, actorId, definitionId);
+    if (reusable) {
+      claimed.add(reusable.id);
+      order.push(reusable.id);
+      if (reusable.locus.kind !== "worn") {
+        const at = indexOfInstance(reusable.id);
+        instances[at] = {
+          ...reusable,
+          locus: { kind: "worn", actorId },
+          lastChange: { kind: "transfer", atMinutes },
+        };
       }
-    });
-    if (reclaimable) {
-      claimed.add(reclaimable.id);
-      order.push(reclaimable.id);
-      const at = indexOfInstance(reclaimable.id);
-      instances[at] = {
-        ...reclaimable,
-        locus: { kind: "worn", actorId },
-        lastChange: { kind: "transfer", atMinutes },
-      };
       continue;
     }
     // Mint. A definition the caller could not load still gets an instance (so the
@@ -685,7 +708,7 @@ export function syncWornGarments(input: SyncWornGarmentsInput): ChatGarmentStore
       name = seed.name;
       hairOcclusion = seed.hairOcclusion;
     } else if (sibling) {
-      // A second copy of something already instantiated: reuse its snapshot.
+      // A deleted/unavailable definition with a known sibling still has a reliable snapshot.
       hash = sibling.blueprintHash;
       name = sibling.name;
       hairOcclusion = sibling.hairOcclusion;

@@ -16,7 +16,7 @@ import {
   toPublicItem,
   withOwnedEntity,
   withUser,
-  withoutStaleHairOcclusion,
+  normalizeItemExtras,
 } from "@/server/api";
 
  type Params = { id: string };
@@ -59,17 +59,16 @@ export const PATCH = withOwnedItem(async (user, entity, req: NextRequest, ctx) =
   if (body.value.description !== undefined) update.description = body.value.description;
   if (body.value.tags !== undefined) update.tags = body.value.tags;
   if (body.value.visibility !== undefined) update.visibility = body.value.visibility;
-  if (body.value.definition !== undefined) {
+  if (body.value.definition !== undefined || (body.value.kind !== undefined && body.value.kind !== existing.kind)) {
     const current = parseOr(itemExtrasSchema, existing.definition, emptyItemExtras(), undefined, "items.definition");
     const merged = { ...current, ...body.value.definition };
     const invalid = invalidCoverageIds(merged.coverage);
     if (invalid.length > 0) {
       return jsonError("invalid_coverage", `unknown body locations: ${invalid.join(", ")}`, 400);
     }
-    // A `hairOcclusion: null` patch arrives as a present-but-undefined key
-    // (the merge unsets it); a value left over from a non-headwear category
-    // is dropped here rather than stored.
-    update.definition = withoutStaleHairOcclusion(merged);
+    // Explicit null unsets a category override after merging; a change of
+    // Category or Kind also drops a Bra override even if the client omitted it.
+    update.definition = normalizeItemExtras(merged, body.value.kind ?? existing.kind);
   }
   if (Object.keys(update).length === 0) return jsonOk({ item: existing });
 

@@ -191,7 +191,7 @@ export function hemLiftCoverage(
 }
 
 /**
- * The presentation reading a behavior consumes. One shape for all six: closures
+ * The presentation reading a behavior consumes. One shape for all behaviors: closures
  * and rolls and lifts are a normalized 0–1 fixed-point degree; strap
  * displacement and tuck are on/off from the caller's point of view here.
  */
@@ -217,6 +217,9 @@ export function garmentBehaviorCoverage(
     case "linear_front_closure":
     case "zipper_closure":
       return closureCoverage(baseline, reading.degree, registry);
+    case "tie_closure":
+      // Tying a strap changes the fastener, not the position of the cups or band.
+      return garmentBaselineCoverage(baseline, registry);
     case "rollable_sleeve":
       return rollCoverage(baseline, reading.degree, registry);
     case "adjustable_strap":
