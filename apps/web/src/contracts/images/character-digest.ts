@@ -314,6 +314,7 @@ export interface CharacterWorldDigestAssemblyInput {
    * or `state` anchors it from the sheet ({@link CharacterApparentAgePolicy}).
    */
   readonly apparentAge?: CharacterApparentAgePolicy;
+  readonly basePortrait?: true;
   readonly operation: ImageOperationContract;
   readonly read: CharacterWorldReadInput;
   readonly location?: ImageLocationDigest | null;
@@ -521,6 +522,7 @@ export function assembleCharacterWorldDigest(
     sources: input.sources,
     ...(input.apparentAge === undefined ? {} : { apparentAge: input.apparentAge }),
     identityReferenceSubjects: requiredIdentityReferenceSubjects(references),
+    ...(input.basePortrait === true ? { basePortrait: true } : {}),
   });
   const { read, sourceRevisions, camera } = characterWorldRead(input);
   const routeFacts = input.subjectFacts ?? {};

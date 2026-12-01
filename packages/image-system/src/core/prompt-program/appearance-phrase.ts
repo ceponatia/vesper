@@ -27,12 +27,12 @@
 /**
  * The feature groups a composing dialect writes one clause about.
  *
- * Five real sentence subjects — build, hair, face, skin, eyes — plus `other`,
+ * Six feature nouns — build, hair, face, skin, eyes, shoulders — plus `other`,
  * which is the honest answer for a fact that belongs to none of them (a
  * stature, a personal style). An `other` phrase is stated on its own; it never
  * joins another group's clause.
  */
-export const imageAppearancePhraseGroups = ["build", "hair", "face", "skin", "eyes", "other"] as const;
+export const imageAppearancePhraseGroups = ["build", "hair", "face", "skin", "eyes", "shoulders", "other"] as const;
 export type ImageAppearancePhraseGroup = (typeof imageAppearancePhraseGroups)[number];
 
 /**
@@ -102,6 +102,8 @@ export function imageAppearancePhraseGroupNoun(group: ImageAppearancePhraseGroup
       return "skin";
     case "eyes":
       return "eyes";
+    case "shoulders":
+      return "shoulders";
     case "other":
       return null;
   }

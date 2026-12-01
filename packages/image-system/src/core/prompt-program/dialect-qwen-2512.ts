@@ -50,6 +50,7 @@ import {
   type ImageDialectPositiveInput,
   type ImagePromptDialectDefinition,
 } from "./dialects";
+import { compilePortraitProse } from "./dialect-portrait-prose";
 import type { ImagePositiveClaim } from "./positive-claims";
 import { imageSceneCaptureMode, imageSceneObscuredFace, imageSceneStagingForm } from "./scene-facts";
 import { createSceneStagingSurfaceLog, type SceneStagingSurfaceLog } from "./scene-staging-surfaces";
@@ -360,7 +361,7 @@ function renderClaim(
   }
 }
 
-function compilePositive(input: ImageDialectPositiveInput): ImageCompiledPositivePrompt {
+function compileDescription(input: ImageDialectPositiveInput): ImageCompiledPositivePrompt {
   // Fresh per compile, like every other per-render record: a log shared across
   // compiles would attribute one render's wording decision to the next.
   const surfaces = createSceneStagingSurfaceLog();
@@ -525,7 +526,7 @@ export const qwenImage2512Dialect: ImagePromptDialectDefinition = {
   supportsWeights: false,
   supportsLiteralQuotes: true,
   hiddenPromptSources: HIDDEN_SOURCES,
-  compilePositive,
+  compilePositive: (input) => compilePortraitProse(input, compileDescription),
   compileNegative,
 };
 

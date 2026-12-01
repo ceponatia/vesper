@@ -54,6 +54,7 @@ import {
   type ImagePromptDialectDefinition,
   type ImagePromptDialectId,
 } from "./dialects";
+import { compilePortraitProse } from "./dialect-portrait-prose";
 import type { ImagePositiveClaim } from "./positive-claims";
 import { imageSceneCaptureMode, imageSceneObscuredFace, imageSceneStagingForm } from "./scene-facts";
 import { createSceneStagingSurfaceLog, type SceneStagingSurfaceLog } from "./scene-staging-surfaces";
@@ -173,6 +174,16 @@ interface RenderState {
  */
 function identityReferenceCount(input: ImageDialectPositiveInput): number {
   return input.references.filter((slot) => slot.role === "identity").length;
+}
+
+/** Several described reference views of one subject do not create a cast. */
+function usesSingleSubjectViewGuidance(input: ImageDialectPositiveInput, spec: ProseDialectSpec): boolean {
+  if (!isSeedreamProse(spec) || input.operation.task !== "variant" || input.operation.subjectCount !== 1) return false;
+  const identity = input.references.filter((slot) => slot.role === "identity");
+  const subject = identity[0]?.subjectRef;
+  return identity.length > 1 && subject !== undefined &&
+    identity.every((slot) => slot.subjectRef === subject) &&
+    identity.some((slot) => slot.description !== undefined);
 }
 
 /**
@@ -391,7 +402,9 @@ function renderClaim(
       if (spec.referenceSyntax !== "none" && input.references.length > 0) {
         if (!state.lockEmitted) {
           state.lockEmitted = true;
-          const cast = identityReferenceCount(input) >= 2 ? ` ${PROSE_FAMILY_CAST_INTEGRITY}` : "";
+          const cast = usesSingleSubjectViewGuidance(input, spec)
+            ? " The additional reference views show this same person; follow the stated purpose of each view."
+            : identityReferenceCount(input) >= 2 ? ` ${PROSE_FAMILY_CAST_INTEGRITY}` : "";
           // Hidden hair is the one thing the reference may not restore: the
           // lock drops its hair clause when any cast member is at `full`.
           const lock = hairConcealedInCast(input) ? PROSE_FAMILY_IDENTITY_LOCK_HAIR_CONCEALED : PROSE_FAMILY_IDENTITY_LOCK;
@@ -580,8 +593,12 @@ export interface ProseDialectSpec {
   readonly supportsLiteralQuotes: boolean;
 }
 
+function isSeedreamProse(spec: ProseDialectSpec): boolean {
+  return spec.id === "seedream_45_prose" || spec.id === "seedream_5_lite_prose";
+}
+
 function compilePositiveFor(spec: ProseDialectSpec) {
-  return (input: ImageDialectPositiveInput): ImageCompiledPositivePrompt => {
+  const compileDescription = (input: ImageDialectPositiveInput): ImageCompiledPositivePrompt => {
     // Fresh state per compile: emit-the-lock-once and slot consumption are
     // per-render facts, and state leaking across compiles would make the second
     // compile of one digest differ from the first, which determinism forbids.
@@ -595,6 +612,11 @@ function compilePositiveFor(spec: ProseDialectSpec) {
       ...(input.sink === undefined ? {} : { sink: input.sink }),
     });
   };
+  // The Seedream portrait routes share this wording problem. Keep edits and
+  // the other prose endpoint families on their existing rendering paths.
+  return isSeedreamProse(spec)
+    ? (input: ImageDialectPositiveInput) => compilePortraitProse(input, compileDescription)
+    : compileDescription;
 }
 
 /**

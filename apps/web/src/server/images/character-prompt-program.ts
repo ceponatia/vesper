@@ -1109,6 +1109,7 @@ export function buildCharacterPromptProgram(input: CharacterPromptProgramInput):
     ...cast,
     // The lane's own age policy, decided by the table above and never by input.
     apparentAge: CHARACTER_LANE_APPARENT_AGE[lane],
+    ...(lane === "avatar" && input.task === "portrait" && sentReferences.length === 0 ? { basePortrait: true as const } : {}),
     references,
   };
   const preview = assembleCharacterWorldDigest({ ...assembly, operation: characterPortraitImageOperation() });

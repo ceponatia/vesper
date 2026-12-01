@@ -119,6 +119,7 @@ import { loadBodyReferencesForBuild, type LoadedBodyReference } from "./body-ref
 import {
   buildCharacterPromptProgram,
   type CharacterPromptProgram,
+  isCharacterPromptCompiled,
   IMAGE_CHARACTER_PROMPT_NON_ADULT_EXPOSED,
 } from "./character-prompt-program";
 import { identityPackRenderReferences, type IdentityPackRenderReferencesResult } from "./identity-pack-consume";
@@ -479,20 +480,53 @@ afterEach(() => {
 });
 
 describe("configured reference-view defaults", () => {
-  it("submits both wardrobe states through the exact Wiro variant profile without the legacy LoRA fallback", async () => {
+  it("compiles both wardrobe states through the seeded Wiro reference profile, keeping the input roles distinct", async () => {
     const profile = {
-      model: { ...SEEDREAM45_VARIANT.model, slug: REFERENCE_MODEL_SLUG },
+      model: { ...SEEDREAM45_VARIANT.model, slug: REFERENCE_MODEL_SLUG, maxReferences: 10 },
       profile: { ...SEEDREAM45_VARIANT.profile, id: INITIAL_REFERENCE_PROFILE },
     };
+    const actual = await vi.importActual<typeof import("./character-prompt-program")>("./character-prompt-program");
+    const programs: CharacterPromptProgram[] = [];
+    mockProgram.mockImplementation((input) => {
+      const result = actual.buildCharacterPromptProgram(input);
+      if (isCharacterPromptCompiled(result)) programs.push(result);
+      return result;
+    });
     vi.mocked(loadReferenceOverrides).mockResolvedValue(new Map());
     mockResolveProfile.mockResolvedValue(profile);
-
-    const report = await build([{ angle: "front_full", wardrobe: "clothed" }, FRONT_BARE]);
+    const bodyImage: LoadedBodyReference = {
+      slot: 1, imageId: "synthetic-body-upload", tag: "unclothed", buffer: Buffer.from("synthetic-body"),
+    };
+    vi.mocked(loadBodyReferencesForBuild).mockResolvedValue({ sendable: [bodyImage], loaded: [bodyImage] });
+    vi.mocked(loadDefaultWardrobeWithRevisions).mockResolvedValue({
+      wardrobe: [{ name: "linen travel coat", coverage: ["chest", "groin"], layer: 1 }],
+      revisions: [],
+    });
+    const dressed: ReferenceView = { angle: "front_full", wardrobe: "clothed" };
+    const report = await build([dressed, FRONT_BARE]);
 
     expect(report).toMatchObject({ built: 2, failed: 0 });
     expect(mockResolveProfile).toHaveBeenCalledWith("variant", INITIAL_REFERENCE_PROFILE, expect.anything());
     expect(mockIntent.mock.calls.map(([intent]) => intent.profile)).toEqual([profile, profile]);
     expect(mockResolveLora).not.toHaveBeenCalled();
+    const [clothed, bare] = programs;
+    if (!clothed || !bare) throw new Error("expected two compiled source-seeded Wiro views");
+    expect(clothed.prompt).toContain("linen travel coat");
+    expect(clothed.prompt).not.toMatch(/puffy|nipples/i);
+    expect(bare.prompt).not.toContain("linen travel coat");
+    expect(bare.prompt).toContain("additional reference views show this same person");
+    expect(bare.prompt).not.toContain("Render each person exactly once, matched to their own reference image");
+    expect(clothed.sentReferences.map((ref) => [ref.role, ref.sourceImageId, ref.required]))
+      .toEqual([["identity", "img-accepted", true]]);
+    expect(bare.sentReferences.map((ref) => [ref.role, ref.sourceImageId, ref.required]))
+      .toEqual([["identity", "img-accepted", true], ["identity", upstreamFor(dressed).imageId, false]]);
+    for (const program of [clothed, bare]) {
+      expect(program.binding.promptDialectId).toBe("seedream_5_lite_prose");
+      expect(program.droppedReferences).toEqual(expect.arrayContaining([
+        { reference: expect.objectContaining({ role: "body", sourceImageId: bodyImage.imageId }), reason: "dialect_unbound" },
+      ]));
+    }
+    console.info("[D-405 source-seeded reference compile] seedream_5_lite_prose: clothed sends accepted identity; bare sends accepted identity plus approved clothed front; optional synthetic body upload dropped by both as dialect_unbound.");
   });
 
   it("does not render or substitute when the selected profile is missing", async () => {
