@@ -31,7 +31,7 @@ describe("reply stream lifecycle", () => {
     expect(await stream.next()).toEqual({ value: undefined, done: true });
     await stream.next();
     expect(settle).toHaveBeenCalledTimes(1);
-    expect(settle).toHaveBeenCalledWith("visible prefix", true);
+    expect(settle).toHaveBeenCalledWith("visible prefix", true, false);
     expect(saveReplyFailure).toHaveBeenCalledWith("stopped", null, "test-model");
     expect(release).toHaveBeenCalledTimes(1);
     expect(events).toEqual(["settle", "release"]);
@@ -55,7 +55,7 @@ describe("reply stream lifecycle", () => {
     for await (const token of stream) tokens.push(token);
     expect(tokens).toEqual(["prefix"]);
     expect(settle).toHaveBeenCalledTimes(1);
-    expect(settle).toHaveBeenCalledWith("prefix", false);
+    expect(settle).toHaveBeenCalledWith("prefix", false, outcome !== "provider failure");
     expect(saveReplyFailure).toHaveBeenCalledWith(outcome, null, "test-model");
     expect(release).toHaveBeenCalledTimes(1);
     expect(stopChatReply(outcome)).toBe(false);
@@ -134,7 +134,7 @@ describe("the one-token length stub", () => {
       completion: () => ({ ...stub, finishReason: "stop" }), modelId: "requested-model",
     });
     for await (const token of stream) void token;
-    expect(settle).toHaveBeenCalledWith("I", false);
+    expect(settle).toHaveBeenCalledWith("I", false, true);
     expect(saveReplyFailure).toHaveBeenCalledWith("one-char", null, ASMODEUS);
   });
 
@@ -152,7 +152,7 @@ describe("the one-token length stub", () => {
       completion: () => stub, modelId: "requested-model",
     });
     for await (const token of stream) void token;
-    expect(settle).toHaveBeenCalledWith("I", true);
+    expect(settle).toHaveBeenCalledWith("I", true, false);
     expect(saveReplyFailure).toHaveBeenCalledWith("stub-stopped", null, ASMODEUS);
   });
 });
@@ -289,7 +289,7 @@ describe("the exchange trace's narrator.stream stage and finish() verdict", () =
       expect(await trippedNext).toEqual({ value: undefined, done: true });
 
       expect(controller.signal.aborted).toBe(true);
-      expect(settle).toHaveBeenCalledWith("kept fragment", true);
+      expect(settle).toHaveBeenCalledWith("kept fragment", true, false);
       expect(release).toHaveBeenCalledTimes(1);
       expect(trace.stageEnds).toHaveLength(1);
       expect(trace.stageEnds[0]?.stage).toBe("narrator.stream");
@@ -318,7 +318,7 @@ describe("the exchange trace's narrator.stream stage and finish() verdict", () =
       completion: () => null, modelId: "test-model", exchangeTrace: trace,
     });
     for await (const token of stream) void token;
-    expect(settle).toHaveBeenCalledWith("partial reply", false);
+    expect(settle).toHaveBeenCalledWith("partial reply", false, false);
     expect(trace.stageEnds[0]?.result?.status).toBe("degraded");
     expect(trace.stageEnds[0]?.result?.reason).toBe("unknown");
     expect(trace.finishes).toEqual([{ kind: "ok" }]);
@@ -379,6 +379,6 @@ describe("the exchange trace's narrator.stream stage and finish() verdict", () =
       completion: () => null, modelId: "test-model",
     });
     for await (const token of stream) void token;
-    expect(settle).toHaveBeenCalledWith("fine", false);
+    expect(settle).toHaveBeenCalledWith("fine", false, true);
   });
 });

@@ -105,7 +105,9 @@ export async function* withStreamTimeouts(
  * generator's own completion: the route (or any consumer) just drains it. A
  * model-stream failure keeps whatever accumulated (persisted if non-empty); a
  * player Stop is not a failure — the truncated prefix persists with
- * `meta.stopped`. An empty reply skips settle but records WHY it was empty
+ * `meta.stopped`. Settlement also reports whether the story reply completed
+ * naturally, so accepted partials can be displayed without advancing features
+ * that count only successful turns. An empty reply skips settle but records WHY it was empty
  * (`last_reply_failure` — the client's post-exchange refetch reads it for the
  * failure popup); the lock releases on every path.
  *

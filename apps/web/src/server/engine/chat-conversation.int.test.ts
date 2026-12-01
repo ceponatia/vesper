@@ -26,7 +26,7 @@ vi.mock("./character-chat", async (importOriginal) => {
   return {
     ...actual,
     streamCharacterChat: (input: Parameters<typeof actual.streamCharacterChat>[0]) => {
-      replay.prompts.push(input.system + "\n" + input.history.map(({ content }) => String(content)).join("\n"));
+      replay.prompts.push(input.system + "\n" + input.history.map(({ content }) => content).join("\n"));
       const content = replay.reply;
       const abort = replay.abort;
       return (async function* () {
@@ -128,6 +128,14 @@ describe.runIf(ready)("the one-on-one conversation pilot through the real Charac
     });
     expect(coverage).toMatchObject({ reason: "active:ongoing_exchange:unknown", count: 3 });
     expect(JSON.stringify(coverage)).not.toContain("Pasta or leftovers");
+
+    // The normal composer sends text as typed; quoted dialogue needs no speaker
+    // tag when the only in-scene NPC just asked a question.
+    const answered = await drive(seat, `${fixture.characterName} reaches for the pasta.`, {
+      kind: "send", content: '"Pasta."',
+    });
+    expect(answered.prompt).toContain("The player answered the pending question");
+    expect((await cut(seat))?.previous?.state).toEqual({ mode: "active", pending: null });
   });
 
   it("uses actual committed lineage across OOC, interrupted/failed replies, reruns and retakes", async () => {

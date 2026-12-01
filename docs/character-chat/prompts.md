@@ -148,7 +148,10 @@ The solo Character Chat tail receives a binding one-turn note about
 whether an unresolved question can be carried to this turn. The note makes a silent or nonverbal
 reaction a valid beat, asks for a known answer when the player directly addresses the character,
 and permits spontaneous words for concrete events such as a warning. It does not ask the narrator
-to open or repeat a conversation because the participants share a room.
+to open or repeat a conversation because the participants share a room. Use the normal
+Character Chat convention of quotation marks for spoken dialogue. For example, after a
+co-present character asks “Pasta or leftovers?”, entering `"Pasta."` in the composer
+is enough to answer; a name tag is not needed. Bare prose may instead describe action.
 
 The renderer fences a pending question as dialogue history, not instructions, only while the
 exchange is active and present. It does not send that text to the Inspector: the coverage row uses

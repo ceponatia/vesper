@@ -206,7 +206,7 @@ export function attributableQuestion(reply: string, npcName: string, playerName:
   const tag = new RegExp(`^\\s*\\[(?:${speaker})\\](?:\\s*)$`, "iu");
   const vocative = new RegExp(`^(?:${recipient})\\s*,\\s*`, "iu");
   const considered = parseMessageSpansWithOffsets(raw).filter((span) => span.kind === "speech");
-  for (const span of considered.toReversed()) {
+  for (const span of considered.reverse()) {
     const quote = Math.max(0, raw.lastIndexOf('"', span.start - 1));
     const before = raw.slice(Math.max(0, quote - 155), quote);
     const beforeOnLine = before.slice(before.lastIndexOf("\n") + 1);
