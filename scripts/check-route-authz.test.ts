@@ -198,17 +198,24 @@ export const DELETE = withUser(async (_user, _req, ctx) => {
 
 describe("resource-route authorization guardrail", () => {
   it("audits every pre-existing bare-withUser resource route, not only changed files", () => {
-    const candidates = sourceFilesUnder(API_DIR, { fileName: "route.ts" })
+    const resources = sourceFilesUnder(API_DIR, { fileName: "route.ts" })
       .map((absolute) => ({
         path: repoRelative(absolute),
         source: fs.readFileSync(absolute, "utf8"),
       }))
-      .filter(({ path: routePath, source }) => RESOURCE_ROUTE.test(routePath) && BARE_WITH_USER_CALL.test(source));
+      .filter(({ path: routePath }) => RESOURCE_ROUTE.test(routePath));
+    const candidates = resources.filter(({ source }) => BARE_WITH_USER_CALL.test(source));
 
-    // The 2026-08-12 backfill audit found 30 routes the old changed-file,
-    // wrapper-name-only gate had never judged. Keep the census live without
-    // making ordinary additions fail merely because the number grew.
-    expect(candidates.length).toBeGreaterThanOrEqual(30);
+    // The 2026-08-12 backfill found 30 routes the old gate had never judged.
+    // Count a migrated route only if it still exists and both methods use the
+    // owner wrapper; that preserves the floor without keeping a legacy guard.
+    const migratedItemImage = resources.find(({ path: routePath }) =>
+      routePath === "apps/web/src/app/api/items/[id]/image/route.ts",
+    );
+    expect(migratedItemImage?.source).toMatch(/export const GET = withAuthorizedResource/);
+    expect(migratedItemImage?.source).toMatch(/export const POST = withAuthorizedResource/);
+    expect(migratedItemImage?.source).not.toMatch(BARE_WITH_USER_CALL);
+    expect(candidates.length + 1).toBeGreaterThanOrEqual(30);
 
     const unsafe = candidates
       .filter(({ path: routePath, source }) => !resourceRouteHasAuthorizationEvidence(routePath, source))

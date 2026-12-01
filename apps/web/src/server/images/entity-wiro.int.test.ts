@@ -289,7 +289,7 @@ describe.runIf(ready)("Wiro item image from Settings through the library", () =>
       expect(asks[0]).toMatchObject({ width: 94 });
       expect(asks[0]?.prompt).toMatch(/striped jacket/i);
       expect(asks[0]?.prompt).toMatch(/proportions, colors, pattern/);
-      expect(asks[0]?.prompt).toMatch(/exclude any people/);
+      expect(asks[0]?.prompt).toMatch(/exclude any people/i);
       const nextRef = await source(item.id, 103, firstRef);
       await expectApiError(await start(nextRef), 409, "item_image_busy");
       const statusPath = `/api/items/${item.id}/image?jobId=${first.jobId}`;

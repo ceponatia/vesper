@@ -1,6 +1,5 @@
 import { itemReferenceImageIdSchema, itemReferenceUploadRequestSchema } from "@/contracts/images/item-references";
-import { dailyBudgetRejection, decodedDataUrlBytes, jsonError, jsonOk, readBody, storageQuotaDecisionRejection, withAuthorizedResource } from "@/server/api";
-import { loadOwnedItemImageResource, type ItemImageParams } from "@/server/api/item-owner";
+import { dailyBudgetRejection, decodedDataUrlBytes, jsonError, jsonOk, readBody, storageQuotaDecisionRejection, withAuthorizedResource, loadOwnedItemImageResource, type ItemImageParams } from "@/server/api";
 import { removeItemReference, uploadItemReference } from "@/server/images";
 
 function writeResponse(result: Awaited<ReturnType<typeof uploadItemReference>>, created = false) {

@@ -78,7 +78,8 @@ export function EntityImageStudio({ entityKind, entityId, name, imageId, onImage
   // The latest row id present when we kicked off — a fresh row with a different
   // id reaching a terminal status means our generation finished (handles the
   // fast demo path where it never visibly sits in `pending`).
-  const startRowIdRef = useRef<string | null>(null);
+  const [startRowId, setStartRowId] = useState<string | null>(null);
+  const [settlement, setSettlement] = useState<{ status: "ready" | "failed" } | null>(null);
   const onChangedRef = useRef(onImageChanged);
   const toastRef = useRef(toast);
   useEffect(() => {
@@ -89,16 +90,22 @@ export function EntityImageStudio({ entityKind, entityId, name, imageId, onImage
   // Poll the row while a generation is in flight.
   usePollWhile(pending, () => reload({ silent: true }), POLL_MS);
 
-  // Detect completion: a new row (id changed) reached ready/failed.
-  useEffect(() => {
-    if (!generating) return;
-    const itemJob = latest.data?.job;
-    if (isItem) {
-      if (!itemJob || itemJob.id !== itemJobId || itemJob.status === "pending") return;
-      setItemJobId(undefined);
-    } else if (!row || row.id === startRowIdRef.current || row.status === "pending") return;
+  // Match the exact item job, including when recovery reuses an old image row.
+  // Locations keep their existing newest-attempt read. Reconcile local UI state
+  // from this request snapshot before the effect notifies external consumers.
+  const itemJob = latest.data?.job;
+  const settledStatus = isItem
+    ? itemJob && itemJob.id === itemJobId && itemJob.status !== "pending" ? itemJob.status : null
+    : row && row.id !== startRowId && row.status !== "pending" ? row.status : null;
+  if (generating && settledStatus) {
     setGenerating(false);
-    if (isItem ? itemJob?.status === "ready" : row?.status === "ready") {
+    setItemJobId(undefined);
+    setSettlement({ status: settledStatus });
+  }
+
+  useEffect(() => {
+    if (!settlement) return;
+    if (settlement.status === "ready") {
       onChangedRef.current();
     } else {
       toastRef.current.push({
@@ -107,12 +114,12 @@ export function EntityImageStudio({ entityKind, entityId, name, imageId, onImage
         tone: "error",
       });
     }
-  }, [generating, isItem, itemJobId, latest.data?.job, row]);
+  }, [settlement]);
 
   const generate = async () => {
     if (actionInFlight.current || pending || (isItem && referenceUnavailable)) return;
     actionInFlight.current = true;
-    startRowIdRef.current = row?.id ?? null;
+    setStartRowId(row?.id ?? null);
     setGenerating(true);
     const title = "Couldn't start generation";
     if (isItem) {
@@ -134,7 +141,7 @@ export function EntityImageStudio({ entityKind, entityId, name, imageId, onImage
       toast.push({ title, description: result.error.message, tone: "error" });
     }
     setGenerating(false);
-    startRowIdRef.current = null;
+    setStartRowId(null);
   };
 
   const updateReference = async (file?: File) => {

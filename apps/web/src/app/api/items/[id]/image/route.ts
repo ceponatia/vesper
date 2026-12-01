@@ -2,8 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { db, images, items, jobs } from "@/server/db";
 import { generateEntityImage, prepareItemImageGeneration, readItemReferenceImageId } from "@/server/images";
 import { itemImageGenerateRequestSchema } from "@/contracts/images/item-references";
-import { loadOwnedItemImageResource, type ItemImageParams } from "@/server/api/item-owner";
-import { imageRenderRejection, jobCapRejection, jsonError, jsonOk, readBody, startJobAfterAdmission, withAuthorizedResource } from "@/server/api";
+import { imageRenderRejection, jobCapRejection, jsonError, jsonOk, readBody, startJobAfterAdmission, withAuthorizedResource, loadOwnedItemImageResource, type ItemImageParams } from "@/server/api";
 
 /** Latest image row for the item (newest first) — the studio polls this for status. */
 export const GET = withAuthorizedResource<ItemImageParams, ItemImageParams>("item", loadOwnedItemImageResource, async (user, { id }, req) => {
