@@ -7,7 +7,8 @@ import {
   garmentOperationListSchema,
 } from "@/contracts";
 import { parseOr } from "@/lib/parse";
-import { jsonOk, readBody, withOwnedChat } from "@/server/api";
+import { jsonError, jsonOk, readBody, withOwnedChat } from "@/server/api";
+import { hasOwnedWardrobeItems } from "@/server/engine/chat-wardrobe-items";
 import { resolveChatPersona } from "@/server/players";
 import {
   editPlayerWardrobe,
@@ -22,7 +23,7 @@ type Params = { chatId: string };
 const patchSchema = z.object({
   wornItemIds: z.array(z.string().trim().min(1)).max(40).optional(),
   outfitPresetId: z.string().max(120).optional(),
-  overlay: z.string().optional(),
+  overlay: z.never().optional(),
   garmentOperations: garmentOperationListSchema.optional(),
 }).refine((value) => Object.keys(value).length > 0, "at least one player-wardrobe field is required");
 
@@ -55,6 +56,9 @@ export const PATCH = withOwnedChat<Params, OwnedChat>(
     const body = await readBody(req, patchSchema);
     if (!body.ok) return body.response;
     const persona = await resolveChatPersona({ ownerId: user.id, chatId });
+    if (body.value.wornItemIds !== undefined && !(await hasOwnedWardrobeItems(user.id, body.value.wornItemIds))) {
+      return jsonError("invalid_wardrobe_item", "choose clothing items from your library", 400);
+    }
     const sink = new DiagnosticCollector();
     const scenario = await editPlayerWardrobe({
       chatId,

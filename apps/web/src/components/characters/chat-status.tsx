@@ -93,8 +93,7 @@ export function StatusStrip({ state, onOpenScenario }: { state: ChatStateSnapsho
   const pips = meterPips(state.meterReads);
   const [outfitOpen, setOutfitOpen] = useState(false);
   // The rendered garment phrase (structured worn items + overlay); falls back to the
-  // free-text outfit for legacy/ad-hoc chats (chat-wardrobe-parity).
-  const outfit = (state.outfitLabel || state.outfit).trim();
+  const outfit = state.outfitLabel.trim();
   const time = chatGameTime(state.clockMinutes, state.calendarStart);
   // Sim-routed chats show the WORLD clock (R3 + R5 calendar) — the branch's
   // storySecond, the same truth the narrator colors by,
@@ -154,7 +153,6 @@ export function StatusStrip({ state, onOpenScenario }: { state: ChatStateSnapsho
           </span>
           <span className={cx("min-w-0", outfitOpen ? "whitespace-normal" : "max-w-48 truncate")}>
             {outfitOpen ? outfit : outfitSummary(outfit)}
-            {state.outfitExposed ? <span className="text-accent-300"> · exposed</span> : null}
           </span>
         </button>
       ) : null}

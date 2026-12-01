@@ -50,6 +50,7 @@ export function seedChatState(profile: CharacterProfile): ChatState {
     // their own column. The free-text `outfit` overlay starts empty (the worn list is the
     // truth); exposure is computed from the seeded garments' coverage.
     wornItemIds: outfitItems(profile),
+    wardrobeKnown: resolveOutfitPreset(profile) !== undefined,
     outfitPresetId: resolveOutfitPreset(profile)?.id ?? "",
     outfit: "",
     outfitExposed: false,

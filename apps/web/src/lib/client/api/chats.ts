@@ -69,8 +69,6 @@ async function editStateThroughFocusedResources(
     patch.whereabouts !== undefined ||
     patch.wornItemIds !== undefined ||
     patch.outfitPresetId !== undefined ||
-    patch.outfit !== undefined ||
-    patch.outfitExposed !== undefined ||
     patch.garmentOperations !== undefined ||
     patch.openLoops !== undefined ||
     patch.memoryQueries !== undefined ||
@@ -150,10 +148,6 @@ async function editStateThroughFocusedResources(
     }
     if (patch.outfitPresetId !== undefined && patch.outfitPresetId !== current?.outfitPresetId) {
       wardrobe.outfitPresetId = patch.outfitPresetId;
-    }
-    if (patch.outfit !== undefined && patch.outfit !== current?.outfit) wardrobe.outfit = patch.outfit;
-    if (patch.outfitExposed !== undefined && patch.outfitExposed !== current?.outfitExposed) {
-      wardrobe.outfitExposed = patch.outfitExposed;
     }
     if ((patch.garmentOperations?.length ?? 0) > 0) wardrobe.garmentOperations = patch.garmentOperations;
     if (hasFields(wardrobe)) {
@@ -438,8 +432,7 @@ export const chatPresetSchema = z.object({
   id: idSchema,
   name: textOr(""),
   premise: textOr(""),
-  outfit: textOr(""),
-  outfitExposed: z.boolean().catch(false),
+  wardrobeItemIds: z.array(z.string()).nullable().catch(null),
   socialCards: arrayOf(socialReactionCardSchema),
   /** Seeds the primary's player edge at creation only — never a running chat. */
   startingRelationship: presetRelationshipSchema,
@@ -451,8 +444,7 @@ export const chatPresetsApi = {
   create: (body: {
     name: string;
     premise?: string;
-    outfit?: string;
-    outfitExposed?: boolean;
+    wardrobeItemIds?: string[] | null;
     socialCards?: SocialReactionCard[];
     startingRelationship?: PresetRelationship;
   }) => apiPost(createdRefSchema, "/api/chat-presets", body),

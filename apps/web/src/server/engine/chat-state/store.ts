@@ -307,6 +307,7 @@ export async function loadChatState(
       lastPulseTrace: characterChatState.lastPulseTrace,
       lastMemoryTrace: characterChatState.lastMemoryTrace,
       wornItemIds: characterChatState.wornItemIds,
+      wardrobeKnown: characterChatState.wardrobeKnown,
       outfitPresetId: characterChatState.outfitPresetId,
       outfit: characterChatState.outfit,
       outfitExposed: characterChatState.outfitExposed,
@@ -343,6 +344,7 @@ export async function loadChatState(
     conditions: parseOr(conditionsSchema, row.conditions, [], sink, "character_chat_state.conditions"),
     mindNote: row.mindNote,
     wornItemIds: parseOr(wornItemIdsSchema, row.wornItemIds, [], sink, "character_chat_state.worn_item_ids"),
+    wardrobeKnown: row.wardrobeKnown && wornItemIdsSchema.safeParse(row.wornItemIds).success,
     outfitPresetId: row.outfitPresetId,
     outfit: row.outfit,
     outfitExposed: row.outfitExposed,
@@ -442,9 +444,9 @@ export async function upsertChatState(
   const metersAtMinutes = sql`coalesce(${state.metersAtMinutes}::integer, (select clock_minutes from ${characterChats} where id = ${chatId}), 0)`;
   await writer.execute(sql`
     insert into ${characterChatState}
-      (chat_id, character_id, meters, meters_at_minutes, last_sleep_ended_at_minutes, regard, familiarity, familiarity_scene_gain, relationship_record, conditions, mind_note, last_pulse_trace, surfaced_cues, memory_queries, open_loops, attribute_overlays, trait_overlays, voice_exemplars, last_memory_trace, worn_item_ids, outfit_preset_id, outfit, outfit_exposed, relationship_history, milestones, callback_history, feeling, selfie_history, drives, body_surface, presence, whereabouts, quiet_exchanges, updated_at)
+      (chat_id, character_id, meters, meters_at_minutes, last_sleep_ended_at_minutes, regard, familiarity, familiarity_scene_gain, relationship_record, conditions, mind_note, last_pulse_trace, surfaced_cues, memory_queries, open_loops, attribute_overlays, trait_overlays, voice_exemplars, last_memory_trace, worn_item_ids, wardrobe_known, outfit_preset_id, outfit, outfit_exposed, relationship_history, milestones, callback_history, feeling, selfie_history, drives, body_surface, presence, whereabouts, quiet_exchanges, updated_at)
     select ${chatId}, ${characterId}, ${meters}::jsonb, ${metersAtMinutes}, ${state.lastSleepEndedAtMinutes}::integer, ${state.regard}, ${state.familiarity}, ${state.familiaritySceneGain}, ${relationshipRecord}::jsonb, ${conditions}::jsonb, ${state.mindNote},
-           ${trace}::jsonb, ${surfacedCues}::jsonb, ${memoryQueries}::jsonb, ${openLoops}::jsonb, ${attributeOverlays}::jsonb, ${traitOverlays}::jsonb, ${voiceExemplars}::jsonb, ${memoryTrace}::jsonb, ${wornItemIds}::jsonb, ${state.outfitPresetId}, ${state.outfit}, ${state.outfitExposed}, ${relationshipHistory}::jsonb, ${milestones}::jsonb, ${callbackHistory}::jsonb, ${feeling}::jsonb, ${selfieHistory}::jsonb, ${drives}::jsonb, ${bodySurface}::jsonb, ${state.presence}, ${state.whereabouts}, ${state.quietExchanges}, now()
+           ${trace}::jsonb, ${surfacedCues}::jsonb, ${memoryQueries}::jsonb, ${openLoops}::jsonb, ${attributeOverlays}::jsonb, ${traitOverlays}::jsonb, ${voiceExemplars}::jsonb, ${memoryTrace}::jsonb, ${wornItemIds}::jsonb, ${state.wardrobeKnown === true}, ${state.outfitPresetId}, ${state.outfit}, ${state.outfitExposed}, ${relationshipHistory}::jsonb, ${milestones}::jsonb, ${callbackHistory}::jsonb, ${feeling}::jsonb, ${selfieHistory}::jsonb, ${drives}::jsonb, ${bodySurface}::jsonb, ${state.presence}, ${state.whereabouts}, ${state.quietExchanges}, now()
     where ${guard}
     on conflict (chat_id, character_id) do update set
       meters = excluded.meters,
@@ -465,6 +467,7 @@ export async function upsertChatState(
       voice_exemplars = excluded.voice_exemplars,
       last_memory_trace = excluded.last_memory_trace,
       worn_item_ids = excluded.worn_item_ids,
+      wardrobe_known = excluded.wardrobe_known,
       outfit_preset_id = excluded.outfit_preset_id,
       outfit = excluded.outfit,
       outfit_exposed = excluded.outfit_exposed,

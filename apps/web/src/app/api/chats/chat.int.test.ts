@@ -1418,14 +1418,15 @@ describe.runIf(ready)("roster — participants add/remove/presence", () => {
     const joinerId = await mkCharacter("Sheet Target");
     await participantAdd(addReq(chat.id, { characterId: joinerId }), ctx(chat.id));
 
-    const targetPatch = stateReq(chat.id, { regard: 33, outfit: "a borrowed jacket" }, joinerId);
+    expect((await statePatch(stateReq(chat.id, { outfit: "a borrowed jacket" }, joinerId), ctx(chat.id))).status).toBe(400);
+    const targetPatch = stateReq(chat.id, { regard: 33 }, joinerId);
     expect((await statePatch(targetPatch, ctx(chat.id))).status).toBe(200);
     const [row] = await db()
       .select({ regard: characterChatState.regard, outfit: characterChatState.outfit })
       .from(characterChatState)
       .where(and(eq(characterChatState.chatId, chat.id), eq(characterChatState.characterId, joinerId)));
     expect(row?.regard).toBe(33);
-    expect(row?.outfit).toBe("a borrowed jacket");
+    expect(row?.outfit).toBe("");
 
     // GET returns the member's own snapshot…
     const get = await stateGet(
@@ -1511,7 +1512,7 @@ describe.runIf(ready)("roster — participants add/remove/presence", () => {
     await chatDelete(delReq(chat.id), ctx(chat.id));
   });
 
-  it("seeds a preset's premise onto the shared scenario; outfit/bands to the primary only", async () => {
+  it("seeds the shared premise, but does not apply legacy outfit text", async () => {
     const [preset] = await db()
       .insert(chatScenarioPresets)
       .values({
@@ -1548,8 +1549,8 @@ describe.runIf(ready)("roster — participants add/remove/presence", () => {
       .where(eq(characterChatState.chatId, chatId));
     const primary = states.find((s) => s.characterId === ids.character);
     const second = states.find((s) => s.characterId === secondId);
-    expect(primary?.outfit).toBe("a red slip dress");
-    expect(second?.outfit).not.toBe("a red slip dress");
+    expect(primary?.outfit).toBe("");
+    expect(second?.outfit).toBe("");
   });
 });
 

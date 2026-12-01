@@ -155,6 +155,7 @@ export interface ChatState {
    * exposure is COMPUTED from their coverage; empty ⇒ the free-text path applies.
    */
   wornItemIds: string[];
+  wardrobeKnown?: boolean;
   /** The active outfit preset id — which named look is "on"; "" ⇒ default/none. */
   outfitPresetId: string;
   /**

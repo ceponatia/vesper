@@ -180,9 +180,8 @@ At ≥`md`, the bottom cluster retains its inline controls. A slim scenario-prem
   is;
 - mood chip, affinity stage chip, and off-baseline meter pips;
 - a read-only **outfit chip** — a compact garment summary via `outfitSummary` over the snapshot's
-  resolved `outfitLabel` (the rendered worn garments plus overlay, falling back to the free-text
-  `outfit` for legacy chats), tapping to expand to the full phrase with an `· exposed` marker when
-  set, hidden when the outfit text is empty. Editing stays in the Character sheet; the roster panel
+  resolved `outfitLabel` (the rendered equipped items), tapping to expand to
+  the full phrase. It is hidden when there is no outfit label. Editing stays in the Character sheet; the roster panel
   shows the same per-member outfit as a small line under each name, carried on the GET envelope's
   roster rows.
 
@@ -239,7 +238,7 @@ member's Character sheet.
 
 It carries the scenario-preset loop: an **Apply preset** select (fills the chat-wide draft; Save
 persists) with per-preset delete, and **Save as preset…** capturing the draft plus the primary's
-current outfit and relationship as per-character seeds, applied only when a NEW conversation
+current equipped library items and relationship as per-character seeds, applied only when a NEW conversation
 starts from the preset. The **New-conversation dialog** offers **Start from preset**, seeded
 server-side at create.
 

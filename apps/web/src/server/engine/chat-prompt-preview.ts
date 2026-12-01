@@ -311,7 +311,6 @@ async function previewChatContactOutcomes(input: {
       visibility: cut.wardrobe.partVisibility,
       environment: cut.scenario.environment,
       clockMinutes: cut.scenario.clockMinutes,
-      freeTextOutfit: cut.state.outfit,
       wornItemIds: cut.state.wornItemIds,
       sink: input.sink,
     });

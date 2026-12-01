@@ -101,34 +101,12 @@ then one guarded state write:
   sees a just-missed commitment) and mint `plan_kept`/`plan_missed` milestones — the roster-gated
   `presence` transitions ([multi-character.md](multi-character.md) §Multi-character),
   `driveUpdates` ([state.md](state.md) §Drives), and the optional
-  `outfit` change ([wardrobe.md](wardrobe.md) §Archivist outfit changes):
-  `foldOutfitProposal` (in `chat-state/outfit-fold.ts`, called by `finalizeChatState`) reads the archivist's two grammars —
-  a whole-outfit `description` (naming an authored preset → seeds the structured
-  `worn_item_ids` via `matchOutfitPresetInText`; unmatched → a free-text overlay
-  replacement — but over a modelled wardrobe only when the proposal's verbatim
-  `changeEvidence` is present in this exchange's text, asserts a completed change
-  (`classifyOutfitChangeQuote`, `contracts/items/outfit-change-evidence.ts`), AND attributes
-  to that wardrobe's owner in the very sentence that asserted (owner rulings 2026-08-01 — the
-  two halves of the exchange are passed separately, since which half a quote came from decides
-  who "I"/"you" is, see [wardrobe.md](wardrobe.md) §Archivist outfit changes);
-  otherwise the structured list is kept, `chat_wardrobe.outfit_restatement` / the player
-  twin's `chat_wardrobe.player_outfit_restatement` / the per-member personal pass's
-  `chat_wardrobe.ensemble_outfit_restatement` (`settleEnsembleMember` — the same preset rung
-  and evidence gate, each member scoped to their OWN name so a roster-mate's change clause
-  cannot wipe their look, though no delta path), with any unworn garments the kept
-  description named reported in the diagnostic message by the two IO-backed folds — the
-  pure ensemble one has no item-loading seam) and garment-level `removed`/`added`
-  (folded through the pure
-  `applyWornGarmentChanges` against the loaded worn items + the character's preset pool
-  — an unmatched removal skips with a diagnostic, an unmatched addition rides the
-  free-text overlay). The narrator wearing-line, the scene image, and the `chat_look`
-  key all read the resolved wardrobe (`resolveChatWardrobe` — [wardrobe.md](wardrobe.md)):
-  the rendered garment phrase (`wardrobeOutfitText`, occlusion-filtered +
-  subtype-led) plus coverage-computed exposure (`exposedRegions`). `seedChatState` seeds
-  `worn_item_ids` from the default preset directly; a free-text row (empty worn
-  list) still resolves through the marker-heal (`resolveSeededOutfit` →
-  `defaultOutfitPhrase`) until re-dressed. A failed item lookup degrades to `""`
-  (composer inference) — ids never reach the narrator.
+  equipment change ([wardrobe.md](wardrobe.md) §Archivist outfit changes).
+  The archivist can move existing garment instances, or resolve a proposed
+  change to owned wardrobe items. A whole-look change requires a matching
+  authored preset and an exchange quote confirming that wearer changed.
+  Unmatched descriptions never replace equipment. Narration and image prompts
+  use the shared equipped wardrobe read; a missing item is not an empty outfit.
   Its memory write is additionally fenced
   so an infra throw never costs the pulse's state. Every write is **provenance-stamped**
   (`source_message_id` on facts + episodes): deleting or editing a line retracts/re-extracts

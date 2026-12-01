@@ -8,6 +8,7 @@ import {
 } from "@/contracts";
 import { parseOr } from "@/lib/parse";
 import { jsonError, jsonOk, readBody, withOwnedChat } from "@/server/api";
+import { hasOwnedWardrobeItems } from "@/server/engine/chat-wardrobe-items";
 import {
   editParticipantWardrobe,
   isSimRoutedAuthority,
@@ -28,8 +29,8 @@ type Params = { chatId: string; characterId: string };
 const patchSchema = z.object({
   wornItemIds: z.array(z.string().trim().min(1)).max(40).optional(),
   outfitPresetId: z.string().max(120).optional(),
-  outfit: z.string().optional(),
-  outfitExposed: z.boolean().optional(),
+  outfit: z.never().optional(),
+  outfitExposed: z.never().optional(),
   garmentOperations: garmentOperationListSchema.optional(),
 }).refine((value) => Object.keys(value).length > 0, "at least one wardrobe field is required");
 
@@ -61,12 +62,13 @@ async function readView(
   // storage only; project the simulation world's current worn material instead.
   // If the structured sim read degrades but the name-list read succeeds, keep the
   // authoritative label and deliberately expose no stale legacy readouts.
-  if (characterId !== owned.participant.characterId) return legacy;
+  if (characterId !== owned.participant.characterId ||
+    !isSimRoutedAuthority(await readChatEngineAuthority(chatId))) return legacy;
   const [simOutfit, simGarments] = await Promise.all([
     readSimChatOutfit(chatId),
     readSimChatGarments(chatId),
   ]);
-  if (simOutfit === null && simGarments === null) return legacy;
+
 
   const simLabel =
     simOutfit ??
@@ -76,9 +78,9 @@ async function readView(
         ? simGarments.names
         : simGarments?.status === "structured"
           ? simGarments.readouts.map((readout) => readout.name.trim()).filter(Boolean).join(", ")
-          : legacy.outfitLabel);
+          : "");
   const simReadouts = simGarments?.status === "structured" ? simGarments.readouts : [];
-  return { ...legacy, outfitLabel: simLabel, garments: simReadouts };
+  return { ...legacy, wardrobeKnown: false, outfitExposed: false, outfitLabel: simLabel, garments: simReadouts };
 }
 
 const sameStrings = (a: readonly string[], b: readonly string[]): boolean =>
@@ -109,10 +111,8 @@ export const PATCH = withOwnedChat<Params, OwnedChat>(
     const changed =
       (body.value.garmentOperations?.length ?? 0) > 0 ||
       (body.value.wornItemIds !== undefined && !sameStrings(body.value.wornItemIds, current.wornItemIds)) ||
-      (body.value.outfitPresetId !== undefined && body.value.outfitPresetId !== current.outfitPresetId) ||
-      (body.value.outfit !== undefined && body.value.outfit !== current.outfit) ||
-      (body.value.outfitExposed !== undefined && body.value.outfitExposed !== current.outfitExposed);
-    if (!changed) return jsonOk(current);
+      (body.value.outfitPresetId !== undefined && body.value.outfitPresetId !== current.outfitPresetId);
+    if (!changed && !(body.value.wornItemIds !== undefined && !current.wardrobeKnown)) return jsonOk(current);
 
     if (
       characterId === owned.participant.characterId &&
@@ -125,6 +125,9 @@ export const PATCH = withOwnedChat<Params, OwnedChat>(
       );
     }
 
+    if (body.value.wornItemIds !== undefined && !(await hasOwnedWardrobeItems(user.id, body.value.wornItemIds))) {
+      return jsonError("invalid_wardrobe_item", "choose clothing items from your library", 400);
+    }
     const sink = new DiagnosticCollector();
     const { state, scenario } = await editParticipantWardrobe({
       chatId,

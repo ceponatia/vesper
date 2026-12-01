@@ -7,7 +7,6 @@ import {
   emptyCharacterProfile,
   emptyChatGarmentStore,
   garmentActorForCharacter,
-  resolveOutfitPreset,
   validateGarmentStoreBlueprints,
   wornGarmentInstances,
   type CharacterProfile,
@@ -18,7 +17,6 @@ import { characterChats, characterChatState, characters, chatParticipants, db, i
 import { imageMeta, type ImageRow, type ImageRowExecutor } from "../images/asset-storage";
 import { chatGarmentLookKey } from "./chat-garment-reads";
 import { wornItemIdsSchema } from "./chat-state/store";
-import { seededOutfitMarker } from "./chat-outfit-marker";
 
 export interface ChatLookAuthority {
   version: 1;
@@ -42,13 +40,6 @@ function profileAppearance(profile: CharacterProfile) {
   ];
 }
 
-/** The wardrobe resolver reads either the modelled actor, worn definitions, or a healed preset marker. */
-function wardrobeItemIds(profile: CharacterProfile, outfit: string, wornIds: readonly string[]): readonly string[] {
-  const preset = outfit ? profile.outfits.find((candidate) => seededOutfitMarker(profile, candidate.id) === outfit) ??
-    (seededOutfitMarker(profile) === outfit ? resolveOutfitPreset(profile) : undefined) : undefined;
-  return [...wornIds, ...(preset?.items ?? [])];
-}
-
 /**
  * Compare semantic render inputs, not the age of the chat row. The clock
  * contributes through the actor's garment bands, so reading a new turn does
@@ -64,8 +55,7 @@ export async function readChatLookAuthority(target: LookTarget, reader: ImageRow
     garments: characterChats.garments,
     clockMinutes: characterChats.clockMinutes,
     wornItemIds: characterChatState.wornItemIds,
-    outfit: characterChatState.outfit,
-    outfitExposed: characterChatState.outfitExposed,
+    wardrobeKnown: characterChatState.wardrobeKnown,
     attributeOverlays: characterChatState.attributeOverlays,
     chatVersion: sql<string>`${characterChats}.xmin::text`,
     characterVersion: sql<string>`${characters}.xmin::text`,
@@ -90,7 +80,7 @@ export async function readChatLookAuthority(target: LookTarget, reader: ImageRow
   const modelled = store.seeded && actorHasGarmentInstances(store, actor);
   const wornIds = parseOr(wornItemIdsSchema, row.wornItemIds, [], undefined, "character_chat_state.worn_item_ids");
   const dependencyIds = [...new Set([
-    ...wardrobeItemIds(profile, row.outfit, modelled ? [] : wornIds),
+    ...(modelled ? [] : wornIds),
     ...(modelled ? worn.flatMap(({ definitionId }) => definitionId ? [definitionId] : []) : []),
   ])];
   const itemRows = reader.select({
@@ -105,7 +95,7 @@ export async function readChatLookAuthority(target: LookTarget, reader: ImageRow
     version: 1,
     fingerprint: fingerprint([
       row.portraitId, row.memoryGroupId, profileAppearance(profile), row.attributeOverlays,
-      row.outfit, row.outfitExposed, modelled ? [] : wornIds, modelled, dependencyIds,
+      row.wardrobeKnown, wornIds, modelled, dependencyIds,
       chatGarmentLookKey(store, [actor], row.clockMinutes),
       // These are the descriptive/coverage inputs not represented by the
       // band fingerprint, unrelated cast members and garment cues excluded.

@@ -477,7 +477,7 @@ export function rhythmOutfitPatch(
   if (!entry?.outfitPresetId) return {};
   const preset = resolveOutfitPreset(profile, entry.outfitPresetId);
   return preset && preset.items.length
-    ? { wornItemIds: preset.items, outfitPresetId: preset.id, outfit: "", outfitExposed: false }
+    ? { wornItemIds: preset.items, outfitPresetId: preset.id, wardrobeKnown: true }
     : {};
 }
 

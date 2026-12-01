@@ -18,7 +18,6 @@ import {
   type UnitInterval,
   type WornItemInput,
   type WornVisibility,
-  wornGarmentInstances,
 } from "@/contracts";
 import { chatGarmentCoverageForCut } from "../chat-garment-affordances";
 
@@ -103,19 +102,15 @@ export function chatContactMaterialSource(input: {
   readonly coverage: EffectiveCoverageRead | null;
   readonly store: ChatGarmentStore;
   readonly actorId: string;
-  /** `ChatState.outfit` — the free-text look, which applies when nothing is materialized. */
-  readonly freeTextOutfit: string;
+  /** Compatibility input only. Does not establish coverage. */
+  readonly freeTextOutfit?: string;
   /** `ChatState.wornItemIds` — structured ids that may predate materialization. */
   readonly wornItemIds?: readonly string[];
 }): ChatContactMaterialSource {
   if (input.coverage !== null) {
     return adapterSupported(input.coverage, [affordanceEvidence("coverage", `wardrobe:${input.actorId}`)]);
   }
-  const dressed =
-    wornGarmentInstances(input.store, input.actorId).length > 0 ||
-    (input.wornItemIds?.length ?? 0) > 0 ||
-    input.freeTextOutfit.trim().length > 0;
-  return dressed ? adapterUnavailable : adapterSupported(emptyEffectiveCoverageRead());
+  return adapterUnavailable;
 }
 
 /** The diagnostic a failed current-cut coverage derivation files. */
@@ -152,13 +147,13 @@ export function chatContactMaterialAtCut(input: {
   readonly clockMinutes: number;
   /** A read this turn already took for this actor — reused VERBATIM when present. */
   readonly captured?: EffectiveCoverageRead | null;
-  /** `ChatState.outfit` / `ChatPlayerState.overlay` — the free-text look. */
-  readonly freeTextOutfit: string;
+  /** Compatibility input only. Does not establish coverage. */
+  readonly freeTextOutfit?: string;
   /** The structured worn ids, which may predate materialization. */
   readonly wornItemIds?: readonly string[];
   readonly sink?: DiagnosticSink;
 }): { readonly coverage: EffectiveCoverageRead | null; readonly material: ChatContactMaterialSource } {
-  let coverage: EffectiveCoverageRead | null = input.captured ?? null;
+  let coverage: EffectiveCoverageRead | null = input.captured ?? (input.worn?.length === 0 ? emptyEffectiveCoverageRead() : null);
   if (coverage === null) {
     try {
       coverage = chatGarmentCoverageForCut({
@@ -190,7 +185,6 @@ export function chatContactMaterialAtCut(input: {
       coverage,
       store: input.store,
       actorId: input.actorId,
-      freeTextOutfit: input.freeTextOutfit,
       ...(input.wornItemIds === undefined ? {} : { wornItemIds: input.wornItemIds }),
     }),
   };

@@ -952,11 +952,9 @@ describe("the material SOURCE — the current cut answers, and absent knowledge 
     expect(source.status).toBe("unavailable");
   });
 
-  it("(c) answers BARE only when the wardrobe says nothing is worn", () => {
-    const source = chatContactMaterialSource({ coverage: null, store: store(), actorId: ACTOR, freeTextOutfit: "   " });
-    expect(source.status).toBe("supported");
-    if (source.status !== "supported") return;
-    expect(chatContactMaterialLayers(source.value, "shoulders")).toEqual([]);
+  it("does not identify bare skin from an unavailable read, even without legacy prose", () => {
+    const source = chatContactMaterialSource({ coverage: null, store: store(), actorId: ACTOR, freeTextOutfit: "" });
+    expect(source.status).toBe("unavailable");
   });
 
   it("(c) an EMPTY current read is a real answer — bare, not absent", () => {

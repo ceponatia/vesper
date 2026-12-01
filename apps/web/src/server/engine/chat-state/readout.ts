@@ -81,10 +81,9 @@ export function chatStateSnapshot(
     premise: scenario.premise,
     wornItemIds: state.wornItemIds,
     outfitPresetId: state.outfitPresetId,
-    outfit: state.outfit,
-    // Default to the overlay text; the async state routes overwrite with the resolved garments.
-    outfitLabel: state.outfit,
-    outfitExposed: state.outfitExposed,
+    outfit: "",
+    outfitLabel: "",
+    outfitExposed: false,
     playerState: scenario.playerState,
     activeSocialCards: scenario.activeSocialCards,
     surfacedCues: state.surfacedCues,

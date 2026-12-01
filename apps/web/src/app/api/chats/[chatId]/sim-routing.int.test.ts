@@ -206,7 +206,7 @@ describe.runIf(ready)("sim routing parity", () => {
     const wardrobeEdit = await statePatch(
       apiRequest(`/api/chats/${chatId}/state`, {
         method: "PATCH",
-        body: { outfit: "a borrowed red coat" },
+        body: { wornItemIds: ["test-coat-reference"] },
       }),
       ctx(chatId),
     );

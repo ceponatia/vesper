@@ -9,7 +9,6 @@ import {
   exposedRegions,
   FULLY_COVERED,
   garmentActorForCharacter,
-  GARMENT_PLAYER_ACTOR,
   garmentBlueprintForSeed,
   garmentBlueprintHash,
   emptyChatGarmentStore,
@@ -100,19 +99,7 @@ describe("playerWornIds", () => {
   });
 });
 
-/**
- * `outfit_exposed` demotion.
- *
- * The flag was an author/model-settable coverage BYPASS: with an empty worn list
- * it alone decided whether the character read as bare. Once the garment store
- * models an actor, coverage decides — including the case the flag could never
- * express, "modelled and wearing nothing".
- *
- * These exercise the EMPTY-worn-list branch only, which takes no IO (the item
- * load is skipped and `healOutfitMarker("")` returns immediately), so they stay
- * pure. The dressed branch is covered by the integration test.
- */
-describe("outfit_exposed is no longer authoritative once an actor is modelled", () => {
+describe("only a known equipped set determines exposure", () => {
   const ACTOR = garmentActorForCharacter("alice");
   const profile = emptyCharacterProfile();
   const seeds = new Map<string, GarmentSeed>([
@@ -136,12 +123,17 @@ describe("outfit_exposed is no longer authoritative once an actor is modelled", 
       atMinutes: 1,
     });
 
-  it("keeps the legacy flag for an UNMODELLED actor (a legacy chat is unknown, not naked)", async () => {
-    const covered = await resolveChatWardrobe({ wornItemIds: [], outfit: "", outfitExposed: false }, "owner", profile);
-    expect(covered.exposure).toEqual(FULLY_COVERED);
-    expect(covered.exposed).toBe(false);
-    const bare = await resolveChatWardrobe({ wornItemIds: [], outfit: "", outfitExposed: true }, "owner", profile);
-    expect(bare.exposed).toBe(true);
+  it("ignores a legacy flag and does not treat unresolved prose as a known empty outfit", async () => {
+    const unknown = await resolveChatWardrobe(
+      { wornItemIds: [], outfit: "a borrowed hoodie", outfitExposed: true }, "owner", profile,
+    );
+    expect(unknown.exposure).toEqual(FULLY_COVERED);
+    expect(unknown.sceneWardrobe).toEqual({ status: "unavailable" });
+    expect(unknown.garments).toBe("");
+    expect(unknown.worn).toBeUndefined();
+    const empty = await resolveChatWardrobe({ wornItemIds: [], wardrobeKnown: true }, "owner", profile);
+    expect(empty.sceneWardrobe).toEqual({ status: "known", description: "" });
+    expect(empty.worn).toEqual([]);
   });
 
   it("a MODELLED actor wearing nothing reads as stripped, whatever the flag says", async () => {
@@ -152,45 +144,6 @@ describe("outfit_exposed is no longer authoritative once an actor is modelled", 
     );
     expect(resolved.exposed).toBe(true);
     expect(resolved.exposure).not.toEqual(FULLY_COVERED);
-  });
-
-  it("reads overlay prose that names clothing as that clothing, per region", async () => {
-    // Nothing modelled is worn, but the fiction put them in something the
-    // wardrobe does not own. The garment noun is the only wardrobe there is, so
-    // it answers where it covers (torso) and only there — "just his hoodie" is a
-    // real look, not a fully-dressed one (garment-noun-coverage.ts).
-    const resolved = await resolveChatWardrobe(
-      {
-        wornItemIds: [],
-        outfit: "a borrowed hoodie",
-        outfitExposed: false,
-        garments: modelledStore([]),
-        garmentActorId: ACTOR,
-      },
-      "owner",
-      profile,
-    );
-    expect(resolved.exposure.torso).toBe("covered");
-    expect(resolved.exposure.pelvis).toBe("bare");
-  });
-
-  it("keeps the covered default for prose that names no clothing at all", async () => {
-    // The conservative read the case above used to get unconditionally: with no
-    // garment named, nobody knows what is on this body, and guessing "bare"
-    // would be spectacularly wrong.
-    const resolved = await resolveChatWardrobe(
-      {
-        wornItemIds: [],
-        outfit: "wrapped in the dark, half-lit",
-        outfitExposed: false,
-        garments: modelledStore([]),
-        garmentActorId: ACTOR,
-      },
-      "owner",
-      profile,
-    );
-    expect(resolved.exposed).toBe(false);
-    expect(resolved.exposure).toEqual(FULLY_COVERED);
   });
 
   it("a seeded store with no instances for THIS actor leaves them unmodelled", async () => {
@@ -234,264 +187,6 @@ describe("outfit_exposed is no longer authoritative once an actor is modelled", 
   });
 });
 
-/**
- * The overlay carries coverage (garment-noun-coverage.ts).
- *
- * The defect: the free-text "Also / instead" field contributed ZERO coverage, so
- * a character wearing a modelled thong plus an overlay reading "pale lavender
- * gown" computed `torso: "bare"` and the scene prompt drew intimate chest
- * anatomy through the described gown.
- *
- * Pure, and deliberately so: the worn instances carry NO `definitionId`, which is
- * what makes `loadGarmentWardrobeItems` skip the library load entirely (one item
- * per worn instance — a garment with no library provenance still reads).
- */
-describe("garment nouns in the free-text overlay", () => {
-  const ACTOR = garmentActorForCharacter("alice");
-  const profile = emptyCharacterProfile();
-  const THONG = garmentBlueprintForSeed({
-    definitionId: "def_thong",
-    name: "black lace thong",
-    categoryId: "underwear",
-    coverage: ["pelvis"],
-    materialProfileId: "woven_cotton_linen",
-  });
-
-  const wearing = (actorId: string): ChatGarmentStore => ({
-    seeded: true,
-    blueprints: { [garmentBlueprintHash(THONG)]: THONG },
-    instances: [
-      {
-        id: "g_thong",
-        blueprintHash: garmentBlueprintHash(THONG),
-        name: "black lace thong",
-        locus: { kind: "worn", actorId },
-        presentation: emptyGarmentPresentationState(),
-        condition: pristineGarmentConditionState(),
-        lastChange: { kind: "mint", atMinutes: 0 },
-      },
-    ],
-    cues: emptyGarmentCueState(),
-    coverage: {},
-  });
-
-  const dressedIn = (outfit: string) =>
-    resolveChatWardrobe(
-      { wornItemIds: [], outfit, outfitExposed: false, garments: wearing(ACTOR), garmentActorId: ACTOR },
-      "owner",
-      profile,
-    );
-
-  it("a described gown covers the chest a thong leaves bare", async () => {
-    const resolved = await dressedIn("pale lavender gown with delicate beading");
-    expect(resolved.exposure.torso).toBe("covered");
-    expect(resolved.exposure.pelvis).toBe("covered");
-    expect(resolved.exposed).toBe(false);
-  });
-
-  it("without the overlay the same wardrobe still reads topless", async () => {
-    // The control: coverage, not the text, is what changed the answer above.
-    expect((await dressedIn("")).exposure.torso).toBe("bare");
-  });
-
-  it("keeps the synthetic rows out of occlusion, cues, and the affordance read", async () => {
-    // They exist for `exposedRegions` and nothing else — a described garment is
-    // not something the wardrobe owns, and no consumer may treat it as one.
-    const resolved = await dressedIn("pale lavender gown with delicate beading");
-    expect(resolved.worn?.map((row) => row.garmentId)).toEqual(["g_thong"]);
-    expect(Object.keys(resolved.partVisibility)).toEqual(["g_thong:root"]);
-    // The overlay still rides the garment PHRASE, as it always has.
-    expect(resolved.garments).toContain("pale lavender gown");
-  });
-
-  it("an exposure claim still wins over a garment noun on the free-text path", async () => {
-    // The archivist writes `exposed: true` for a beat the noun scan cannot see,
-    // and that claim has to beat the gown noun sitting in the overlay text. The
-    // fixture deliberately names a gown the scanner DOES read as covering (a
-    // displaced one — "the gown pooled at her waist" — contributes nothing on its
-    // own now, and would prove nothing about precedence).
-    const resolved = await resolveChatWardrobe(
-      { wornItemIds: [], outfit: "the pale lavender gown", outfitExposed: true },
-      "owner",
-      profile,
-    );
-    expect(resolved.exposed).toBe(true);
-    expect(resolved.exposure.torso).toBe("bare");
-  });
-
-  it("reads a free-text look per region — 'only a thong' is pelvis-covered", async () => {
-    const resolved = await resolveChatWardrobe(
-      { wornItemIds: [], outfit: "wearing only a red thong", outfitExposed: false },
-      "owner",
-      profile,
-    );
-    expect(resolved.exposure.pelvis).toBe("covered");
-    expect(resolved.exposure.torso).toBe("bare");
-    expect(resolved.exposed).toBe(true);
-  });
-
-  it("a garment that says nothing about the intimate regions cannot strip her", async () => {
-    // A hat names real clothing and answers for no region that matters; letting
-    // it speak would read the whole body as naked.
-    const resolved = await resolveChatWardrobe(
-      { wornItemIds: [], outfit: "a wide-brimmed straw hat", outfitExposed: false },
-      "owner",
-      profile,
-    );
-    expect(resolved.exposure).toEqual(FULLY_COVERED);
-  });
-
-  it("adds coverage over the PLAYER's worn items too", async () => {
-    const resolved = await resolvePlayerWardrobe(
-      { ...emptyChatPlayerState(), overlay: "a heavy wool coat" },
-      "owner",
-      undefined,
-      undefined,
-      wearing(GARMENT_PLAYER_ACTOR),
-    );
-    expect(resolved.exposure.torso).toBe("covered");
-  });
-
-  it("the player's stripped read still wins over overlay prose", async () => {
-    // Seeded, personaed, and wearing nothing is a positive claim ("stripped"),
-    // not the absence of one — text cannot dress her back up.
-    const resolved = await resolvePlayerWardrobe(
-      { ...emptyChatPlayerState(), seeded: true, overlay: "a pale lavender gown" },
-      "owner",
-      personaProfileSchema.parse({}),
-    );
-    expect(resolved.exposure.torso).toBe("bare");
-  });
-
-  it("the player's unseeded overlay reads per region", async () => {
-    const resolved = await resolvePlayerWardrobe(
-      { ...emptyChatPlayerState(), overlay: "wearing only a red thong" },
-      "owner",
-      personaProfileSchema.parse({}),
-    );
-    expect(resolved.exposure.pelvis).toBe("covered");
-    expect(resolved.exposure.torso).toBe("bare");
-  });
-
-  it("a garment the overlay DENIES cannot strip a modelled one", async () => {
-    // The structured path unions worn items with the overlay's WORN nouns only:
-    // text may add cover, never remove it. "no thong" over a modelled thong is
-    // prose losing an argument with the wardrobe, which knows what is on her.
-    const resolved = await dressedIn("not wearing a thong or a shirt");
-    expect(resolved.exposure.pelvis).toBe("covered");
-    // …and the chest the thong never covered still reads bare, as it does with
-    // no overlay at all.
-    expect(resolved.exposure.torso).toBe("bare");
-  });
-
-  it("a DENIED garment cannot dress the player back up", async () => {
-    // The player path has no manual exposure flag to correct it, so the overlay's
-    // nouns are the whole read: "no shirt" used to contribute an opaque chest row
-    // and report a stated-bare torso as covered. The jeans still speak for the
-    // pelvis, which is what makes this per-region rather than silence.
-    const resolved = await resolvePlayerWardrobe(
-      { ...emptyChatPlayerState(), overlay: "jeans and no shirt" },
-      "owner",
-      personaProfileSchema.parse({}),
-    );
-    expect(resolved.exposure.torso).toBe("bare");
-    expect(resolved.exposure.pelvis).toBe("covered");
-  });
-});
-
-/**
- * A denial is INFORMATION, not the absence of it — at the RESOLVER, where the
- * fallback actually lives.
- *
- * The P1: on the free-text path with the exposure flag off, "not wearing a shirt"
- * denied its one noun, produced zero coverage rows, and zero rows is the same
- * shape as prose naming no clothing at all — so `overlayTextExposure` went silent
- * and the caller's covered default dressed an explicitly bared chest. The contract
- * suite could not catch it: it asserts on the rows, and the rows were right.
- */
-describe("an all-denied overlay reads bare per region", () => {
-  const profile = emptyCharacterProfile();
-  const freeText = (outfit: string, outfitExposed = false) =>
-    resolveChatWardrobe({ wornItemIds: [], outfit, outfitExposed }, "owner", profile);
-
-  it("bares the region the denial names, and only that one", async () => {
-    const resolved = await freeText("not wearing a shirt");
-    expect(resolved.exposure.torso).toBe("bare");
-    expect(resolved.exposed).toBe(true);
-    // The conservative half: a denial says what is MISSING and nothing about the
-    // rest of the body, so everything it never touched stays dressed.
-    expect(resolved.exposure.pelvis).toBe("covered");
-    expect(resolved.exposure.legs).toBe("covered");
-    expect(resolved.exposure.feet).toBe("covered");
-  });
-
-  it("reads the exclusion phrasing the same way", async () => {
-    const resolved = await freeText("everything except a bra");
-    expect(resolved.exposure.torso).toBe("bare");
-    expect(resolved.exposure.pelvis).toBe("covered");
-    expect(resolved.exposed).toBe(true);
-  });
-
-  it("lets an exposure-irrelevant garment ride the merge without widening it", async () => {
-    // The hat covers hair, which answers for no exposure region — so it neither
-    // speaks for the body (the gate that keeps a hat from stripping her) nor
-    // blocks the denial that does.
-    const resolved = await freeText("a straw hat, not wearing a shirt");
-    expect(resolved.exposure.torso).toBe("bare");
-    expect(resolved.exposure.pelvis).toBe("covered");
-    expect(resolved.exposure.feet).toBe("covered");
-  });
-
-  it("a worn garment still wins its OWN region inside the merge", async () => {
-    // Boots answer for the feet and nothing intimate, so the denial decides the
-    // torso while the boots keep her shod.
-    const resolved = await freeText("boots, not wearing a shirt");
-    expect(resolved.exposure.torso).toBe("bare");
-    expect(resolved.exposure.feet).toBe("covered");
-  });
-
-  it("leaves the worn-intimate read exactly as it was", async () => {
-    // Unchanged by design: once a worn noun covers an intimate region the rows
-    // answer alone, feet included — a described outfit that names no shoes reads
-    // barefoot, and the denial merge must not quietly shoe her.
-    const resolved = await freeText("jeans and not wearing a shirt");
-    expect(resolved.exposure).toEqual({ torso: "bare", pelvis: "covered", legs: "covered", feet: "bare" });
-  });
-
-  it("a bare-state word with no garment noun keeps the covered default", async () => {
-    // Documented limitation, and a safe one: this scan speaks through garment
-    // nouns, so "not wearing anything" names nothing to bare — and the archivist's
-    // exposure flag is exactly the channel for that beat.
-    expect((await freeText("not wearing anything")).exposure).toEqual(FULLY_COVERED);
-    expect((await freeText("not wearing anything", true)).exposure.torso).toBe("bare");
-  });
-
-  it("bares the player's regions on the same terms", async () => {
-    // The persona twin has no manual flag at all, so the overlay is the entire
-    // read — and the scene-image gate that decides whether the viewer's anatomy
-    // renders is downstream of it.
-    const resolved = await resolvePlayerWardrobe(
-      { ...emptyChatPlayerState(), overlay: "not wearing a shirt" },
-      "owner",
-      personaProfileSchema.parse({}),
-    );
-    expect(resolved.exposure.torso).toBe("bare");
-    expect(resolved.exposure.pelvis).toBe("covered");
-  });
-});
-
-/**
- * A wardrobe that FAILED to load must not hand the overlay nouns authority
- * (docs/resilience.md — degraded defaults over failed turns).
- *
- * Worn ids plus a load that comes back empty is degradation, not an undressed
- * body — but it lands on the free-text path, where the overlay is the only
- * wardrobe there is. Letting "a borrowed hoodie" answer there reports every
- * region the unloadable items covered as BARE, which is the scene-image gate
- * reading intimate anatomy as showing. The covered default is what this path
- * returned before the overlay carried coverage at all, and it is the read a
- * degraded load has to keep.
- */
 describe("a wardrobe that failed to load keeps the covered default", () => {
   const profile = emptyCharacterProfile();
   /** One successful item-rows read, over the file's default always-throwing db. */
@@ -518,15 +213,7 @@ describe("a wardrobe that failed to load keeps the covered default", () => {
     // The load reports the degradation itself, so the gate stays silent — one
     // diagnostic for one failure.
     expect(sink.items.map((item) => item.code)).toContain("images.avatar.outfit_load_failed");
-    // The control: the SAME text with a genuinely free-text wardrobe still speaks
-    // per region — the gate is the worn ids, not the prose.
-    const freeText = await resolveChatWardrobe(
-      { wornItemIds: [], outfit: "a borrowed hoodie", outfitExposed: false },
-      "owner",
-      profile,
-    );
-    expect(freeText.exposure.torso).toBe("covered");
-    expect(freeText.exposure.pelvis).toBe("bare");
+
   });
 
   it("does not describe surviving equipped layers when a legacy worn item is missing", async () => {
@@ -545,11 +232,13 @@ describe("a wardrobe that failed to load keeps the covered default", () => {
     expect(partial.exposure).toEqual(FULLY_COVERED);
     itemRows([shirt]);
     const complete = await resolveChatWardrobe(
-      { wornItemIds: [shirt.id], outfit: "", outfitExposed: false },
+      { wornItemIds: [shirt.id], outfit: "a wool coat and snow boots", outfitExposed: true },
       "owner",
       profile,
     );
     expect(complete.visibleEquipped).toContain("silk shirt");
+    expect(complete.garments).not.toContain("snow boots");
+    expect(complete.exposure.feet).toBe("bare");
   });
 
   it("the player's overlay cannot either", async () => {
@@ -646,9 +335,11 @@ describe("a wardrobe that failed to load keeps the covered default", () => {
     expect(resolved.exposure).toEqual(FULLY_COVERED);
     expect(resolved.unreliable).toBe(true);
     expect(resolved.worn).toBeUndefined();
-    expect(resolved.garments).toContain("linen shirt");
     expect(sink.items.map((item) => item.code)).toContain("chat_garments.blueprint_unreliable");
     // The control: the intact store answers from its real coverage, unmarked.
+    itemRows([
+      { id: "def_shirt", name: "linen shirt", description: "", definition: { coverage: ["chest"] }, updatedAt: new Date(0) },
+    ]);
     const healthy = await resolveChatWardrobe(
       { wornItemIds: [], outfit: "", outfitExposed: false, garments: intact, garmentActorId: ACTOR },
       "owner",

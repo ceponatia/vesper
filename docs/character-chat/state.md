@@ -25,9 +25,8 @@ self-expiring conditions (`heated`/`afterglow` are the pulse's own — see
 [../contracts/meters.md](../contracts/meters.md) §Graded arousal physiology),
 the `mindNote`, the **structured wardrobe**
 (`worn_item_ids` — the worn item-definition ids seeded from the active preset; `outfit_preset_id`
-— which named look is on; `outfit` as the free-text overlay/legacy fallback;
-`outfit_exposed` retained but authoritative only on the free-text path — computed from coverage
-otherwise; see [wardrobe.md](wardrobe.md)), the anti-repetition `surfacedCues` bands, the RAG carry-overs (`memoryQueries`,
+— which named look is on; `wardrobe_known` distinguishes an explicitly empty
+equipped set from unknown equipment; see [wardrobe.md](wardrobe.md)), the anti-repetition `surfacedCues` bands, the RAG carry-overs (`memoryQueries`,
 `open_loops` — the archivist's ≤3 "unfinished business" phrases, re-emitted in full each
 exchange so resolved loops fall off); persisted narrative `attributeOverlays`;
 persisted narrative `trait_overlays` (bounded personality

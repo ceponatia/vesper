@@ -97,7 +97,7 @@ describe("applyWornGarmentChanges", () => {
     expect(result.wornIds).toEqual(["tee", "jeans", "cardigan"]);
   });
 
-  it("keeps a narrated-but-unowned added garment as free-text overlay, with a diagnostic", () => {
+  it("skips a narrated-but-unowned garment, with a diagnostic", () => {
     const sink = new DiagnosticCollector();
     const result = applyWornGarmentChanges({
       wornIds: ["tee"],
@@ -108,8 +108,8 @@ describe("applyWornGarmentChanges", () => {
       sink,
     });
     expect(result.wornIds).toEqual(["tee"]);
-    expect(result.overlay).toBe("a borrowed hoodie");
-    expectDiagnostic(sink, "chat_wardrobe.add_overlay");
+    expect(result.overlay).toBe("");
+    expectDiagnostic(sink, "chat_wardrobe.add_unmatched");
   });
 
   it("degrades an unmatched removal with a diagnostic (never fails the fold)", () => {

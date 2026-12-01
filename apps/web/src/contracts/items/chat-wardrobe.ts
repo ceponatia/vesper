@@ -139,7 +139,6 @@ export function applyWornGarmentChanges(input: {
   sink?: DiagnosticSink;
 }): { wornIds: string[]; overlay: string } {
   const ids = [...input.wornIds];
-  const overlays: string[] = input.overlay.trim() ? [input.overlay.trim()] : [];
 
   for (const phrase of input.change.removed) {
     const stillWorn = input.worn.filter((w) => ids.includes(w.id));
@@ -161,14 +160,10 @@ export function applyWornGarmentChanges(input: {
       ids.push(match.id);
       continue;
     }
-    const trimmed = phrase.trim();
-    if (trimmed && !overlays.some((o) => o.toLowerCase() === trimmed.toLowerCase())) {
-      overlays.push(trimmed);
-      input.sink?.push(
-        diag("info", "chat_wardrobe.add_overlay", `added garment "${phrase}" has no library item — kept as free-text overlay`),
-      );
-    }
+    input.sink?.push(
+      diag("info", "chat_wardrobe.add_unmatched", `added garment "${phrase}" has no library item — addition skipped`),
+    );
   }
 
-  return { wornIds: ids, overlay: overlays.join("; ") };
+  return { wornIds: ids, overlay: input.overlay };
 }
