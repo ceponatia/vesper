@@ -213,9 +213,13 @@ export async function editParticipantWardrobe(args: {
       sink: args.sink,
     });
     if (result.applied > 0) {
+      const known = actorHasGarmentInstances(nextScenario.garments, actorId) ||
+        actorHasGarmentInstances(result.store, actorId);
       nextScenario.garments = result.store;
-      next.wornItemIds = wornGarmentDefinitionIds(result.store, actorId);
-      next.wardrobeKnown = true;
+      if (known) {
+        next.wornItemIds = wornGarmentDefinitionIds(result.store, actorId);
+        next.wardrobeKnown = true;
+      }
     }
   }
 
