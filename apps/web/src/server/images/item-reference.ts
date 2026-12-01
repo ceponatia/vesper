@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { newId } from "@/lib/ids";
 import { db, images, items } from "../db";
 import { unlinkImageFile } from "./asset-deletion";
@@ -26,7 +26,7 @@ function ownedItem({ itemId, ownerId }: ItemOwner) {
 
 function itemSource({ itemId, ownerId }: ItemOwner) {
   return and(eq(images.kind, "item_reference"), eq(images.ownerId, ownerId),
-    eq(images.entityKind, "item"), eq(images.entityId, itemId));
+    isNull(images.entityKind), eq(images.entityId, itemId));
 }
 
 /** A failed/missing file remains a selected source until it is removed or replaced, never silent text fallback. */
@@ -97,7 +97,9 @@ export async function uploadItemReference(
         : [];
       await promoteStagedWebp(stage);
       await tx.insert(images).values({
-        ...stored, kind: "item_reference", entityKind: "item", entityId: input.itemId, status: "ready",
+        // No public-entity discriminator, even for readers running the
+        // previous app version while the release rolls out.
+        ...stored, kind: "item_reference", entityId: input.itemId, status: "ready",
         bytes: stage.bytes, prompt: "Uploaded item reference",
         meta: { source: "upload", width: stage.width, height: stage.height, bytes: stage.bytes },
       });

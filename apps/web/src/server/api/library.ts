@@ -1,4 +1,4 @@
-import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { diag, itemDefinitionSchema, type Diagnostic, type DiagnosticSink, type ItemDefinition } from "@/contracts";
 import { log } from "@/server/log";
@@ -460,7 +460,13 @@ export function composeItemDefinition(row: {
  */
 export async function deleteEntityImages(entityKind: ImageEntityKind, entityId: string, ownerId: string): Promise<void> {
   await purgeImagesWhere(
-    and(eq(images.ownerId, ownerId), eq(images.entityKind, entityKind), eq(images.entityId, entityId)),
+    and(
+      eq(images.ownerId, ownerId), eq(images.entityId, entityId),
+      or(
+        eq(images.entityKind, entityKind),
+        entityKind === "item" ? and(eq(images.kind, "item_reference"), isNull(images.entityKind)) : undefined,
+      ),
+    ),
   );
 }
 

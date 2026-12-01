@@ -139,7 +139,7 @@ entry, and counts toward the owner's storage quota. It cannot become public thro
 travel in a clone, even a same-owner duplicate. The owner reads it through the regular file route
 with a no-store response, so a retired photo is not kept in the browser cache.
 
-The image row is the selected reference slot. An upload stages validated WebP bytes before
+The image row is the selected reference slot and has no public-entity discriminator. An upload stages validated WebP bytes before
 taking the owner storage and item locks, compares the selection the caller saw, then swaps the
 ready asset in one transaction. The exact storage check credits only the scoped reference it
 retires. Remove uses the same item lock and ID check. After commit, the retired asset's file is

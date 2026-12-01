@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetRateLimits } from "@/server/api";
 import { db, images, items, jobs } from "@/server/db";
@@ -9,6 +9,7 @@ import {
   withAuthUser, withTempDataRoot, type TempDataRoot,
 } from "@/server/test-support";
 import { GET as readFile } from "./images/[id]/file/route";
+import { DELETE as deleteItem } from "./items/[id]/route";
 import { POST as cloneItem } from "./items/[id]/clone/route";
 import { GET as readStudio, POST as generate } from "./items/[id]/image/route";
 import { DELETE as removeReference, POST as uploadReference } from "./items/[id]/image/reference/route";
@@ -63,7 +64,7 @@ async function createItem(kind: "clothing" | "object" | "container", visibility:
 
 function referenceRows(itemId: string) {
   return db().select({ id: images.id }).from(images).where(and(
-    eq(images.ownerId, ownerId), eq(images.kind, "item_reference"), eq(images.entityKind, "item"), eq(images.entityId, itemId),
+    eq(images.ownerId, ownerId), eq(images.kind, "item_reference"), isNull(images.entityKind), eq(images.entityId, itemId),
   ));
 }
 
@@ -156,6 +157,20 @@ describe.runIf(ready)("Item Studio reference photo routes", () => {
     expect(await referenceRows(item.id)).toEqual([{ id: current.referenceImageId }]);
     expect((await file(referenceImageId)).status).toBe(404);
     expect((await file(current.referenceImageId)).status).toBe(200);
+  });
+
+  it("removes the private photo when its item is deleted", async () => {
+    resetRateLimits();
+    const item = await createItem("container");
+    const { referenceImageId } = await expectJson<{ referenceImageId: string }>(
+      await studio(item.id).upload(null, await testPngDataUrl()), 201,
+    );
+    const removed = await deleteItem(apiRequest(`/api/items/${item.id}`, { method: "DELETE" }), routeCtx({ id: item.id }));
+    expect(removed.status).toBe(200);
+    await vi.waitFor(async () => {
+      expect(await referenceRows(item.id)).toEqual([]);
+      expect((await file(referenceImageId)).status).toBe(404);
+    });
   });
 
   it("rejects malformed and forged image data without retiring the current photo", async () => {
