@@ -1,7 +1,7 @@
 import { cleanupImageProviderTasks } from "./image-provider-tasks";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import { db, images, jobs, JOB_STALE_MS, reclaimOrphanedJobs } from "../db";
 import { log } from "@/server/log";
 import { runRetentionPasses } from "@/server/retention";
@@ -300,7 +300,10 @@ async function retireFailedRows(now: Date, opts: SweepOptions, result: SweepResu
   const failed = await db()
     .select({ id: images.id, meta: images.meta, createdAt: images.createdAt })
     .from(images)
-    .where(and(eq(images.status, "failed"), ownerScope, sql`(${unretirableChatReference()}) IS NOT TRUE`));
+    // The item reference row is the owner's selected input, even after a file
+    // goes missing. Retiring it here would silently turn the next edit into text-only.
+    .where(and(eq(images.status, "failed"), ne(images.kind, "item_reference"),
+      ownerScope, sql`(${unretirableChatReference()}) IS NOT TRUE`));
   const plan = planFailedImageRetirement(failed, result.rowsScanned, now);
   if (plan.disagreement) {
     log.warn("images", "retention skipped: most rows in scope are long-failed", {
@@ -334,7 +337,7 @@ export async function purgeRetiredFailedRows(ids: readonly string[], ownerId?: s
   if (ids.length === 0) return [];
   const ownerScope = ownerId === undefined ? undefined : eq(images.ownerId, ownerId);
   await purgeImagesWhere(and(inArray(images.id, [...ids]), ownerScope, eq(images.status, "failed"),
-    sql`(${unretirableChatReference()}) IS NOT TRUE`));
+    ne(images.kind, "item_reference"), sql`(${unretirableChatReference()}) IS NOT TRUE`));
   // What actually went, read back rather than taken from the helper's count:
   // a planned row that survived is still there.
   const surviving = new Set(

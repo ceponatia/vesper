@@ -145,7 +145,7 @@ export const referenceViewAngles: readonly ReferenceViewAngle[] = [
     cameraId: "reference_view_front_full",
     sceneBinding: "seen at full length, the same person",
     instruction: `{name} standing squarely facing the camera, ${REFERENCE_VIEW_FULL_LENGTH_CLAUSE}`,
-    label: "Front, full length",
+    label: "Front",
   },
   {
     id: "back_full",
@@ -161,7 +161,7 @@ export const referenceViewAngles: readonly ReferenceViewAngle[] = [
     // "no glance", which would anchor on the very turn this entry exists to
     // rule out (rule 3, this file's header).
     instruction: `{name} standing with {name}'s back to the camera, {name}'s head facing straight ahead in the same direction as {name}'s body, the back of {name}'s head and hair toward the lens, {name}'s face fully hidden from the camera, ${REFERENCE_VIEW_FULL_LENGTH_CLAUSE}`,
-    label: "Back, full length",
+    label: "Back",
   },
   {
     // The handedness is stated in the instruction because the camera vocabulary

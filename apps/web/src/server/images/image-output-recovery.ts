@@ -38,7 +38,7 @@ import {
 } from "./paid-output";
 import type { ShapedProviderOutput } from "./provider-output-shape";
 import { absoluteImagePath } from "./paths";
-import { linkWiroEntityImage } from "./entity-image-link";
+import { linkTrackedEntityImage } from "./entity-image-link";
 import { publishChatPlace } from "./chat-place-publication";
 import { currentChatLook } from "../engine/chat-reference-look-authority";
 import { CHAT_REFERENCE_KEY, isChatReference, markChatReferencePublished, markChatReferenceStale } from "./chat-reference-tracking";
@@ -518,7 +518,7 @@ async function installRecovered(
       height: staged.height,
       bytes: staged.bytes,
     };
-    if (kind === "entity" && !(await linkWiroEntityImage(tx, admission.row, true))) return { status: "lost" };
+    if (kind === "entity" && !(await linkTrackedEntityImage(tx, admission.row, true))) return { status: "lost" };
     if (kind === "chat_place") {
       if (!(await publishChatPlace(tx, admission.row))) {
         await markChatReferenceStale(tx, admission.row);

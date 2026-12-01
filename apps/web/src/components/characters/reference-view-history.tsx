@@ -47,7 +47,7 @@ import { referenceViewMethodCopy, referenceViewVerdictCopy, referenceViewRestore
 export interface ReferenceViewHistorySlot {
   angle: ReferenceViewAngleId;
   wardrobe: ReferenceViewWardrobe;
-  /** The slot in the studio's own words — "Back, full length, Undressed". */
+  /** The slot in the studio's own words — "Back, Undressed". */
   label: string;
 }
 

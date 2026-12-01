@@ -650,8 +650,9 @@ export type ImageStorageInstallAdmission =
 
 /**
  * Admit a new row's exact stored bytes under the canonical owner lock. The row
- * does not exist yet, so there is no replacement credit and no row lock to
- * take. The caller may promote its stage and insert the ready row only while
+ * does not exist yet, so there is no row lock to take. A caller already holding
+ * the owner lock may credit bytes from a scoped asset it retires in the same
+ * transaction. The caller may promote its stage and insert the ready row only while
  * this transaction still holds the lock.
  */
 export async function lockNewImageStorageInstall(
@@ -659,9 +660,10 @@ export async function lockNewImageStorageInstall(
   ownerId: string,
   kind: ImageKind,
   storedBytes: number,
+  retiredBytes = 0,
 ): Promise<ImageStorageQuotaDecision> {
   await lockImageStorageOwner(tx, ownerId);
-  return imageStorageQuotaDecision(tx, ownerId, kind, 0, storedBytes);
+  return imageStorageQuotaDecision(tx, ownerId, kind, retiredBytes, storedBytes);
 }
 
 /**
@@ -697,7 +699,7 @@ export async function lockImageStorageInstall(
   return quota.allowed ? { status: "admitted", row, quota } : { status: "quota", row, quota };
 }
 
-async function lockImageStorageOwner(tx: ImageRowTransaction, ownerId: string): Promise<void> {
+export async function lockImageStorageOwner(tx: ImageRowTransaction, ownerId: string): Promise<void> {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`image_storage:${ownerId}`}, 0))`);
 }
 
@@ -755,14 +757,14 @@ export const CHAT_PRIVATE_IMAGE_KINDS = [
   "chat_upload",
 ] as const satisfies readonly ImageKind[];
 
-/**
- * Every kind that never crosses an owner boundary: the internal hidden kinds
- * plus the owner-visible chat kinds. The ONE list a cross-owner read or copy
- * subtracts, so a new surface cannot remember one half and forget the other.
- */
+/** Owner-provided inputs which count toward quota and never travel with a clone. */
+export const PRIVATE_LIBRARY_INPUT_KINDS = ["item_reference"] as const satisfies readonly ImageKind[];
+
+/** The single list subtracted by cross-owner reads and copies. */
 export const UNSHAREABLE_IMAGE_KINDS = [
   ...HIDDEN_IMAGE_KINDS,
   ...CHAT_PRIVATE_IMAGE_KINDS,
+  ...PRIVATE_LIBRARY_INPUT_KINDS,
 ] as const satisfies readonly ImageKind[];
 
 /** Whether an image of this kind may ever be served or copied to another account. */

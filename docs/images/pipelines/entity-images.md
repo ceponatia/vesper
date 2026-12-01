@@ -1,20 +1,36 @@
 # Entity images
 
-Library items and locations each carry one image (their `imageId` column), generated from the
-entity's own fields. There are no character-style variants, no upload, and no gallery entry
-beyond the `entity` tab.
+Library items and locations each carry one finished image (their `imageId` column), generated from
+the entity's own fields. An item can also store one private reference photo in its **Image** tab.
+There are no character-style variants or separate reference photos for locations.
+
+## Item reference photo
+
+For clothing, objects and containers, upload, preview, replace or remove a photo from the item's
+**Image** tab. The photo stays private in Vesper, including when the item is shared or duplicated.
+Saving a photo does not generate anything. Choose **Generate image** or **Regenerate** to send the
+selected photo to the configured Item Art model. The prompt asks it to isolate the named item on a
+plain background and preserve recognizable details instead of redesigning it.
+
+If the selected Item Art model cannot take a photo, choose a compatible default or remove the photo
+and generate from text. Vesper refuses an unreadable or changed photo rather than leaving it out.
+Replacing or removing a photo does not cancel an already-started job or change the finished library
+image. Only a successful published render can replace that image. Bulk generation still uses the
+item's text only, even when a photo is saved. Item photos do not feed outfit, character or scene
+renders.
 
 `generateEntityImage({ entityKind, entityId, userId })` (`server/images/entity.ts`) compiles the
 prompt, creates a `kind: "entity"` asset, generates (with the demo monogram fallback), and on
-success sets the row's `imageId` and **reclaims every other image for that entity** — a
+success sets the row's `imageId` and reclaims eligible older finished-image attempts for that entity — a
 regenerate replaces the old one, one image per entity, no orphans.
 
 ## Wiro profiles and recovery
 
 Use Settings → Image Models → Profiles to add **Item art** or **Location art**
 to a compatible reviewed Wiro endpoint. Select the enabled profile in
-**Defaults**; this does not change the other task. Item and location renders
-start from text, not an existing image, and preserve their task's own aspect.
+**Defaults**; this does not change the other task. The same Item Art default handles text or an
+explicit photo when its endpoint can send the required reference. Location art remains text-only.
+Both keep their task's own aspect.
 An interrupted render with a recoverable receipt reads the original provider
 output when retried. Vesper does not submit another request while the prior
 submission is unconfirmed. A recovered image cannot overwrite a newer library

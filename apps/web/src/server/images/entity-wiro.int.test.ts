@@ -1,15 +1,20 @@
+import sharp from "sharp";
 import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { resetRateLimits } from "@/server/api";
 import { REFERENCE_MODEL_SLUG } from "@/contracts/images/image-workflow-defaults";
 import {
-  apiRequest, bindAuthUser, endTestPool, expectJson, probeIntegrationDb, purgeOwnerRows,
-  routeCtx, seedTestUser, testPngBuffer, withTempDataRoot, type TempDataRoot,
+  apiRequest, bindAuthUser, endTestPool, expectApiError, expectJson, probeIntegrationDb, purgeOwnerRows,
+  routeCtx, seedTestUser, testPngBuffer, testPngDataUrl, withTempDataRoot, type TempDataRoot,
 } from "@/server/test-support";
 import { POST as createProfile } from "../../app/api/admin/self/image-models/[modelId]/profiles/route";
 import { PATCH as setDefault } from "../../app/api/admin/self/image-models/defaults/route";
 import { GET as readItemImage, POST as generateItem } from "../../app/api/items/[id]/image/route";
-import { db, imageModelProfiles, imageProviderTasks, images, items, jobs } from "../db";
+import { POST as uploadReference, DELETE as removeReference } from "../../app/api/items/[id]/image/reference/route";
+import { POST as bulkItems } from "../../app/api/items/images/route";
+import { db, imageModelProfiles, imageModels, imageProviderTasks, images, items, jobs } from "../db";
 import { readImageBytes } from "./asset-storage";
+import { purgeRetiredFailedRows } from "./asset-maintenance";
 import { loadImageCatalog } from "./image-model-catalog";
 import { loadImageModelProfiles } from "./model-profiles";
 
@@ -162,4 +167,193 @@ describe.runIf(ready)("Wiro item image from Settings through the library", () =>
       await db().update(imageModelProfiles).set({ isDefault: true }).where(eq(imageModelProfiles.id, oldDefault.id));
     }
   }, 35_000);
+  it("requires the selected photo on the wire and preserves the library image through failures or source edits", async () => {
+    resetRateLimits();
+    vi.stubEnv("OPENROUTER_API_KEY", "unused-entity-key");
+    vi.stubEnv("REPLICATE_API_TOKEN", "unused-replicate-fixture-key");
+    vi.stubEnv("AI_FAKE", undefined);
+    vi.stubEnv("WIRO_API_KEY", "synthetic-wiro-key");
+    vi.stubEnv("WIRO_SECRET", "synthetic-wiro-secret");
+    const [item, bulk] = await db().insert(items).values([
+      { ownerId, name: "Striped jacket", kind: "clothing", description: "A blue jacket with gold stripes" },
+      { ownerId, name: "Canvas container", kind: "container" },
+    ]).returning();
+    if (!item || !bulk) throw new Error("Expected fixture items");
+    const source = async (itemId: string, width: number, expectedImageId: string | null = null) =>
+      (await expectJson<{ referenceImageId: string }>(await uploadReference(apiRequest(
+        `/api/items/${itemId}/image/reference`,
+        { method: "POST", body: { dataUrl: await testPngDataUrl(width, 71), expectedImageId } },
+      ), routeCtx({ id: itemId })), 201)).referenceImageId;
+    const start = (referenceImageId: string | null) => generateItem(apiRequest(`/api/items/${item.id}/image`, {
+      method: "POST", body: { expectedReferenceImageId: referenceImageId },
+    }), routeCtx({ id: item.id }));
+    const current = async (id = item.id) => {
+      const [row] = await db().select({ imageId: items.imageId }).from(items).where(eq(items.id, id));
+      return row?.imageId;
+    };
+    const completed = async (jobId: string) => {
+      await vi.waitFor(async () => {
+        const [job] = await db().select({ status: jobs.status }).from(jobs).where(eq(jobs.id, jobId));
+        expect(job?.status).toBe("done");
+      }, { timeout: 8_000, interval: 25 });
+      const [job] = await db().select({ payload: jobs.payload }).from(jobs).where(eq(jobs.id, jobId));
+      return job?.payload;
+    };
+    const png = await testPngBuffer(96, 96);
+    const asks: Array<{ prompt: string; width: number | undefined }> = [];
+    const taskModes = new Map<string, { id: string; fail: boolean }>();
+    const cleaned: string[] = [];
+    const gate = Promise.withResolvers<void>();
+    let holdEdit = true;
+    let fail = false;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/Tool/Detail")) {
+        const body = JSON.parse(String(init?.body)) as { slugowner: string; slugproject: string };
+        return Response.json({ result: true, errors: [], tool: [{
+          ...body, parameters: [{ items: [
+            { id: "prompt", type: "textarea", required: true },
+            { id: "inputImage", type: "combinefileinput", maxFiles: 10 },
+            { id: "width", type: "integer", min: 240, max: 4096, defaultvalue: 1024 },
+            { id: "height", type: "integer", min: 240, max: 4096, defaultvalue: 1024 },
+          ] }],
+        }] });
+      }
+      if (url === `https://api.wiro.ai/v1/Run/${REFERENCE_MODEL_SLUG.slice("wiro/".length)}`) {
+        if (init?.body instanceof FormData) {
+          const ref = init.body.get("inputImage");
+          if (!ref || typeof ref === "string") throw new Error("Expected a photo file input");
+          expect(init.body.getAll("inputImage")).toHaveLength(1);
+          const { width } = await sharp(Buffer.from(await ref.arrayBuffer())).metadata();
+          asks.push({ prompt: String(init.body.get("prompt")), width });
+          if (holdEdit) await gate.promise;
+        } else {
+          const payload = JSON.parse(String(init?.body)) as { prompt: string; inputImage?: unknown };
+          expect(payload).not.toHaveProperty("inputImage");
+          asks.push({ prompt: payload.prompt, width: undefined });
+        }
+        const id = String(48150000 + asks.length);
+        const taskToken = `synthetic-item-reference-${id}`;
+        taskModes.set(taskToken, { id, fail });
+        return Response.json({ result: true, errors: [], taskid: id, socketaccesstoken: taskToken });
+      }
+      if (url.endsWith("/Task/Detail") || url.endsWith("/Task/InputOutputDelete")) {
+        const { tasktoken } = JSON.parse(String(init?.body)) as { tasktoken: string };
+        const task = taskModes.get(tasktoken);
+        if (!task) throw new Error("Unknown synthetic task");
+        if (url.endsWith("/Task/InputOutputDelete")) {
+          const [receipt] = await db().select().from(imageProviderTasks)
+            .where(and(eq(imageProviderTasks.ownerId, ownerId), eq(imageProviderTasks.taskId, task.id)));
+          if (!receipt) throw new Error("Expected a persisted synthetic receipt");
+          const [image] = await db().select().from(images).where(eq(images.id, receipt.imageId));
+          if (!image?.entityId) throw new Error("Expected a linked output");
+          expect(receipt.importedImageId).toBe(image.id);
+          expect(await current(image.entityId)).toBe(image.id);
+          expect(await readImageBytes(image)).not.toBeNull();
+          cleaned.push(task.id);
+          return Response.json({ result: true, errors: [] });
+        }
+        return Response.json({ result: true, errors: [], tasklist: [{
+          id: task.id, status: "task_postprocess_end", pexit: task.fail ? 1 : 0, outputs: [{ url: file, contenttype: "image/png" }],
+        }] });
+      }
+      if (url === file) return new Response(new Uint8Array(png));
+      throw new Error(`Unexpected synthetic provider request: ${url}`);
+    }));
+
+    const model = (await loadImageCatalog()).find(({ slug }) => slug === REFERENCE_MODEL_SLUG);
+    const oldDefault = (await loadImageModelProfiles()).find(({ task, enabled, isDefault }) => task === "item" && enabled && isDefault);
+    if (!model || !oldDefault) throw new Error("Expected source-seeded item profiles");
+    const [oldModel] = await db().select().from(imageModels).where(eq(imageModels.id, oldDefault.imageModelId));
+    if (!oldModel) throw new Error("Expected the original model");
+    const path = `/api/admin/self/image-models/${encodeURIComponent(model.id)}/profiles`;
+    const setup = await expectJson<{ profile: { id: string } }>(await createProfile(apiRequest(path, {
+      method: "POST", body: { key: "item-standard", label: "Synthetic Wiro reference item", task: "item",
+        operation: "generate", promptStrategy: "text_to_image_description" },
+    }), routeCtx({ modelId: model.id })), 201);
+    const profileId = setup.profile.id;
+    const choose = (id: string) => setDefault(apiRequest("/api/admin/self/image-models/defaults", {
+      method: "PATCH", body: { key: "item", profileId: id },
+    }), routeCtx());
+    try {
+      const firstRef = await source(item.id, 94);
+      await db().update(imageModels).set({ canEdit: false }).where(eq(imageModels.id, oldModel.id));
+      expect(await expectApiError(await start(firstRef), 409, "item_reference_unsupported")).toMatchObject({
+        message: expect.stringContaining("Item Art"),
+      });
+      expect(asks).toHaveLength(0);
+      await expectJson(await choose(profileId), 200);
+
+      const first = await expectJson<{ jobId: string }>(await start(firstRef), 202);
+      await vi.waitFor(() => expect(asks).toHaveLength(1), { timeout: 8_000, interval: 25 });
+      expect(asks[0]).toMatchObject({ width: 94 });
+      expect(asks[0]?.prompt).toMatch(/striped jacket/i);
+      expect(asks[0]?.prompt).toMatch(/proportions, colors, pattern/);
+      expect(asks[0]?.prompt).toMatch(/exclude any people/i);
+      const nextRef = await source(item.id, 103, firstRef);
+      await expectApiError(await start(nextRef), 409, "item_image_busy");
+      const statusPath = `/api/items/${item.id}/image?jobId=${first.jobId}`;
+      expect(await expectJson(await readItemImage(apiRequest(statusPath), routeCtx({ id: item.id })), 200))
+        .toMatchObject({ job: { status: "pending" } });
+      gate.resolve();
+      holdEdit = false;
+      const completedFirst = await completed(first.jobId);
+      const installed = await current();
+      expect(typeof installed).toBe("string");
+      expect(completedFirst).toMatchObject({ imageId: installed });
+      expect(await expectJson(await readItemImage(apiRequest(statusPath), routeCtx({ id: item.id })), 200))
+        .toMatchObject({ job: { status: "ready" } });
+      expect(cleaned).toHaveLength(1);
+      if (!installed) throw new Error("Expected the generated library image");
+      const [saved] = await db().select().from(images).where(eq(images.id, installed));
+      expect(saved).toMatchObject({ kind: "entity", sourceImageId: firstRef, status: "ready" });
+      const [storedNext] = await db().select().from(images).where(eq(images.id, nextRef));
+      expect(storedNext?.kind).toBe("item_reference");
+      if (!storedNext) throw new Error("Expected the replacement source to remain installed");
+
+      fail = true;
+      const second = await expectJson<{ jobId: string }>(await start(nextRef), 202);
+      await completed(second.jobId);
+      const attempted = await expectJson<{ image: { status: string }; referenceImageId: string }>(
+        await readItemImage(apiRequest(`/api/items/${item.id}/image`), routeCtx({ id: item.id })), 200,
+      );
+      expect(attempted).toMatchObject({ image: { status: "failed" }, referenceImageId: nextRef });
+      expect(asks[1]).toMatchObject({ width: 103 });
+      expect(await current()).toBe(installed);
+      expect(cleaned).toHaveLength(1);
+
+      const removePath = `/api/items/${item.id}/image/reference?imageId=${nextRef}`;
+      await expectJson(await removeReference(apiRequest(removePath, { method: "DELETE" }), routeCtx({ id: item.id })), 200);
+      expect(await current()).toBe(installed);
+      await expectApiError(await start(nextRef), 409, "item_reference_changed");
+
+      fail = false;
+      const textOnly = await expectJson<{ jobId: string }>(await start(null), 202);
+      await completed(textOnly.jobId);
+      expect(asks[2]).toEqual({ prompt: expect.stringMatching(/striped jacket/i), width: undefined });
+      const bulkRef = await source(bulk.id, 123);
+      const batch = await expectJson<{ jobId: string; queued: number }>(
+        await bulkItems(apiRequest("/api/items/images", { method: "POST", body: { ids: [bulk.id] } }), routeCtx()), 202,
+      );
+      expect(batch.queued).toBe(1);
+      await completed(batch.jobId);
+      expect(asks[3]).toEqual({ prompt: expect.stringMatching(/canvas container/i), width: undefined });
+      const [remaining] = await db().select().from(images).where(eq(images.id, bulkRef));
+      expect(remaining?.kind).toBe("item_reference");
+      expect(typeof await current(bulk.id)).toBe("string");
+
+      // A selected row whose file disappeared is unreadable, not a text-only request.
+      await db().update(images).set({ status: "failed" }).where(eq(images.id, bulkRef));
+      expect(await purgeRetiredFailedRows([bulkRef], ownerId)).toEqual([]);
+      await expectApiError(await generateItem(apiRequest(`/api/items/${bulk.id}/image`, {
+        method: "POST", body: { expectedReferenceImageId: bulkRef },
+      }), routeCtx({ id: bulk.id })), 409, "item_reference_unavailable");
+      expect(asks).toHaveLength(4);
+    } finally {
+      gate.resolve();
+      await db().delete(imageModelProfiles).where(eq(imageModelProfiles.id, profileId));
+      await db().update(imageModelProfiles).set({ isDefault: true }).where(eq(imageModelProfiles.id, oldDefault.id));
+      await db().update(imageModels).set({ canEdit: oldModel.canEdit }).where(eq(imageModels.id, oldModel.id));
+    }
+  }, 55_000);
 });

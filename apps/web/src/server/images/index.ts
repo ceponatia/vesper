@@ -453,6 +453,7 @@ export {
 export * from "./variants";
 export * from "./upload";
 export * from "./entity";
+export { readItemReferenceImageId, removeItemReference, uploadItemReference } from "./item-reference";
 export * from "./scene";
 export * from "./character-scene";
 export * from "./scene-references";

@@ -60,7 +60,9 @@ export const GET = withAuthorizedResource<Params, ServableImage>(
         "Content-Type": `image/${format}`,
         ...(format === "webp" ? {} : { "Content-Disposition": `inline; filename="${encodeURIComponent(row.id)}.${format}"` }),
         "Content-Length": String(buffer.byteLength),
-        "Cache-Control": `${entityIsPublic ? "public" : "private"}, max-age=31536000, immutable`,
+        "Cache-Control": row.kind === "item_reference"
+          ? "private, no-store"
+          : `${entityIsPublic ? "public" : "private"}, max-age=31536000, immutable`,
       },
     });
   },

@@ -21,3 +21,5 @@ export * from "./character-save";
 export * from "./character-create";
 export * from "./character-authoring-runs";
 export { kickAppearanceBlurbs, publishCharacterAppearance, runQueuedAppearanceBlurbs } from "./character-publish";
+
+export { loadOwnedItemImageResource, type ItemImageParams } from "./item-owner";

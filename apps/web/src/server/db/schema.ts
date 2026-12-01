@@ -1575,7 +1575,8 @@ export const images = pgTable(
     // build, never a scene reference and never a Gallery asset. Hidden exactly like
     // `reference_view`, deleted with its character, and read by its owner through the
     // owner file route, which is how Portrait Studio's body-image area displays it.
-    kind: text("kind", { enum: ["avatar", "portrait_variant", "scene", "entity", "chat_upload", "chat_look", "chat_place", "identity_face_crop", "identity_trial_output", "lab_control", "lab_output", "generator_output", "reference_view", "body_reference"] }).notNull(),
+    // item_reference is an owner-only, quota-counted input for one library item.
+    kind: text("kind", { enum: ["avatar", "portrait_variant", "scene", "entity", "chat_upload", "chat_look", "chat_place", "identity_face_crop", "identity_trial_output", "lab_control", "lab_output", "generator_output", "reference_view", "body_reference", "item_reference"] }).notNull(),
     entityKind: text("entity_kind", { enum: ["character", "location", "item", "world"] }),
     entityId: text("entity_id"),
     /**

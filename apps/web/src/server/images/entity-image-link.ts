@@ -8,8 +8,8 @@ import { paidOutputOffer } from "./paid-output";
 export const ENTITY_IMAGE_PREVIOUS = "entityImagePreviousId";
 export const ENTITY_WIRO_NOT_SENT = "entityWiroNotSent";
 
-/** The existing pointer at reservation is the only pointer this attempt may replace. */
-export async function linkWiroEntityImage(tx: ImageRowExecutor, asset: ImageRow, recovering = false): Promise<boolean> {
+/** A tracked entity render may replace only the finished-image pointer it reserved against. */
+export async function linkTrackedEntityImage(tx: ImageRowExecutor, asset: ImageRow, recovering = false): Promise<boolean> {
   const { entityId, entityKind, ownerId, id } = asset;
   const previous = imageMeta(asset.meta)[ENTITY_IMAGE_PREVIOUS];
   if (asset.kind !== "entity" || !entityId || (entityKind !== "item" && entityKind !== "location") ||
@@ -39,6 +39,7 @@ export async function linkWiroEntityImage(tx: ImageRowExecutor, asset: ImageRow,
 type EntityReservation =
   | { kind: "missing" }
   | { kind: "reserved"; asset: ImageRow }
+  | { kind: "busy"; processingImageId: string }
   | { kind: "prior"; asset: ImageRow; currentPointer: string | null };
 
 /** Serialize only the short admission, not provider I/O. Preserve prior paid work even if the default changed. */
@@ -48,9 +49,22 @@ export async function reserveEntityImage(input: { entityKind: "item" | "location
     const [entity] = await tx.select({ imageId: table.imageId }).from(table)
       .where(and(eq(table.id, input.entityId), eq(table.ownerId, input.userId))).limit(1).for("update");
     if (!entity) return { kind: "missing" };
+    if (input.entityKind === "item") {
+      // Bulk keeps using text, but cannot overtake a pending selected-source
+      // render (nor the reverse). The item's lock makes this check atomic.
+      const [pendingOtherSource] = await tx.select({ id: images.id }).from(images).where(and(
+        eq(images.ownerId, input.userId), eq(images.kind, "entity"), eq(images.status, "pending"),
+        eq(images.entityKind, "item"), eq(images.entityId, input.entityId),
+        request.sourceImageId
+          ? sql`${images.sourceImageId} IS DISTINCT FROM ${request.sourceImageId}`
+          : sql`${images.sourceImageId} IS NOT NULL`,
+      )).limit(1);
+      if (pendingOtherSource) return { kind: "busy", processingImageId: pendingOtherSource.id };
+    }
     const [prior] = await tx.select().from(images).where(and(
       eq(images.ownerId, input.userId), eq(images.kind, "entity"),
       eq(images.entityKind, input.entityKind), eq(images.entityId, input.entityId),
+      request.sourceImageId ? eq(images.sourceImageId, request.sourceImageId) : isNull(images.sourceImageId),
       or(eq(images.status, "pending"), sql`(${images.meta} -> ${ENTITY_IMAGE_PREVIOUS}::text) IS NOT NULL`),
     )).orderBy(desc(images.createdAt), desc(images.id)).limit(1);
     const meta = imageMeta(prior?.meta);
@@ -60,7 +74,7 @@ export async function reserveEntityImage(input: { entityKind: "item" | "location
         meta[ENTITY_WIRO_NOT_SENT] !== true && paidOutputOffer(prior).state !== "withdrawn"))) {
       return { kind: "prior", asset: prior, currentPointer: entity.imageId };
     }
-    const asset = await createImageAsset(wiro
+    const asset = await createImageAsset(wiro || request.sourceImageId
       ? { ...request, meta: { ...request.meta, [ENTITY_IMAGE_PREVIOUS]: entity.imageId } }
       : request, tx);
     return { kind: "reserved", asset };

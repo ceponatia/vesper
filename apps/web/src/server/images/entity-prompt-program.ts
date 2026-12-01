@@ -64,6 +64,7 @@ export interface EntityPromptProgramInput {
   readonly ownerId: string;
   readonly model: ImageModel;
   readonly profileKey?: string;
+  readonly useItemReference?: boolean;
   readonly sink?: DiagnosticSink;
 }
 
@@ -163,7 +164,13 @@ export async function buildEntityPromptProgram(input: EntityPromptProgramInput):
 
   return {
     name: loaded.name,
-    prompt: compiled.compiled.positiveText,
+    prompt: input.entityKind === "item" && input.useItemReference
+      ? [
+          "Use the reference photo as the visual source for the single item identified below. Preserve its visible shape, proportions, colors, pattern, and distinctive details without redesigning it.",
+          compiled.compiled.positiveText,
+          "Show only that item on a simple, neutral background. Exclude any people, other garments, props, and scenery from the source.",
+        ].join(" ")
+      : compiled.compiled.positiveText,
     negativePrompt: compiled.compiled.negativeText,
     meta: {
       [IMAGE_PROMPT_PROGRAM_META_KEY]: compiled.compiled.promptProgramProvenance,

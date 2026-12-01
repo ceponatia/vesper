@@ -117,6 +117,17 @@ describe("the reference view registry", () => {
     expect(cameraIds.size).toBe(referenceViewAngles.length);
   });
 
+  it("uses short Front and Back labels for both wardrobe rows without changing the full-length shot", () => {
+    for (const wardrobe of referenceViewWardrobes) {
+      for (const [angle, label] of [["front_full", "Front"], ["back_full", "Back"]] as const) {
+        expect(allReferenceViews()).toContainEqual({ angle, wardrobe });
+        const entry = referenceViewAngleById(angle);
+        expect(entry?.label).toBe(label);
+        expect(entry?.camera.distance).toBe("full_figure");
+      }
+    }
+  });
+
   it("reads face visibility from the camera vocabulary rather than restating it", () => {
     for (const angle of referenceViewAngles) {
       expect(referenceViewFaceVisibility(angle), angle.id).toBe(
