@@ -89,7 +89,7 @@ export const garmentClosureIntentSchema = z.enum(garmentClosureIntents);
 export type GarmentClosureIntent = z.infer<typeof garmentClosureIntentSchema>;
 
 /** Where a `move` puts a garment, in fiction words rather than locus shapes. */
-export const garmentMoveTargets = ["worn", "held", "put_away", "left_here", "gone"] as const;
+export const garmentMoveTargets = ["worn", "doff", "held", "put_away", "left_here", "gone"] as const;
 export const garmentMoveTargetSchema = z.enum(garmentMoveTargets);
 export type GarmentMoveTarget = z.infer<typeof garmentMoveTargetSchema>;
 
@@ -374,6 +374,15 @@ function moveLocus(
   switch (proposal.to) {
     case "gone":
       return { kind: "gone", basis: "discarded" };
+    case "doff": {
+      if (garmentInstanceById(store, garmentId)?.locus.kind !== "worn") {
+        return reject("garment_op.not_worn", "only a worn garment can be taken off");
+      }
+      if (!placeName?.trim()) {
+        return reject("garment_op.place_unresolved", "the scene has no named place — garment stays worn");
+      }
+      return { kind: "scene", placeName: placeName.trim(), anchor: "on the floor" };
+    }
     case "left_here": {
       if (!placeName?.trim()) {
         return reject("garment_op.place_unresolved", "the scene has no named place — move dropped");

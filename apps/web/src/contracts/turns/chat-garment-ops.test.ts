@@ -110,6 +110,25 @@ describe("part-handle resolution", () => {
 });
 
 describe("every proposal kind maps", () => {
+  it("moves the same worn garment to the room floor; an explicit pickup is separate", () => {
+    const world = scene();
+    const garment = world.table.entries.find((entry) => entry.handle === "mara.jacket");
+    if (!garment) throw new Error("fixture missing jacket");
+    const before = garmentInstanceById(world.store, garment.garmentId);
+    const removed = fold([{ op: "move", garment: garment.handle, to: "doff" }], world);
+    expect(removed.applied).toBe(1);
+    expect(garmentInstanceById(removed.store, garment.garmentId)).toMatchObject({
+      id: before?.id,
+      locus: { kind: "scene", placeName: "the study", anchor: "on the floor" },
+      condition: before?.condition,
+    });
+    const pickedUp = fold([{ op: "move", garment: garment.handle, to: "held", wearer: "mara" }], {
+      ...world, store: removed.store,
+    });
+    expect(pickedUp.applied).toBe(1);
+    expect(garmentInstanceById(pickedUp.store, garment.garmentId)?.locus).toEqual({ kind: "held", actorId: MARA });
+  });
+
   it("move — worn ⇒ left_here keeps the garment located and off the body", () => {
     const world = scene();
     const result = fold(
