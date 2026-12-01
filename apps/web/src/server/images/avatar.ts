@@ -23,6 +23,7 @@ import { standaloneCharacterReadToken } from "@/contracts/images/subject-digest"
 import { IMAGE_ITEM_PROJECTION_OWNER } from "@/contracts/images/world-projection";
 import { resolveGarmentVisibility } from "@/contracts/items/visibility";
 import { clothingSubtypeLabel, hairOcclusionForItem } from "@/contracts/items/subtypes";
+import { braOverridesSchema } from "@/contracts/items/bra-overrides";
 import { HAIR_OCCLUSION_NONE, hairOcclusionSchema } from "@/contracts/items/hair-occlusion";
 import { ImageProduceError, runImagePipeline } from "./assets";
 import type { ImageRow } from "./asset-storage";
@@ -624,6 +625,7 @@ const outfitExtrasSchema = z.object({
   sensory: z.object({ appearance: z.string().optional() }).optional().catch(undefined),
   subtype: z.string().optional().catch(undefined),
   category: z.string().optional().catch(undefined),
+  braOverrides: braOverridesSchema.optional().catch(undefined),
   hairOcclusion: hairOcclusionSchema.optional().catch(undefined),
   tags: z.array(z.string()).catch([]),
 });
@@ -705,6 +707,7 @@ export async function loadDefaultWardrobeWithRevisions(
         ...(extras.sensory?.appearance ? { appearance: extras.sensory.appearance } : {}),
         ...(extras.subtype ? { subtype: extras.subtype } : {}),
         ...(extras.category ? { category: extras.category } : {}),
+        ...(extras.category === "bra" && extras.braOverrides ? { braOverrides: extras.braOverrides } : {}),
         ...(hairOcclusion === HAIR_OCCLUSION_NONE ? {} : { hairOcclusion }),
         ...(extras.tags.length > 0 ? { tags: extras.tags } : {}),
       });

@@ -25,6 +25,7 @@ export * from "./conditions/condition";
 export * from "./conditions/catalog";
 export * from "./conditions/overlays";
 export * from "./items/item";
+export * from "./items/bra-overrides";
 export * from "./items/hair-occlusion";
 export * from "./items/coverage";
 export * from "./items/clothing-categories";

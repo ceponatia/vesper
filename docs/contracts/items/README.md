@@ -29,6 +29,10 @@ type ItemDefinition = {
   layer?: 0 | 1 | 2 | 3;                        // 0 underwear … 3 outerwear
   opacity?: "opaque" | "sheer";
   hairOcclusion?: "none" | "partial" | "full"; // clothing (headwear) — overrides the subtype default
+  braOverrides?: {                             // clothing (Bra) — optional per-item choices
+    shoulderStraps?: "adjustable" | "fixed";
+    fastening?: "back_clasp" | "tie_back" | "no_fastening" | "pullover";
+  };
   sensory?: { appearance?: string; scent?: string; tactile?: string };
   attentionHint?: "absorbing" | "faces_away" | "outward";
   fields?: Record<string, unknown>;            // kind-specific extras
@@ -41,13 +45,14 @@ type ItemDefinition = {
 | `kind`                 | `clothing`, `object`, or `container`. Embedded in item rows / instance snapshots, not self-identified.                                                                                                                   |
 | `name` / `description` | Display text.                                                                                                                                                                                                            |
 | `coverage`             | Body-location ids the garment covers (clothing only).                                                                                                                                                                    |
-| `category`             | Clothing only: the coverage-template id this item started from. **Editor display only** — never serialized into gameplay prompts (see [Clothing categories](#clothing-categories)).                                      |
+| `category`             | Clothing only: coverage/layer defaults and part-graph template. The category label does not name the garment in a gameplay prompt (see [Clothing categories](#clothing-categories)).                                     |
 | `subtype`              | Objects: the object-subtype id (see [Object subtypes](#object-subtypes)). Clothing: the accessory-type id for subtyped categories (see [Clothing subtypes](#clothing-subtypes)) — **prompt-bearing**, unlike `category`. |
 | `wearer`               | Clothing only: wearer-target id — `feminine`/`masculine`/`unisex` (see [Wearer](#wearer)). Absent = unspecified, matched as unisex.                                                                                      |
 | `color`                | Primary color: `family`/`accent` are color-family ids, `shade` is free text (see [Color](#color)). Any kind may carry one; clothing is the primary surface.                                                              |
 | `layer`                | `0` underwear → `3` outerwear.                                                                                                                                                                                           |
 | `opacity`              | `opaque` or `sheer`.                                                                                                                                                                                                     |
 | `hairOcclusion`        | Headwear only: how much hair the item hides — `none` / `partial` / `full`. Overrides the subtype default (see [Hair occlusion](#hair-occlusion)). Optional; absent keeps the default.                                    |
+| `braOverrides`         | Bra only: independent shoulder-strap and fastening choices. Absent members inherit the category template. See [Garment parts and interactions](#garment-parts-and-interactions).                                         |
 | `sensory`              | Optional `appearance` / `scent` / `tactile` notes.                                                                                                                                                                       |
 | `attentionHint`        | `absorbing` / `faces_away` / `outward` — reserved perception hint; no lane reads it.                                                                                                                                     |
 | `fields`               | Kind-specific extras (capacity, wearable container, …).                                                                                                                                                                  |
@@ -63,11 +68,11 @@ in a location · in a container instance.
 > top · outerwear · dress · pants · shorts · skirt · bra · underwear · socks · footwear · gloves · headwear · eyewear · jewelry
 
 Picking one pre-fills coverage and layer in the item editor, and the forges may emit one per
-garment to anchor coverage; everything stays editable afterward. The chosen id is stored as
-`ItemDefinition.category` for **editor display only** — **category names never enter gameplay
-prompts** ([../../character-chat/prompts.md](../../character-chat/prompts.md) §Style rules for
-prompt text). The engine reads the resolved coverage set, so a "top" with arm coverage removed
-simply plays as a tank top.
+garment to anchor coverage; both fields stay editable. The chosen `ItemDefinition.category`
+also selects the garment's part graph. The saved coverage, rather than the template's defaults,
+determines which body locations the graph covers. The category label does not name the garment
+in prompts; its name, description, and appearance can describe a bikini top even if its
+coverage started from Bra.
 
 Templates deliberately avoid parent ids that over-imply:
 
@@ -78,6 +83,21 @@ Templates deliberately avoid parent ids that over-imply:
 | headwear | `hair`                     | `head`                     |
 
 Expanding the set is a one-file data edit.
+
+## Garment parts and interactions
+
+The Items editor previews parts and interactions for the selected category from the same
+blueprint resolver the game uses. Bra adds editable **Shoulder straps** and **Fastening style**.
+Fixed straps keep the parts but remove shoulder-strap adjustment. Back clasp has three hooks;
+Tie back replaces the clasp with a binary tied/untied control. No fastening and Pullover both
+supply no fastener, but remain distinct authored styles. Pullover uses the normal equip and
+remove flow. A tie changes fastener state, not the position of the cups or band.
+
+Resetting to category defaults, changing away from Bra, or changing to another item kind clears
+the override without changing coverage or layer through the override itself. A new instance
+uses the current item definition; one already minted keeps the original blueprint, even if
+taken off and re-equipped. The override lives in the existing item definition JSON; no column,
+backfill, or rewrite of stored instances is needed.
 
 ## Clothing subtypes
 

@@ -158,6 +158,7 @@ export const itemExtrasSchema = itemDefinitionSchema.pick({
   wearer: true,
   color: true,
   hairOcclusion: true,
+  braOverrides: true,
   layer: true,
   opacity: true,
   sensory: true,
@@ -176,6 +177,16 @@ export function withoutStaleHairOcclusion<T extends Pick<ItemExtras, "category" 
   if (extras.hairOcclusion === undefined || extras.category === "headwear") return extras;
   const kept = { ...extras };
   delete kept.hairOcclusion;
+  return kept;
+}
+
+/** A category-specific override never follows an item into a different kind/category. */
+export function normalizeItemExtras(extras: ItemExtras, kind: z.infer<typeof itemKindSchema>): ItemExtras {
+  const clean = withoutStaleHairOcclusion(extras);
+  if (kind === "clothing" && clean.category === "bra") return clean;
+  if (clean.braOverrides === undefined) return clean;
+  const kept = { ...clean };
+  delete kept.braOverrides;
   return kept;
 }
 

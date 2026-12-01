@@ -13,6 +13,7 @@ import {
   splitGarmentCues,
   syncWornGarments,
   wornGarmentDefinitionIds,
+  wornGarmentDefinitionsToMint,
   type ChatGarmentStore,
   type ChatPlayerState,
   type DiagnosticSink,
@@ -52,10 +53,9 @@ export interface ChatGarmentActorWorn {
 
 /**
  * Reconcile the store to the given worn sets and return the new store. Loads
- * only the definitions that have no instance yet (a second copy of something
- * already instantiated reuses its blueprint snapshot, and an already-worn
- * garment needs nothing loaded at all), so a steady-state exchange does no
- * extra item IO.
+ * a current library definition only for garments that actually need a new copy.
+ * Already-worn or reclaimable copies keep their snapshot, so a steady-state
+ * exchange does no extra item IO.
  *
  * Degrades like everything else on this path: a genuinely DELETED item still
  * gets an instance (with an empty blueprint, so it contributes no coverage —
@@ -74,14 +74,7 @@ export async function syncChatGarments(input: {
   atMinutes: number;
   sink?: DiagnosticSink;
 }): Promise<ChatGarmentStore> {
-  const known = new Set(
-    input.store.instances.flatMap((instance) => (instance.definitionId ? [instance.definitionId] : [])),
-  );
-  const missing = [
-    ...new Set(
-      input.actors.flatMap((actor) => actor.wornItemIds.filter((id) => id.trim().length > 0 && !known.has(id))),
-    ),
-  ];
+  const missing = wornGarmentDefinitionsToMint(input.store, input.actors);
   const seeds = new Map<string, GarmentSeed>();
   let withheldIds: ReadonlySet<string> | undefined;
   if (missing.length > 0) {
@@ -137,6 +130,7 @@ export async function syncChatGarments(input: {
         // Already `hairOcclusionForItem`-resolved by the loader; sparse at `none`.
         ...(item.hairOcclusion ? { hairOcclusion: item.hairOcclusion } : {}),
         ...(item.category ? { categoryId: item.category } : {}),
+        ...(item.braOverrides ? { braOverrides: item.braOverrides } : {}),
         coverage: item.coverage,
         materialProfileId: inferGarmentMaterialProfile(
           [item.name, item.description ?? "", item.appearance ?? "", ...(item.tags ?? [])].join(" "),
@@ -155,7 +149,7 @@ export async function syncChatGarments(input: {
     // an unmodelled actor the skip equals the old per-id filter (no instances
     // to touch), so one rule covers both. Actors with fully readable sets
     // still reconcile: a withheld id never poisons the whole pass.
-    if (withheld !== undefined && actor.wornItemIds.some((id) => withheld.has(id))) continue;
+    if (withheld !== undefined && wornGarmentDefinitionsToMint(store, [actor]).some((id) => withheld.has(id))) continue;
     store = syncWornGarments({
       store,
       actorId: actor.actorId,

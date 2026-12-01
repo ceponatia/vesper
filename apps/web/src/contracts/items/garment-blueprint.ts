@@ -138,8 +138,7 @@ export type GarmentEdgeKind = GarmentEdge["kind"];
 // --- Behaviors ----------------------------------------------------------------
 
 /**
- * The narrow behavior registry. Six
- * behaviors, no rules DSL: each one names a presentation channel and a fixed,
+ * The narrow behavior registry, no rules DSL: each one names a presentation channel and a fixed,
  * subtraction-only coverage law (garment-coverage.ts).
  *
  * `zipper_closure` was once called `zipper`; `liftable_hem` was `hem_lift`.
@@ -147,6 +146,7 @@ export type GarmentEdgeKind = GarmentEdge["kind"];
 export const garmentBehaviors = [
   "linear_front_closure",
   "zipper_closure",
+  "tie_closure",
   "rollable_sleeve",
   "adjustable_strap",
   "tuckable_hem",
@@ -165,6 +165,7 @@ export type GarmentBehavior = z.infer<typeof garmentBehaviorSchema>;
 export const GARMENT_BEHAVIOR_NODE_KINDS: Readonly<Record<GarmentBehavior, readonly GarmentPartKind[]>> = {
   linear_front_closure: ["closure", "panel"],
   zipper_closure: ["closure", "panel"],
+  tie_closure: ["closure"],
   rollable_sleeve: ["sleeve", "cuff"],
   adjustable_strap: ["strap"],
   tuckable_hem: ["hem"],

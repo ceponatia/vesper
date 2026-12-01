@@ -15,6 +15,7 @@ const headscarf = (hairOcclusion: ItemDefinitionParts["hairOcclusion"]): ItemDef
   wearer: null,
   color: null,
   hairOcclusion,
+  braOverrides: null,
   layer: 2,
   opacity: "opaque",
   sensory: {},

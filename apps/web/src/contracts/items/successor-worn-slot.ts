@@ -3,6 +3,7 @@ import { clothingCategoryById } from "./clothing-categories";
 import { expandCoverage } from "./coverage";
 import type { GarmentBlueprint } from "./garment-blueprint";
 import { orderCoverageIds } from "./garment-coverage";
+import type { BraOverrides } from "./bra-overrides";
 import { garmentBlueprintForSeed, inferGarmentMaterialProfile } from "./garment-store";
 
 /**
@@ -142,6 +143,7 @@ export interface SuccessorGarmentDefinition {
   coverage: readonly string[];
   /** `clothingCategories` id — picks the sparse part template. */
   category?: string;
+  braOverrides?: BraOverrides;
   description?: string;
   appearance?: string;
   tags?: readonly string[];
@@ -169,6 +171,7 @@ export function successorGarmentBlueprint(definition: SuccessorGarmentDefinition
     definitionId: definition.id ?? "",
     name: definition.name,
     ...(definition.category ? { categoryId: definition.category } : {}),
+    ...(definition.braOverrides ? { braOverrides: definition.braOverrides } : {}),
     coverage: definition.coverage,
     materialProfileId: inferGarmentMaterialProfile(
       [definition.name, definition.description ?? "", definition.appearance ?? "", ...(definition.tags ?? [])].join(" "),

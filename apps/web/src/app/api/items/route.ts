@@ -14,7 +14,7 @@ import {
   readBody,
   searchLibraryIds,
   withUser,
-  withoutStaleHairOcclusion,
+  normalizeItemExtras,
 } from "@/server/api";
 
 // Explicit list columns: the bare row carries the 1536-dim search embedding —
@@ -92,7 +92,7 @@ export const POST = withUser(async (user, req: NextRequest) => {
   }
   const [row] = await db()
     .insert(items)
-    .values({ ownerId: user.id, ...body.value, definition: withoutStaleHairOcclusion(body.value.definition) })
+    .values({ ownerId: user.id, ...body.value, definition: normalizeItemExtras(body.value.definition, body.value.kind) })
     .returning();
   if (!row) return jsonError("create_failed", "item insert returned no row", 500);
   queueEmbedRefresh("item", row.id);

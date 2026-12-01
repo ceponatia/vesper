@@ -9,7 +9,7 @@ import {
 } from "./garment-blueprint";
 import { nextGarmentCondition, type GarmentConditionOperation } from "./garment-condition";
 import { isFastenerSeriesBehavior } from "./garment-coverage";
-import { GARMENT_DEGREE_BAND_VALUES, type GarmentUnit } from "./garment-material";
+import { GARMENT_DEGREE_BAND_VALUES, GARMENT_UNIT_ONE, type GarmentUnit } from "./garment-material";
 import {
   garmentClosureOpenFraction,
   type ChatGarmentStore,
@@ -35,7 +35,7 @@ import { applyGarmentTransfers, garmentBlueprintFor, type GarmentOperationResult
  * Three rules hold everything together:
  *
  * 1. **A channel exists only where a behavior binds it.** `GARMENT_BEHAVIOR_CHANNEL`
- *    is the single table mapping the six behaviors to the four presentation
+ *    is the single table mapping the behaviors to the four presentation
  *    channels, shared by the reducer (which validates against it) and the derived
  *    read (which reads through it), so a stored value on an unbound part can never
  *    change a coverage read.
@@ -64,6 +64,7 @@ export type GarmentPresentationChannel = (typeof garmentPresentationChannels)[nu
 export const GARMENT_BEHAVIOR_CHANNEL: Readonly<Record<GarmentBehavior, GarmentPresentationChannel>> = {
   linear_front_closure: "closure",
   zipper_closure: "closure",
+  tie_closure: "closure",
   rollable_sleeve: "roll",
   adjustable_strap: "displacement",
   tuckable_hem: "tuck",
@@ -78,6 +79,7 @@ export const GARMENT_BEHAVIOR_CHANNEL: Readonly<Record<GarmentBehavior, GarmentP
 export const GARMENT_BEHAVIOR_DISPLACEMENT_KIND: Readonly<Record<GarmentBehavior, GarmentDisplacementKind | null>> = {
   linear_front_closure: null,
   zipper_closure: null,
+  tie_closure: null,
   rollable_sleeve: null,
   adjustable_strap: "off_shoulder",
   tuckable_hem: null,
@@ -121,7 +123,8 @@ const CHANNEL_FOR_OPERATION: Readonly<
 function closureDegree(state: GarmentClosureState | undefined, binding: GarmentBehaviorBinding): GarmentUnit {
   if (!state) return 0;
   if (isFastenerSeriesBehavior(binding.behavior) !== (state.kind === "fastener_series")) return 0;
-  return garmentClosureOpenFraction(state, binding.fastenerCount);
+  const degree = garmentClosureOpenFraction(state, binding.fastenerCount);
+  return binding.behavior === "tie_closure" && degree !== GARMENT_UNIT_ONE ? 0 : degree;
 }
 
 /**
@@ -264,6 +267,14 @@ export function nextGarmentPresentation(
           "garment_op.closure_shape",
           `garment part "${operation.partId}" declares a ${wantsSeries ? "fastener_series" : "continuous"} closure — set_closure dropped`,
         );
+      }
+      if (
+        binding.behavior === "tie_closure" &&
+        operation.state.kind === "continuous" &&
+        operation.state.openness !== 0 &&
+        operation.state.openness !== GARMENT_UNIT_ONE
+      ) {
+        return drop(sink, "garment_op.tie_state", "a back tie is either tied or untied — set_closure dropped");
       }
       const state: GarmentClosureState =
         operation.state.kind === "fastener_series"

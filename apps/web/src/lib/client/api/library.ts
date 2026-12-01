@@ -13,6 +13,7 @@ import {
   emptyPersonaProfile,
   personaProfileSchema,
   diagnosticSchema,
+  braOverridesSchema,
   hairOcclusionSchema,
   itemDefinitionSchema,
   itemKindSchema,
@@ -215,6 +216,7 @@ const itemDefinitionPartsSchema = z
       .nullish()
       .catch(null)
       .transform((v) => v ?? null),
+    braOverrides: braOverridesSchema.nullish().catch(null).transform((v) => v ?? null),
     layer: z
       .union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)])
       .nullish()
@@ -231,6 +233,7 @@ const itemDefinitionPartsSchema = z
     wearer: null,
     color: null,
     hairOcclusion: null,
+    braOverrides: null,
     layer: null,
     opacity: "opaque" as const,
     sensory: {},

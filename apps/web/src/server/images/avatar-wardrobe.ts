@@ -1,3 +1,4 @@
+import type { BraOverrides } from "@/contracts/items/bra-overrides";
 import type { HairOcclusion } from "@/contracts/items/hair-occlusion";
 import {
   resolveGarmentVisibility,
@@ -57,6 +58,8 @@ export interface AvatarWardrobeItem {
    * this definition.
    */
   category?: string;
+  /** Mechanical settings for newly materialized Bra instances, not prompt wording. */
+  braOverrides?: BraOverrides;
   /** Authoring tags — a material-inference input for the garment store, never prompt text. */
   tags?: readonly string[];
   /**
@@ -227,6 +230,7 @@ export function standaloneWardrobeGarments(input: {
       coverage: row.item.coverage,
       ...(row.item.hairOcclusion === undefined ? {} : { hairOcclusion: row.item.hairOcclusion }),
       ...(row.item.category === undefined ? {} : { categoryId: row.item.category }),
+      ...(row.item.braOverrides === undefined ? {} : { braOverrides: row.item.braOverrides }),
     });
   }
   const actorId = garmentActorForCharacter(input.characterId);
