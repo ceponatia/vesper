@@ -106,7 +106,7 @@ const gameplayImageSystem = createImageSystem<GameplayDetails, GameplayContext>(
 /** Dispatch one app-selected gameplay attempt and retain its server-side pipeline result. */
 export async function runGameplayImage(
   runId: string,
-  { profile: selected, operation, prompt, target, controls, references, resolvedLora }: GameplayImageRequest,
+  { profile: selected, operation, prompt, target, controls, references, resolvedLora, policy }: GameplayImageRequest,
   sink?: DiagnosticSink,
 ): Promise<RenderImageIntentResult> {
   const { model, profile } = selected;
