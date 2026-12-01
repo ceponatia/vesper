@@ -10,7 +10,7 @@ import {
   wornGarmentInstances,
 } from "@/contracts";
 import { itemDetailSchema } from "@/lib/client/api/library";
-import { syncChatGarments } from "@/server/engine/chat-garments";
+import { syncChatGarments } from "@/server/engine";
 import { POST } from "./route";
 import { GET, PATCH } from "./[id]/route";
 

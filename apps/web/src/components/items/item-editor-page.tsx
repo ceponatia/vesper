@@ -665,7 +665,7 @@ function ClothingFields({
         </Field>
       </div>
       <p className="-mt-3 text-xs text-paper-500">
-        Category starts the coverage, layer, and parts. The item's name and description tell the narrator what it is.
+        Category starts the coverage, layer, and parts. The name, description, and appearance tell the narrator what it is.
       </p>
 
       <div>
