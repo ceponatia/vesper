@@ -203,24 +203,41 @@ paths:
       - $ref: '#/components/parameters/ItemId'
     get:
       tags: [Item Images]
-      summary: Read the newest item image row
+      summary: Read an owned item’s newest generated image and reference selection
       x-vesper-source: apps/web/src/app/api/items/[id]/image/route.ts
+      parameters:
+        - { in: query, name: jobId, schema: { type: string }, description: Optional single-item generation job to poll. }
       responses:
         '200':
-          description: Latest image row or null.
+          description: Latest generated attempt, private reference selection, and optional job status.
           content:
             application/json:
               schema:
                 type: object
-                required: [image]
+                required: [image, referenceImageId]
                 properties:
                   image: { oneOf: [{ $ref: '#/components/schemas/ImageRecord' }, { type: 'null' }] }
+                  referenceImageId: { type: [string, 'null'] }
+                  job:
+                    type: object
+                    required: [id, status]
+                    properties:
+                      id: { type: string }
+                      status: { type: string, enum: [pending, ready, failed] }
         '404': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
     post:
       tags: [Item Images]
       summary: Queue item product-image generation
       x-vesper-source: apps/web/src/app/api/items/[id]/image/route.ts
+      description: Uses the saved photo when present. A changed, unreadable, or unsupported photo refuses without a text-only fallback.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expectedReferenceImageId: { type: [string, 'null'], description: Selection the caller saw; null confirms an empty slot. }
       responses:
         '202':
           description: Entity-image job queued.
@@ -233,7 +250,57 @@ paths:
                   jobId: { type: string }
                   status: { type: string, const: pending }
         '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+
+
+  /api/items/{id}/image/reference:
+    parameters:
+      - $ref: '#/components/parameters/ItemId'
+    post:
+      tags: [Item Images]
+      summary: Upload or replace the private reference photo for an owned item
+      x-vesper-source: apps/web/src/app/api/items/[id]/image/reference/route.ts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dataUrl, expectedImageId]
+              properties:
+                dataUrl: { type: string, maxLength: 3000000 }
+                expectedImageId: { type: [string, 'null'], description: Current reference ID; null confirms an empty slot. }
+      responses:
+        '201':
+          description: Photo saved without submitting a generation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [referenceImageId]
+                properties:
+                  referenceImageId: { type: string }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Item Images]
+      summary: Remove the selected private reference photo without altering the finished image
+      x-vesper-source: apps/web/src/app/api/items/[id]/image/reference/route.ts
+      parameters:
+        - { in: query, name: imageId, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Photo removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [referenceImageId]
+                properties:
+                  referenceImageId: { type: 'null' }
+        '409': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
 
 components:

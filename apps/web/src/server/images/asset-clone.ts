@@ -7,6 +7,7 @@ import {
   discardStagedWebp,
   type ImageEntityKind,
   HIDDEN_IMAGE_KINDS,
+  PRIVATE_LIBRARY_INPUT_KINDS,
   lockNewImageStorageInstall,
   promoteStagedWebp,
   stageStoredImageCopy,
@@ -46,7 +47,9 @@ export async function cloneEntityImages(
   dstEntityId: string,
   dstOwnerId: string,
 ): Promise<Map<string, string>> {
-  const excludedKinds = srcOwnerId === dstOwnerId ? HIDDEN_IMAGE_KINDS : UNSHAREABLE_IMAGE_KINDS;
+  const excludedKinds = srcOwnerId === dstOwnerId
+    ? [...HIDDEN_IMAGE_KINDS, ...PRIVATE_LIBRARY_INPUT_KINDS]
+    : UNSHAREABLE_IMAGE_KINDS;
   const rows = await db()
     .select()
     .from(images)

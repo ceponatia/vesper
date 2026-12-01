@@ -132,6 +132,22 @@ the only other source, and the retired session lane filed its scenes with no ent
 `UNSHAREABLE_IMAGE_KINDS` is the union of both lists, and is the one list a cross-owner read or copy
 subtracts.
 
+## Private library inputs
+
+An item reference photo uses the `item_reference` kind. It is an owner input, not a Gallery
+entry, and counts toward the owner's storage quota. It cannot become public through its item or
+travel in a clone, even a same-owner duplicate. The owner reads it through the regular file route
+with a no-store response, so a retired photo is not kept in the browser cache.
+
+The image row is the selected reference slot. An upload stages validated WebP bytes before
+taking the owner storage and item locks, compares the selection the caller saw, then swaps the
+ready asset in one transaction. The exact storage check credits only the scoped reference it
+retires. Remove uses the same item lock and ID check. After commit, the retired asset's file is
+unlinked; the sweep handles crash-left files. A missing file remains an unreadable selection until
+the owner removes or replaces it, not an excuse to render text-only. Item deletion removes both
+its generated images and any input. The generation request captures the selected photo before
+launching and does not read a mutable source when it reaches the provider.
+
 ## Deletes
 
 Deleting a location or item **hard-deletes** its owned `images` rows and unlinks the files

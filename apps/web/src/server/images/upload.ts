@@ -4,7 +4,7 @@ import { characters, db } from "../db";
 import { logEvent } from "../events";
 import { AVATAR_HEIGHT, AVATAR_WIDTH } from "@vesper/image-system/identity";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
-import { createImageAsset, failImage, saveImageBuffer } from "./asset-storage";
+import { createImageAsset, failImage, saveImageBuffer, SHARP_DECODE_LIMITS } from "./asset-storage";
 import { promoteVariant } from "./variants";
 
 export interface UploadAvatarInput {
@@ -33,13 +33,6 @@ export const IMAGE_REFERENCE_MAX_SOURCE_BYTES = MAX_DECODED_BYTES;
  */
 const ALLOWED_MIMES = new Set(["image/png", "image/jpeg", "image/webp", "image/avif"]);
 const ALLOWED_SHARP_FORMATS = new Set(["png", "jpeg", "webp", "avif"]);
-
-/**
- * Decode guards passed to every sharp call on untrusted input: cap the pixel
- * count (a ~1 MB bomb expands to 100+ MP; 40 MP ≈ 6300×6300 dwarfs any real
- * avatar), fail on any decode error, and never expand animation frames.
- */
-const SHARP_DECODE_LIMITS = { limitInputPixels: 40_000_000, failOn: "error", animated: false } as const;
 
 /**
  * User-supplied avatar (docs/images/pipelines/avatar-upload.md §The upload
@@ -134,25 +127,9 @@ interface StoreReusableImageReferenceInput {
 async function storeReusableImageReference(
   input: StoreReusableImageReferenceInput,
 ): Promise<UploadImageGeneratorReferenceResult> {
-  if (input.buffer.byteLength > IMAGE_REFERENCE_MAX_SOURCE_BYTES) {
-    return { ok: false, error: "uploaded image is too large" };
-  }
-
-  let buffer: Buffer;
-  let format: string | undefined;
-  try {
-    const image = sharp(input.buffer, SHARP_DECODE_LIMITS);
-    const metadata = await image.metadata();
-    format = metadata.format;
-    if (format === undefined || !ALLOWED_SHARP_FORMATS.has(format)) {
-      return { ok: false, error: "uploaded file is not a valid supported image" };
-    }
-    buffer = await image.rotate().toBuffer();
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    input.sink?.push(diag("warn", "images.reference_import.decode_failed", message.slice(0, 300)));
-    return { ok: false, error: "could not read that image — try a different file" };
-  }
+  const prepared = await prepareReusableImageRaster(input.buffer, input.sink);
+  if (!prepared.ok) return prepared;
+  const { buffer, format } = prepared;
 
   const originalName = input.fileName?.trim().slice(0, 255);
   const sourceLabel = input.source === "admin_files_import" ? "Imported Files reference" : "Uploaded Generator reference";
@@ -171,6 +148,26 @@ async function storeReusableImageReference(
   const saved = await saveImageBuffer(asset.id, buffer, input.sink);
   if (saved?.status !== "ready") return { ok: false, error: "failed to save the uploaded image" };
   return { ok: true, imageId: asset.id };
+}
+
+/** Validate the actual raster format and apply its orientation without cropping. */
+export async function prepareReusableImageRaster(
+  buffer: Buffer,
+  sink?: DiagnosticSink,
+): Promise<{ ok: true; buffer: Buffer; format: string } | { ok: false; error: string }> {
+  if (buffer.byteLength > IMAGE_REFERENCE_MAX_SOURCE_BYTES) return { ok: false, error: "uploaded image is too large" };
+  try {
+    const image = sharp(buffer, SHARP_DECODE_LIMITS);
+    const { format } = await image.metadata();
+    if (format === undefined || !ALLOWED_SHARP_FORMATS.has(format)) {
+      return { ok: false, error: "uploaded file is not a valid supported image" };
+    }
+    return { ok: true, buffer: await image.rotate().toBuffer(), format };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    sink?.push(diag("warn", "images.reference_import.decode_failed", message.slice(0, 300)));
+    return { ok: false, error: "could not read that image — try a different file" };
+  }
 }
 
 /**

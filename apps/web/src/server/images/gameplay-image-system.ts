@@ -19,7 +19,7 @@ import { executeImageRenderPlan, prepareImageIntentLora, type RenderImageIntentR
 
 type GameplayDetails = { render: RenderImageIntentResult } | { thrown: unknown };
 type GameplayContext = Pick<ImageRenderIntent, "resolvedLora"> & { sink?: DiagnosticSink; runId: string };
-type GameplayImageRequest = Pick<ImageRenderIntent, "profile" | "prompt" | "target" | "controls" | "references" | "resolvedLora">
+type GameplayImageRequest = Pick<ImageRenderIntent, "profile" | "prompt" | "target" | "controls" | "references" | "resolvedLora" | "policy">
   & Pick<RunImageRequest, "operation">;
 
 function failureCode(result: RenderImageIntentResult, submission: ImageProviderResult["submission"]): ImageRunDiagnosticCode {
@@ -86,7 +86,8 @@ const gameplayImageSystem = createImageSystem<GameplayDetails, GameplayContext>(
   // The existing registry transport still owns provider routing and refusals.
   providers: new Map(registryProviders.map((provider) => [provider, transport])),
   safetyCheckerDisabled: () => disableSafetyChecker(),
-  allowsOperationOverride: (endpoint) => endpoint.profile.profile.task === "scene",
+  allowsOperationOverride: (endpoint, operation) =>
+    endpoint.profile.profile.task === "scene" || (endpoint.profile.profile.task === "item" && operation === "edit"),
   async resolveLora(intent, context) {
     try {
       const prepared = await prepareImageIntentLora(
@@ -118,13 +119,14 @@ export async function runGameplayImage(
       // settings. Keep those settings' operation for eligibility and planning.
       profile: {
         model,
-        profile: { ...profile, imageModelId: model.id, operation: profile.task === "scene" ? profile.operation : operation },
+        profile: { ...profile, imageModelId: model.id, operation: profile.task === "scene" || profile.task === "item" ? profile.operation : operation },
       },
       ...(provider === "civitai" && model.probedVersionId ? { revision: model.probedVersionId } : {}),
     },
     operation,
     prompt,
     target,
+    policy,
     references: references.map(({ buffer, ...spec }) => ({ ...spec, bytes: buffer })),
     // A selection invokes the API's resolver. The already approved binding
     // stays in host context and skips a second library read.

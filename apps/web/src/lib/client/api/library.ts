@@ -509,6 +509,11 @@ const entityImageSchema = z.object({
   image: imageRecordSchema.nullable().catch(null),
 });
 
+const itemReferenceImageSchema = z.object({ referenceImageId: idSchema.nullable() });
+const itemImageJobSchema = z.object({ id: idSchema, status: z.enum(["pending", "ready", "failed"]) });
+const itemImageSchema = entityImageSchema.extend({ ...itemReferenceImageSchema.shape, job: itemImageJobSchema.optional() });
+const itemImageStartedSchema = z.object({ jobId: idSchema });
+
 /** Batch background-job response (image generation, item classify): how many entities were queued. */
 const batchQueuedSchema = z
   .object({ queued: z.number().catch(0) })
@@ -586,9 +591,14 @@ export const itemsApi = {
   /** Clone a public (or own) item into your library as an owned, private copy. */
   clone: (id: string) =>
     apiPost(createdRefSchema, `/api/items/${id}/clone`, {}),
-  image: (id: string) => apiGet(entityImageSchema, `/api/items/${id}/image`),
-  generateImage: (id: string) =>
-    apiPost(z.unknown(), `/api/items/${id}/image`, {}),
+  image: (id: string, jobId?: string) =>
+    apiGet(itemImageSchema, withQuery(`/api/items/${id}/image`, jobId ? { jobId } : {})),
+  generateImage: (id: string, expectedReferenceImageId: string | null) =>
+    apiPost(itemImageStartedSchema, `/api/items/${id}/image`, { expectedReferenceImageId }),
+  uploadImageReference: (id: string, body: { dataUrl: string; expectedImageId: string | null }) =>
+    apiPost(itemReferenceImageSchema, `/api/items/${id}/image/reference`, body),
+  removeImageReference: (id: string, imageId: string) =>
+    apiDelete(withQuery(`/api/items/${id}/image/reference`, { imageId })),
   generateMissingImages: (ids?: readonly string[]) =>
     apiPost(batchQueuedSchema, "/api/items/images", ids ? { ids } : {}),
   /** Backfill missing facet fields (category/wearer/color/…) on the given items. */
