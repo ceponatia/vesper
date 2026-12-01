@@ -105,7 +105,9 @@ export async function* withStreamTimeouts(
  * generator's own completion: the route (or any consumer) just drains it. A
  * model-stream failure keeps whatever accumulated (persisted if non-empty); a
  * player Stop is not a failure — the truncated prefix persists with
- * `meta.stopped`. An empty reply skips settle but records WHY it was empty
+ * `meta.stopped`. Settlement also reports whether the story reply completed
+ * naturally, so accepted partials can be displayed without advancing features
+ * that count only successful turns. An empty reply skips settle but records WHY it was empty
  * (`last_reply_failure` — the client's post-exchange refetch reads it for the
  * failure popup); the lock releases on every path.
  *
@@ -121,7 +123,7 @@ export function streamExchange(
   source: AsyncGenerator<string>,
   options: {
     chatId: string;
-    settle: (full: string, stopped: boolean) => Promise<void>;
+    settle: (full: string, stopped: boolean, completedStoryReply: boolean) => Promise<void>;
     abortController: AbortController;
     completion: () => NarratorCompletion | null;
     modelId: string;
@@ -259,7 +261,7 @@ export function streamExchange(
       // finished, or the trace would close itself on work still in flight.
       if (hasText && failure === null) {
         try {
-          await settle(full, stopped);
+          await settle(full, stopped, !stopped && streamError === null && timedOut === null);
         } catch (error) {
           log.error("engine.chat", "failed to persist assistant reply", { error: describeError(error) });
           // #637: a thrown settle leaves the reply unpersisted and the whole

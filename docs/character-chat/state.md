@@ -86,6 +86,28 @@ heals a malformed row to it with `parse.boundary_failed`; author-editable via
 rebasing is safe because nothing stores derived dates), and `pre_exchange_scenario`
 (the rollback anchor's chat-wide half).
 
+## One-on-one conversation state
+
+Character Chat keeps conversation mode separate from the participants' presence and from the
+evidence in any one turn. **None** means no exchange is established. **Active** preserves the
+current topic through transcript context; silence or movement alone calls for no speech.
+**Paused** retains an interrupted exchange without resuming it on re-entry. Verified separation
+pauses an active conversation; direct address or a recognizable answer can resume it when the
+speaker is present. A movement destination does not resolve where the NPC went.
+
+The bounded live projection in `character_chats.conversation_state` keeps only the latest genuine,
+attributable pending question and its remaining story-turn window. The window includes the next
+three accepted story turns. A recognized answer, explicit end, new question, or expiry clears or
+replaces it. The deterministic read accepts explicit address and supported, attributable response
+forms; an ambiguous question, bare answer, or nonverbal beat is not affirmative evidence.
+
+The state and its single undo point are separate from transcript prose and from general
+`ChatScenario` author edits. The receipt names the exact committed reply and prompting row.
+Conditional settlement prevents stale or duplicate commits. An in-place rerun or regenerate starts
+from the last surviving committed story turn before its target. Display-only take selection leaves
+the committed story state alone. Purely out-of-character beats and incomplete or failed replies do
+not consume the window.
+
 ## The story clock
 
 The calendar derivations are pure in

@@ -246,6 +246,9 @@ export function buildResponseShapeLine(input: CharacterChatPromptInput): string 
   // "beneath it" needs the meter descriptor as its antecedent — a bare feeling stands alone.
   const pin = mood ? [mood, feeling ? `beneath it, ${feeling}` : ""].filter(Boolean).join("; ") : feeling;
   const moodClause = pin ? ` Mood: ${pin} — keep the reply's tone within it unless ${target}'s input moves it.` : "";
+  if (input.conversation) {
+    return `Response shape: write the next actual scene beat, not a placeholder or instructions. Keep it proportional. Dialogue is optional unless needed to give a clear answer.${moodClause}`;
+  }
   return `Response shape: respond to what ${target} just said and did — no unrequested new topics. Keep the scale ordinary and proportionate unless your current state or the beat calls for more.${moodClause}`;
 }
 

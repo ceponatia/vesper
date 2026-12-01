@@ -1,3 +1,4 @@
+import type { PreparedConversation } from "@/contracts/turns/chat-conversation";
 import type { AppearanceBlurbFact } from "@/server/authoring";
 import type { AttributeValue } from "@/contracts/attributes/value";
 import type { ActiveCondition } from "@/contracts/conditions/condition";
@@ -370,6 +371,8 @@ export interface CharacterChatPromptInput {
    * marked in history by the pipeline's `wrapNarratorInput`.
    */
   narratorInput?: boolean;
+  /** For the solo Character Chat pilot only; independent of movement and narration shape. */
+  conversation?: PreparedConversation;
   /**
    * The narrator PHYSICAL-GUIDANCE lines for this exchange (behind
    * `CHAT_PHYSICAL_CONSTRAINTS`):

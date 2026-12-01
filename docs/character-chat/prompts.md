@@ -141,6 +141,23 @@ opening-beat instruction or the per-turn **Response-shape** line.
   prefix and turn data sits adjacent to the input it governs. Applies to real player turns
   only, and to 1-on-1 conversations only.
 
+## Conversation guidance
+
+The solo Character Chat tail receives a binding one-turn note about
+[conversation state](state.md#one-on-one-conversation-state), the current player's signal, and
+whether an unresolved question can be carried to this turn. The note makes a silent or nonverbal
+reaction a valid beat, asks for a known answer when the player directly addresses the character,
+and permits spontaneous words for concrete events such as a warning. It does not ask the narrator
+to open or repeat a conversation because the participants share a room. Use the normal
+Character Chat convention of quotation marks for spoken dialogue. For example, after a
+co-present character asks “Pasta or leftovers?”, entering `"Pasta."` in the composer
+is enough to answer; a name tag is not needed. Bare prose may instead describe action.
+
+The renderer fences a pending question as dialogue history, not instructions, only while the
+exchange is active and present. It does not send that text to the Inspector: the coverage row uses
+the resolved mode, reason, current signal, and count of answer turns remaining instead. Ensemble
+and Worlds prompts do not use the pilot. Preparing the note makes no additional model call.
+
 ## At-a-glance appearance
 
 The one-on-one prompt takes one small appearance packet instead of repeating a

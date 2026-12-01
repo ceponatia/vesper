@@ -1,0 +1,1 @@
+ALTER TABLE "character_chats" ADD COLUMN "conversation_state" jsonb DEFAULT '{}'::jsonb NOT NULL;

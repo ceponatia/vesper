@@ -476,6 +476,8 @@ export const characterChats = pgTable(
       () => narratorPromptTemplates.id,
       { onDelete: "set null" },
     ),
+    /** One-on-one dialogue projection and its one rollback anchor, separate from scene location. */
+    conversationState: jsonb("conversation_state").notNull().default({}),
     /** ChatSceneMemory — the shared imagined setting. */
     sceneMemory: jsonb("scene_memory").notNull().default({}),
     /**
