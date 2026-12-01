@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { characterChatMessages, db } from "../db";
+import { characterChatMessages, characterChats, db } from "../db";
 import { submitChatMessage } from "./chat-pipeline";
 import { commitConversation, readConversationCut } from "./chat-conversation-store";
 import { editChatState } from "./chat-state/edit";
@@ -102,6 +102,9 @@ describe.runIf(ready)("the one-on-one conversation pilot through the real Charac
       kind: "send", content: `I say to ${fixture.characterName}, "Let’s stop talking for now."`,
     });
     expect(warning.prompt).toContain("The player ended this conversation");
+    const [stored] = await db().select({ lineage: characterChats.conversationState })
+      .from(characterChats).where(eq(characterChats.id, seat.chatId));
+    expect(stored?.lineage).toMatchObject({ current: { state: { mode: "none" } } });
     expect((await cut(seat))?.previous?.state.mode).toBe("none");
 
     await drive(seat, question(), { kind: "continue" });

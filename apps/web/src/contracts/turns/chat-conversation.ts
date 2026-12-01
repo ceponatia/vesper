@@ -83,7 +83,7 @@ const NONVERBAL = /^(?:i|you) (?:nod|shake (?:my|your) head|shrug|wave|gesture|p
 const RHETORICAL = /^(?:who cares|why bother|what(?:’|'| i)s the point|can you believe|you know|wouldn['’]t you|isn['’]t (?:it|that)|don['’]t you think|do i look)\b|(?:^|[,;])\s*(?:right|eh|huh|isn['’]t it|don['’]t you)\?$/iu;
 const HYPOTHETICAL = /\b(?:what if|if i were|if you were|suppose|hypothetically|imagine|would [^.?!]{0,100} if)\b/iu;
 const REPORTED = /\b(?:recall(?:s|ed)?|remember(?:s|ed)?|repeats?|quotes?|echo(?:es|ed)?|mimics?|mock(?:s|ed)?|reads?|wonder(?:s|ed)?|used to say|once asked|rhetorical(?:ly)?|not (?:serious|a real question))\b/iu;
-const QUESTION_START = /^(?:where|when|what|which|who|whose|how|can|could|will|would|do|does|did|are|is|have|has|should|may)\b/iu;
+const QUESTION_START = /^(?:where|when|what|which|who|whose|why|how|can|could|will|would|do|does|did|are|is|have|has|should|may)\b/iu;
 const POLAR_START = /^(?:can|could|will|would|do|does|did|are|is|have|has|should|may)\b/iu;
 
 /** Bounded alternatives like "Pasta or leftovers?" and "Would you like tea or coffee?" */

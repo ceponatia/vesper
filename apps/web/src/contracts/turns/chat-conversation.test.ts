@@ -27,6 +27,7 @@ describe("conversation lifecycle and current evidence are independent", () => {
     expect(turn(none, "I walk into the kitchen.", { moved: true })).toMatchObject({ state: { mode: "none" }, signal: "moved_only" });
     expect(turn(none, "Where are the keys?")).toMatchObject({ state: { mode: "none" }, signal: "unknown" });
     expect(turn(none, '"Where are the keys?"')).toMatchObject({ state: { mode: "active" }, signal: "addressed" });
+    expect(turn(none, '"Why is the door locked?"').signal).toBe("addressed");
     expect(turn(none, '"Where are the keys?"', { otherSpeakersPossible: true }).signal).toBe("unknown");
     expect(turn(none, 'I ask Nor, "Where are the keys?"', { otherSpeakersPossible: true }).signal).toBe("addressed");
     expect(turn(none, 'I remember asking, "Nora, where are the keys?"').signal).toBe("unknown");

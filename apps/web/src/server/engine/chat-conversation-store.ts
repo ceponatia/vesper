@@ -7,10 +7,14 @@ import {
 import { diag, type DiagnosticSink } from "@/contracts";
 import { characterChatMessages, characterChats, db } from "../db";
 
+// Single-table Drizzle SELECTs can strip table qualifiers from Column
+// interpolations. Here "id" must name the outer chat, never the inner reply.
+const outerChatId = sql`${characterChats}.${sql.identifier(characterChats.id.name)}`;
+
 /** An actually present assistant take and its prompting line (if it had one). */
 const hasReceiptRows = (receipt: ReturnType<typeof sql>) => sql<boolean>`exists (
   select 1 from ${characterChatMessages} as reply
-  where reply.chat_id = ${characterChats.id}
+  where reply.chat_id = ${outerChatId}
     and reply.role = 'assistant'
     and reply.id = (${receipt} ->> 'replyId')
     and reply.meta ->> 'traceId' = (${receipt} ->> 'traceId')
