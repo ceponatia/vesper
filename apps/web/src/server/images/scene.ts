@@ -36,13 +36,14 @@ import type {
   SceneVisualReference,
   SceneVisualReferenceKind,
 } from "@vesper/image-system";
-import type { SceneFaceVisibility } from "@vesper/image-system/authoring";
+import { planIntentReferences, type SceneFaceVisibility, type SceneReferenceWardrobe } from "@vesper/image-system/authoring";
 import type { SceneGenState } from "@/contracts/state/scene-gen";
 import { imageMeta, RENDER_ATTEMPT_META_KEY, type ImageEntityKind } from "./asset-storage";
 import { paidOutputRecorderForRow, runImagePipeline } from "./assets";
 import {
   buildCharacterPromptProgram,
   characterPromptTransport,
+  sceneProfileSupportsPose,
   type CharacterPromptProgram,
   type CharacterPromptReference,
   type CharacterPromptTransport,
@@ -62,6 +63,8 @@ import {
 } from "./prompts-scene-composer";
 import { heuristicFocalName, resolveScenePlan, type SceneRenderPlan } from "./prompts-scene-plan";
 import { lowerScenePlan, type SceneLoweringViewer } from "./scene-lowering";
+
+export { sceneProfileSupportsPose };
 
 export const SCENE_SUBMISSION_UNCONFIRMED_META_KEY = "sceneSubmissionUnconfirmed";
 
@@ -262,6 +265,10 @@ export interface RenderResolvedSceneInput {
    * lane compiled then.
    */
   referenceAppearanceRevisions?: ReadonlyMap<string, string>;
+  /** Only authoritative live wardrobe reads, never description from the composer or a reference. */
+  sceneWardrobe?: ReadonlyMap<string, SceneReferenceWardrobe>;
+  /** Both images are required for an explicit pose request. The front is the character's usual identity slot. */
+  poseReference?: { readonly imageId: string; readonly characterId: string; readonly frontImageId: string };
   linkage: SceneAssetLinkage;
   mode?: SceneReferenceMode;
   /** The resolved scene profile and its model; null when none is offered. */
@@ -382,8 +389,8 @@ export interface RenderResolvedSceneInput {
  */
 export async function renderResolvedScene(input: RenderResolvedSceneInput): Promise<string> {
   const demo = isDemoMode();
-  const { plan, references, linkage } = input;
-  const mode = input.mode ?? "single";
+  const { plan, references, linkage, poseReference } = input;
+  const mode = poseReference ? "multi" : input.mode ?? "single";
   const collected = new DiagnosticCollector();
   const sink: DiagnosticSink = input.sink ? teeSink(input.sink, collected) : collected;
   const profile = input.profile ?? null;
@@ -420,6 +427,7 @@ export async function renderResolvedScene(input: RenderResolvedSceneInput): Prom
     if (!buffer) continue;
     const rendered: ImageRenderReference = {
       role: sceneReferenceRole(reference.kind),
+      ...(reference.kind === "character" ? { required: true } : {}),
       buffer,
       ...(reference.imageId ? { sourceImageId: reference.imageId } : {}),
       ...(reference.name ? { name: reference.name } : {}),
@@ -428,6 +436,9 @@ export async function renderResolvedScene(input: RenderResolvedSceneInput): Prom
       if (reference.entityId !== undefined) {
         subjectByReference.set(rendered, reference.entityId);
         anchorByCharacter.set(reference.entityId, rendered);
+        if (poseReference?.frontImageId === reference.imageId) {
+          describeByReference.set(rendered, "in the approved front likeness reference, for facial identity and proportions only; use the pose guide for posture and viewpoint");
+        }
       }
       castReferences.push(rendered);
       continue;
@@ -459,7 +470,7 @@ export async function renderResolvedScene(input: RenderResolvedSceneInput): Prom
   // accepted portrait, so the pack remains the only identity source either way.
   const viewReferences: ImageRenderReference[] = [];
   const referenceViews: SceneReferenceViewProvenance[] = [];
-  for (const view of input.referenceViews ?? []) {
+  for (const view of poseReference ? [] : input.referenceViews ?? []) {
     const buffer = input.referenceBuffers.get(view.imageId);
     if (!buffer) {
       // The caller loaded the bytes and then did not hand them over. Degrades
@@ -471,18 +482,20 @@ export async function renderResolvedScene(input: RenderResolvedSceneInput): Prom
       );
       continue;
     }
+    const anchor = anchorByCharacter.get(view.characterId);
+    // A supplemental angle cannot stand in for someone whose anchor is missing.
+    if (!anchor) continue;
+    const substitutes = multiCapacity <= 1 && view.faceVisibility === "hidden";
     const rendered: ImageRenderReference = {
       role: "identity",
-      required: false,
+      required: substitutes,
       buffer,
       sourceImageId: view.imageId,
       ...(view.name ? { name: view.name } : {}),
     };
     subjectByReference.set(rendered, view.characterId);
     describeByReference.set(rendered, view.description);
-    const anchor = anchorByCharacter.get(view.characterId);
-    const substitutes = multiCapacity <= 1 && view.faceVisibility === "hidden" && anchor !== undefined;
-    if (substitutes && anchor !== undefined) {
+    if (substitutes) {
       castReferences.splice(castReferences.indexOf(anchor), 1, rendered);
     } else {
       viewReferences.push(rendered);
@@ -497,9 +510,29 @@ export async function renderResolvedScene(input: RenderResolvedSceneInput): Prom
     });
   }
 
+  const poseBytes = poseReference ? input.referenceBuffers.get(poseReference.imageId) : undefined;
+  const poseRenderReference: ImageRenderReference | undefined = poseReference && poseBytes && poseBytes.length > 0
+    ? { role: "pose", required: true, buffer: poseBytes, sourceImageId: poseReference.imageId }
+    : undefined;
+  const poseFront = poseReference ? anchorByCharacter.get(poseReference.characterId) : undefined;
+  const poseProblem = poseReference
+    ? !sceneProfileSupportsPose(profile) || demo
+      ? "Choose a scene model that accepts a pose and a character reference together."
+      : poseReference.imageId === poseReference.frontImageId || !poseRenderReference ||
+          poseFront?.sourceImageId !== poseReference.frontImageId || castReferences.length !== 1
+        ? "The selected pose or approved front reference is no longer available. Reopen Add pose and choose again."
+        : null
+    : null;
   const orderedReferences = [...castReferences, ...viewReferences, ...settingReferences];
   const primaryReference = orderedReferences[0] ?? null;
-  const multiReferences = orderedReferences.slice(0, multiCapacity);
+  // Plan the requested pair first and hand the compiler the identical order.
+  // This keeps numbered dialects and the provider planner in agreement even
+  // when a profile ranks identity before pose.
+  const multiReferences = poseReference
+    ? poseProblem === null && profile && poseRenderReference && poseFront
+      ? planIntentReferences(profile.model, profile.profile.referencePolicy, [poseRenderReference, poseFront]).primary
+      : []
+    : orderedReferences.slice(0, multiCapacity);
   // A view that did not fit is not sent, and that is the end of it — never a
   // refusal, never a retry, never a different picture than the one this render
   // would have made without the sheet at all.
@@ -532,7 +565,9 @@ export async function renderResolvedScene(input: RenderResolvedSceneInput): Prom
     mode,
     model,
   };
-  const chain = routeSceneAttempts(request);
+  const chain: SceneAttemptId[] = poseReference
+    ? poseProblem === null ? ["multi_edit"] : []
+    : routeSceneAttempts(request);
 
   // The row's `sourceImageId` and `meta.referenceName` — which stored image this
   // render was anchored on. A provenance read, not a prompt one: the prompt's
@@ -769,9 +804,13 @@ export async function renderResolvedScene(input: RenderResolvedSceneInput): Prom
       bindingProfileKey: profile.profile.key,
       bindingStrategy: kind === "edit" ? "instruction_edit" : "text_to_image_description",
       cuts: castCuts,
-      scene: scene.scene,
+      // The pose guide owns spatial composition on this request; the game
+      // still owns what is happening, wardrobe, the setting and POV rules.
+      scene: poseReference
+        ? scene.scene.filter((fact) => fact.concept !== "subject.body_language" && fact.concept !== "subject.face_visibility")
+        : scene.scene,
       location: scene.location,
-      camera: scene.camera,
+      camera: poseReference ? { silent: ["angle", "distance", "framing", "height", "lighting"] } : scene.camera,
       // The rung's intimate permission, spent a second time: the lowering spent
       // it on the staged arrangement, and this spends it on the cast's exposed
       // anatomy. The uncensored reference-edit rungs state it; the bare-prompt
@@ -795,6 +834,15 @@ export async function renderResolvedScene(input: RenderResolvedSceneInput): Prom
           ...(subjectId === undefined ? {} : { subjectId }),
           ...(description === undefined ? {} : { description }),
           ...(appearanceRevision === undefined ? {} : { appearanceRevision }),
+          ...(reference === poseRenderReference
+            ? { sceneUse: { kind: "pose_guide" } as const }
+            : reference.role === "identity" && subjectId !== undefined
+              ? { sceneUse: {
+                  kind: "identity",
+                  front: poseReference !== undefined && reference === poseFront,
+                  wardrobe: input.sceneWardrobe?.get(subjectId) ?? "unavailable",
+                } as const }
+              : {}),
         };
       }),
       // The cast size the render ASSERTS — what arms the single-subject
@@ -813,7 +861,14 @@ export async function renderResolvedScene(input: RenderResolvedSceneInput): Prom
       refuseOnMissingRequired: true,
       sink,
     });
-    if (program.kind === "compiled") return program;
+    if (program.kind === "compiled") {
+      if (poseReference && (program.sentReferences.length !== 2 ||
+          !program.sentReferences.some((ref) => ref.role === "pose" && ref.sourceImageId === poseReference.imageId) ||
+          !program.sentReferences.some((ref) => ref.role === "identity" && ref.sourceImageId === poseReference.frontImageId))) {
+        return "dropped";
+      }
+      return program;
+    }
     if (program.kind === "refused") {
       sink.push(
         diag("warn", "images.scene_render.program_refused", `the ${id} rung's prompt program refused: ${program.refusal}`, {
@@ -884,6 +939,9 @@ export async function renderResolvedScene(input: RenderResolvedSceneInput): Prom
   // nothing and fail the row with a message naming the model, rather than
   // silently rendering something else.
   const primary = runnableChain[0];
+  const poseRefusal = poseProblem ?? (poseReference && primary === undefined
+    ? "The selected model could not use both the pose and front reference for this scene."
+    : null);
   if (!primary) {
     sink.push(
       diag("error", "images.scene_render.no_attempt", "the selected image model cannot render this scene", {
@@ -1002,8 +1060,10 @@ export async function renderResolvedScene(input: RenderResolvedSceneInput): Prom
       // — or this render's cast-integrity refusal. At most one is ever set: the
       // integrity check stands down when the caller has already refused.
       // Either way the row is reserved and failed before any provider is called.
-      failedPrecondition: input.failedPrecondition ?? castRefusal,
-      afterReserve: (asset) => recordImageReferences(asset.id, references, sink),
+      failedPrecondition: input.failedPrecondition ?? castRefusal ?? poseRefusal,
+      afterReserve: (asset) => recordImageReferences(asset.id, primary !== undefined && poseReference
+        ? [...references, { kind: "pose", name: "Pose guide", imageId: poseReference.imageId, source: "uploaded", allowForIntimate: false }]
+        : references, sink),
       produce: async (asset) => {
         // Set only when the chain stopped on a rung whose provider work was
         // already paid for (#685) — `executeSceneChain` calls this at most

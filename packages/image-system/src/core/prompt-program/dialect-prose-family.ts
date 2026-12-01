@@ -46,11 +46,14 @@ import {
 import {
   compileDialectClaims,
   registerImagePromptDialect,
+  SCENE_POSE_GUIDE_INSTRUCTION,
+  sceneReferenceWardrobeInstruction,
   type HiddenPromptSource,
   type ImageCompiledNegativePrompt,
   type ImageCompiledPositivePrompt,
   type ImageDialectNegativeInput,
   type ImageDialectPositiveInput,
+  type ImageDialectReference,
   type ImagePromptDialectDefinition,
   type ImagePromptDialectId,
 } from "./dialects";
@@ -184,6 +187,22 @@ function usesSingleSubjectViewGuidance(input: ImageDialectPositiveInput, spec: P
   return identity.length > 1 && subject !== undefined &&
     identity.every((slot) => slot.subjectRef === subject) &&
     identity.some((slot) => slot.description !== undefined);
+}
+
+/** Scene roles apply per subject, never to another subject's text fallback. */
+function sceneReferenceIntroduction(slot: ImageDialectReference, subject: string | null, input: ImageDialectPositiveInput): string | null {
+  const use = slot.sceneUse;
+  if (!use) return null;
+  if (slot.role === "pose" && use.kind === "pose_guide") return `A separate pose and camera guide is provided. ${SCENE_POSE_GUIDE_INSTRUCTION}`;
+  if (slot.role !== "identity" || use.kind !== "identity") return null;
+  const name = subject ?? "the subject";
+  const first = input.references.find((ref) => ref.role === "identity" && ref.subjectRef === slot.subjectRef) === slot;
+  const purpose = use.front
+    ? `The front likeness reference shows ${name}; use it for facial identity and proportions, not its pose, framing, or setting.`
+    : slot.description !== undefined
+      ? `${first ? "The likeness reference" : "An additional view of the same person"} shows ${name}, ${slot.description}; use it for likeness and proportions only, not its pose, framing, or setting.`
+      : `The identity reference shows ${name}; use it for visible likeness, not its pose, framing, or setting.`;
+  return use.wardrobe === undefined ? purpose : `${purpose} ${sceneReferenceWardrobeInstruction(name, use.wardrobe)}`;
 }
 
 /**
@@ -348,7 +367,7 @@ function renderClaim(
       if (spec.referenceSyntax === "none") return null;
       const slot = claimSlot(input, state, claim.value as ImageReferenceRole, claim.subjectRef);
       if (slot === null) return null;
-      const introduction = referenceIntroduction(slot.role, subject, slot.description);
+      const introduction = sceneReferenceIntroduction(slot, subject, input) ?? referenceIntroduction(slot.role, subject, slot.description);
       return introduction === null ? null : say(introduction, PROSE_PRIORITY.reference);
     }
 
@@ -394,6 +413,18 @@ function renderClaim(
 
     // --- Subject --------------------------------------------------------------
     case "subject.identity": {
+      if (input.operation.task === "scene" && input.references.some((slot) => slot.sceneUse !== undefined)) {
+        const own = input.references.filter((slot) => slot.role === "identity" && slot.subjectRef === claim.subjectRef);
+        if (own.length === 0) return say(subject === null ? `${capitalize(value)}.` : `${capitalize(subject)}: ${value}.`);
+        const current = own.every(({ preservation }) => preservation === "matches");
+        // A revision match is the only evidence that the reference shows the
+        // current hair and build. The body/face visibility claims still win.
+        const features = current && isSeedreamProse(spec)
+          ? "visible face, hair, skin tone, and proportions"
+          : "visible facial identity and apparent age";
+        const update = current ? "" : " Where the scene describes a different current appearance, use that description.";
+        return say(`Keep ${subject ?? "the subject"}'s ${features} consistent with the likeness reference.${update}`, IDENTITY_LOCK_PRIORITY);
+      }
       // With references in the payload the identity travels in the IMAGE, and
       // this claim compiles to the lock — the exact provider-neutral bytes these
       // endpoints already receive. Emitted once however many subjects ride the
@@ -668,6 +699,7 @@ function proseDialect(spec: ProseDialectSpec): ImagePromptDialectDefinition {
     // No member of the family has reviewed wording for a full-body image; the
     // character seam drops one before it reaches these dialects.
     bindsBodyReferences: false,
+    bindsScenePoseGuide: isSeedreamProse(spec),
     supportsWeights: false,
     supportsLiteralQuotes: spec.supportsLiteralQuotes,
     hiddenPromptSources: spec.hiddenPromptSources,

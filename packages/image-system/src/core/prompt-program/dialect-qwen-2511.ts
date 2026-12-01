@@ -49,6 +49,8 @@ import {
 import {
   compileDialectClaims,
   registerImagePromptDialect,
+  SCENE_POSE_GUIDE_INSTRUCTION,
+  sceneReferenceWardrobeInstruction,
   type ImageCompiledNegativePrompt,
   type ImageCompiledPositivePrompt,
   type ImageDialectNegativeInput,
@@ -1337,6 +1339,9 @@ function renderClaim(
       // ABSORBED into the binding; it is written only where the program stated no
       // identity claim for the slot to be merged into.
       const named = slot.role === "identity" ? (voice?.indefinite ?? subject) : subject;
+      if (slot.role === "pose" && slot.sceneUse?.kind === "pose_guide") {
+        return say(`Image ${slot.position} is the pose and camera guide. ${SCENE_POSE_GUIDE_INSTRUCTION}`, DELTA_PRIORITY.reference);
+      }
       const assignment = referenceAssignment(slot.role, slot.position, named, slot.description);
       return assignment === null ? null : say(assignment, DELTA_PRIORITY.reference);
     }
@@ -1837,7 +1842,19 @@ function writeBinding(claims: readonly ImagePositiveClaim[], context: EmitContex
     (claim) => claim.id !== context.state.lockClaimId,
   );
   if (lock !== undefined && bound !== null) {
-    sentences.push({ text: bound.text, claims: [lock, ...identityRefs, ...furtherIdentity] });
+    const sceneIdentities = identityRefs.flatMap((claim) => {
+      const slot = context.state.slots.get(claim.id);
+      return slot?.sceneUse?.kind === "identity" ? [slot] : [];
+    });
+    const scope = sceneIdentities.length === 0 || sceneIdentities.some(({ sceneUse }) => sceneUse?.kind === "identity" && sceneUse.front)
+      ? []
+      : ["Use the likeness references for identity and proportions, not for pose, framing, or setting."];
+    const wardrobe = sceneIdentities.flatMap((slot) => {
+      if (slot.sceneUse?.kind !== "identity" || slot.sceneUse.wardrobe === undefined) return [];
+      const voice = slot.subjectRef === undefined ? null : (context.state.voices.get(slot.subjectRef) ?? null);
+      return [sceneReferenceWardrobeInstruction(voice?.binding ?? `the subject in Image ${slot.position}`, slot.sceneUse.wardrobe)];
+    });
+    sentences.push({ text: [bound.text, ...scope, ...wardrobe].join(" "), claims: [lock, ...identityRefs, ...furtherIdentity] });
   } else {
     // No binding sentence — an identity claim this program never stated. The
     // slots then speak for themselves rather than going unmentioned.
@@ -2475,6 +2492,7 @@ export const qwenImageEdit2511Dialect: ImagePromptDialectDefinition = {
   // Numbered references are the Qwen Edit family's documented convention
   // (owner ruling 2026-08-24: a family behavior, never a single endpoint's).
   referenceSyntax: "numbered_images",
+  bindsScenePoseGuide: true,
   // No reviewed wording for a full-body image beside the identity binding; the
   // character seam drops one before it reaches this dialect.
   bindsBodyReferences: false,

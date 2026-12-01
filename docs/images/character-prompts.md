@@ -332,6 +332,14 @@ lane's policy too, decided in the same seam and settable by no caller
 | avatar, variant, chat look | `label`             | the render is OF somebody the prompt has to talk about  |
 | scene                      | `reference_binding` | the cast arrive bound to images that identify them      |
 
+For scene edits, the compiler binds only the references that it sends, one role
+per image and one cast member per likeness. It does not restate appearance facts
+a current likeness reference already supplies to a supported dialect, and it
+keeps text for changed appearance and for subjects without a usable reference.
+Live clothing, action, setting, and framing are separate from likeness. See
+[scene images](pipelines/scene-images.md#step-2--the-render) for precedence and
+the manual pose path.
+
 - The policy applies **only to a subject some required identity reference in the
   planned send list actually shows** — the same predicate the identity anchor is
   synthesized under. A cast member with no reference of their own, which is the

@@ -123,7 +123,7 @@ the ladder's two rungs are never the same model.
 
 ## Step 2 — the render
 
-Image generation runs entirely on **Replicate** through the model registry
+The selected Scene profile chooses the endpoint through the image model registry
 ([../providers/README.md](../providers/README.md)).
 
 Each present character anchors on their own identity reference: their fresh `chat_look` when
@@ -145,6 +145,15 @@ anchor.
 multi-reference rung, identity-locking each. Either way the other or overflow characters are
 described from their own cut — the digest's facts, their wardrobe and coverage, and their
 resolved action.
+
+**Manual pose guides.** In a solo Character Chat, **Scene Images → Add pose** uploads
+or reuses a private image. Pick a current, approved Front reference (Clothed by default,
+Unclothed only when explicitly selected and eligible). On Generate, the selected
+profile must support both references, and both must be available to the owner. The pose
+controls posture and viewpoint; the front view controls likeness and proportions.
+The live scene still determines the wardrobe, props, activity, and setting. An explicit
+pose request never falls back to a single image or to another front view. Pose uploads
+are also selectable under Image Generator's existing Uploads list.
 
 The prompt every rung sends is a **compiled prompt program** — the lane's only prompt path
 ([../character-prompts.md](../character-prompts.md)). The cast's committed cuts fold into one
@@ -175,9 +184,17 @@ Two consequences are specific to a cast:
 
 The worn-clothing facts and coverage come from each member's committed cut, not from the anchor
 image, the default outfit, or old narration. A held garment is a current action, a loose one is
-setting, and garments moved to storage are not included. These rules are applied before the app
-compiles the prompt for a particular provider; existing reveal and reference rules still apply. Fitting is the bound model's own declared prompt budget, and it
-may never drop the mandatory floor.
+setting, and garments moved to storage are not included. Reference clothing never provides
+the current outfit. When the live wardrobe is known, it takes precedence, including when
+nothing is equipped. An unavailable wardrobe is unspecified, not empty. Ordinary scenes do
+not use a bare view as a substitute for missing clothing or missing identity.
+
+A scene uses each reference for the features that its role and the endpoint can carry,
+not to recover the reference's pose, framing, or background. It removes redundant, optional
+appearance facts only for the same subject when the attached image demonstrably shows
+the current appearance and the endpoint's prompt supports that lock. A subject without a
+usable current reference retains the existing eligible text. Existing reveal and reference
+rules still apply, and the model's prompt budget cannot remove the mandatory floor.
 
 `scripts/image-reference-numbering.test.ts` fails the build if any module under
 `server/images` authors a reference-slot label of its own (the census is empty and may never

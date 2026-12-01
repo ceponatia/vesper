@@ -2,12 +2,13 @@ import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
-import { and, eq, inArray, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { db, images, JOB_STALE_MS } from "../db";
 import { newId } from "@/lib/ids";
 import { parseOr } from "@/lib/parse";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
+import { SCENE_POSE_UPLOAD_SOURCE } from "@/contracts/images/image-generator-upload";
 import { log } from "@/server/log";
 import { absoluteImagePath, containedAbsoluteImagePath, imageRelativePath, type StoredImagePath } from "./paths";
 
@@ -605,7 +606,8 @@ export const PORTRAIT_IMAGE_KINDS = ["avatar", "portrait_variant"] as const sati
  * - the per-owner storage quota - these bytes are the system's bookkeeping,
  *   not the user's stored images, so neither the exact install lock below nor
  *   API preflight counts them (`imageRenderRejection`'s `outputKind` skips the
- *   reservation for these kinds).
+ *   reservation for these kinds). Player-uploaded poses use the private Generator
+ *   storage class but count toward quota; they are not system bookkeeping.
  *
  * Surfaces that filter by a POSITIVE kind list — the Gallery tabs, the chat asset
  * queries, and `PORTRAIT_IMAGE_KINDS` (which backs the portrait studio's
@@ -622,6 +624,14 @@ export const HIDDEN_IMAGE_KINDS = [
   "reference_view",
   "body_reference",
 ] as const satisfies readonly ImageKind[];
+
+/** The same counted-row set for unlocked preflight and exact installs. */
+export function imageStorageQuotaCondition() {
+  return or(
+    notInArray(images.kind, [...HIDDEN_IMAGE_KINDS]),
+    and(eq(images.kind, "generator_output"), sql`${images.meta} ->> 'source' = ${SCENE_POSE_UPLOAD_SOURCE}`),
+  );
+}
 
 function envInt(name: string, fallback: number): number {
   const raw = process.env[name];
@@ -695,7 +705,8 @@ export async function lockImageStorageInstall(
     .for("update");
   if (row === undefined) return { status: "missing" };
 
-  const quota = await imageStorageQuotaDecision(tx, ownerId, row.kind, row.bytes, encodedBytes);
+  const scenePose = row.kind === "generator_output" && imageMeta(row.meta)["source"] === SCENE_POSE_UPLOAD_SOURCE;
+  const quota = await imageStorageQuotaDecision(tx, ownerId, row.kind, row.bytes, encodedBytes, scenePose);
   return quota.allowed ? { status: "admitted", row, quota } : { status: "quota", row, quota };
 }
 
@@ -709,9 +720,10 @@ async function imageStorageQuotaDecision(
   kind: ImageKind,
   replacedBytes: number,
   installedBytes: number,
+  countHidden = false,
 ): Promise<ImageStorageQuotaDecision> {
   const limit = storageQuotaBytes();
-  const hidden = HIDDEN_IMAGE_KINDS.some((hiddenKind) => hiddenKind === kind);
+  const hidden = !countHidden && HIDDEN_IMAGE_KINDS.some((hiddenKind) => hiddenKind === kind);
   if (hidden) {
     return { allowed: true, limit, used: 0, remaining: limit };
   }
@@ -719,7 +731,7 @@ async function imageStorageQuotaDecision(
   const [usage] = await tx
     .select({ used: sql<number>`COALESCE(SUM(${images.bytes}), 0)::bigint` })
     .from(images)
-    .where(and(eq(images.ownerId, ownerId), notInArray(images.kind, [...HIDDEN_IMAGE_KINDS])));
+    .where(and(eq(images.ownerId, ownerId), imageStorageQuotaCondition()));
   const used = Number(usage?.used ?? 0);
   const allowed = used - replacedBytes + installedBytes <= limit;
   return { allowed, limit, used, remaining: Math.max(0, limit - used) };

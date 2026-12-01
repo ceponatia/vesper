@@ -27,20 +27,22 @@ export const imageGeneratorUploadRequestSchema = z.object({
 export type ImageGeneratorUploadRequest = z.infer<typeof imageGeneratorUploadRequestSchema>;
 
 /**
- * The two `meta.source` literals `storeReusableImageReference`
+ * The `meta.source` literals `storeReusableImageReference`
  * (`server/images/upload.ts`) writes on a `generator_output` row minted
- * OUTSIDE a run: a direct Generator upload, and a Files import. A run's own
- * output row never carries either value — this is the entire authorization
+ * OUTSIDE a run: a direct Generator upload, a Files import, or a chat pose. A run's
+ * own output row never carries one of these values — this is the entire authorization
  * boundary between "the bench's own upload shelf" (issue #635) and "a render a
  * run produced", since both share the same `kind`.
  */
-export const imageGeneratorUploadSourceSchema = z.enum(["generator_upload", "admin_files_import"]);
+export const SCENE_POSE_UPLOAD_SOURCE = "scene_pose_upload";
+export const imageGeneratorUploadSourceSchema = z.enum([
+  "generator_upload", "admin_files_import", SCENE_POSE_UPLOAD_SOURCE,
+]);
 export type ImageGeneratorUploadSource = z.infer<typeof imageGeneratorUploadSourceSchema>;
 
 /**
- * One reference/control image the admin uploaded directly to the Generator
- * bench — never a run's own output — as the uploads panel reads it: ids and
- * metadata only, no bytes. The owner reads the pixels through the ordinary
+ * One reusable reference/control image on the Generator shelf, never a run's
+ * own output. The uploads panel reads IDs and metadata only, not bytes. The owner reads the pixels through the ordinary
  * owner-scoped image file route, exactly like every other hidden Generator
  * asset.
  */

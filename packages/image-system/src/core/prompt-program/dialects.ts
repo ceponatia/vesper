@@ -99,6 +99,28 @@ export interface ImageNegativeTransportOutcome {
   readonly transport: ResolvedNegativeTransport;
 }
 
+/** Which live wardrobe instruction is true for this subject's identity reference. */
+export type SceneReferenceWardrobe = "known" | "empty" | "unavailable";
+
+/** Wording contract for a scene image, not a provider-specific control field. */
+export type SceneReferenceUse =
+  | { readonly kind: "pose_guide" }
+  | { readonly kind: "identity"; readonly front: boolean; readonly wardrobe?: SceneReferenceWardrobe };
+
+export const SCENE_POSE_GUIDE_INSTRUCTION =
+  "Use this guide only for posture and viewpoint, not for identity, clothing, props, or scenery. Let it decide the pose and viewpoint if the scene suggests a different composition.";
+
+export function sceneReferenceWardrobeInstruction(subject: string, wardrobe: SceneReferenceWardrobe): string {
+  switch (wardrobe) {
+    case "known":
+      return `Use the current scene outfit for ${subject}, not the reference clothing.`;
+    case "empty":
+      return `No garments are equipped on ${subject}; do not add clothing from the reference.`;
+    case "unavailable":
+      return `The current outfit for ${subject} is unspecified; do not infer it from the reference clothing.`;
+  }
+}
+
 /** A reference slot as the prompt will name it, after planning and trimming. */
 export interface ImageDialectReference {
   /** 1-based position in the SEND order — never the order a lane supplied. */
@@ -141,6 +163,7 @@ export interface ImageDialectReference {
    * field existed, which is also what `unknown` compiles.
    */
   readonly preservation?: "matches" | "differs" | "unknown";
+  readonly sceneUse?: SceneReferenceUse;
 }
 
 /**
@@ -269,6 +292,8 @@ export interface ImagePromptDialectDefinition {
    * a dialect that would have to refuse it or mis-bind it as an identity image.
    */
   readonly bindsBodyReferences: boolean;
+  /** Can word an ordinary image in the content array as a manual scene pose guide. */
+  readonly bindsScenePoseGuide?: boolean;
   readonly supportsWeights: boolean;
   readonly supportsLiteralQuotes: boolean;
   /** What this endpoint adds on its own. Empty means "probed and there is nothing". */

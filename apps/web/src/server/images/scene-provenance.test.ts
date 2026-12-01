@@ -937,6 +937,37 @@ function sentReferenceBytes(call: number): string[] {
  * always was, with one more image and one more meta key.
  */
 describe("renderResolvedScene reference views", () => {
+  it.each([2, 1])("binds a solo subject to the images actually sent at capacity %s", async (capacity) => {
+    mockTransport.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
+    const scene = laneProbeCastSceneRender();
+    const view = backView({
+      angle: "side_left",
+      faceVisibility: "partial",
+      description: "from their left side for profile and body proportions",
+    });
+    await renderResolvedScene(baseInput({
+      ...withReferenceView(view),
+      plan: { ...scene.plan, others: [] },
+      references: scene.references.slice(0, 1),
+      cast: scene.cast.slice(0, 1),
+      profile: sceneProfile(capacity),
+      sceneWardrobe: new Map([[LANE_PROBE_SUBJECT_ID, "empty"]]),
+      referenceAppearanceRevisions: new Map([[LANE_PROBE_IMAGE_ID, "old-appearance-revision"]]),
+    }));
+    expect(sentReferenceBytes(0)).toEqual(capacity === 2 ? ["nyx", "back"] : ["nyx"]);
+    const prompt = pipelineCalls[0]?.asset.prompt ?? "";
+    expect(prompt).toContain("No garments are equipped");
+    expect(prompt).toContain("not for pose, framing, or setting");
+    expect(prompt).toMatch(/platinum/i);
+    if (capacity === 2) {
+      expect(prompt).toContain("Images 1 and 2");
+      expect(prompt).toContain("from their left side");
+    } else {
+      expect(prompt).not.toContain("Image 2");
+      expect(prompt).not.toContain("from their left side");
+    }
+  });
+
   it("sends the view BEHIND the identity anchors and records what it sent", async () => {
     mockTransport.mockResolvedValue({ ok: true, image: Buffer.from("rendered") });
 

@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 import { newId } from "@/lib/ids";
+import type { ImageGeneratorUploadRequest } from "@/contracts/images/image-generator-upload";
+import { scenePoseChoicesSchema, type ScenePoseSelection } from "@/contracts/images/scene-pose";
 
 import {
   milestoneSchema,
@@ -281,8 +283,12 @@ export const chatsApi = {
         .catch({ scenes: [], rendering: false }),
       `/api/chats/${chatId}/scene`,
     ),
-  generateScene: (chatId: string) =>
-    apiPost(z.unknown(), `/api/chats/${chatId}/scene`, {}),
+  generateScene: (chatId: string, pose?: ScenePoseSelection) =>
+    apiPost(z.unknown(), `/api/chats/${chatId}/scene`, pose ? { pose } : {}),
+  scenePoseChoices: (chatId: string) =>
+    apiGet(scenePoseChoicesSchema, `/api/chats/${chatId}/scene/poses`),
+  uploadScenePose: (chatId: string, body: ImageGeneratorUploadRequest) =>
+    apiPost(z.object({ imageId: idSchema }), `/api/chats/${chatId}/scene/poses`, body),
   stop: (chatId: string) => apiPost(z.unknown(), `/api/chats/${chatId}/stop`),
   remember: (chatId: string, content: string) =>
     apiPost(

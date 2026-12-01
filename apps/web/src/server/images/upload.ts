@@ -4,6 +4,7 @@ import { characters, db } from "../db";
 import { logEvent } from "../events";
 import { AVATAR_HEIGHT, AVATAR_WIDTH } from "@vesper/image-system/identity";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
+import { SCENE_POSE_UPLOAD_SOURCE, type ImageGeneratorUploadSource } from "@/contracts/images/image-generator-upload";
 import { createImageAsset, failImage, saveImageBuffer, SHARP_DECODE_LIMITS } from "./asset-storage";
 import { promoteVariant } from "./variants";
 
@@ -113,13 +114,13 @@ interface StoreReusableImageReferenceInput {
   userId: string;
   buffer: Buffer;
   fileName?: string;
-  source: "generator_upload" | "admin_files_import";
+  source: ImageGeneratorUploadSource;
   adminFilePath?: string;
   sink?: DiagnosticSink;
 }
 
 /**
- * The one storage path for reusable owner-admin reference rasters. It validates
+ * The one storage path for reusable owner-private reference rasters. It validates
  * the decoded format, materializes EXIF orientation, preserves composition, and
  * then hands the raster to ordinary image storage. Callers differ only in where
  * the bytes came from; after this function they are the same `imageId` contract.
@@ -132,7 +133,9 @@ async function storeReusableImageReference(
   const { buffer, format } = prepared;
 
   const originalName = input.fileName?.trim().slice(0, 255);
-  const sourceLabel = input.source === "admin_files_import" ? "Imported Files reference" : "Uploaded Generator reference";
+  const sourceLabel = input.source === SCENE_POSE_UPLOAD_SOURCE
+    ? "Uploaded scene pose"
+    : input.source === "admin_files_import" ? "Imported Files reference" : "Uploaded Generator reference";
   const asset = await createImageAsset({
     ownerId: input.userId,
     kind: "generator_output",
@@ -186,17 +189,29 @@ export async function prepareReusableImageRaster(
 export async function uploadImageGeneratorReference(
   input: UploadImageGeneratorReferenceInput,
 ): Promise<UploadImageGeneratorReferenceResult> {
+  return storeReferenceUploadDataUrl(input, "generator_upload");
+}
+
+/** A chat pose is a shelf upload, never an output or a chat attachment. */
+export function uploadScenePoseReference(input: UploadImageGeneratorReferenceInput): Promise<UploadImageGeneratorReferenceResult> {
+  return storeReferenceUploadDataUrl(input, SCENE_POSE_UPLOAD_SOURCE);
+}
+
+async function storeReferenceUploadDataUrl(
+  input: UploadImageGeneratorReferenceInput,
+  source: "generator_upload" | typeof SCENE_POSE_UPLOAD_SOURCE,
+): Promise<UploadImageGeneratorReferenceResult> {
   const decoded = decodeDataUrl(input.dataUrl);
   if (!decoded) {
     input.sink?.push(
-      diag("warn", "images.generator_upload.bad_data_url", "Generator upload was not a valid supported image data URL"),
+      diag("warn", "images.generator_upload.bad_data_url", "Reference upload was not a valid supported image data URL"),
     );
     return { ok: false, error: "uploaded file is not a valid supported image" };
   }
   return storeReusableImageReference({
     userId: input.userId,
     buffer: decoded.buffer,
-    source: "generator_upload",
+    source,
     ...(input.fileName ? { fileName: input.fileName } : {}),
     ...(input.sink ? { sink: input.sink } : {}),
   });

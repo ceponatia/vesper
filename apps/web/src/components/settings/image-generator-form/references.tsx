@@ -1,7 +1,7 @@
 import type { ImageReferenceRole } from "@vesper/image-system";
 import { IMAGE_GENERATOR_MAX_PRIMARY, type ImageGeneratorDedicatedRole } from "@/contracts/images/image-generator";
-import { IMAGE_GENERATOR_UPLOAD_DATA_URL_MAX_CHARS } from "@/contracts/images/image-generator-upload";
 import { imageGeneratorApi, imageUrl } from "@/lib/client/api";
+import { readReferenceImageFile, REFERENCE_IMAGE_FILE_ACCEPT } from "@/lib/client/reference-image-file";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Tag } from "@/components/ui/tag";
@@ -42,28 +42,6 @@ export interface PrimaryRow {
 }
 
 /**
- * Mirror the route's data-URL ceiling in bytes. The small header allowance is
- * deliberately conservative: if a file passes this check, base64 plus its MIME
- * prefix fits the contract rather than failing only after the browser reads it.
- */
-const DATA_URL_HEADER_CHARS = 64;
-const MAX_UPLOAD_BYTES = Math.floor((IMAGE_GENERATOR_UPLOAD_DATA_URL_MAX_CHARS - DATA_URL_HEADER_CHARS) / 4) * 3;
-const MAX_UPLOAD_LABEL = `${(MAX_UPLOAD_BYTES / (1024 * 1024)).toFixed(1)} MB`;
-const ALLOWED_UPLOAD_MIMES = new Set(["image/png", "image/jpeg", "image/webp", "image/avif"]);
-
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") resolve(reader.result);
-      else reject(new Error("Could not read that file."));
-    };
-    reader.onerror = () => reject(new Error("Could not read that file."));
-    reader.readAsDataURL(file);
-  });
-}
-
-/**
  * One slot's direct-upload action. The server returns an ordinary owned image
  * id; after that, callers cannot tell whether it was uploaded here or selected
  * from the existing picker, which keeps all run routing on the one image-id
@@ -81,38 +59,15 @@ function GeneratorUploadButton({
   const toast = useToast();
 
   const upload = async (file: File) => {
-    if (!ALLOWED_UPLOAD_MIMES.has(file.type)) {
-      toast.push({
-        title: "Upload refused",
-        description: "Choose a PNG, JPEG, WebP, or AVIF image.",
-        tone: "error",
-      });
-      return;
-    }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      toast.push({
-        title: "Upload refused",
-        description: `That file is too large (max ${MAX_UPLOAD_LABEL}).`,
-        tone: "error",
-      });
-      return;
-    }
-
     setUploading(true);
-    let dataUrl: string;
-    try {
-      dataUrl = await readFileAsDataUrl(file);
-    } catch (error) {
+    const read = await readReferenceImageFile(file);
+    if (!read.ok) {
       setUploading(false);
-      toast.push({
-        title: "Upload failed",
-        description: error instanceof Error ? error.message : "Could not read that file.",
-        tone: "error",
-      });
+      toast.push({ title: "Upload failed", description: read.error, tone: "error" });
       return;
     }
 
-    const result = await imageGeneratorApi.uploads.create({ dataUrl, fileName: file.name });
+    const result = await imageGeneratorApi.uploads.create({ dataUrl: read.dataUrl, fileName: file.name });
     setUploading(false);
     if (!result.ok) {
       toast.push({ title: "Upload failed", description: result.error.message, tone: "error" });
@@ -137,7 +92,7 @@ function GeneratorUploadButton({
       <input
         ref={inputRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/avif,.png,.jpg,.jpeg,.webp,.avif"
+        accept={REFERENCE_IMAGE_FILE_ACCEPT}
         className="hidden"
         aria-label={label}
         onChange={(event) => {

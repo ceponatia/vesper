@@ -35,6 +35,7 @@ import {
 import { resolveChatPersona } from "@/server/players";
 import { chatLookKey, lookCharactersWithRetryableReference, normalizeName, renderCharacterSceneImage } from "@/server/images";
 import type { VisualStateShadowInput } from "@/server/visual-state";
+import type { ResolvedScenePose } from "@/server/images/scene-pose-eligibility";
 import { log, logDiagnostics } from "@/server/log";
 
 export const SCENE_CHAT_CONTEXT = 6;
@@ -65,6 +66,7 @@ export interface QueueChatSceneArgs {
   roster: readonly QueueChatSceneMember[];
   anchorMessageId?: string;
   flavor?: "selfie";
+  pose?: ResolvedScenePose;
 }
 
 export async function hasLiveChatSceneJob(chatId: string): Promise<boolean> {
@@ -131,6 +133,22 @@ async function acceptedPortraits(characterIds: readonly string[], ownerId: strin
     if (row.acceptedAvatarImageId !== null) accepted.set(row.id, row.acceptedAvatarImageId);
   }
   return accepted;
+}
+
+/** Resolve the same solo subject the manual scene queue would draw. */
+export async function readScenePoseSubject(
+  chatId: string,
+  subject: QueueChatSceneMember,
+  roster: readonly QueueChatSceneMember[],
+): Promise<QueueChatSceneMember | null> {
+  return db().transaction(async (reader) => {
+    const entries: SceneCastEntry[] = [];
+    for (const member of roster.length > 0 ? roster : [subject]) {
+      entries.push({ member, stored: await loadChatState(chatId, member.id, undefined, reader) });
+    }
+    const { castStates } = selectSceneCast({ subject, entries });
+    return castStates.length === 1 ? castStates[0]?.member ?? null : null;
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 /** Queue one detached character-chat scene render with its persisted model/provider choice. */
@@ -410,12 +428,16 @@ export async function queueChatScene(args: QueueChatSceneArgs): Promise<string |
       }
     }
 
-    if (place?.sketch && !place.imageId) {
-      void enqueueChatPlaceImage({ chatId: args.chatId, characterId: args.character.id, placeName: place.name });
+    // A manual pose uses exactly its two references, never a generated look or
+    // a place asset. Don't start or retry jobs for references it won't consume.
+    if (!args.pose) {
+      if (place?.sketch && !place.imageId) {
+        void enqueueChatPlaceImage({ chatId: args.chatId, characterId: args.character.id, placeName: place.name });
+      }
+      void lookCharactersWithRetryableReference(args.userId, args.chatId, cast.map(({ characterId }) => characterId))
+        .then((ids) => Promise.all(ids.map((characterId) => enqueueChatLookImage({ chatId: args.chatId, characterId, retryOnly: true }))))
+        .catch(() => log.warn("images", "Could not check background chat reference recovery", { chatId: args.chatId }));
     }
-    void lookCharactersWithRetryableReference(args.userId, args.chatId, cast.map(({ characterId }) => characterId))
-      .then((ids) => Promise.all(ids.map((characterId) => enqueueChatLookImage({ chatId: args.chatId, characterId, retryOnly: true }))))
-      .catch(() => log.warn("images", "Could not check background chat reference recovery", { chatId: args.chatId }));
 
     const job = await startJob({
       type: "chat_scene_image",
@@ -429,6 +451,7 @@ export async function queueChatScene(args: QueueChatSceneArgs): Promise<string |
         // read as "whatever the app default was" rather than pinning a value nobody chose.
         ...(composerModel ? { composerModel } : {}),
         ...(args.flavor ? { flavor: args.flavor } : {}),
+        ...(args.pose ? { pose: args.pose } : {}),
       },
       run: async () => ({
         imageId: await renderCharacterSceneImage({
@@ -449,6 +472,7 @@ export async function queueChatScene(args: QueueChatSceneArgs): Promise<string |
           sceneModel: scenario?.sceneModel,
           composerModel,
           subjectVisuals,
+          ...(args.pose ? { pose: args.pose, poseCastIsSolo: castStates.length === 1 } : {}),
         }),
       }),
     });

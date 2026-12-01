@@ -1,6 +1,6 @@
-import { and, eq, notInArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db, images, usageCounters } from "@/server/db";
-import { HIDDEN_IMAGE_KINDS, storageQuotaBytes } from "@/server/images";
+import { imageStorageQuotaCondition, storageQuotaBytes } from "@/server/images";
 import { log } from "@/server/log";
 import { errorText } from "./respond";
 
@@ -191,9 +191,8 @@ export interface StorageQuotaDecision {
  * cleanup, orphan sweep, cascade), and a counter would need every one of them to
  * remember to decrement. A sum cannot drift, and freeing space works by itself.
  *
- * Hidden internal kinds (`HIDDEN_IMAGE_KINDS`) are excluded: those bytes are the
- * system's own bookkeeping, invisible to their owner and not theirs to delete,
- * so they must not eat into the space the user can actually see and manage.
+ * Internal bookkeeping is excluded by the shared asset-storage rule. A saved
+ * pose is player-owned content and counts even though it shares a private kind.
  *
  * Degrades open on a query failure, for the same reason budgets do. The final
  * exact-byte decision is owned by `asset-storage.ts`, serialized with the row
@@ -205,7 +204,7 @@ export async function checkStorageQuota(ownerId: string, addBytes = 0): Promise<
     const [row] = await db()
       .select({ used: sql<number>`COALESCE(SUM(${images.bytes}), 0)::bigint` })
       .from(images)
-      .where(and(eq(images.ownerId, ownerId), notInArray(images.kind, [...HIDDEN_IMAGE_KINDS])));
+      .where(and(eq(images.ownerId, ownerId), imageStorageQuotaCondition()));
     const used = Number(row?.used ?? 0);
     return {
       allowed: used + addBytes <= limit,
