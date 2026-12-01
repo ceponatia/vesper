@@ -80,11 +80,11 @@ export { chatContactEventRef, CHAT_CONTACT_PLAYER_SUBJECT } from "./chat-contact
 export * from "./chat-npc-scene-envelope";
 export * from "./visual-memory-store";
 export * from "./chat-wardrobe";
+export { hasOwnedWardrobeItems } from "./chat-wardrobe-items";
 export * from "./chat-garments";
 export * from "./chat-state";
 export { runChatPulse } from "./chat-state/pulse-agent";
 export type { ChatPulseInput } from "./chat-state/pulse-agent";
-export { resolveSeededOutfit } from "./chat-state/outfit-fold";
 export { matchOutfitPresetInText, outfitChangeEvidenceValidated } from "./chat-state/outfit-evidence";
 export type { OutfitEvidenceExchange, OutfitEvidenceOwner } from "./chat-state/outfit-evidence";
 export { loadChatScenario, loadChatComposerModel, saveChatScenario, loadMilestonesSeenAt, loadChatState, saveChatState, persistChatState } from "./chat-state/store";

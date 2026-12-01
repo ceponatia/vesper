@@ -92,47 +92,15 @@ export function settleEnsembleMember(args: {
   }
 
   if (args.personal) {
-    // The description branch runs `foldOutfitProposal`'s rungs in order: an authored preset
-    // named in the text re-seeds the structured worn list (rung 1), and only an ad-hoc look
-    // falls back to free text. What stays ensemble-specific is the reach of that fallback —
-    // this fold is PURE, with no item-loading seam, so garment-level removed/added remain the
-    // primary's (IO-backed) path and the restatement diagnostic names no unworn garment.
-    //
-    // Gated exactly like `foldOutfitProposal`/`foldPlayerOutfitProposal` (owner ruling,
-    // 2026-08-01): over a MODELLED worn list, a description carrying no exposure claim, no
-    // garment delta and no verbatim clause from this exchange saying THIS member's clothes
-    // moved is a restatement of the standing look — demoting the structured list to prose on
-    // one is how a dressed member silently becomes unmodellable, and taking somebody else's
-    // change clause as the licence is how one member's coat wipes another's whole outfit
-    // (which is why the evidence is owner-scoped). A matched preset never reaches the gate
-    // (an authored look is authoritative); deltas only SKIP it here, they remain the primary's
-    // path.
     const proposal = args.personal.outfit;
-    const matched = proposal.description ? matchOutfitPresetInText(args.profile, proposal.description) : undefined;
-    const preset = matched && matched.items.length > 0 ? matched : undefined;
-    const restatesWornList =
-      !preset &&
-      next.wornItemIds.length > 0 &&
-      !proposal.exposed &&
-      proposal.removed.length === 0 &&
-      proposal.added.length === 0 &&
-      !outfitChangeEvidenceValidated(proposal.changeEvidence, args.exchange, args.evidenceOwner);
-    if (proposal.description && restatesWornList) {
-      args.sink?.push(
-        diag(
-          "info",
-          "chat_wardrobe.ensemble_outfit_restatement",
-          "ensemble outfit description restates the structured worn list; keeping the modelled wardrobe",
-        ),
-      );
-    }
-    // The preset's items are COPIED, not aliased: this becomes the member's mutable worn
-    // list, and the array belongs to the library profile.
+    // A named preset only changes equipment when the exchange confirms an
+    // outfit change for this member. Ad-hoc descriptions are narration only.
+    const preset = outfitChangeEvidenceValidated(proposal.changeEvidence, args.exchange, args.evidenceOwner)
+      ? matchOutfitPresetInText(args.profile, proposal.description)
+      : undefined;
     const outfitPatch: Partial<ChatState> = preset
-      ? { wornItemIds: [...preset.items], outfitPresetId: preset.id, outfit: "", outfitExposed: false }
-      : proposal.description && !restatesWornList
-        ? { wornItemIds: [], outfitPresetId: "", outfit: proposal.description, outfitExposed: proposal.exposed }
-        : {};
+      ? { wornItemIds: [...preset.items], outfitPresetId: preset.id, wardrobeKnown: true }
+      : {};
     const driveResult = applyDriveUpdates(next.drives, args.personal.driveUpdates);
     appendSecretMilestones(exchangeMilestones, driveResult.revealed, {
       at, characterName: args.characterName, messageId: args.assistantMessageId,

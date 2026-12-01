@@ -40,9 +40,9 @@ import {
   readSimChatOutfit,
   readSimChatRelationship,
   resolveChatWardrobe,
-  resolveSeededOutfit,
   seedChatScenario,
   seedChatState,
+  hasOwnedWardrobeItems,
 } from "@/server/engine";
 import { chatBusyResponse, loadOwnedChat, type OwnedChat } from "../../owned";
 
@@ -63,8 +63,8 @@ const editBodySchema = z.object({
   conditions: z.array(activeConditionSchema).optional(),
   wornItemIds: z.array(z.string().trim().min(1)).max(40).optional(),
   outfitPresetId: z.string().max(120).optional(),
-  outfit: z.string().optional(),
-  outfitExposed: z.boolean().optional(),
+  outfit: z.never().optional(),
+  outfitExposed: z.never().optional(),
   garmentOperations: garmentOperationListSchema.optional(),
   activeSocialCards: z.array(socialReactionCardSchema).optional(),
   // Accepted only so legacy callers receive a deliberate migration error rather
@@ -79,7 +79,12 @@ const editBodySchema = z.object({
   feeling: chatFeelingStateSchema.optional(),
   selfieHistory: selfieHistorySchema.optional(),
   drives: chatDrivesSchema.optional(),
-  playerState: chatPlayerStateSchema.optional(),
+  playerState: z.looseObject({ overlay: z.never().optional() }).transform((value, ctx) => {
+    const result = chatPlayerStateSchema.safeParse(value);
+    if (result.success) return result.data;
+    ctx.addIssue({ code: "custom", message: "invalid player wardrobe" });
+    return z.NEVER;
+  }).optional(),
   supportingCast: supportingCastSchema.optional(),
   plans: chatPlansSchema.optional(),
   calendarStart: calendarStartSchema.optional(),
@@ -128,7 +133,7 @@ export const GET = withOwnedChat<Params, OwnedChat>(
     const sink = new DiagnosticCollector();
     const profile = parseOr(characterProfileSchema, target.profile ?? {}, emptyCharacterProfile(), sink, "characters.profile");
     const stored = await loadChatState(chatId, target.characterId, sink);
-    const base = await resolveSeededOutfit(stored ?? seedChatState(profile), user.id, profile, sink);
+    const base = stored ?? seedChatState(profile);
     const scenario = (await loadChatScenario(chatId, sink)) ?? seedChatScenario(profile);
     // A read catches the stored meters up to the clock WITHOUT persisting, so an
     // away character reads as caught up and a re-read at one clock is identical.
@@ -150,7 +155,9 @@ export const GET = withOwnedChat<Params, OwnedChat>(
       profile,
       sink,
     );
-    const simOutfit = target.characterId === owned.participant.characterId ? await readSimChatOutfit(chatId) : null;
+    const worldOwnsWardrobe = target.characterId === owned.participant.characterId &&
+      isSimRoutedAuthority(await readChatEngineAuthority(chatId));
+    const simOutfit = worldOwnsWardrobe ? await readSimChatOutfit(chatId) : null;
     return jsonOk({
       // A world-routed primary's meters are the successor's: they read as stored.
       ...chatStateSnapshot(state, scenario, {
@@ -158,7 +165,10 @@ export const GET = withOwnedChat<Params, OwnedChat>(
         persisted: stored !== null,
         worldMeters: simMeters !== null,
       }),
-      outfitLabel: simOutfit ?? wardrobe.garments,
+      wardrobeKnown: !worldOwnsWardrobe && wardrobe.sceneWardrobe?.status === "known",
+      outfit: "",
+      outfitExposed: !worldOwnsWardrobe && wardrobe.exposed,
+      outfitLabel: worldOwnsWardrobe ? simOutfit ?? "" : wardrobe.garments,
       garments: garmentReadoutsFor(
         scenario.garments,
         garmentActorForCharacter(target.characterId),
@@ -208,8 +218,7 @@ export const PATCH = withOwnedChat<Params, OwnedChat>(
         );
       }
 
-      const stored = (await loadChatState(chatId, target.characterId)) ?? seedChatState(profile);
-      const current = await resolveSeededOutfit(stored, user.id, profile);
+      const current = (await loadChatState(chatId, target.characterId)) ?? seedChatState(profile);
       const [simMeters, simRelationship] = await Promise.all([
         readSimChatMeters(chatId),
         readSimChatRelationship(chatId),
@@ -237,9 +246,7 @@ export const PATCH = withOwnedChat<Params, OwnedChat>(
       const wardrobeChanged =
         (patch.garmentOperations?.length ?? 0) > 0 ||
         (patch.wornItemIds !== undefined && !sameStrings(patch.wornItemIds, current.wornItemIds)) ||
-        (patch.outfitPresetId !== undefined && patch.outfitPresetId !== current.outfitPresetId) ||
-        (patch.outfit !== undefined && patch.outfit !== current.outfit) ||
-        (patch.outfitExposed !== undefined && patch.outfitExposed !== current.outfitExposed);
+        (patch.outfitPresetId !== undefined && patch.outfitPresetId !== current.outfitPresetId);
       if (wardrobeChanged) {
         return jsonError(
           "sim_wardrobe_managed_by_world",
@@ -249,11 +256,15 @@ export const PATCH = withOwnedChat<Params, OwnedChat>(
       }
       delete patch.wornItemIds;
       delete patch.outfitPresetId;
-      delete patch.outfit;
-      delete patch.outfitExposed;
       delete patch.garmentOperations;
     }
 
+    if (patch.wornItemIds !== undefined && !(await hasOwnedWardrobeItems(user.id, patch.wornItemIds))) {
+      return jsonError("invalid_wardrobe_item", "choose clothing items from your library", 400);
+    }
+    if (patch.playerState !== undefined && !(await hasOwnedWardrobeItems(user.id, patch.playerState.wornItemIds))) {
+      return jsonError("invalid_wardrobe_item", "choose clothing items from your library", 400);
+    }
     const editSink = new DiagnosticCollector();
     const { state, scenario } = await editChatState({
       chatId,
@@ -268,10 +279,15 @@ export const PATCH = withOwnedChat<Params, OwnedChat>(
       user.id,
       profile,
     );
-    const simOutfit = target.characterId === owned.participant.characterId ? await readSimChatOutfit(chatId) : null;
+    const worldOwnsWardrobe = target.characterId === owned.participant.characterId &&
+      isSimRoutedAuthority(await readChatEngineAuthority(chatId));
+    const simOutfit = worldOwnsWardrobe ? await readSimChatOutfit(chatId) : null;
     return jsonOk({
       ...chatStateSnapshot(state, scenario, snapshotOpts(profile)),
-      outfitLabel: simOutfit ?? wardrobe.garments,
+      wardrobeKnown: !worldOwnsWardrobe && wardrobe.sceneWardrobe?.status === "known",
+      outfit: "",
+      outfitExposed: !worldOwnsWardrobe && wardrobe.exposed,
+      outfitLabel: worldOwnsWardrobe ? simOutfit ?? "" : wardrobe.garments,
       garments: garmentReadoutsFor(
         scenario.garments,
         garmentActorForCharacter(target.characterId),

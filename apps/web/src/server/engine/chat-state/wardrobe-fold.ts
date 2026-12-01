@@ -39,18 +39,8 @@ export async function foldFinalizationWardrobe(
   garmentHandles: GarmentHandleTable,
   scenePlaceName: string | undefined,
 ) {
-  // Outfit change: the archivist proposes wardrobe changes two
-  // ways, folded by `foldOutfitProposal`. A whole-outfit `description` naming an authored preset
-  // ("her work clothes" → the "Work" preset) seeds the STRUCTURED worn list; an
-  // unmatched description is a free-text full replacement. Garment-level `removed`/`added`
-  // fold individual pieces against the loaded worn items + wardrobe pool. Empty
-  // proposal / degraded archivist keeps the prior wardrobe; "another take" rolls it back via
-  // the pre-exchange snapshot (wornItemIds/outfitPresetId ride `storedChatStateSchema`).
-  //
-  // Which of the two wardrobe-mutation paths runs is decided ONCE, for the whole
-  // exchange: typed proposals win, and when they
-  // are present the free-text folds are skipped entirely — so no actor is ever
-  // mutated twice in one exchange.
+  // Typed operations on existing items take precedence. The compatibility lane
+  // can only select an evidenced preset or reconcile an existing library item.
   const lane = garmentMutationLane({
     garmentOperations: archivist.value?.garmentOperations ?? [],
     ...(archivist.value ? { outfit: archivist.value.outfit, playerOutfit: archivist.value.playerOutfit } : {}),
@@ -60,14 +50,11 @@ export async function foldFinalizationWardrobe(
       diag(
         "info",
         "chat_garments.legacy_outfit_bridge",
-        "no garment operations this exchange — folding the archivist's free-text outfit grammar through the legacy bridge",
+        "no typed garment operations; resolving the archivist's proposed changes to library items",
       ),
     );
   }
   const outfitProposal = lane === "legacy" ? archivist.value?.outfit : undefined;
-  const outfitChanged = Boolean(
-    outfitProposal && (outfitProposal.description || outfitProposal.removed.length || outfitProposal.added.length),
-  );
   // Either half of the exchange can state a whole-look change ("I peel off my
   // shirt" / "she tugs you out of your shirt" are the same event to the
   // archivist), so both are offered as evidence — but which half a quote came from
@@ -163,6 +150,7 @@ export async function foldFinalizationWardrobe(
     table: garmentHandles,
     atMinutes: input.scenario.clockMinutes,
     mintId: newId,
+    itemBackedOnly: true,
     ...(scenePlaceName === undefined ? {} : { placeName: scenePlaceName }),
     sink: input.sink,
   });
@@ -246,6 +234,7 @@ export async function foldFinalizationWardrobe(
     ? { lane, enumeratedCharacterIds, wornItemIds: memberWornItemIds }
     : { lane: "none", enumeratedCharacterIds: [], wornItemIds: {} };
 
+  const outfitChanged = outfitPatch.wornItemIds !== undefined;
   return { outfitChanged, outfitPatch, garmentStore, wornItemIds, playerState, garmentTrace, lane, ensembleWardrobe };
 }
 

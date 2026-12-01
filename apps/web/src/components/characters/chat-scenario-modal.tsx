@@ -170,8 +170,7 @@ function ScenarioForm({
       premise,
       // Per-character seeds (applied to a NEW conversation's primary): captured
       // from the primary's CURRENT sheet, since this modal no longer edits them.
-      outfit: snapshot.outfit,
-      outfitExposed: snapshot.outfitExposed,
+      wardrobeItemIds: snapshot.wardrobeKnown ? snapshot.wornItemIds : null,
       socialCards: cards,
       startingRelationship: {
         familiarity: snapshot.familiarityBand.id,

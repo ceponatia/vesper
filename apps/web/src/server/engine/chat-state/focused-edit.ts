@@ -39,7 +39,7 @@ import {
   garmentProjectionOr,
   reconcileActorWardrobes,
 } from "../chat-garments";
-import { healOutfitMarker, playerWornIds } from "../chat-wardrobe";
+import { playerWornIds } from "../chat-wardrobe";
 import { clampMeters, seedConditionEffects } from "./pulse-rules";
 import { seedChatScenario, seedChatState } from "./seed";
 import { loadChatScenario, loadChatState, persistChatState, persistChatScenarioAndStates, saveChatScenario } from "./store";
@@ -68,15 +68,12 @@ export interface ParticipantStateEdit {
 export interface ParticipantWardrobeEdit {
   wornItemIds?: string[];
   outfitPresetId?: string;
-  outfit?: string;
-  outfitExposed?: boolean;
   garmentOperations?: GarmentOperation[];
 }
 
 export interface PlayerWardrobeEdit {
   wornItemIds?: string[];
   outfitPresetId?: string;
-  overlay?: string;
   garmentOperations?: GarmentOperation[];
 }
 
@@ -189,15 +186,14 @@ export async function editParticipantWardrobe(args: {
   patch: ParticipantWardrobeEdit;
   sink?: DiagnosticSink;
 }): Promise<{ state: ChatState; scenario: ChatScenario }> {
-  const stored = (await loadChatState(args.chatId, args.characterId)) ?? seedChatState(args.profile);
-  const healedOutfit = await healOutfitMarker(stored.outfit, args.ownerId, args.profile);
-  const base = healedOutfit === stored.outfit ? stored : { ...stored, outfit: healedOutfit };
+  const base = (await loadChatState(args.chatId, args.characterId)) ?? seedChatState(args.profile);
   const scenario = (await loadChatScenario(args.chatId)) ?? seedChatScenario(args.profile);
   const next: ChatState = { ...base, meters: { ...base.meters } };
-  if (args.patch.wornItemIds !== undefined) next.wornItemIds = args.patch.wornItemIds.map((id) => id.trim()).filter(Boolean);
+  if (args.patch.wornItemIds !== undefined) {
+    next.wornItemIds = args.patch.wornItemIds.map((id) => id.trim()).filter(Boolean);
+    next.wardrobeKnown = true;
+  }
   if (args.patch.outfitPresetId !== undefined) next.outfitPresetId = args.patch.outfitPresetId.trim();
-  if (args.patch.outfit !== undefined) next.outfit = args.patch.outfit;
-  if (args.patch.outfitExposed !== undefined) next.outfitExposed = args.patch.outfitExposed;
 
   const actorId = garmentActorForCharacter(args.characterId);
   const nextScenario: ChatScenario = { ...scenario };
@@ -212,12 +208,18 @@ export async function editParticipantWardrobe(args: {
 
   if ((args.patch.garmentOperations?.length ?? 0) > 0) {
     const result = applyGarmentOperations(nextScenario.garments, args.patch.garmentOperations ?? [], {
+      itemBackedOnly: true,
       atMinutes: nextScenario.clockMinutes,
       sink: args.sink,
     });
     if (result.applied > 0) {
+      const known = actorHasGarmentInstances(nextScenario.garments, actorId) ||
+        actorHasGarmentInstances(result.store, actorId);
       nextScenario.garments = result.store;
-      next.wornItemIds = garmentProjectionOr(result.store, actorId, next.wornItemIds);
+      if (known) {
+        next.wornItemIds = wornGarmentDefinitionIds(result.store, actorId);
+        next.wardrobeKnown = true;
+      }
     }
   }
 
@@ -239,9 +241,8 @@ export async function editPlayerWardrobe(args: {
     ...before,
     ...(args.patch.wornItemIds === undefined
       ? {}
-      : { wornItemIds: args.patch.wornItemIds.map((id) => id.trim()).filter(Boolean), seeded: true }),
+      : { wornItemIds: args.patch.wornItemIds.map((id) => id.trim()).filter(Boolean), seeded: true, wardrobeKnown: true }),
     ...(args.patch.outfitPresetId === undefined ? {} : { outfitPresetId: args.patch.outfitPresetId.trim() }),
-    ...(args.patch.overlay === undefined ? {} : { overlay: args.patch.overlay }),
   };
   const preWorn = playerWornIds(before, args.persona);
   const postWorn = playerWornIds(nextPlayer, args.persona);
@@ -258,6 +259,7 @@ export async function editPlayerWardrobe(args: {
 
   if ((args.patch.garmentOperations?.length ?? 0) > 0) {
     const result = applyGarmentOperations(store, args.patch.garmentOperations ?? [], {
+      itemBackedOnly: true,
       atMinutes: scenario.clockMinutes,
       sink: args.sink,
     });

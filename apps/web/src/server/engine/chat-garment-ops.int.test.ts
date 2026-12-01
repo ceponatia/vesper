@@ -160,7 +160,7 @@ describe.runIf(ready)("the grounded lane mutates the store and its projections i
     ]);
   });
 
-  it("R2 — `introduce` mints a real, located instance with no library provenance", async () => {
+  it("rejects a proposed garment without a library item", async () => {
     const chat = await dressedChat();
     const { scenario, state } = await settle({
       chat,
@@ -178,20 +178,13 @@ describe.runIf(ready)("the grounded lane mutates the store and its projections i
       ]),
     });
 
-    const minted = scenario.garments.instances.find((i) => i.name === "a borrowed grey hoodie");
-    expect(minted).toBeDefined();
-    expect(minted?.locus).toEqual({ kind: "worn", actorId: ACTOR() });
-    expect(minted?.definitionId).toBeUndefined();
-    expect(scenario.garments.blueprints[minted?.blueprintHash ?? ""]?.nodes.map((n) => n.id)).toEqual(
-      expect.arrayContaining(["root", "sleeve_left", "front_panel"]),
-    );
-    // A minted garment has no definition id, so the compatibility projection is
-    // unchanged by it — it can never smuggle itself into the id-keyed look key.
+    expect(scenario.garments.instances.some((item) => item.name === "a borrowed grey hoodie")).toBe(false);
     expect(state.wornItemIds).toEqual([shirtDef(), jacketDef()]);
     expect(state.lastMemoryTrace.garmentOperations[0]).toMatchObject({
       op: "introduce",
       garment: "wren.hoodie",
-      outcome: "applied",
+      outcome: "rejected",
+      code: "garment_op.item_required",
     });
   });
 
@@ -284,28 +277,20 @@ describe.runIf(ready)("rollback — a retake discards the exchange's garment ope
         { op: "move", garment: "wren.jacket", to: "left_here", anchor: "over the desk chair" },
         { op: "roll", garment: "wren.shirt", part: "sleeve_right", degree: "extreme" },
         { op: "deposit", garment: "wren.shirt", parts: ["hem"], substance: "mud", degree: "substantial" },
-        {
-          op: "introduce",
-          handle: "wren.scarf",
-          name: "a silk scarf",
-          category: "top",
-          wearer: "wren",
-          at: "held",
-        },
+
       ]),
     });
-    // Everything moved: a transfer, a roll, a deposit and a mint.
+    // The transfer, roll and deposit all committed before taking another pass.
     expect(JSON.stringify(scenario.garments)).not.toBe(anchorJson);
-    expect(state.lastMemoryTrace.garmentOperations.filter((r) => r.outcome === "applied")).toHaveLength(4);
+    expect(state.lastMemoryTrace.garmentOperations.filter((r) => r.outcome === "applied")).toHaveLength(3);
 
     // "Another take": the store rides `pre_exchange_scenario`, so the rollback needs
-    // no machinery of its own — the mint, the mud and the roll all vanish together.
+    // no separate wardrobe transaction: the moved garment, mud and roll restore together.
     const stored = await loadPreExchangeScenario(chat.chatId);
     expect(stored).not.toBeNull();
     if (!stored) return;
     const rolledBack = rollbackScenario(stored, scenario);
     expect(JSON.stringify(rolledBack.garments)).toBe(anchorJson);
-    expect(rolledBack.garments.instances.some((i) => i.name === "a silk scarf")).toBe(false);
     expect(garmentsAtScenePlace(rolledBack.garments, "the study")).toEqual([]);
   });
 });

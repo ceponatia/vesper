@@ -733,6 +733,7 @@ export const chatScenarioPresets = pgTable(
     ownerId: text("owner_id").notNull().references(() => users.id),
     name: text("name").notNull(),
     premise: text("premise").notNull().default(""),
+    wardrobeItemIds: jsonb("wardrobe_item_ids"),
     outfit: text("outfit").notNull().default(""),
     outfitExposed: boolean("outfit_exposed").notNull().default(false),
     /** SocialReactionCard[] — same shape as `character_chat_state.active_social_cards`. */
@@ -894,6 +895,7 @@ export const characterChatState = pgTable(
      * (legacy chats + ad-hoc looks) still applies (self-healing migration, ruled).
      */
     wornItemIds: jsonb("worn_item_ids").notNull().default([]),
+    wardrobeKnown: boolean("wardrobe_known").notNull().default(false),
     /** The active outfit preset id (chat-wardrobe-parity rung 1) — which named look is "on"; "" ⇒ default/none. */
     outfitPresetId: text("outfit_preset_id").notNull().default(""),
     /**

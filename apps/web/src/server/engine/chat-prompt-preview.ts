@@ -35,7 +35,6 @@ import { buildChatPhysicalGuidancePreview, type PhysicalGuidancePreview } from "
 import { loadChatVisualMemory } from "./visual-memory-store";
 import { detectSensoryFocus } from "./chat-intent";
 import { retrieveChatMemory } from "./chat-memory";
-import { resolveSeededOutfit } from "./chat-state/outfit-fold";
 import { driftChatState } from "./chat-state/time";
 import { seedChatScenario, seedChatState } from "./chat-state/seed";
 import { loadChatScenario, loadChatState } from "./chat-state/store";
@@ -97,7 +96,7 @@ async function loadChatPreviewCut(input: {
   const owner = await chatOwnerId(input.chatId);
   const scenario = (await loadChatScenario(input.chatId, sink)) ?? seedChatScenario(profile);
   const state = driftChatState(
-    await resolveSeededOutfit(stored ?? seedChatState(profile), owner, profile, sink),
+    stored ?? seedChatState(profile),
     profile,
     { clockMinutes: scenario.clockMinutes, calendarStart: scenario.calendarStart },
   );

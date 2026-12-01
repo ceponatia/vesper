@@ -109,10 +109,8 @@ describe.runIf(ready)("settleChatTurnMembers threads the shared lane onto a pres
       .values({ chatId: chat.chatId, characterId: memberId, memoryGroupId: memberMemoryGroupId, sort: 1 });
 
     // An authored preset ("Cozy") on Mara's profile — the personal pass's
-    // free-text rung will name it, which (if NOT neutralized) reaches rung 1
-    // unconditionally: no evidence gate to second-guess, so a wrongly-folded
-    // proposal is unambiguous rather than depending on the change-evidence
-    // classifier's exact behavior.
+    // The compatibility preset proposal comes with real evidence, so neutralization
+    // must stop it from overriding the typed move.
     const maraProfile = { outfits: [{ id: "cozy", name: "Cozy", items: [jacketDef()] }] };
 
     // Mara starts dressed and MODELLED in two garments — the jacket the typed
@@ -141,9 +139,9 @@ describe.runIf(ready)("settleChatTurnMembers threads the shared lane onto a pres
       openLoops: [],
       attributeChanges: [],
       driveUpdates: [],
-      outfit: { description: "Cozy", changeEvidence: "", exposed: false, removed: [], added: [] },
+      outfit: { description: "Cozy", changeEvidence: "Mara changes into her cozy clothes.", exposed: false, removed: [], added: [] },
     };
-    scripted.reply = "She glances at you and says nothing.";
+    scripted.reply = "Mara changes into her cozy clothes. She glances at you and says nothing.";
 
     const sink = new DiagnosticCollector();
     const result = await submitChatMessage({

@@ -25,7 +25,7 @@ import { newId } from "@/lib/ids";
 import { parseOr } from "@/lib/parse";
 import { jsonError, jsonOk, readBody, withUser } from "@/server/api";
 import { characterChats, characterChatState, characters, chatParticipants, chatScenarioPresets, db } from "@/server/db";
-import { editChatState, saveChatScenario, seedChatRelationships, seedChatScenario } from "@/server/engine";
+import { hasOwnedWardrobeItems, editChatState, saveChatScenario, seedChatRelationships, seedChatScenario } from "@/server/engine";
 import { loadOwnedRoster, resolveChatMemoryGroupId } from "./owned";
 
 /**
@@ -202,6 +202,23 @@ export const POST = withUser(async (user, req: NextRequest) => {
   const primary = roster?.[0];
   if (!roster || !primary) return jsonError("not_found", "character not found", 404);
 
+  const [preset] = body.value.presetId
+    ? await db()
+      .select({
+        premise: chatScenarioPresets.premise,
+        wardrobeItemIds: chatScenarioPresets.wardrobeItemIds,
+        socialCards: chatScenarioPresets.socialCards,
+        startingRelationship: chatScenarioPresets.startingRelationship,
+      })
+      .from(chatScenarioPresets)
+      .where(and(eq(chatScenarioPresets.id, body.value.presetId), eq(chatScenarioPresets.ownerId, user.id)))
+      .limit(1)
+    : [];
+  const presetItems = z.array(z.string().min(1)).nullable().safeParse(preset?.wardrobeItemIds ?? null);
+  if (!presetItems.success || (presetItems.data !== null && !(await hasOwnedWardrobeItems(user.id, presetItems.data)))) {
+    return jsonError("invalid_wardrobe_item", "this preset includes clothing that can no longer be loaded", 400);
+  }
+
   // "shared" reuses each character's existing group (any of the user's chats with that
   // character carries it); no prior chat — or "fresh" — mints a new island per character.
   const participantRows: Array<{ characterId: string; memoryGroupId: string; sort: number }> = [];
@@ -235,64 +252,49 @@ export const POST = withUser(async (user, req: NextRequest) => {
   // does — through the author-edit state path, on top of the authored seed (so the
   // character's own cards apply when the preset has none).
   // Roster semantics: the shared scene — premise + cards — seeds EVERY member; the
-  // character-specific fields (outfit, exposure, the player-edge starting bands)
+  // character-specific fields (equipped item IDs and the player-edge starting bands)
   // seed the primary only.
-  if (body.value.presetId) {
-    const [preset] = await db()
-      .select({
-        premise: chatScenarioPresets.premise,
-        outfit: chatScenarioPresets.outfit,
-        outfitExposed: chatScenarioPresets.outfitExposed,
-        socialCards: chatScenarioPresets.socialCards,
-        startingRelationship: chatScenarioPresets.startingRelationship,
-      })
-      .from(chatScenarioPresets)
-      .where(and(eq(chatScenarioPresets.id, body.value.presetId), eq(chatScenarioPresets.ownerId, user.id)))
-      .limit(1);
-    if (preset) {
-      const cards = parseOr(z.array(socialReactionCardSchema), preset.socialCards, [], undefined, "chat_scenario_presets.social_cards");
-      // The preset's full authored record seeds the primary's player edge —
-      // both band scalars AND the kind/history/mask texture.
-      const live = authoredRecordToLive(
-        parseOr(
-          authoredRelationshipRecordSchema,
-          preset.startingRelationship,
-          authoredRelationshipRecordSchema.parse({}),
-          undefined,
-          "chat_scenario_presets.starting_relationship",
-        ),
-      );
-      for (const member of roster) {
-        const profile = parseOr(characterProfileSchema, member.profile ?? {}, emptyCharacterProfile(), undefined, "characters.profile");
-        const isPrimary = member.id === primary.id;
-        await editChatState({
-          chatId,
-          characterId: member.id,
-          ownerId: user.id,
-          profile,
-          patch: {
-            premise: preset.premise,
-            ...(cards.length ? { activeSocialCards: cards } : {}),
-            ...(isPrimary
-              ? {
-                  outfit: preset.outfit,
-                  outfitExposed: preset.outfitExposed,
-                  regard: live.regard,
-                  familiarity: live.familiarity,
-                  relationship: {
-                    kind: live.kind,
-                    history: live.history,
-                    presented: live.presented,
-                    looming: live.looming,
-                  },
-                }
-              : {}),
-          },
-        });
-      }
+  if (preset) {
+    const cards = parseOr(z.array(socialReactionCardSchema), preset.socialCards, [], undefined, "chat_scenario_presets.social_cards");
+    // The preset's full authored record seeds the primary's player edge —
+    // both band scalars AND the kind/history/mask texture.
+    const live = authoredRecordToLive(
+      parseOr(
+        authoredRelationshipRecordSchema,
+        preset.startingRelationship,
+        authoredRelationshipRecordSchema.parse({}),
+        undefined,
+        "chat_scenario_presets.starting_relationship",
+      ),
+    );
+    for (const member of roster) {
+      const profile = parseOr(characterProfileSchema, member.profile ?? {}, emptyCharacterProfile(), undefined, "characters.profile");
+      const isPrimary = member.id === primary.id;
+      await editChatState({
+        chatId,
+        characterId: member.id,
+        ownerId: user.id,
+        profile,
+        patch: {
+          premise: preset.premise,
+          ...(cards.length ? { activeSocialCards: cards } : {}),
+          ...(isPrimary
+            ? {
+                ...(presetItems.data === null ? {} : { wornItemIds: presetItems.data, outfitPresetId: "" }),
+                regard: live.regard,
+                familiarity: live.familiarity,
+                relationship: {
+                  kind: live.kind,
+                  history: live.history,
+                  presented: live.presented,
+                  looming: live.looming,
+                },
+              }
+            : {}),
+        },
+      });
     }
   }
-
   // `memoryGroupId` is the primary participant's (the shape callers used pre-roster).
   return jsonOk({ id: chatId, memoryGroupId: primaryMemoryGroupId }, 201);
 });

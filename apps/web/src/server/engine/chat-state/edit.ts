@@ -33,7 +33,6 @@ import type { ChatFeelingState } from "../chat-feeling";
 import type { SelfieEntry } from "../chat-selfie";
 import type { ChatPresence, ChatState, ChatScenario } from "./types";
 import { type CalendarStart, calendarStartSchema } from "@/lib/clock";
-import { healOutfitMarker } from "../chat-wardrobe";
 import { loadChatState, loadChatScenario, persistChatScenarioAndStates } from "./store";
 import { seedChatState, seedChatScenario } from "./seed";
 import { clampMeters, seedConditionEffects } from "./pulse-rules";
@@ -115,7 +114,7 @@ export interface ChatStateEdit {
 export async function editChatState(args: {
   chatId: string;
   characterId: string;
-  /** Chat owner — resolves the seeded outfit marker to its readable phrase. */
+  /** Chat owner, used to resolve their library items. */
   ownerId: string;
   profile: CharacterProfile;
   patch: ChatStateEdit;
@@ -123,9 +122,7 @@ export async function editChatState(args: {
   sink?: DiagnosticSink;
 }): Promise<{ state: ChatState; scenario: ChatScenario }> {
   const { chatId, characterId, ownerId, profile, patch } = args;
-  const stored = (await loadChatState(chatId, characterId)) ?? seedChatState(profile);
-  const healedOutfit = await healOutfitMarker(stored.outfit, ownerId, profile);
-  const base = healedOutfit === stored.outfit ? stored : { ...stored, outfit: healedOutfit };
+  const base = (await loadChatState(chatId, characterId)) ?? seedChatState(profile);
   const scenario = (await loadChatScenario(chatId)) ?? seedChatScenario(profile, patch.premise);
   const next: ChatState = { ...base, meters: { ...base.meters } };
   if (patch.regard !== undefined) next.regard = clampRegard(patch.regard);
@@ -140,10 +137,11 @@ export async function editChatState(args: {
     next.metersAtMinutes = null;
   }
   if (patch.conditions !== undefined) next.conditions = patch.conditions.map(seedConditionEffects);
-  if (patch.wornItemIds !== undefined) next.wornItemIds = patch.wornItemIds.map((s) => s.trim()).filter(Boolean);
+  if (patch.wornItemIds !== undefined) {
+    next.wornItemIds = patch.wornItemIds.map((s) => s.trim()).filter(Boolean);
+    next.wardrobeKnown = true;
+  }
   if (patch.outfitPresetId !== undefined) next.outfitPresetId = patch.outfitPresetId.trim();
-  if (patch.outfit !== undefined) next.outfit = patch.outfit;
-  if (patch.outfitExposed !== undefined) next.outfitExposed = patch.outfitExposed;
   if (patch.openLoops !== undefined) {
     next.openLoops = patch.openLoops.map((l) => l.trim()).filter(Boolean).slice(0, CHAT_ARCHIVIST_MAX_OPEN_LOOPS);
   }
@@ -170,7 +168,10 @@ export async function editChatState(args: {
   // Whole-object replacement through the boundary schema (healing + caps), like the
   // supportingCast/plans edits below.
   if (patch.playerState !== undefined) {
-    nextScenario.playerState = chatPlayerStateSchema.parse(patch.playerState);
+    nextScenario.playerState = {
+      ...chatPlayerStateSchema.parse(patch.playerState),
+      overlay: scenario.playerState.overlay,
+    };
     // A persona switch resets the player to `{seeded:false, wornItemIds:[]}` (the
     // scenario modal): the body wearing those garments is gone, so retire that
     // persona's instances instead of leaving them on the new one. `gone` belongs
@@ -227,6 +228,7 @@ export async function editChatState(args: {
   // one store, persisted once, whatever the edit touched.
   if (patch.garmentOperations !== undefined && patch.garmentOperations.length > 0) {
     const result = applyGarmentOperations(nextScenario.garments, patch.garmentOperations, {
+      itemBackedOnly: true,
       atMinutes: nextScenario.clockMinutes,
       sink: args.sink,
     });

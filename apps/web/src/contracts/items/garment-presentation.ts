@@ -406,13 +406,20 @@ function applyConditionOperation(
 export function applyGarmentOperations(
   store: ChatGarmentStore,
   operations: readonly GarmentOperation[],
-  options: { atMinutes: number; sink?: DiagnosticSink },
+  options: { atMinutes: number; sink?: DiagnosticSink; itemBackedOnly?: boolean },
 ): GarmentOperationResult {
   let current = store;
   let applied = 0;
   for (const operation of operations) {
     switch (operation.kind) {
       case "transfer": {
+        if (options.itemBackedOnly && operation.to.kind === "worn") {
+          const instance = current.instances.find((row) => row.id === operation.garmentId);
+          if (instance && !instance.definitionId) {
+            options.sink?.push(diag("info", "garment_op.item_required", "only library clothing can be equipped"));
+            break;
+          }
+        }
         const result = applyGarmentTransfers(current, [operation], options);
         current = result.store;
         applied += result.applied;

@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { regardBandMidpoint } from "@/contracts";
 import { newId } from "@/lib/ids";
-import { characterChats, characterChatState, characters, chatScenarioPresets, db } from "@/server/db";
+import { characterChats, characterChatState, characters, chatScenarioPresets, db, items } from "@/server/db";
 
 // Scenario-presets integration suite: the /api/chat-presets CRUD handlers plus
 // the create-a-chat-with-presetId seeding path (POST /api/chats writes the new
@@ -44,8 +44,7 @@ interface PresetRow {
   id: string;
   name: string;
   premise: string;
-  outfit: string;
-  outfitExposed: boolean;
+  wardrobeItemIds: string[] | null;
   socialCards: { id: string; label: string }[];
   startingRelationship: { familiarity: string; regard: string; kind: string; history: string; looming: boolean };
 }
@@ -55,7 +54,7 @@ async function listPresets(): Promise<PresetRow[]> {
   return (await expectJson<{ presets: PresetRow[] }>(res, 200)).presets;
 }
 
-const ids = { otherUser: "", character: "" };
+const ids = { otherUser: "", character: "", clothing: "" };
 
 beforeAll(async () => {
   if (!ready) return;
@@ -67,6 +66,8 @@ beforeAll(async () => {
   const [character] = await db().insert(characters).values({ ownerId: user.id, name: "Sable", profile: {} }).returning();
   if (!character) throw new Error("failed to seed character");
   ids.character = character.id;
+  ids.clothing = newId();
+  await db().insert(items).values({ id: ids.clothing, ownerId: user.id, kind: "clothing", name: "Flannel shirt" });
 });
 
 afterAll(async () => {
@@ -82,8 +83,7 @@ describe.runIf(ready)("chat-presets CRUD", () => {
       createReq({
         name: "Rainy rooftop",
         premise: "Caught in the rain on the rooftop bar.",
-        outfit: "a soaked sundress",
-        outfitExposed: true,
+        wardrobeItemIds: [ids.clothing],
         socialCards: [{ id: "card-tea", label: "Tea ritual", kind: "social_rule", severity: 40 }],
         startingRelationship: {
           familiarity: "familiar",
@@ -102,8 +102,7 @@ describe.runIf(ready)("chat-presets CRUD", () => {
     expect(preset).toBeDefined();
     expect(preset?.name).toBe("Rainy rooftop");
     expect(preset?.premise).toBe("Caught in the rain on the rooftop bar.");
-    expect(preset?.outfit).toBe("a soaked sundress");
-    expect(preset?.outfitExposed).toBe(true);
+    expect(preset?.wardrobeItemIds).toEqual([ids.clothing]);
     expect(preset?.startingRelationship).toMatchObject({
       familiarity: "familiar",
       regard: "cool",
@@ -124,11 +123,17 @@ describe.runIf(ready)("chat-presets CRUD", () => {
     const preset = (await listPresets()).find((p) => p.id === id);
     expect(preset).toMatchObject({
       premise: "",
-      outfit: "",
-      outfitExposed: false,
+      wardrobeItemIds: null,
       socialCards: [],
       startingRelationship: { familiarity: "strangers", regard: "neutral" },
     });
+  });
+
+  it("rejects text-only outfit writes and IDs that are not owned clothing", async () => {
+    for (const wardrobe of [{ outfit: "a borrowed coat" }, { outfitExposed: true }, { wardrobeItemIds: ["missing"] }]) {
+      const result = await presetCreate(createReq({ name: "Invalid wardrobe", ...wardrobe }), routeCtx());
+      expect(result.status).toBe(400);
+    }
   });
 
   it("404s deleting another user's preset, leaving it untouched", async () => {
@@ -152,8 +157,7 @@ describe.runIf(ready)("POST /api/chats with presetId — scenario seeding", () =
       createReq({
         name: "Winter cabin",
         premise: "Snowed in together at the cabin.",
-        outfit: "an oversized flannel shirt",
-        outfitExposed: false,
+        wardrobeItemIds: [ids.clothing],
         socialCards: [{ id: "card-quiet", label: "Keep voices low", kind: "social_rule", severity: 30 }],
         startingRelationship: {
           familiarity: "acquainted",
@@ -185,16 +189,16 @@ describe.runIf(ready)("POST /api/chats with presetId — scenario seeding", () =
     // …and the character-specific half seeds the primary's state row.
     const [state] = await db()
       .select({
-        outfit: characterChatState.outfit,
-        outfitExposed: characterChatState.outfitExposed,
+        wornItemIds: characterChatState.wornItemIds,
+        wardrobeKnown: characterChatState.wardrobeKnown,
         regard: characterChatState.regard,
         relationshipRecord: characterChatState.relationshipRecord,
       })
       .from(characterChatState)
       .where(and(eq(characterChatState.chatId, chatId), eq(characterChatState.characterId, ids.character)));
     expect(state).toBeDefined();
-    expect(state?.outfit).toBe("an oversized flannel shirt");
-    expect(state?.outfitExposed).toBe(false);
+    expect(state?.wornItemIds).toEqual([ids.clothing]);
+    expect(state?.wardrobeKnown).toBe(true);
     expect(state?.regard).toBe(regardBandMidpoint("friendly")); // never the raw band string
     // The texture rides too.
     expect(state?.relationshipRecord).toMatchObject({ kind: "ski-trip acquaintances" });

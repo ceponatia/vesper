@@ -259,6 +259,7 @@ export const chatStateSnapshotSchema = z.object({
   // id (the Character sheet's equip editor), the free-text outfit overlay/fallback, and the
   // manual intimate-reveal flag (superseded by computed coverage when items are worn).
   wornItemIds: z.array(z.string()).catch([]),
+  wardrobeKnown: z.boolean().optional().catch(undefined),
   outfitPresetId: textOr(""),
   outfit: textOr(""),
   // Rendered garment phrase (worn items + overlay) for the read-only strip chip.
@@ -326,8 +327,6 @@ export interface ChatStateEdit {
   wornItemIds?: string[];
   /** The active outfit preset id — the sheet's preset switcher. */
   outfitPresetId?: string;
-  outfit?: string;
-  outfitExposed?: boolean;
   /** Typed garment operations — the sheet's presentation controls. */
   garmentOperations?: GarmentOperation[];
   /** Who the player is here + what they're wearing — the "Playing as" pick. */

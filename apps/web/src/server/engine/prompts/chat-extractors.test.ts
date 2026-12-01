@@ -207,7 +207,11 @@ describe("unarmed fields disappear from the sheet entirely", () => {
     // sheet — and this list is the CONTRACT's own, not a retyped copy: a proposal kind
     // added to the discriminated union fails here until the sheet teaches it.
     for (const op of PROPOSAL_OPS) {
-      expect(grounded).toContain(`"op":"${op}"`);
+      if (op === "introduce") {
+        expect(grounded).not.toContain('"op":"introduce"');
+      } else {
+        expect(grounded).toContain(`"op":"${op}"`);
+      }
     }
     expect(PROPOSAL_OPS.length).toBeGreaterThan(0);
     expect(grounded).toContain("slight | moderate | substantial | extreme");

@@ -173,8 +173,6 @@ describe.runIf(ready)("focused chat-state resources", () => {
     const before = await loadChatScenario(chatId);
     const result = await wardrobePatch(
       req(`/api/chats/${chatId}/participants/${characterId}/wardrobe`, {
-        outfit: "a charcoal coat",
-        outfitExposed: false,
         garmentOperations: [
           {
             kind: "transfer",
@@ -186,7 +184,7 @@ describe.runIf(ready)("focused chat-state resources", () => {
       participantCtx(),
     );
     const view = await expectJson<{ outfit: string; garmentDiagnostics: { code: string }[] }>(result, 200);
-    expect(view.outfit).toBe("a charcoal coat");
+    expect(view.outfit).toBe("");
     expect(view.garmentDiagnostics.some((diagnostic) => diagnostic.code.startsWith("garment_op."))).toBe(true);
     const after = await loadChatScenario(chatId);
     expect(after?.premise).toBe(before?.premise);
@@ -312,7 +310,7 @@ describe.runIf(ready)("focused chat-state resources", () => {
       );
 
       const wardrobe = await wardrobePatch(
-        req(`/api/chats/${chatId}/participants/${characterId}/wardrobe`, { outfit: "shadow write" }),
+        req(`/api/chats/${chatId}/participants/${characterId}/wardrobe`, { wornItemIds: ["test-coat-reference"] }),
         participantCtx(),
       );
       expect((await expectJson<{ error: { code: string } }>(wardrobe, 409)).error.code).toBe(

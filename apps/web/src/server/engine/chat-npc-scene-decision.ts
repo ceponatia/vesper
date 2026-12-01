@@ -959,8 +959,8 @@ function contactRowRefsFor(
  */
 const npcSceneWardrobeRowSchema = z.object({
   wornItemIds: z.array(z.string()),
+  wardrobeKnown: z.boolean(),
   outfit: z.string(),
-  outfitExposed: z.boolean(),
 });
 
 /**
@@ -1000,8 +1000,8 @@ async function loadNpcSceneMaterialCut(
           .select({
             characterId: characterChatState.characterId,
             wornItemIds: characterChatState.wornItemIds,
+            wardrobeKnown: characterChatState.wardrobeKnown,
             outfit: characterChatState.outfit,
-            outfitExposed: characterChatState.outfitExposed,
           })
           .from(characterChatState)
           .where(

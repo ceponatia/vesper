@@ -7,6 +7,7 @@ import {
   socialReactionCardSchema,
 } from "@/contracts";
 import { jsonError, jsonOk, readBody, withUser } from "@/server/api";
+import { hasOwnedWardrobeItems } from "@/server/engine";
 import { chatScenarioPresets, db } from "@/server/db";
 
 /**
@@ -20,8 +21,9 @@ import { chatScenarioPresets, db } from "@/server/db";
 const createBodySchema = z.object({
   name: z.string().trim().min(1).max(80),
   premise: z.string().trim().max(CHAT_PREMISE_MAX_CHARS).default(""),
-  outfit: z.string().default(""),
-  outfitExposed: z.boolean().default(false),
+  wardrobeItemIds: z.array(z.string().trim().min(1)).max(40).nullable().default(null),
+  outfit: z.never().optional(),
+  outfitExposed: z.never().optional(),
   socialCards: z.array(socialReactionCardSchema).default([]),
   startingRelationship: authoredRelationshipRecordSchema.default(() => authoredRelationshipRecordSchema.parse({})),
 });
@@ -33,8 +35,7 @@ export const GET = withUser(async (user) => {
       id: chatScenarioPresets.id,
       name: chatScenarioPresets.name,
       premise: chatScenarioPresets.premise,
-      outfit: chatScenarioPresets.outfit,
-      outfitExposed: chatScenarioPresets.outfitExposed,
+      wardrobeItemIds: chatScenarioPresets.wardrobeItemIds,
       socialCards: chatScenarioPresets.socialCards,
       startingRelationship: chatScenarioPresets.startingRelationship,
     })
@@ -48,9 +49,13 @@ export const GET = withUser(async (user) => {
 export const POST = withUser(async (user, req: NextRequest) => {
   const body = await readBody(req, createBodySchema);
   if (!body.ok) return body.response;
+  const { wardrobeItemIds, name, premise, socialCards, startingRelationship } = body.value;
+  if (wardrobeItemIds !== null && !(await hasOwnedWardrobeItems(user.id, wardrobeItemIds))) {
+    return jsonError("invalid_wardrobe_item", "choose clothing items from your library", 400);
+  }
   const [created] = await db()
     .insert(chatScenarioPresets)
-    .values({ ownerId: user.id, ...body.value })
+    .values({ ownerId: user.id, name, premise, wardrobeItemIds, socialCards, startingRelationship })
     .returning({ id: chatScenarioPresets.id });
   if (!created) return jsonError("internal", "preset insert failed", 500);
   return jsonOk({ id: created.id }, 201);

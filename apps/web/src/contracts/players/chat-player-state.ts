@@ -9,12 +9,7 @@ import { z } from "zod";
  * on `character_chats` (`player_state`), the same call `scene_memory` made, so growing
  * it is never a migration.
  *
- * **Structured-only, and deliberately no `exposed` flag.** The character side keeps a
- * manual `outfitExposed` toggle for its free-text/legacy path; the player has no such
- * path — a persona is a library entity with real outfit presets, so exposure is ALWAYS
- * computed from worn coverage via `exposedRegions`. A togglable flag here would be a
- * hole straight through the scene-image coverage gate that decides whether the viewer's
- * anatomy renders.
+ * Coverage comes from equipped item records, never from a text overlay.
  */
 /**
  * The worn list, read PER ELEMENT: a malformed element drops alone so the
@@ -52,11 +47,9 @@ const chatPlayerStateShape = z.object({
   seeded: z.boolean().catch(false).default(false),
   /** Which of the persona's named outfit presets is on; "" ⇒ none/default. */
   outfitPresetId: z.string().catch("").default(""),
-  /**
-   * Narrated-but-unowned garments ("a borrowed hoodie") riding alongside the worn list
-   * — the same ruling as the character path (no minted chat-scoped items for v1). Text
-   * only: it dresses the prose, and contributes NO coverage, so it can't move exposure.
-   */
+  /** Records an explicit item-backed edit, including an intentionally empty set. */
+  wardrobeKnown: z.boolean().optional().catch(undefined),
+  /** Retained historical data, not used as wardrobe or prompt input. */
   overlay: z.string().catch("").default(""),
 });
 
@@ -84,6 +77,7 @@ export const chatPlayerStateSchema = chatPlayerStateShape.transform((state) => {
     seeded: state.seeded && worn !== undefined && (worn.ids.length > 0 || worn.complete),
     outfitPresetId: state.outfitPresetId,
     overlay: state.overlay,
+    ...(state.wardrobeKnown === true && worn?.complete ? { wardrobeKnown: true } : {}),
     ...(worn !== undefined && !worn.complete && worn.ids.length > 0
       ? { wornItemIdsIncomplete: true as const }
       : {}),

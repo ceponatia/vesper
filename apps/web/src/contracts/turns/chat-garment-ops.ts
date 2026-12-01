@@ -550,7 +550,9 @@ export interface GarmentProposalContext {
   store: ChatGarmentStore;
   table: GarmentHandleTable;
   atMinutes: number;
-  /** Fresh instance ids for R2 mints (the caller passes `newId`; tests a counter). */
+  /** Existing wardrobe definitions are required for live chat equipment. */
+  readonly itemBackedOnly?: boolean;
+  /** Fresh instance ids for R2 mints in callers that still allow them. */
   mintId: () => string;
   /** The place the scene is in — where `left_here` / `at: "here"` land. */
   placeName?: string;
@@ -588,6 +590,10 @@ export function applyGarmentProposals(
   for (const proposal of proposals.slice(0, GARMENT_PROPOSAL_MAX)) {
     if (proposal.op === "introduce") {
       const handle = proposal.handle.trim();
+      if (ctx.itemBackedOnly) {
+        rejectRow(proposal.op, handle, "", reject("garment_op.item_required", "only library clothing can be equipped"));
+        continue;
+      }
       const duplicate = garmentHandleEntry(ctx.table, handle) ?? minted.get(handle);
       if (duplicate) {
         rejectRow(
@@ -707,7 +713,9 @@ export function applyGarmentProposals(
       continue;
     }
     const local = new DiagnosticCollector();
-    const result = applyGarmentOperations(store, [operation], { atMinutes: ctx.atMinutes, sink: local });
+    const result = applyGarmentOperations(store, [operation], {
+      atMinutes: ctx.atMinutes, sink: local, ...(ctx.itemBackedOnly ? { itemBackedOnly: true } : {}),
+    });
     store = result.store;
     for (const item of local.items) ctx.sink?.push(item);
     const dropped = local.items.find((item) => item.code.startsWith("garment_op."));

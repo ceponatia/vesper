@@ -40,11 +40,9 @@ import {
   type ChatState,
 } from "./chat-state";
 import { matchOutfitPresetInText, outfitChangeEvidenceValidated } from "./chat-state/outfit-evidence";
-import { resolveSeededOutfit } from "./chat-state/outfit-fold";
 import { runChatPulse } from "./chat-state/pulse-agent";
 import { rollbackScenario } from "./chat-state/snapshots";
 import { CHAT_ASLEEP_CONDITION_LABEL, CHAT_COLLAPSE_SLEEP_MINUTES } from "./chat-state/time";
-import { seededOutfitMarker } from "./chat-wardrobe";
 
 // These run with AI_FAKE=1 (src/test/setup.ts): demo mode short-circuits the
 // pulse LLM, so runChatPulse exercises the drift-only degrade path.
@@ -75,28 +73,6 @@ describe("seedChatState", () => {
     expect(dressed.outfitPresetId).toBe("everyday");
     expect(dressed.outfit).toBe("");
     expect(dressed.outfitExposed).toBe(false);
-  });
-
-  it("seededOutfitMarker resolves a NAMED preset; unknown ids degrade to the default", () => {
-    const wardrobe = makeProfile({
-      outfits: [
-        { id: "everyday", name: "Everyday", items: ["itemid1abc"] },
-        { id: "work", name: "Work", items: ["itemid9xyz"] },
-      ],
-    });
-    expect(seededOutfitMarker(wardrobe, "work")).toBe("itemid9xyz");
-    expect(seededOutfitMarker(wardrobe, "nope")).toBe("itemid1abc");
-    expect(seededOutfitMarker(wardrobe)).toBe("itemid1abc");
-  });
-
-  it("resolveSeededOutfit is a no-op for author-edited outfit text and for empty outfits", async () => {
-    const dressed = makeProfile({ outfits: [{ id: "everyday", name: "Everyday", items: ["itemid1abc"] }] });
-    const edited = { ...seedChatState(dressed), outfit: "a linen sundress, nothing else" };
-    // Author text ≠ the marker → untouched, and no item lookup happens (db is unmocked here;
-    // a lookup would throw, so resolution being reached at all would fail this test).
-    expect(await resolveSeededOutfit(edited, "u-1", dressed)).toBe(edited);
-    const bare = seedChatState(makeProfile());
-    expect(await resolveSeededOutfit(bare, "u-1", makeProfile())).toBe(bare);
   });
 
   it("matchOutfitPresetInText: exact name or name + outfit word; prose garments never hijack (slice 8.3)", () => {
@@ -137,8 +113,7 @@ describe("seedChatState", () => {
     expect(rhythmOutfitPatch(rhythm, 1410, midnight)).toEqual({
       wornItemIds: ["itemid9xyz"],
       outfitPresetId: "sleep",
-      outfit: "",
-      outfitExposed: false,
+      wardrobeKnown: true,
     });
     // 08:00 → the morning row names no preset → no patch.
     expect(rhythmOutfitPatch(rhythm, 480, midnight)).toEqual({});
@@ -146,8 +121,7 @@ describe("seedChatState", () => {
     expect(rhythmOutfitPatch(rhythm, 1440 + 60, midnight)).toEqual({
       wornItemIds: ["itemid9xyz"],
       outfitPresetId: "sleep",
-      outfit: "",
-      outfitExposed: false,
+      wardrobeKnown: true,
     });
     // The DEFAULT anchor starts the story at 8:00am: clock 1410 is 7:30 the NEXT
     // morning — inside the café row (no preset) — so no patch.
@@ -160,8 +134,7 @@ describe("seedChatState", () => {
     expect(rhythmOutfitPatch(dangling, 100)).toEqual({
       wornItemIds: ["itemid1abc"],
       outfitPresetId: "everyday",
-      outfit: "",
-      outfitExposed: false,
+      wardrobeKnown: true,
     });
     const oversized = makeProfile({
       outfits: [{ id: "sleep", name: "Sleep", items: ["itemid9xyz"] }],
@@ -192,7 +165,7 @@ describe("seedChatState", () => {
     const mondayMidnight = { year: 2024, month: 1, day: 1, hour: 0, minute: 0 };
     const mondayLate = 1_410;
     const tuesdayEarly = 1_470;
-    const mondayPatch = { wornItemIds: ["itemid1abc"], outfitPresetId: "monday", outfit: "", outfitExposed: false };
+    const mondayPatch = { wornItemIds: ["itemid1abc"], outfitPresetId: "monday", wardrobeKnown: true };
     expect(rhythmOutfitPatch(monday, mondayLate, mondayMidnight)).toEqual(mondayPatch);
     expect(rhythmOutfitPatch(monday, tuesdayEarly, mondayMidnight)).toEqual(mondayPatch);
     expect(rhythmOutfitPatch(tuesday, mondayLate, mondayMidnight)).toEqual({});
@@ -208,10 +181,10 @@ describe("seedChatState", () => {
     // No profile ⇒ no re-dress: the free-text overlay is untouched.
     expect(applyTimeSkip(state, "hours", 200).outfit).toBe("a cocktail dress");
     expect(applyTimeSkip(state, "hours", 200).wornItemIds).toEqual([]);
-    // With the profile ⇒ the rhythm dresses her structurally + clears the overlay.
+    // With the profile ⇒ the rhythm dresses her structurally and leaves legacy data untouched.
     const dressed = applyTimeSkip(state, "hours", 200, rhythm);
     expect(dressed.wornItemIds).toEqual(["itemid9xyz"]);
-    expect(dressed.outfit).toBe("");
+    expect(dressed.outfit).toBe("a cocktail dress");
   });
 
   it("seeds both axes from the authored playerRelationship record at band midpoints", () => {
@@ -1086,248 +1059,24 @@ describe("settleEnsembleMember (followups rulings 10-11)", () => {
     expect(next.milestones).toEqual([]);
   });
 
-  it("folds the personal pass: loops replace in full, an outfit proposal replaces the tracked look (ruling 10)", () => {
-    const next = settle({
-      state: base({ openLoops: ["old promise"], outfit: "a sundress", outfitExposed: false }),
-      personal: {
-        ...notes({
-          description: "a paint-streaked tank top",
-          changeEvidence: "she pulls on a paint-streaked tank top",
-        }),
-        openLoops: ["show the player her studio"],
-      },
-      exchange: { player: "you knock", assistant: '[Vera] she pulls on a paint-streaked tank top. "come in"' },
-    });
+  it("folds personal facts without replacing an equipped outfit with narrated prose", () => {
+    const line = "Vera pulls on a paint-streaked tank top.";
+    const next = settle({ state: dressed(), personal: {
+      ...notes({ description: "a paint-streaked tank top", changeEvidence: line, exposed: true }),
+      openLoops: ["show the player her studio"],
+    }, exchange: { player: "", assistant: line } });
     expect(next.openLoops).toEqual(["show the player her studio"]);
-    // A whole-look description clears the structured worn list and lands as free text (v1).
-    // The restatement gate is NOT exercised here — `base()` models no worn garments, so the
-    // evidence above never has to carry the replacement; the modelled cases are below.
-    expect(next.outfit).toBe("a paint-streaked tank top");
-    expect(next.wornItemIds).toEqual([]);
-  });
-
-  it("a description with no change evidence keeps a MODELLED wardrobe and reports the restatement", () => {
-    const sink = new DiagnosticCollector();
-    const state = dressed();
-    const next = settle({
-      state,
-      personal: notes({ description: "a white cotton t-shirt and jeans" }),
-      exchange: { player: "you sit down", assistant: '[Vera] "long day," she says, sleeves shoved past her elbows' },
-      sink,
-    });
     expect(next.wornItemIds).toEqual(["itemid1abc", "itemid2def"]);
-    expect(next.outfitPresetId).toBe("everyday");
-    expect(next.outfit).toBe("");
-    expect(sink.items.some((d) => d.code === "chat_wardrobe.ensemble_outfit_restatement")).toBe(true);
-  });
-
-  it("invented evidence — a quote absent from the exchange — fails closed the same way", () => {
-    const sink = new DiagnosticCollector();
-    const next = settle({
-      state: dressed(),
-      personal: notes({
-        description: "a black silk shirt",
-        changeEvidence: "she changes into a black silk shirt",
-      }),
-      exchange: { player: "you sit down", assistant: '[Vera] "long day," she says' },
-      sink,
-    });
-    expect(next.wornItemIds).toEqual(["itemid1abc", "itemid2def"]);
-    expect(next.outfit).toBe("");
-    expect(sink.items.some((d) => d.code === "chat_wardrobe.ensemble_outfit_restatement")).toBe(true);
-  });
-
-  /**
-   * Grounded quotes that name a wardrobe verb and still assert nothing: a
-   * negated habit, an order in dialogue, and an idiom whose object is no
-   * garment. Presence in the exchange is not the question — what the words SAY
-   * is (contracts/items/outfit-change-evidence.ts).
-   */
-  const NON_EVENT_EVIDENCE = [
-    "she never changes out of the apron",
-    '"Change into the silk one," you tell her.',
-    "The festival kicks off.",
-  ];
-
-  it.each(NON_EVENT_EVIDENCE)("evidence quoting a non-event keeps the modelled wardrobe: %s", (evidence) => {
-    const sink = new DiagnosticCollector();
-    const next = settle({
-      state: dressed(),
-      personal: notes({ description: "a flour-dusted apron over a white tee", changeEvidence: evidence }),
-      exchange: { player: "you glance over", assistant: `[Vera] ${evidence}` },
-      sink,
-    });
-    expect(next.wornItemIds).toEqual(["itemid1abc", "itemid2def"]);
-    expect(next.outfitPresetId).toBe("everyday");
-    expect(next.outfit).toBe("");
-    expect(next.outfitExposed).toBe(false);
-    expect(sink.items.some((d) => d.code === "chat_wardrobe.ensemble_outfit_restatement")).toBe(true);
-  });
-
-  it("…and the same proposal replaces once its quote states the change", () => {
-    const sink = new DiagnosticCollector();
-    const evidence = "she ties a flour-dusted apron over her clothes";
-    const next = settle({
-      state: dressed(),
-      personal: notes({ description: "a flour-dusted apron over a white tee", changeEvidence: evidence }),
-      exchange: { player: "you glance over", assistant: `[Vera] ${evidence}` },
-      sink,
-    });
-    expect(next.wornItemIds).toEqual([]);
-    expect(next.outfitPresetId).toBe("");
-    expect(next.outfit).toBe("a flour-dusted apron over a white tee");
-    expect(next.outfitExposed).toBe(false);
-    expect(sink.items.some((d) => d.code === "chat_wardrobe.ensemble_outfit_restatement")).toBe(false);
-  });
-
-  it("validated evidence replaces the modelled wardrobe with the free-text look", () => {
-    const sink = new DiagnosticCollector();
-    const next = settle({
-      state: dressed(),
-      personal: notes({
-        description: "a black silk shirt",
-        changeEvidence: "she changes into a black silk shirt",
-      }),
-      exchange: { player: "you wait", assistant: '[Vera] she changes into a black silk shirt, still talking' },
-      sink,
-    });
-    expect(next.wornItemIds).toEqual([]);
-    expect(next.outfitPresetId).toBe("");
-    expect(next.outfit).toBe("a black silk shirt");
-    expect(sink.items.some((d) => d.code === "chat_wardrobe.ensemble_outfit_restatement")).toBe(false);
-  });
-
-  /**
-   * The audit's third regression (2026-08-01): with all three folds validating against one
-   * shared exchange text, a quote of ANOTHER member's genuine change was licence enough to
-   * replace this member's whole look. The clause below is in the reply and does assert a
-   * change — it is simply Mara's coat, not Vera's.
-   */
-  it("another member's change clause never moves THIS member's look (the cross-member case)", () => {
-    const sink = new DiagnosticCollector();
-    const next = settle({
-      state: dressed(),
-      personal: notes({
-        description: "a heavy charcoal coat over her shirt",
-        changeEvidence: "Mara pulls on her coat.",
-      }),
-      exchange: { player: "you look up", assistant: "[Mara] Mara pulls on her coat. [Vera] she stays where she is." },
-      evidenceOwner: { names: ["Vera"], isPlayer: false, otherNames: ["Mara", "You"], presentCharacterCount: 2 },
-      sink,
-    });
-    expect(next.wornItemIds).toEqual(["itemid1abc", "itemid2def"]);
-    expect(next.outfitPresetId).toBe("everyday");
-    expect(next.outfit).toBe("");
-    expect(sink.items.some((d) => d.code === "chat_wardrobe.ensemble_outfit_restatement")).toBe(true);
-  });
-
-  it("…and the same scene DOES move it once the clause names this member", () => {
-    const sink = new DiagnosticCollector();
-    const next = settle({
-      state: dressed(),
-      personal: notes({
-        description: "a heavy charcoal coat over her shirt",
-        changeEvidence: "Vera pulls on her coat.",
-      }),
-      exchange: { player: "you look up", assistant: "[Vera] Vera pulls on her coat. [Mara] she stays where she is." },
-      evidenceOwner: { names: ["Vera"], isPlayer: false, otherNames: ["Mara", "You"], presentCharacterCount: 2 },
-      sink,
-    });
-    expect(next.wornItemIds).toEqual([]);
-    expect(next.outfitPresetId).toBe("");
-    expect(next.outfit).toBe("a heavy charcoal coat over her shirt");
-    expect(sink.items.some((d) => d.code === "chat_wardrobe.ensemble_outfit_restatement")).toBe(false);
-  });
-
-  it("a garment delta skips the gate — the description applies, the delta itself does not", () => {
-    const sink = new DiagnosticCollector();
-    const next = settle({
-      state: dressed(),
-      personal: notes({ description: "a cardigan over the t-shirt", removed: ["her cardigan"] }),
-      exchange: { player: "you glance over", assistant: "[Vera] she shrugs" },
-      sink,
-    });
-    // Deliberate parity with `foldOutfitProposal`, whose description branch also returns
-    // before the delta path: a delta only means the proposal is not a restatement, so the
-    // whole look replaces (the worn list clears) — folding the delta itself stays the
-    // primary's IO-backed job.
-    expect(next.wornItemIds).toEqual([]);
-    expect(next.outfit).toBe("a cardigan over the t-shirt");
-    expect(sink.items.some((d) => d.code === "chat_wardrobe.ensemble_outfit_restatement")).toBe(false);
-  });
-
-  it("an exposure claim replaces without evidence — bared is a real change", () => {
-    const next = settle({
-      state: dressed(),
-      personal: notes({ description: "the shirt hanging open", exposed: true }),
-      exchange: { player: "you watch", assistant: "[Vera] she leans back" },
-    });
-    expect(next.wornItemIds).toEqual([]);
-    expect(next.outfit).toBe("the shirt hanging open");
-    expect(next.outfitExposed).toBe(true);
-  });
-
-  it("a description naming an authored preset re-seeds the structured worn list (primary parity)", () => {
-    const next = settle({
-      state: base({ outfit: "a sundress" }),
-      personal: notes({ description: "changes into her work clothes" }),
-    });
-    expect(next.wornItemIds).toEqual(["itemid9xyz"]);
-    expect(next.outfitPresetId).toBe("work");
-    expect(next.outfit).toBe(""); // the prior free-text look is replaced by the structured one
     expect(next.outfitExposed).toBe(false);
   });
 
-  it("the preset rung precedes the evidence gate — an authored look is authoritative", () => {
-    const sink = new DiagnosticCollector();
-    const next = settle({
-      // Modelled worn list + NO change evidence: the combination the gate guards.
-      state: dressed(),
-      personal: notes({ description: "changes into her work clothes" }),
-      exchange: { player: "you sit down", assistant: '[Vera] "long day ahead," she says' },
-      sink,
-    });
-    expect(next.wornItemIds).toEqual(["itemid9xyz"]);
-    expect(next.outfitPresetId).toBe("work");
-    expect(sink.items.some((d) => d.code === "chat_wardrobe.ensemble_outfit_restatement")).toBe(false);
-  });
-
-  it("prose merely containing a preset word never hijacks — it takes the ordinary gate path", () => {
-    const sink = new DiagnosticCollector();
-    const kept = settle({
-      state: dressed(),
-      personal: notes({ description: "heavy work boots and a red sundress" }),
-      exchange: { player: "you look her over", assistant: "[Vera] she shifts her weight" },
-      sink,
-    });
-    expect(kept.wornItemIds).toEqual(["itemid1abc", "itemid2def"]);
-    expect(sink.items.some((d) => d.code === "chat_wardrobe.ensemble_outfit_restatement")).toBe(true);
-    // …and past the gate it lands as free text, still not the "work" preset.
-    const replaced = settle({
-      state: dressed(),
-      personal: notes({
-        description: "heavy work boots and a red sundress",
-        changeEvidence: "she pulls on heavy work boots",
-      }),
-      exchange: { player: "you look her over", assistant: "[Vera] she pulls on heavy work boots" },
-    });
-    expect(replaced.wornItemIds).toEqual([]);
-    expect(replaced.outfitPresetId).toBe("");
-    expect(replaced.outfit).toBe("heavy work boots and a red sundress");
-  });
-
-  it("an UNMODELLED member takes the description without evidence — nothing structured to protect", () => {
-    const sink = new DiagnosticCollector();
-    const state = base();
-    expect(state.wornItemIds).toEqual([]); // the guard's precondition is absent
-    const next = settle({
-      state,
-      personal: notes({ description: "a white cotton t-shirt and jeans" }),
-      exchange: { player: "you sit down", assistant: '[Vera] "long day," she says' },
-      sink,
-    });
-    expect(next.outfit).toBe("a white cotton t-shirt and jeans");
-    expect(sink.items.some((d) => d.code === "chat_wardrobe.ensemble_outfit_restatement")).toBe(false);
+  it("applies a named preset only with an exchange quote about that member", () => {
+    const line = "Vera changes into her work clothes.";
+    const proposal = notes({ description: "Work", changeEvidence: line });
+    expect(settle({ state: dressed(), personal: proposal }).outfitPresetId).toBe("everyday");
+    const changed = settle({ state: dressed(), personal: proposal, exchange: { player: "", assistant: line } });
+    expect(changed.wornItemIds).toEqual(["itemid9xyz"]);
+    expect(changed.outfitPresetId).toBe("work");
   });
 
   it("a null personal pass (absent/degraded) keeps the member's prior personal fields", () => {

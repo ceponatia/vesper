@@ -147,6 +147,7 @@ const storedChatStateSchema = z.object({
   conditions: conditionsSchema,
   mindNote: z.string(),
   wornItemIds: wornItemIdsSchema.catch([]).default([]),
+  wardrobeKnown: z.boolean().catch(false).default(false),
   outfitPresetId: z.string().catch("").default(""),
   outfit: z.string(),
   outfitExposed: z.boolean(),

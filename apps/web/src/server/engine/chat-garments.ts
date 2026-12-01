@@ -122,6 +122,14 @@ export async function syncChatGarments(input: {
         ),
       );
     }
+    const resolved = new Set(load.wardrobe.map((item) => item.id));
+    const absent = missing.filter((id) => !resolved.has(id));
+    if (absent.length > 0) {
+      withheldIds = new Set([...(withheldIds ?? []), ...absent]);
+      if (load.failed !== true) {
+        input.sink?.push(diag("warn", "chat_garments.definition_missing", "unresolved wardrobe items withheld from reconciliation"));
+      }
+    }
     for (const item of load.wardrobe) {
       if (!item.id || (withheldIds?.has(item.id) ?? false)) continue;
       seeds.set(item.id, {
@@ -170,7 +178,7 @@ export async function syncChatGarments(input: {
  * store has no instances for someone, nothing about their wardrobe changes.
  *
  * (When the actor IS modelled the two are equal by construction — every worn id
- * gets an instance, even one whose library row would not load — so this write
+ * gets an instance, for each resolved library row — so this write
  * only ever *diverges* from the caller's list once something moves a garment
  * outside the worn-list writers.)
  */
