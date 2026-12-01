@@ -71,7 +71,8 @@ rest. A view records only the images it actually sent (`meta.referenceView.bodyR
 character lock (`referenceViewBodyRoutes`): the `variant` profile a build resolves for dressed
 views and the bare route resolved from it for undressed views, each judged by the prompt seam's own
 rule (`characterPromptSendsBodyReferences` — a binding whose dialect words the role, and a
-reference policy that admits it). The answer travels as `bodyReferences.routes`, `{ clothed, bare }`,
+reference capacity for an additional image alongside required identity). A view with additional
+approved inputs can still use up the spare capacity. The answer travels as `bodyReferences.routes`, `{ clothed, bare }`,
 or null when it could not be read. The studio marks an image *not used by the current image
 model* when no view it would reach takes body images, says which kind of view does not when only
 one does, and words each tag's hint from the same facts. The routes are a fact about the
@@ -89,9 +90,14 @@ deployment's image model and play no part in staleness.
   proportions and height only, the face comes only from the identity images, and the clothing and
   backdrop come from the prompt — which is what dresses an Unclothed image on a dressed view.
   Its identity lock names the body images as the build's second source beside the text.
-- The `variant-standard` profile on that model allows the role in its reference policy, ranked
-  after `identity` and `style`. No model-level capability gates it: the planner consults a model
-  only for its reference capacity and its dedicated control inputs.
+- Numbered Qwen edits and multi-image prose dialects, including Seedream and Wan, can
+  label the body image's actual input position. Vesper uses the same optional body role
+  for any provider and does not need to change existing Variant profile rows. This is
+  payload support, not a guarantee of how faithfully a live model follows the cue.
+- Reference Views adds the role after identity if the selected profile has not explicitly
+  capped it at zero. The usual model capacity and provider transport constraints still apply.
+  A model with only one slot keeps identity; after higher-priority inputs, remaining slots
+  can carry one or both body images. Other workflows still use their own saved policy.
 - A body image never supersedes the text: it plays no part in the reference-authority selection,
   so build and hair attributes stay in the prompt. Portrait Studio shows the character's
   build-aspect attributes beside the upload so the owner can make the two agree.

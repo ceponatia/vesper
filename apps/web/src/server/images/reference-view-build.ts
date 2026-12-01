@@ -370,6 +370,22 @@ type BareRoute =
     }
   | { ok: false; error: string };
 
+/**
+ * Reference Views owns the optional body role. Preserve saved policy on other
+ * lanes and an explicit zero cap, but do not require a provider-by-provider
+ * profile update to make the shared reference workflow use spare capacity.
+ */
+function withReferenceViewBodyRole(resolved: ResolvedImageProfile): ResolvedImageProfile {
+  const policy = resolved.profile.referencePolicy;
+  if (policy.maxPerRole?.body === 0) return resolved;
+  const allowedRoles = policy.allowedRoles.length === 0 && policy.requiredRoles.length === 0
+    ? policy.allowedRoles
+    : [...new Set([...policy.allowedRoles, "body" as const])];
+  const ordered = policy.roleOrder.filter((role) => role !== "body");
+  const roleOrder = [...new Set(["identity" as const, ...ordered, "body" as const])];
+  return { ...resolved, profile: { ...resolved.profile, referencePolicy: { ...policy, allowedRoles, roleOrder } } };
+}
+
 /** Whether any configured slot in each wardrobe can send body images. */
 export async function referenceViewBodyRoutes(): Promise<BodyReferenceRoutes | null> {
   // The routes' own diagnostics belong to a build, not to a read of the sheet.
@@ -388,7 +404,7 @@ export async function referenceViewBodyRoutes(): Promise<BodyReferenceRoutes | n
       return {
         wardrobe: view.wardrobe,
         sends: profile !== null && bareRoute?.ok !== false &&
-          characterPromptSendsBodyReferences({ profile, task: "variant", bindingProfileKey: profile.profile.key }),
+          characterPromptSendsBodyReferences({ profile: withReferenceViewBodyRole(profile), task: "variant", bindingProfileKey: profile.profile.key }),
       };
     }));
     return {
@@ -499,7 +515,7 @@ async function loadSecondaryBodyView(context: BuildContext, view: ReferenceView)
 }
 
 /** The only transport that can silently trim this already-planned list by bytes. */
-async function fitsSecondaryViewTransport(model: ImageModel, references: readonly ImageRenderReference[]): Promise<boolean> {
+async function fitsReferenceViewTransport(model: ImageModel, references: readonly ImageRenderReference[]): Promise<boolean> {
   if (imageModelProvider(model.slug) !== "replicate" || model.referenceTransport !== "data_url") return true;
   try {
     const prepared = await prepareRenderReferences(references.map(({ buffer, role }) => ({ buffer, role })),
@@ -590,7 +606,8 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
 
   const intimate = wardrobeEntry.intimate;
   const overrides = await loadReferenceOverrides();
-  const { profile: resolved, bareRoute: route, problem } = await resolveReferenceViewDefault(view, sink, overrides);
+  const { profile, bareRoute: route, problem } = await resolveReferenceViewDefault(view, sink, overrides);
+  const resolved = profile && bodyEntries.length > 0 ? withReferenceViewBodyRole(profile) : profile;
   const bareRoute: BareRoute | null = route?.ok === false
     ? { ok: false, error: `the anatomy LoRA is unavailable (${route.leg}): ${route.message}` }
     : route;
@@ -657,7 +674,21 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
           sink: diagnostics,
         })
       : null;
-  let program = compile(references, sink);
+  let candidateReferences = references;
+  let compileSink = new DiagnosticCollector();
+  let program = compile(candidateReferences, compileSink);
+  const transportDroppedBodies = new Set<ImageRenderReference>();
+  // Replicate inline payloads can run out of bytes even if the slot count fits.
+  // Recompile without the last optional upload rather than label a missing file.
+  while (resolved && program?.kind === "compiled") {
+    const tailBody = [...program.sentReferences].reverse().find(({ role }) => role === "body");
+    if (!tailBody || await fitsReferenceViewTransport(resolved.model, program.sentReferences)) break;
+    transportDroppedBodies.add(tailBody);
+    candidateReferences = candidateReferences.filter(({ reference }) => reference !== tailBody);
+    compileSink = new DiagnosticCollector();
+    program = compile(candidateReferences, compileSink);
+  }
+  for (const item of compileSink.items) sink.push(item);
   let secondaryBodyViewSent: UpstreamReference | null = null;
   if (secondary && reserved.secondaryBodyViewApproved && upstream && resolved && program?.kind === "compiled" &&
       program.sentReferences.includes(upstream.entry.reference)) {
@@ -666,11 +697,11 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
     // drops the cue, evicts an input, cannot number its slots, or exceeds the
     // transport's byte capacity.
     const candidateSink = new DiagnosticCollector();
-    const insertion = references.indexOf(upstream.entry) + 1;
-    const candidate = compile([...references.slice(0, insertion), secondary.entry, ...references.slice(insertion)], candidateSink);
+    const insertion = candidateReferences.indexOf(upstream.entry) + 1;
+    const candidate = compile([...candidateReferences.slice(0, insertion), secondary.entry, ...candidateReferences.slice(insertion)], candidateSink);
     if (candidate?.kind === "compiled" && candidate.sentReferences.includes(secondary.entry.reference) &&
         program.sentReferences.every((reference) => candidate.sentReferences.includes(reference)) &&
-        await fitsSecondaryViewTransport(resolved.model, candidate.sentReferences)) {
+        await fitsReferenceViewTransport(resolved.model, candidate.sentReferences)) {
       for (const item of candidateSink.items) sink.push(item);
       program = candidate;
       secondaryBodyViewSent = secondary;
@@ -713,7 +744,7 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
             imageId: body.image.imageId,
             slot: body.image.slot,
             tag: body.image.tag,
-            reason: dropped?.reason ?? "model_capacity",
+            reason: transportDroppedBodies.has(body.entry.reference) ? "transport_capacity" : dropped?.reason ?? "model_capacity",
             for: `${view.angle}:${view.wardrobe}`,
           },
         }),
@@ -806,7 +837,7 @@ async function buildOneReferenceView(context: BuildContext, view: ReferenceView)
           // resolved dialect cannot word was dropped before planning, and must
           // not reach the payload the prompt does not describe.
           references: compiled.sentReferences,
-          ...(secondaryBodyViewSent ? { policy: { references: "require_all" } } : {}),
+          ...(secondaryBodyViewSent || sentBody.length > 0 ? { policy: { references: "require_all" } } : {}),
           target: { aspectRatio: IMAGE_TARGET_ASPECT },
           ...(bareRoute?.ok === true && bareRoute.binding !== null ? { resolvedLora: bareRoute.binding } : {}),
         },

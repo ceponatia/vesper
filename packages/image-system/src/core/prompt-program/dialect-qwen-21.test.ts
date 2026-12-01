@@ -568,9 +568,12 @@ describe("a body slot is the subject's body, never a second face", () => {
     expect(compiled.text).not.toContain("clothing and backdrop");
   });
 
-  it("is the one dialect that declares it binds a body slot", () => {
+  it("declares body support separately from other dialects", () => {
     expect(dialect().bindsBodyReferences).toBe(true);
-    for (const id of ["qwen_2511_delta_edit", "qwen_2512_description", "seedream_45_prose", "pony_compel_tags"]) {
+    for (const id of ["qwen_2511_delta_edit", "seedream_45_prose", "seedream_5_lite_prose", "wan_27_prose"]) {
+      expect(imagePromptDialect(id)?.bindsBodyReferences, id).toBe(true);
+    }
+    for (const id of ["qwen_2512_description", "pony_compel_tags"]) {
       expect(imagePromptDialect(id)?.bindsBodyReferences, id).toBe(false);
     }
   });

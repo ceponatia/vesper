@@ -1853,7 +1853,7 @@ describe("a body reference through the seam", () => {
     expect(program.prompt).toContain(`Use Image 1 for ${LANE_PROBE_NAME}'s face, skin tone and apparent age, exactly as shown`);
   });
 
-  it("drops it before planning on a dialect that cannot word it, even where the policy allows it", () => {
+  it("keeps the body distinct from the face in a numbered Replicate edit", () => {
     const bodyImage = body("body-1");
     const program = compiled(
       buildCharacterPromptProgram(
@@ -1861,8 +1861,10 @@ describe("a body reference through the seam", () => {
       ),
     );
 
-    expect(program.sentReferences).not.toContain(bodyImage.reference);
-    expect(program.droppedReferences).toEqual([{ reference: bodyImage.reference, reason: "dialect_unbound" }]);
+    expect(program.sentReferences).toContain(bodyImage.reference);
+    expect(program.droppedReferences).toEqual([]);
+    expect(program.prompt).toContain("Image 2 is a body reference");
+    expect(program.prompt).toContain("Follow the identity references for the face");
   });
 
   it("drops it under a policy that does not allow it, with the planner's reason", () => {
@@ -1936,7 +1938,7 @@ describe("whether a resolved profile sends body images", () => {
     ["the Qwen 2.1 dialect under an open policy", "civitai/qwen-image-2.1", undefined, true],
     ["a policy that does not allow the role", "civitai/qwen-image-2.1", { allowedRoles: ["identity", "style"], requiredRoles: ["identity"] }, false],
     ["a per-role cap of zero", "civitai/qwen-image-2.1", { ...BODY_POLICY, maxPerRole: { body: 0 } }, false],
-    ["a dialect that cannot word the role, whatever the policy", QWEN_2511_SLUG, BODY_POLICY, false],
+    ["a numbered Replicate edit that can word the role", QWEN_2511_SLUG, BODY_POLICY, true],
     ["a model with no binding for the task", "test-only/character-prompt-seam-unbound-body", BODY_POLICY, false],
   ] as const)("%s ⇒ %s", (_label, slug, policy, expected) => {
     expect(sends(slug, policy)).toBe(expected);

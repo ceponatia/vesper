@@ -45,6 +45,7 @@ import {
 } from "./dialect-qwen-prose";
 import {
   compileDialectClaims,
+  bodyReferenceInstruction,
   registerImagePromptDialect,
   SCENE_POSE_GUIDE_INSTRUCTION,
   sceneReferenceWardrobeInstruction,
@@ -230,7 +231,8 @@ function claimSlot(
 }
 
 /**
- * One reference introduced by what it IS, never by a slot number.
+ * One reference introduced by what it is. Body slots with dedicated wording
+ * are handled separately where their planned position is available.
  *
  * Null for the structural control roles: none of these endpoints publishes a
  * mask, pose, depth or edge input, so such an image could only ride the content
@@ -280,8 +282,6 @@ function referenceIntroduction(
     case "reference":
       // The neutral role makes no semantic claim, so neither does its sentence.
       return "A reference image is provided.";
-    // Unreachable: the family declares `bindsBodyReferences: false`, so the
-    // character seam never plans a body image onto it.
     case "body":
     case "mask":
     case "pose":
@@ -367,6 +367,9 @@ function renderClaim(
       if (spec.referenceSyntax === "none") return null;
       const slot = claimSlot(input, state, claim.value as ImageReferenceRole, claim.subjectRef);
       if (slot === null) return null;
+      if (slot.role === "body") {
+        return say(bodyReferenceInstruction(slot.position, subject), PROSE_PRIORITY.reference);
+      }
       const introduction = sceneReferenceIntroduction(slot, subject, input) ?? referenceIntroduction(slot.role, subject, slot.description);
       return introduction === null ? null : say(introduction, PROSE_PRIORITY.reference);
     }
@@ -696,9 +699,7 @@ function proseDialect(spec: ProseDialectSpec): ImagePromptDialectDefinition {
     negativeSyntax: "none",
     negativeTransport: "unsupported",
     referenceSyntax: spec.referenceSyntax,
-    // No member of the family has reviewed wording for a full-body image; the
-    // character seam drops one before it reaches these dialects.
-    bindsBodyReferences: false,
+    bindsBodyReferences: spec.referenceSyntax === "role_labels",
     bindsScenePoseGuide: isSeedreamProse(spec),
     supportsWeights: false,
     supportsLiteralQuotes: spec.supportsLiteralQuotes,

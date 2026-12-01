@@ -272,6 +272,11 @@ export interface ImageCompiledNegativePrompt {
   readonly outcomes: readonly ImageNegativeTransportOutcome[];
 }
 
+/** Shared wording for numbered uploads that supply proportions, not identity. */
+export function bodyReferenceInstruction(position: number, subject: string | null): string {
+  return `Image ${position} is a body reference for ${subject ?? "the subject"}: use it for body shape, proportions, and height only. Follow the identity references for the face and the prompt for wardrobe, pose, and setting.`;
+}
+
 /** One endpoint's complete prompt behavior. */
 export interface ImagePromptDialectDefinition {
   readonly id: ImagePromptDialectId;
@@ -285,8 +290,8 @@ export interface ImagePromptDialectDefinition {
    * for body shape, proportions and height only (`imageReferenceRoles`).
    *
    * Declared per dialect rather than inferred from `referenceSyntax`, because
-   * the wording is a reviewed instruction about what the image is NOT the
-   * source of, and a dialect that merely numbers slots has no such sentence.
+   * the dialect must actually emit wording that separates it from an identity
+   * input. Prose and numbered edit dialects can share bodyReferenceInstruction.
    * The character seam drops a `body` reference before planning on a dialect
    * that declares false and reports it as dropped, so the image never reaches
    * a dialect that would have to refuse it or mis-bind it as an identity image.
