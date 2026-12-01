@@ -22,6 +22,7 @@ import { buildChatIntimateSection, buildDisinhibitionSection, buildDrivesSection
 import { attributePhrase, buildSensoryFocusSection, buildSensorySection, chatSensoryAllowanceLine, hairOcclusionConstraint, sensoryCues, withholdHairAttributes } from "./sensory-sections";
 import { context, sectionGroup } from "./composition";
 import { renderChatAppearance } from "./appearance";
+import { renderConversationDirective } from "./conversation";
 
 /**
  * The chat rulebook. Beyond the character-embodiment rules it carries two perception
@@ -456,6 +457,7 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
       text: chatPhysicalGuidanceBlock(input.physicalGuidance),
     },
     { tier: "binding", text: input.notationNote?.trim() ?? "" },
+    { tier: "binding", text: input.conversation ? renderConversationDirective(input.conversation, displayName, playerName) : "" },
     { tier: "binding", text: buildAttachmentsSection(input.attachments, playerName ?? "the player") },
     {
       // The authoritative story moment: the narrator reads the
@@ -490,8 +492,10 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
       // when a first-message movement minted a place.
       tier: "binding",
       text:
-        input.firstExchange && !input.sceneChanged
-          ? `First exchange of this conversation: establish the scene once — where you are, the time of day, and one or two concrete sensory details (sight plus one other sense), drawn from the scenario and what ${playerName ?? "the player"}'s message sets up. Let narration carry this opening (a paragraph or two around the dialogue, not talk alone); after this, don't re-establish what hasn't changed.`
+        input.conversation && input.firstExchange && !input.sceneChanged
+          ? "First exchange: establish where the scene takes place and what the character is doing. A quiet scene does not need dialogue."
+          : input.firstExchange && !input.sceneChanged
+            ? `First exchange of this conversation: establish the scene once — where you are, the time of day, and one or two concrete sensory details (sight plus one other sense), drawn from the scenario and what ${playerName ?? "the player"}'s message sets up. Let narration carry this opening (a paragraph or two around the dialogue, not talk alone); after this, don't re-establish what hasn't changed.`
           : "",
     },
     // — gate: the ceilings and corrections that bound the reply.
@@ -598,7 +602,9 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
     context(
       "response_directive",
       input.opening
-        ? openingBeatDirective(input.narratorModelId, displayName, playerName ?? "the player")
+        ? input.conversation
+          ? "Opening beat: start with the actual scene and what the character is doing. Do not speak on the player's behalf. Dialogue is optional."
+          : openingBeatDirective(input.narratorModelId, displayName, playerName ?? "the player")
         : buildResponseShapeLine(input),
     ),
   ];

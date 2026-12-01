@@ -1156,6 +1156,13 @@
       "when": 1795970288354,
       "tag": "0164_drop-character-creation-receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 165,
+      "version": "7",
+      "when": 1796153248197,
+      "tag": "0165_chat-conversation-state",
+      "breakpoints": true
     }
   ]
 }

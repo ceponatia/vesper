@@ -383,6 +383,24 @@ const APPEARANCE_REASON_LABELS: Readonly<Record<string, string>> = {
   no_visible_facts: "No eligible visible facts",
 };
 
+const CONVERSATION_REASON_LABELS: Readonly<Record<string, string>> = {
+  confirmed_separation: "Presence confirms separation",
+  direct_address: "Player addressed the character",
+  recognized_answer: "Recognized an answer to the pending question",
+  explicit_end: "Player ended the conversation",
+  still_paused: "No confirmed resumption",
+  ongoing_exchange: "Continuing the existing exchange",
+  mere_presence: "Co-presence alone does not start a conversation",
+  out_of_character: "Out-of-character turn",
+  presence_unconfirmed: "Presence after movement is unconfirmed",
+};
+
+function conversationCoverageLabel(raw: string): string {
+  const [mode, reason, signal] = raw.split(":");
+  if (!mode || !reason || !signal) return raw;
+  return `${mode.charAt(0).toUpperCase()}${mode.slice(1)} · ${CONVERSATION_REASON_LABELS[reason] ?? reason} · ${signal.replace(/_/gu, " ")}`;
+}
+
 function CoverageSummary({ coverage }: { coverage: ExchangeCoverageEntry[] }) {
   const groups = useMemo(() => groupCoverageByStatus(coverage), [coverage]);
   return (
@@ -407,14 +425,17 @@ function CoverageSummary({ coverage }: { coverage: ExchangeCoverageEntry[] }) {
                       className="rounded-md border border-paper-800/60 bg-paper-900/40 px-2 py-1 text-xs"
                     >
                       <div className="flex flex-wrap items-baseline gap-2">
-                        <span className="text-paper-200">{entry.family === "appearance_glance" ? "Appearance at a glance" : entry.family}</span>
+                        <span className="text-paper-200">{entry.family === "appearance_glance" ? "Appearance at a glance" : entry.family === "conversation" ? "Conversation" : entry.family}</span>
                         {entry.reason ? (
                           <span className="text-paper-500">
-                            {entry.family === "appearance_glance" ? APPEARANCE_REASON_LABELS[entry.reason] ?? entry.reason : entry.reason}
+                            {entry.family === "appearance_glance" ? APPEARANCE_REASON_LABELS[entry.reason] ?? entry.reason
+                              : entry.family === "conversation" ? conversationCoverageLabel(entry.reason) : entry.reason}
                           </span>
                         ) : null}
                         <span className="ml-auto text-[11px] text-paper-600">
-                          {entry.count !== undefined ? `${entry.count} items` : ""}
+                          {entry.count !== undefined
+                            ? entry.family === "conversation" ? `${entry.count} eligible turns left` : `${entry.count} items`
+                            : ""}
                           {entry.chars !== undefined ? ` · ${entry.chars}c` : ""}
                         </span>
                       </div>

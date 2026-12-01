@@ -5,6 +5,14 @@ import type { ChatExchangeKind, SubmitChatMessageInput, SubmitChatMessageResult 
 import { prepareChatTurnContact } from "./chat-turn-contact";
 import { prepareChatTurnGuidance } from "./chat-turn-guidance";
 import { prepareChatTurnPrompt } from "./chat-turn-prompt";
+import { commitConversation, readConversationCut } from "./chat-conversation-store";
+import {
+  advanceConversation,
+  emptyConversation,
+  isOutOfCharacterOnly,
+  prepareConversation,
+  type ConversationPresence,
+} from "@/contracts/turns/chat-conversation";
 import { noopExchangeTrace, startExchangeTrace, type ExchangeTrace } from "./chat-exchange-trace";
 import { and, eq, or } from "drizzle-orm";
 import {
@@ -165,6 +173,7 @@ export type { ChatExchangeKind, ChatContactPremiseKind, ChatContactTurnRecord, S
 
 /** A synthetic, non-persisted cue that gives the model a turn to respond to when the character opens the scene. */
 const OPENING_CUE = "(Open the scene. Speak first, in character.)";
+const SOLO_OPENING_CUE = "(Open the scene with what the character is doing. Dialogue only if the situation calls for it.)";
 /** Synthetic cue for a "go on" continue beat — never persisted into history. */
 const CONTINUE_CUE = "(Continue naturally from your last line — one more beat. Do not repeat yourself, and do not speak for the player.)";
 
@@ -946,12 +955,49 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
     // id is a documented no-op, so this changes no other model's resolved id.
     const narratorModelId = chatNarrativeModelId(input.model);
 
+    // Scene movement names the player's destination, not the NPC's. Retain any
+    // existing topic while presence is unconfirmed rather than inventing a
+    // separation, a reunion, or an audience for the player's words.
+    const conversationPresence: ConversationPresence = driftedState.presence === "away"
+      ? "away"
+      : movedTo && !samePlaceName(preSceneCurrent, movedTo) ? "unknown" : "present";
+    const conversationCut = ensembleActive ? null : await readConversationCut({
+      chatId,
+      npcId: characterId,
+      ...(regenerateTarget ? { replaceReplyId: regenerateTarget.id } : {}),
+      sink,
+    });
+    const conversation = ensembleActive ? undefined : prepareConversation(
+      conversationCut?.previous?.state ?? emptyConversation(),
+      {
+        playerContent,
+        npcName: characterName,
+        npcAliases: profile.aliases,
+        playerName: player.name,
+        presence: conversationPresence,
+        storyteller: narratorInput,
+        moved: Boolean(movedTo || withinPlaceMove),
+        otherSpeakersPossible: scenario.supportingCast.length > 0,
+      },
+    );
+    if (conversation) {
+      exchangeTrace.coverage({
+        family: "conversation",
+        status: conversationCut ? "present" : "degraded",
+        // Closed codes only: no pending question, narrator line, name, or text.
+        reason: `${conversation.state.mode}:${conversation.reason}:${conversation.signal}`,
+        count: conversation.state.pending?.turnsLeft ?? 0,
+      });
+    }
+    if (conversation && opening) syntheticCue = SOLO_OPENING_CUE;
+
     const promptInput: CharacterChatPromptInput = {
       // The exchange's frozen narrator instructions.
       // This object reaches ONLY the three prose-narrator builds below —
       // every helper agent (pulse, extractors, notes, classifiers, scene composer,
       // meanwhile) assembles its own prompt from its own inputs and cannot see it.
       instructionSource,
+      ...(conversation ? { conversation } : {}),
       name: characterName,
       profile,
       priorSummary: summaryState?.summary,
@@ -1151,7 +1197,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
     });
 
     // --- Settle work (runs once the reply has fully streamed) ----------------
-    const settle = async (full: string, stopped: boolean): Promise<void> => {
+    const settle = async (full: string, stopped: boolean, completedStoryReply: boolean): Promise<void> => {
       // What produced THIS take. The completion
       // record is best-effort: a player Stop or a watchdog trip leaves it null, and
       // those fields are then simply absent rather than guessed. The effective model
@@ -1249,6 +1295,24 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
       }
       replyPersistStage.end({ refs: { rowIds: [assistantMessageId] } });
 
+      const settleConversation = async (settledPresence: ConversationPresence): Promise<void> => {
+        if (!conversation || !conversationCut || !completedStoryReply ||
+            conversation.signal === "ooc" || isOutOfCharacterOnly(full)) return;
+        // An existing dialogue thread is story state, not transcript display
+        // state. The receipt checks this exact take and refuses a stale settle.
+        const accepted = await commitConversation({
+          chatId, npcId: characterId, replyId: assistantMessageId,
+          guardId: exchangeGuardMessageId, traceId: exchangeTrace.traceId, cut: conversationCut, sink,
+          state: advanceConversation(conversation, full, characterName, player.name, settledPresence),
+        });
+        exchangeTrace.record({
+          stage: "settle.conversation",
+          phase: "settle",
+          status: accepted ? "success" : "degraded",
+          ...(accepted ? {} : { reason: "conversation_commit_not_accepted" }),
+        });
+      };
+
       // --- NPC reply-scene decision leg: launch (actor-control step 3, SHADOW) --
       // Started HERE — after the reply row is durable, before the state fan-out —
       // so the one classifier call per reply runs BESIDE settlement and is awaited
@@ -1332,6 +1396,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
           await saveChatScenario(chatId, { ...scenario, pendingSkipNote: "", pendingMeanwhileNote: "" });
           await savePreExchangeSnapshot(chatId, characterId, storedState);
           await savePreExchangeScenario(chatId, preExchangeScenario);
+          await settleConversation(conversationPresence);
         } catch (error) {
           log.error("engine.chat", "chat-state opening persist failed", { error: describeError(error) });
         }
@@ -1508,6 +1573,10 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
           // #637: correlates this leg's own telemetry with the exchange trace.
           traceId: exchangeTrace.traceId,
         }));
+        const finalPresence = finalized.presenceChanges.find(
+          ({ name }) => name.trim().toLowerCase() === characterName.trim().toLowerCase(),
+        )?.presence ?? conversationPresence;
+        await settleConversation(finalPresence);
         // The exchange has committed (`finalizeChatState` writes the rollback
         // anchors last, under the same prompting-message guard this uses), so the
         // observer's memory may advance — and only now. PRIMARY only, for the same
