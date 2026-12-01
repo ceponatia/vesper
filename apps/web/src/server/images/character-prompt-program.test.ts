@@ -1192,7 +1192,7 @@ describe("the lanes beside the scene", () => {
         ...sheet,
         attributes: sheet.attributes
           .filter((value) => value.id !== options.omit)
-          .map((value) => options.neutral && value.id === "identity.gender" ? { ...value, value: "nonbinary" } : value),
+          .map((value) => options.neutral && value.id === "identity.gender" ? { ...value, value: "nonbinary_born_female" } : value),
       };
       return buildAvatarProgram({
         characterId: LANE_PROBE_SUBJECT_ID,
