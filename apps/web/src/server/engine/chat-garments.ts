@@ -49,6 +49,7 @@ export interface ChatGarmentActorWorn {
   actorId: string;
   /** The worn definition ids this actor should end the pass wearing, in order. */
   wornItemIds: readonly string[];
+  doffPlaceName?: string;
 }
 
 /**
@@ -165,6 +166,7 @@ export async function syncChatGarments(input: {
       seeds,
       mintId: newId,
       atMinutes: input.atMinutes,
+      doffPlaceName: actor.doffPlaceName,
       sink: input.sink,
     });
   }
@@ -350,6 +352,7 @@ export interface ChatGarmentWardrobeChange {
   preWornItemIds: readonly string[];
   /** The worn ids after it — what the reconcile targets. */
   wornItemIds: readonly string[];
+  doffPlaceName?: string;
 }
 
 /**
@@ -382,7 +385,7 @@ export async function reconcileActorWardrobes(input: {
     ownerId: input.ownerId,
     atMinutes: input.atMinutes,
     sink: input.sink,
-    actors: input.changes.map((change) => ({ actorId: change.actorId, wornItemIds: change.wornItemIds })),
+    actors: input.changes.map(({ actorId, wornItemIds, doffPlaceName }) => ({ actorId, wornItemIds, doffPlaceName })),
   });
 }
 
@@ -419,6 +422,8 @@ export async function syncGarmentsForExchange(input: {
   postWornItemIds: readonly string[];
   /** The player's state with this change's outfit patch already applied. */
   playerStateAfterFold: ChatPlayerState;
+  characterDoffPlace?: string;
+  playerDoffPlace?: string;
   /**
    * Present ensemble members beyond the primary (#298):
    * materialized on THIS write with `preWornItemIds === wornItemIds === their
@@ -444,9 +449,9 @@ export async function syncGarmentsForExchange(input: {
     atMinutes,
     sink: input.sink,
     changes: [
-      { actorId, preWornItemIds: input.preWornItemIds, wornItemIds: input.postWornItemIds },
+      { actorId, preWornItemIds: input.preWornItemIds, wornItemIds: input.postWornItemIds, doffPlaceName: input.characterDoffPlace },
       ...(includePlayer
-        ? [{ actorId: GARMENT_PLAYER_ACTOR, preWornItemIds: prePlayerWorn, wornItemIds: postPlayerWorn }]
+        ? [{ actorId: GARMENT_PLAYER_ACTOR, preWornItemIds: prePlayerWorn, wornItemIds: postPlayerWorn, doffPlaceName: input.playerDoffPlace }]
         : []),
       ...(input.ensembleMembers ?? []).map((member) => ({
         actorId: garmentActorForCharacter(member.characterId),

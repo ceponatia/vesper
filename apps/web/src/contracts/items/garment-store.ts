@@ -544,6 +544,12 @@ export function inferGarmentMaterialProfile(text: string): GarmentMaterialProfil
 
 // --- The worn-list sync (the ONE write path) ----------------------------------
 
+/** Location for ordinary in-scene removal. Never invent a room. */
+export function garmentFloorLocus(placeName: string | undefined): GarmentLocus | undefined {
+  const room = placeName?.trim();
+  return room ? { kind: "scene", placeName: room, anchor: "on the floor" } : undefined;
+}
+
 export interface SyncWornGarmentsInput {
   store: ChatGarmentStore;
   /** Whose wardrobe this is — `garmentActorForCharacter(id)` or `GARMENT_PLAYER_ACTOR`. */
@@ -556,6 +562,8 @@ export interface SyncWornGarmentsInput {
   mintId: () => string;
   /** Chat-clock minute the change happens at — the change stamp / mint time. */
   atMinutes: number;
+  /** Only in-game removal sets this; authoring and preset swaps put items away. */
+  doffPlaceName?: string;
   sink?: DiagnosticSink;
 }
 
@@ -745,6 +753,7 @@ export function syncWornGarments(input: SyncWornGarmentsInput): ChatGarmentStore
   }
 
   // Doff whatever this actor still wears but nobody asked for.
+  const roomFloor = garmentFloorLocus(input.doffPlaceName);
   for (let i = 0; i < instances.length; i++) {
     const instance = instances[i];
     if (!instance) continue;
@@ -752,7 +761,7 @@ export function syncWornGarments(input: SyncWornGarmentsInput): ChatGarmentStore
     if (claimed.has(instance.id)) continue;
     instances[i] = {
       ...instance,
-      locus: { kind: "wardrobe", ownerId: actorId },
+      locus: roomFloor ?? { kind: "wardrobe", ownerId: actorId },
       lastChange: { kind: "transfer", atMinutes },
     };
   }

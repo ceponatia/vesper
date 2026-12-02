@@ -34,6 +34,23 @@ worn or authored wardrobe items. A whole outfit change must name an authored
 preset and quote a change in the exchange attributable to the wearer.
 Unmatched descriptions and restatements leave equipment unchanged.
 
+### Taking clothing off in play
+
+An ordinary take-off leaves the same item on the floor of the current room.
+It no longer covers the wearer. It stays there when any character leaves,
+and can be picked up when someone is back in that room. Scene images can
+include it as a room prop rather than part of an outfit.
+
+An explicit hold, handoff, placement elsewhere, or put-away remains a
+distinct action. Editing the wardrobe or switching a saved outfit still
+uses the wardrobe, not the floor. If the story has no confirmed current
+room, an ordinary take-off cannot place the item and leaves it worn.
+
+Worlds has its own item locations and transfer rules, but its current
+player command surface has no take-off action. These rules apply to
+Character Chat; Worlds does not use Character Chat as a second inventory.
+
+
 ## The garment store — instances under the projection
 
 The worn
