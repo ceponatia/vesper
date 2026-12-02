@@ -213,8 +213,8 @@ describe("exposedRegions", () => {
 });
 
 /**
- * The same region table asked WITHOUT a garment. Coverage that is stated MISSING
- * — the free-text overlay's denied garments, "not wearing a shirt" — still names
+ * The same region table asked WITHOUT a garment. Coverage that is stated missing
+ * — "not wearing a shirt" — still names
  * real locations, and mapping those to regions needs the four-region vocabulary
  * that `exposedRegions` classifies with. One definition, so a denial can never
  * reach a region a worn row could not.

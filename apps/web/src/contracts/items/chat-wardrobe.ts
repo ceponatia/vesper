@@ -115,17 +115,16 @@ export function matchGarment(
 export interface WornGarmentChange {
   /** Garments the fiction removed this exchange — matched against currently-worn items. */
   removed: readonly string[];
-  /** Garments the fiction added — matched against the wardrobe pool, else free-text overlay. */
+  /** Garments the fiction added — matched against the wardrobe pool. An unmatched phrase is skipped. */
   added: readonly string[];
 }
 
 /**
- * Apply the archivist's garment-level deltas (rung 2) to a worn item-id list. Removals match
+ * Apply the archivist's garment-level deltas to a worn item-id list. Removals match
  * the currently-worn items and drop the id; additions match the character's wardrobe pool and
- * add the id, and an unmatched addition — a narrated-but-unowned garment ("a borrowed hoodie")
- * — appends to the free-text overlay (ruling: no minted chat-scoped items for v1). Unmatched
- * removals skip with a diagnostic. Order: removals first (a change often swaps one off for
- * another). PURE — the caller loads `worn`/`pool` and persists the result.
+ * add the id. An unmatched addition or removal skips with a diagnostic. `overlay` is returned
+ * unchanged. Order: removals first (a change often swaps one off for another). PURE — the
+ * caller loads `worn`/`pool` and persists the result.
  */
 export function applyWornGarmentChanges(input: {
   wornIds: readonly string[];
@@ -134,7 +133,7 @@ export function applyWornGarmentChanges(input: {
   /** Loaded descriptors for the character's known wardrobe — add-match candidates. */
   pool: readonly GarmentDescriptor[];
   change: WornGarmentChange;
-  /** The current free-text overlay (unowned garments riding alongside the worn list). */
+  /** Retained string, returned unchanged. Unmatched phrases are not appended. */
   overlay: string;
   sink?: DiagnosticSink;
 }): { wornIds: string[]; overlay: string } {

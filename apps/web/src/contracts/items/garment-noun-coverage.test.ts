@@ -973,10 +973,8 @@ describe("overlayWornInputs — when a coordinator is not a hinge", () => {
 
 /**
  * The second output (`overlayGarmentReads.deniedCoverage`). A suppressed garment
- * leaves no row, and for the union path that is the whole story — but "not
- * wearing a shirt" alone then produced ZERO rows, the same shape as prose naming
- * no clothing, which the free-text caller reads as fully covered. A stated-bare
- * chest came back dressed.
+ * leaves no row, so "not wearing a shirt" alone and prose that names no clothing
+ * would look the same if the scan reported only worn rows.
  *
  * So the scan reports both sides. The worn half is untouched (`overlayWornInputs`
  * is now a thin wrapper over the same scan, so the two can never disagree), and

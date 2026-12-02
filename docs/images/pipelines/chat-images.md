@@ -126,7 +126,7 @@ with `images.chat_look.program_unbound`, naming the row to add. What a successfu
 `characterPromptTransport(compiled)`: the compiled prompt plus the compiled exclusions on the
 normalized `controls.negativePrompt`.
 
-`chatLookKey` is the sorted worn item ids + the outfit overlay + the coverage fingerprint +
+`chatLookKey` is the sorted worn item ids + an overlay string the wardrobe resolve leaves empty + the coverage fingerprint +
 appearance overlays + the garment fingerprint (worn instances, presentation bands, wetness,
 deposit and damage presence — appended only when the actor is modelled) + the resolved
 hair-occlusion band (a `partial` or `full` band adds a term; `none` keys exactly as a chat with

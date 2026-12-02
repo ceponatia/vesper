@@ -2,14 +2,15 @@
 
 # Coverage from garment nouns
 
-Free text is wardrobe too. `items/garment-noun-coverage.ts` maps each canonical garment identity
-(`garment-nouns.ts`) to the coverage it contributes, so the chat lane's free-text overlay — the
-character sheet's "Also / instead" field — stops reading as nothing: `overlayWornInputs(text)`
-returns synthetic `WornItemInput` rows (`overlay:<identity>`) that `resolveChatWardrobe` folds into
-`exposedRegions`.
+Character Chat wardrobe coverage comes from equipped library items and the selected outfit
+preset ([../../character-chat/wardrobe.md](../../character-chat/wardrobe.md)). The Character
+sheet has no free-text garment field. `resolveChatWardrobe` and `resolvePlayerWardrobe` do
+not read prose.
 
-Without it, a character in a thong plus an overlay reading "pale lavender gown" computed
-`torso: "bare"` and the scene prompt drew chest anatomy through the described gown.
+`items/garment-noun-coverage.ts` still maps each canonical garment identity
+(`garment-nouns.ts`) to coverage rows. `overlayWornInputs(text)` returns synthetic
+`WornItemInput` rows (`overlay:<identity>`). The wardrobe resolve does not fold those rows
+into `exposedRegions`.
 
 ## The coverage table
 
@@ -170,11 +171,10 @@ clause-scoped negation would have stripped that sweater. What carries is the seg
 excepted noun carries its un-negated state on ("not wearing anything but a bra or panties" wears
 both).
 
-The failure directions are asymmetric on purpose: suppressing wrongly costs that garment's coverage,
-and on the free-text path reports that region bare, while a MISSED displacement leaves bared anatomy
-reading as covered with nothing but the archivist's exposure flag to fight it. Both cost something;
-the second is still the worse one, which is why the qualifier registries stay wide and the coverage
-table stays narrow.
+The failure directions are asymmetric on purpose: suppressing wrongly omits that garment's coverage
+row, while a missed displacement leaves the named garment's row in place. Both cost something; a
+row for clothing the sentence moved aside is the worse one, which is why the qualifier registries
+stay wide and the coverage table stays narrow.
 
 Hyphenated compounds stay one token here too, so "off-the-shoulder gown" still covers.
 
@@ -207,43 +207,27 @@ as sheer as a negligee" left the blouse opaque and put the negligee on the body 
 sentence backwards.
 
 With no noun before the span there is nothing to upgrade and the object is still an object, so "as
-sheer as a negligee" alone claims nothing and the free-text caller keeps its covered default.
+sheer as a negligee" alone claims nothing and the scan emits no worn row.
 
 ## A denial is information, not the absence of it
 
-A suppressed noun leaves no row, and for the union path that is the whole story — but "not wearing a
-shirt" alone then produced ZERO rows, which is the same shape as prose naming no clothing, so the
-free-text caller's covered default dressed an explicitly bared chest.
-
-So the scan reports both sides: `overlayGarmentReads(text)` returns the `worn` rows **and**
-`deniedCoverage`, the deduped coverage ids the denied garments claimed. `overlayWornInputs` is a thin
-wrapper over the same scan, so the two can never disagree.
+A suppressed noun leaves no worn row, so "not wearing a shirt" and prose that names no clothing
+would look the same if the scan reported only worn rows. `overlayGarmentReads(text)` returns the
+`worn` rows **and** `deniedCoverage`, the deduped coverage ids the denied garments claimed.
+`overlayWornInputs` is a thin wrapper over the same scan, so the two can never disagree.
 
 **Displacement counts as denial** — "her shirt hanging open" makes the same claim "not wearing a
 shirt" does — while an UNMAPPED noun stays out of both halves: nobody knows what a cloak covers, so a
 denied one can no more bare a region than a worn one can dress it.
 
-## Worn beats denied, per region
+## The wardrobe does not merge these reads
 
-`resolveChatWardrobe`'s free-text read (`overlayTextExposure`) merges the two.
-
-Worn rows reaching an intimate region answer alone (`exposedRegions` verbatim, so a described outfit
-naming no shoes still reads barefoot). Otherwise a denial over torso or pelvis answers, with each
-region taken from the worn rows where they cover it (a hat or boots keeps its own), BARE where the
-denial reached (`exposureRegionsTouched` in `items/visibility.ts`, which answers the region question
-while keeping the four-region location table private), and covered everywhere else — a denial states
-what is MISSING and says nothing about the rest of the body.
-
-With neither, the read stays silent and the caller keeps its covered default. A bare-state word with
-no noun ("not wearing anything") names nothing to bare and lands there too; the archivist's exposure
-flag is that beat's channel.
+`resolveChatWardrobe` does not call `overlayWornInputs` or `overlayGarmentReads`. Exposure
+comes from the equipped items' coverage. A missing or unreadable item stays covered; a known
+empty equipped set is bare. There is no prose exposure merge on the Character sheet.
 
 ## Where these rows may reach
 
-**These rows only ever reach `exposedRegions`** — never occlusion, garment cues, or the
-effective-coverage read ([visibility.md](visibility.md)). Nothing may mistake described prose for a
-garment the wardrobe owns.
-
-`deniedCoverage` is bounded the same way and reaches one place further in: only the free-text
-exposure read, never the structured union, where prose must never strip an item the wardrobe
-actually models.
+The wardrobe resolve does not take these rows. The scanner builds `WornItemInput` rows and a
+`deniedCoverage` list and writes no wardrobe state. Nothing may mistake described prose for a
+garment the wardrobe owns ([../../character-chat/wardrobe.md](../../character-chat/wardrobe.md)).

@@ -888,23 +888,18 @@ export const characterChatState = pgTable(
      */
     surfacedCues: jsonb("surfaced_cues").notNull().default({}),
     /**
-     * string[] — the structured worn item-definition ids, seeded from the active
-     * outfit preset. When non-empty, THIS is the wardrobe truth: the
-     * narrator's wearing-line renders these garments and exposure is COMPUTED from their coverage
-     * via the session classifier (`items/visibility.ts`). Empty ⇒ the free-text `outfit` path
-     * (legacy chats + ad-hoc looks) still applies (self-healing migration, ruled).
+     * string[] — equipped library item-definition ids, seeded from the active
+     * outfit preset. With `outfitPresetId`, this is the wardrobe: narration and
+     * exposure read these items. An empty list is not a text outfit. Unknown
+     * coverage stays covered, and a known empty set is bare.
      */
     wornItemIds: jsonb("worn_item_ids").notNull().default([]),
     wardrobeKnown: boolean("wardrobe_known").notNull().default(false),
-    /** The active outfit preset id (chat-wardrobe-parity rung 1) — which named look is "on"; "" ⇒ default/none. */
+    /** The active outfit preset id. "" means none selected. */
     outfitPresetId: text("outfit_preset_id").notNull().default(""),
-    /**
-     * Free-text outfit OVERLAY / fallback (chat-wardrobe-parity ruling): narrated-but-unowned
-     * garments ("a borrowed hoodie") ride alongside the worn list, and legacy chats carry their
-     * whole look here until re-dressed. Drives the scene-image prompt when no items are worn.
-     */
+    /** Retained historical text. The wardrobe does not read it, and the Character sheet has no free-text field. */
     outfit: text("outfit").notNull().default(""),
-    /** Manual intimate-reveal flag — authoritative only on the free-text path (empty worn list); computed from coverage otherwise. */
+    /** Retained historical flag. Coverage is derived from the equipped items. */
     outfitExposed: boolean("outfit_exposed").notNull().default(false),
     /**
      * string[] — the chat archivist's memory-retrieval queries for the NEXT turn,

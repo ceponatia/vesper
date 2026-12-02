@@ -59,11 +59,12 @@ The **menu** — a bottom `Sheet` under `md`, an AccountMenu-style popover at �
 - **Relationship**, which opens the panel below;
 - **Character sheet** — the primary's per-character sheet; tapping any roster member's name opens
   THEIR sheet, the same component, `?characterId=`-targeted. It holds axes and texture toward the
-  player, meters, conditions, mind note, loops, a **structured Wardrobe editor**
-  (`components/characters/chat-wardrobe-editor.tsx`: a preset switcher that dresses her in a named
-  look plus per-slot equip/remove over the worn item ids, reusing the outfit tab's slot,
-  EntityPicker and `itemsApi` primitives, plus the free-text overlay for ad-hoc garments and the
-  exposed-flag fallback used only when nothing is equipped), and a presence toggle at roster > 1.
+  player, meters, conditions, mind note, loops, a **Wardrobe editor**
+  (`components/characters/chat-wardrobe-editor.tsx`: a preset switcher that applies a named
+  look, plus per-slot equip and remove over library item ids, reusing the outfit tab's slot,
+  EntityPicker, and `itemsApi` primitives), and a presence toggle at roster > 1.
+  Equipped library item ids and the selected outfit preset are the wardrobe. Coverage comes
+  from those items.
   The engine readouts — pulse trace, cue-split, memory trace, chat clock, next-turn memory queries
   — are **admin-only**, the same role check as the Inspector;
 - an **Inspector** item (admins only) navigating to `/chat/:chatId/inspector`, the memory

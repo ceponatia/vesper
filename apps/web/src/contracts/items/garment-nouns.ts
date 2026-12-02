@@ -11,10 +11,11 @@
  *   that match: both sides fold through this table, so a plural, an alias or a
  *   compound resolves to the right garment, and adjective/material overlap can
  *   never pick a mistyped one ("leather boots" ≠ a leather jacket).
- * - **Coverage** (`garment-noun-coverage.ts`) — where a named garment in the
- *   free-text overlay contributes real coverage to the exposure read. It scans
- *   positionally (`garmentIdentityAt` over `garmentNounTokens`) because it cares
- *   WHERE each garment was named, but reads this same vocabulary.
+ * - **Coverage** (`garment-noun-coverage.ts`) — maps a named garment in prose to
+ *   coverage rows. The wardrobe resolve does not call it; equipped library items
+ *   are the exposure read. It scans positionally (`garmentIdentityAt` over
+ *   `garmentNounTokens`) because it cares WHERE each garment was named, but reads
+ *   this same vocabulary.
  *
  * **It does not decide keep-vs-replace** (owner ruling, 2026-08-01). That
  * decision belongs to the archivist's verbatim `changeEvidence`, validated

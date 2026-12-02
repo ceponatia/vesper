@@ -315,8 +315,8 @@ export function chatGarmentNarrationActors(input: {
  * An actor that was UNMODELLED before is not a change: lazy materialization is
  * behavior-neutral by construction (the same worn set, now as instances), so
  * treating it as one would mint a look for every legacy chat's first state write.
- * Real changes there still reach the enqueue through the free-text `outfitChanged`
- * signal that lane never stopped using.
+ * Real changes there still reach the enqueue through `outfitChanged`, which is
+ * set when the worn item ids change.
  */
 export function chatGarmentLookChanged(input: {
   before: ChatGarmentStore;

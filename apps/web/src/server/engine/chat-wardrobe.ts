@@ -182,7 +182,7 @@ export function wardrobeDescriptors(items: readonly AvatarWardrobeItem[]): Garme
 export interface ResolvedChatWardrobe {
   /** Rendered garment phrase — equipped items only, occlusion-filtered and subtype-led. */
   garments: string;
-  /** Checked equipped items only; absent for free-text or unreliable wardrobe reads. */
+  /** Checked equipped items only; absent when that check could not be made. */
   visibleEquipped?: string;
   /** Scene planner's view from this same resolve. Empty is a confirmed empty wardrobe. */
   sceneWardrobe?: { status: "known"; description: string } | { status: "unavailable" };
@@ -194,13 +194,13 @@ export interface ResolvedChatWardrobe {
    * How much of this actor's hair their WORN headwear hides — the strongest
    * band over the worn rows (`resolveHairOcclusion`, docs/contracts/items/README.md
    * §Hair occlusion), resolved ONCE here so the image prompt, the narrator
-   * prompt and the hair-affordance read all carry one answer. `none` on the
-   * free-text path: an unread wardrobe hides nothing it can name.
+   * prompt and the hair-affordance read all carry one answer. `none` when no
+   * worn rows were read: an unread wardrobe hides nothing it can name.
    */
   hairOcclusion: HairOcclusion;
-  /** The worn item ids (structured path) — the look-key fingerprint. */
+  /** The equipped item ids that resolved — the look-key fingerprint. */
   wornItemIds: string[];
-  /** The free-text overlay/fallback carried alongside (look-key input). */
+  /** Always empty. Equipped item ids are the look; this slot is not a text outfit. */
   overlay: string;
   /**
    * The occlusion verdict per coverage row: `garmentId:partId`, plus a bare
@@ -209,7 +209,7 @@ export interface ResolvedChatWardrobe {
    * It falls out of the SAME `toWornInputs` pass that computes exposure — no
    * second resolve, no second truth — and it is what lets the cue ranker honor
    * "hidden parts cannot produce visual cues" without re-deriving occlusion.
-   * Empty on the free-text path, where there are no parts to hide.
+   * Empty when there are no worn parts.
    */
   partVisibility: Record<string, WornVisibility>;
   /**
@@ -219,8 +219,8 @@ export interface ResolvedChatWardrobe {
    * an arbitrary body location without a second item load or a second occlusion
    * model.
    *
-   * **`undefined` means the wardrobe could not be read at all** — the free-text /
-   * legacy path, where nobody knows what is actually on this body. That is a
+   * **`undefined` means the wardrobe could not be read at all** — nobody knows
+   * what is actually on this body. That is a
    * different claim from `[]` ("read it; they are wearing nothing"), and the
    * distinction is load-bearing: the adapter fails closed on `undefined` and goes
    * silent rather than assuming an uncovered head.
@@ -357,7 +357,7 @@ export function playerWornIds(
   return persona ? [...outfitItems(persona, state.outfitPresetId || undefined)] : [];
 }
 
-/** The player's resolved wardrobe — the same shape the character's resolves to, minus the free-text path. */
+/** The player's resolved wardrobe — the same equipped-item shape as the character's. */
 export interface ResolvedPlayerWardrobe {
   /** Rendered garment phrase — equipped items only, occlusion-filtered and subtype-led. */
   garments: string;
@@ -375,7 +375,8 @@ export interface ResolvedPlayerWardrobe {
    * field, and the same three-valued contract (see `ResolvedChatWardrobe.worn`).
    *
    * `undefined` means the wardrobe could not be READ: an unauthored persona, a
-   * transient item-load failure, or an overlay-only look nobody modelled. `[]`
+   * transient item-load failure, or a non-empty retained overlay on an
+   * unconfirmed empty list. `[]`
    * means it was read and this body is wearing nothing — the seeded-then-emptied
    * case the exposure branch below already treats as stripped.
    *

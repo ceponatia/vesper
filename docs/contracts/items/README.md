@@ -10,7 +10,7 @@ placed copies — worn, held, on the floor, in a box — are *instances*.
 | Doc                                  | What it covers                                                           |
 | ------------------------------------ | ------------------------------------------------------------------------ |
 | [visibility.md](visibility.md)       | The occlusion rule, `exposedRegions`, and the effective-coverage read    |
-| [garment-nouns.md](garment-nouns.md) | How free-text prose resolves to coverage: hinges, negation, comparatives |
+| [garment-nouns.md](garment-nouns.md) | Prose scanner: hinges, negation, comparatives; wardrobe does not call it |
 
 The vocabularies — clothing categories and subtypes, object subtypes, wearer, color — and
 coverage editing are on this page.
@@ -159,7 +159,7 @@ covers, what it occludes, or how it layers.
   (`AvatarWardrobeItem.hairOcclusion`, sparse at `none`) and onto every worn row it expands to
   (`WornItemInput.hairOcclusion`). The chat resolve seam
   ([../../character-chat/wardrobe.md](../../character-chat/wardrobe.md)) resolves the subject's
-  band beside its exposure (`ResolvedChatWardrobe.hairOcclusion`, `none` on the free-text path),
+  band beside its exposure (`ResolvedChatWardrobe.hairOcclusion`, `none` when the resolve has no worn rows),
   and the image subject cut (`CharacterPromptSubjectCut.hairOcclusion`), the narrator prompt state
   (`state.hairOcclusion`) and the hair-affordance wardrobe input
   (`ChatAffordanceWardrobe.hairOcclusion`) each carry that one value. No consumer reads item rows

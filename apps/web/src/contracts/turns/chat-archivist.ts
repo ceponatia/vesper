@@ -183,11 +183,10 @@ export const chatArchivistSchema = z.object({
    * Two grammars, both optional and lenient:
    *
    * - `description` — a WHOLE-outfit swap: the complete current look (never a delta). When
-   *   it names an authored outfit preset ("her work clothes" → the "Work" preset) the fold
-   *   seeds the structured worn list from that preset (rung 1); otherwise it lands as the
-   *   free-text overlay/replacement — but ONLY when `changeEvidence` checks out (below).
-   *   `exposed` = intimate areas bared (free-text path only — the structured path computes
-   *   exposure from coverage).
+   *   it names an authored outfit preset ("her work clothes" → the "Work" preset) and
+   *   `changeEvidence` checks out (below), the fold seeds the worn list from that preset.
+   *   Any other description leaves equipment unchanged. Exposure comes from the equipped
+   *   items' coverage.
    * - `changeEvidence` — the verbatim sentence or clause from THIS exchange stating the
    *   outfit actually CHANGED, and the gate on the free-text replacement (owner ruling,
    *   2026-08-01): the fold validates it against the exchange text and keeps the modelled
@@ -198,7 +197,7 @@ export const chatArchivistSchema = z.object({
    * - `removed` / `added` — garment-LEVEL deltas (rung 2): individual pieces the fiction took
    *   off or put on this exchange ("she slips off her jacket" → `removed: ["her jacket"]`).
    *   Resolved against the worn items / wardrobe pool by `applyWornGarmentChanges`; an
-   *   unmatched addition becomes free-text overlay, an unmatched removal skips (diagnostic).
+   *   unmatched addition or removal skips (diagnostic) and does not become wardrobe text.
    *
    * An empty proposal (`{}`) is the no-change no-op (the common case), so a bad value never
    * fails the turn. Consumed by `finalizeChatState`; drives the narrator's wearing-line, the
