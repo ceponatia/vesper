@@ -351,7 +351,7 @@ def check(command: str, start_cwd: str) -> tuple[str | None, str | None]:
                 "read is `T | undefined`, so guard it with an explicit `=== undefined` or length check and never a "
                 "non-null assertion, which `no-non-null-assertion` forbids anyway. Report a genuine type ambiguity to "
                 "the parent rather than reconstructing a compiler. "
-                "Only `pnpm lint:docs` is sanctioned locally, for documentation-only changes.",
+                "Use only the documented, bounded `pnpm preflight` exception or the documentation-only `pnpm lint:docs`.",
                 None,
             )
     ack_deploy = any(t == ACK_DEPLOY for t in tokens)

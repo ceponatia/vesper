@@ -128,6 +128,8 @@ REFUSED = [
 # Each must keep working. A hook that blocks ordinary work gets routed around.
 ALLOWED = [
     "pnpm lint:docs",
+    "pnpm preflight",
+    "pnpm preflight --plan",
     "node scripts/check-docs.mjs",
     "git status --porcelain",
     "gh pr view 593 --repo ceponatia/vesper",
