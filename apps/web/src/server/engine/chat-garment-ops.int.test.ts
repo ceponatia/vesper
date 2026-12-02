@@ -160,6 +160,26 @@ describe.runIf(ready)("the grounded lane mutates the store and its projections i
     ]);
   });
 
+  it("persists the same doffed garment on the floor and leaves it there on departure", async () => {
+    const chat = await dressedChat();
+    const before = chat.scenario.garments.instances.find((item) => item.definitionId === jacketDef());
+    if (!before) throw new Error("missing jacket fixture");
+    const { scenario, state } = await settle({
+      chat,
+      scenario: chat.scenario,
+      archivist: withOps([{ op: "move", garment: "wren.jacket", to: "doff" }]),
+    });
+    expect(state.wornItemIds).toEqual([shirtDef()]);
+    expect(garmentsAtScenePlace(scenario.garments, "the study")).toContainEqual(expect.objectContaining({
+      id: before.id, condition: before.condition, locus: { kind: "scene", placeName: "the study", anchor: "on the floor" },
+    }));
+    const away = { ...scenario, sceneMemory: switchScenePlace(scenario.sceneMemory, "the hall") };
+    const moved = await settle({ chat, scenario: away, wornItemIds: state.wornItemIds, archivist: {} });
+    expect(garmentsAtScenePlace(moved.scenario.garments, "the hall")).toEqual([]);
+    expect(garmentsAtScenePlace(moved.scenario.garments, "the study").map((item) => item.id)).toContain(before.id);
+    expect(moved.state.wornItemIds).toEqual([shirtDef()]);
+  });
+
   it("rejects a proposed garment without a library item", async () => {
     const chat = await dressedChat();
     const { scenario, state } = await settle({
@@ -231,7 +251,9 @@ describe.runIf(ready)("the legacy free-text bridge", () => {
     expect(sink.items.filter((d) => d.code === "chat_garments.legacy_outfit_bridge")).toHaveLength(1);
     expect(state.lastMemoryTrace.garmentLane).toBe("legacy");
     expect(state.lastMemoryTrace.garmentOperations).toEqual([]);
-    // Unchanged behaviour: the name matcher still swapped the pieces.
+    expect(garmentsAtScenePlace(scenario.garments, "the study")).toContainEqual(expect.objectContaining({
+      definitionId: jacketDef(), locus: { kind: "scene", placeName: "the study", anchor: "on the floor" },
+    }));
     expect(wornGarmentDefinitionIds(scenario.garments, ACTOR())).toEqual([shirtDef(), cardiganDef()]);
     expect(state.wornItemIds).toEqual([shirtDef(), cardiganDef()]);
   });

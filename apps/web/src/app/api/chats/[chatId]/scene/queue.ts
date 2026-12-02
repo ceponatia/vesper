@@ -9,6 +9,7 @@ import {
   DiagnosticCollector,
   emptyCharacterProfile,
   garmentActorForCharacter,
+  garmentsAtScenePlace,
   personaToCharacterProfile,
   timeOfDayFor,
 } from "@/contracts";
@@ -246,9 +247,19 @@ export async function queueChatScene(args: QueueChatSceneArgs): Promise<string |
       : null;
 
     const place = scenario ? currentScenePlace(scenario.sceneMemory) : null;
-    const room = place
+    const roomBase = place
       ? place.sketch?.trim() || [place.name, place.details.join("; ")].filter(Boolean).join(" — ")
       : undefined;
+    const floorGarments = scenario && place
+      ? garmentsAtScenePlace(scenario.garments, place.name)
+        .filter((item) => item.definitionId && item.locus.kind === "scene" && item.locus.anchor === "on the floor")
+        .map((item) => item.name.trim())
+        .filter(Boolean).slice(0, 6)
+      : [];
+    const room = floorGarments.length
+      ? [roomBase, `Clothing on the floor (room props, not worn or held): ${floorGarments.join(", ")}.`]
+        .filter(Boolean).join(" ")
+      : roomBase;
 
     // Wardrobe, look key and garment notes are all per-person, so they resolve per
     // cast member rather than once for the chat. The garment narration is called

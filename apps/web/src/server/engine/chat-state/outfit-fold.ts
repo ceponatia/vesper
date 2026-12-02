@@ -3,6 +3,7 @@ import {
   type CharacterProfile,
   type DiagnosticSink,
   applyWornGarmentChanges,
+  diag,
   type PersonaProfile,
   type ChatPlayerState,
 } from "@/contracts";
@@ -55,6 +56,7 @@ async function resolveStructuredChange(args: {
   proposal: PlayerOutfitProposal;
   exchange: OutfitEvidenceExchange;
   evidenceOwner: OutfitEvidenceOwner;
+  scenePlaceName?: string;
   sink?: DiagnosticSink;
 }): Promise<{ wornItemIds: string[]; outfitPresetId?: string } | undefined> {
   const { proposal } = args;
@@ -67,7 +69,12 @@ async function resolveStructuredChange(args: {
     }
     return undefined;
   }
-  if (proposal.removed.length === 0 && proposal.added.length === 0) return undefined;
+  const canDoff = Boolean(args.scenePlaceName?.trim());
+  if (!canDoff && proposal.removed.length > 0) {
+    args.sink?.push(diag("info", "garment_op.place_unresolved", "the scene has no named place — garment stays worn"));
+  }
+  const removed = canDoff ? proposal.removed : [];
+  if (removed.length === 0 && proposal.added.length === 0) return undefined;
   const worn = await loadChatWardrobe(args.ownerId, args.wornIds, args.sink);
   const poolIds = [...new Set(args.profile.outfits.flatMap((p) => p.items))].filter(
     (id) => !args.wornIds.includes(id),
@@ -77,7 +84,7 @@ async function resolveStructuredChange(args: {
     wornIds: args.wornIds,
     worn: wardrobeDescriptors(worn),
     pool: wardrobeDescriptors(pool),
-    change: { removed: proposal.removed, added: proposal.added },
+    change: { removed, added: proposal.added },
     overlay: "",
     sink: args.sink,
   });
@@ -93,6 +100,7 @@ export async function foldOutfitProposal(args: {
   proposal: OutfitProposal | undefined;
   exchange: OutfitEvidenceExchange;
   evidenceOwner: OutfitEvidenceOwner;
+  scenePlaceName?: string;
   sink?: DiagnosticSink;
 }): Promise<Partial<ChatState>> {
   if (!args.proposal) return {};
@@ -110,6 +118,7 @@ export async function foldPlayerOutfitProposal(args: {
   proposal: PlayerOutfitProposal | undefined;
   exchange: OutfitEvidenceExchange;
   evidenceOwner: OutfitEvidenceOwner;
+  scenePlaceName?: string;
   sink?: DiagnosticSink;
 }): Promise<Partial<ChatPlayerState>> {
   if (!args.proposal || !args.persona) return {};

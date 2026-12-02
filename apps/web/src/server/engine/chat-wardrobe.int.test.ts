@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { emptyChatPlayerState, type ChatPlayerState } from "@/contracts/players/chat-player-state";
 import { personaProfileSchema, type PersonaProfile } from "@/contracts/players/persona-profile";
 import type { ChatArchivist } from "@/contracts/turns/chat-archivist";
+import { switchScenePlace } from "@/contracts/turns/chat-scene-memory";
+import { seedChatScenario } from "./chat-state";
 
 /**
  * Chat wardrobe parity: the continuity leg proposes a
@@ -97,6 +99,11 @@ afterAll(async () => {
  * `exchange` is what a proposal's `changeEvidence` must quote; omitted ⇒ the fixture's
  * default "Hi" / "Hello.", which no evidence string in this suite appears in.
  */
+function namedRoomScenario() {
+  const scenario = seedChatScenario(fixture.profile);
+  return { ...scenario, sceneMemory: switchScenePlace(scenario.sceneMemory, "the study") };
+}
+
 async function runFinalize(
   preWorn: readonly string[],
   outfit: Partial<ChatArchivist["outfit"]>,
@@ -106,6 +113,7 @@ async function runFinalize(
   return settleChatExchange(fixture, {
     chat,
     wornItemIds: preWorn,
+    scenario: namedRoomScenario(),
     preExchangeScenario: null,
     ...(exchange === undefined ? {} : { exchange }),
   });
@@ -170,6 +178,7 @@ async function runPlayerFinalize(
     chat,
     playerPersona: persona(wardrobe),
     playerState: { ...emptyChatPlayerState(), ...playerState },
+    scenario: namedRoomScenario(),
     preExchangeScenario: null,
     ...(exchange === undefined ? {} : { exchange }),
   });

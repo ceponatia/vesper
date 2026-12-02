@@ -26,6 +26,7 @@ import { garmentDegreeBandSchema, GARMENT_UNIT_ONE, type GarmentUnit } from "../
 import { applyGarmentOperations } from "../items/garment-presentation";
 import {
   garmentBlueprintFor,
+  garmentFloorLocus,
   garmentInstanceById,
   garmentLocusActorId,
   inferGarmentMaterialProfile,
@@ -378,10 +379,8 @@ function moveLocus(
       if (garmentInstanceById(store, garmentId)?.locus.kind !== "worn") {
         return reject("garment_op.not_worn", "only a worn garment can be taken off");
       }
-      if (!placeName?.trim()) {
-        return reject("garment_op.place_unresolved", "the scene has no named place — garment stays worn");
-      }
-      return { kind: "scene", placeName: placeName.trim(), anchor: "on the floor" };
+      return garmentFloorLocus(placeName) ??
+        reject("garment_op.place_unresolved", "the scene has no named place — garment stays worn");
     }
     case "left_here": {
       if (!placeName?.trim()) {

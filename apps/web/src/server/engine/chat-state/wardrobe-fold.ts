@@ -8,6 +8,7 @@ import {
   type GarmentOperationTraceEntry,
   type GarmentHandleTable,
   wornGarmentDefinitionIds,
+  wornGarmentInstances,
 } from "@/contracts";
 import { newId } from "@/lib/ids";
 import { foldOutfitProposal, foldPlayerOutfitProposal } from "./outfit-fold";
@@ -75,6 +76,7 @@ export async function foldFinalizationWardrobe(
     state: input.driftedState,
     proposal: outfitProposal,
     exchange: input.exchange,
+    scenePlaceName,
     evidenceOwner: {
       names: [input.characterName, ...input.profile.aliases],
       isPlayer: false,
@@ -94,6 +96,7 @@ export async function foldFinalizationWardrobe(
     playerState: input.scenario.playerState,
     proposal: lane === "legacy" ? archivist.value?.playerOutfit : undefined,
     exchange: input.exchange,
+    scenePlaceName,
     evidenceOwner: {
       names: [input.playerName],
       isPlayer: true,
@@ -127,6 +130,10 @@ export async function foldFinalizationWardrobe(
     preWornItemIds: input.driftedState.wornItemIds,
     postWornItemIds: outfitPatch.wornItemIds ?? input.driftedState.wornItemIds,
     playerStateAfterFold,
+    characterDoffPlace: outfitPatch.outfitPresetId === undefined && (outfitProposal?.removed.length ?? 0) > 0
+      ? scenePlaceName : undefined,
+    playerDoffPlace: playerOutfitPatch.outfitPresetId === undefined &&
+      (lane === "legacy" ? archivist.value?.playerOutfit.removed.length ?? 0 : 0) > 0 ? scenePlaceName : undefined,
     ...(presentMembers.length > 0
       ? {
           ensembleMembers: presentMembers.map((member) => ({
@@ -193,7 +200,12 @@ export async function foldFinalizationWardrobe(
     if (enumeratedActorIds.has(actorId)) return wornGarmentDefinitionIds(garmentStore, actorId);
     return garmentProjectionOr(garmentStore, actorId, fallback);
   };
-  const wornItemIds = projectionAfterOperations(garmentActorForCharacter(input.characterId), garmentSync.wornItemIds);
+  const primaryActor = garmentActorForCharacter(input.characterId);
+  const wornItemIds = projectionAfterOperations(primaryActor, garmentSync.wornItemIds);
+  const primaryDoffedLast = garmentFold.applied > 0
+    && garmentSync.wornItemIds.length > 0 && wornItemIds.length === 0
+    && wornGarmentInstances(garmentStore, primaryActor).length === 0;
+  if (primaryDoffedLast) outfitPatch.wardrobeKnown = true;
   const playerState: ChatPlayerState =
     garmentFold.applied > 0
       ? {

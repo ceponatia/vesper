@@ -342,10 +342,10 @@ describe("unresolvable handles drop with the right code (OQ7)", () => {
     expectDiagnostics(result.sink, ["garment_op.part_unresolved"]);
   });
 
-  it("`left_here` with no named place drops rather than inventing a room", () => {
+  it.each(["left_here", "doff"] as const)("%s with no named place drops rather than inventing a room", (to) => {
     const world = scene();
     const sink = new DiagnosticCollector();
-    const result = applyGarmentProposals([{ op: "move", garment: "mara.jacket", to: "left_here" }], {
+    const result = applyGarmentProposals([{ op: "move", garment: "mara.jacket", to }], {
       store: world.store,
       table: world.table,
       atMinutes: 120,
