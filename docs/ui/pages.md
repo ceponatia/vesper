@@ -4,7 +4,7 @@
 
 ```
 /                        Dashboard: conversations lead ("Continue talking to…"; hidden until a chat exists), then the cast strip
-/worlds                  Successor-engine front door (SuccessorWorldsPage): create and open successor-engine chats, each in its own fresh world
+/worlds                  Worlds front door (SuccessorWorldsPage): create and open Worlds chats, each in its own fresh world
 /characters              Library grid — New and Forge both create a character and open /characters/:id (Forge with the creation-brief dialog open); /characters/new and /characters/forge redirect here and create nothing
 /characters/:id          Character editor (below)
 /personas                Library grid (the player as a library entity — cards show the per-owner-unique `title`, with the in-fiction `name` on the subtitle line)
@@ -61,7 +61,7 @@ point). The dashboard's conversation rows carry the same marker.
 tab), `/personas`, `/locations`, `/items`, `/social-cards` — which keep their URLs and share a
 tab strip inside the library shell (`LIBRARY_TABS` in `entity-library.tsx`; Worlds stays its own
 destination, no strip). The nav entry lights for any of them via `NavDest.match`
-(`nav-links.ts`, `isNavActive` takes the dest). **Worlds** is the successor engine's front door.
+(`nav-links.ts`, `isNavActive` takes the dest). The **Worlds** entry is that lane's front door.
 
 At the right sits the **account dropdown** (`components/shell/account-menu.tsx`): the signed-in
 name over a menu of **Settings**, then — for admins only — **Files**, **Image generator**, **Image lab**,

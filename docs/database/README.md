@@ -9,7 +9,7 @@ self-skip with a warning when it is unreachable or unmigrated.
 | Doc                              | What it covers                                                                    |
 | -------------------------------- | --------------------------------------------------------------------------------- |
 | [library.md](library.md)         | Owner-scoped definition tables: users, characters, personas, locations, items     |
-| [simulation.md](simulation.md)   | The `sim_*` successor-engine authority catalog, forks, and disposable projections |
+| [simulation.md](simulation.md)   | The `sim_*` Worlds authority catalog, forks, and disposable projections           |
 | [chat-memory.md](chat-memory.md) | The chat lane's tables and the memory-group-keyed `episodes` / `facts`            |
 | [images.md](images.md)           | Assets, references, model registry and profiles, identity packs, bench runs       |
 | [indexes.md](indexes.md)         | The indexes that matter and the transactional invariants                          |

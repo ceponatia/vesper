@@ -290,7 +290,7 @@ place a key is defined.
   Postgres (`mergeMessageMetaColumn`, a single `jsonb ||` UPDATE under the row lock —
   what the attachments vision read uses, since it has no read window a concurrent
   writer can slip through) or reads, merges through `mergeChatMessageMeta`, and writes
-  the whole bag — the shape a take switch, a regenerate and a successor retake use,
+  the whole bag — the shape a take switch, a regenerate and a Worlds retake use,
   because each must also CLEAR a key the fresh render did not produce. A rewrite that
   replaces a row's prose names the row-TYPE markers its fresh render contradicts, so
   they are cleared rather than carried: a retaken row is no longer a `worldBeat` trace
@@ -298,7 +298,7 @@ place a key is defined.
 - **What rides it.** User lines carry `attachments` (claimed asset ids plus any
   persisted vision read) and `inputMode`; assistant replies carry `actionBeat`,
   `stopped`, and the `narratorRun` provenance for the take currently displayed;
-  successor-lane rows add `simTurn`, `cutId`, `modelId`, `attempts`, `solo`,
+  Worlds rows add `simTurn`, `cutId`, `modelId`, `attempts`, `solo`,
   `simOpening`, `confirmStatus`, the `worldBeat` marker, and the `compositionFallbacks`
   and `renderDiagnostics` breadcrumbs — both lists of stable CODES, never diagnostic
   records, because the row is client-readable and carries no private detail.
@@ -327,7 +327,7 @@ place a key is defined.
   from the caller: it re-reads the chat under
   `id + owner_id` and no-ops with a `chat.delete_denied` warn when nothing matches, and
   the character traversal is itself owner-scoped — a cross-owner participant row is
-  skipped, and that chat survives. **A successor chat's world dies with it**: when the chat row carries a `sim_branch_id`,
+  skipped, and that chat survives. **A Worlds chat's world dies with it**: when the chat row carries a `sim_branch_id`,
   the world resolves through `sim_branches` and its `sim_worlds` row is deleted in
   the same transaction — cascades take the branch and every branch-scoped row. A
   set-but-dangling branch id degrades

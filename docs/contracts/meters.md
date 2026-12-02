@@ -2,7 +2,7 @@
 
 # Meters
 
-**Meters** are continuous numbers (0–1) that drift over time — hygiene, energy, arousal, and so on. They and the mood module below are pure registries the character-chat lane and the successor engine both read.
+**Meters** are continuous numbers (0–1) that drift over time — hygiene, energy, arousal, and so on. They and the mood module below are pure registries Character Chat and Worlds both read.
 
 ## Meters
 
@@ -41,13 +41,13 @@ type MeterDefinition = {
 | `read`                  | What the thresholds are evaluated against. *Absent* ⇒ `stored`; `circadian_balance` reads the stored reserve against sleep pressure (§Reads).                                                                                                                                                                            |
 | `thresholds`            | Crossing one surfaces its `promptHint` to the narrator; `pipLabel` is the same band's short UI chip ("tipsy") — the chat status strip derives from it, so a band edit moves narration and UI together. `visibleEffects` is a third, independent consumer — see [§Visible effects in images](#visible-effects-in-images). |
 
-**Drift.** `applyMeterDrift` integrates each meter's law across an elapsed span of story time in one closed-form step of the shared fixed-point kernel (`@/lib/fixed-point` — the one the successor's body substrate integrates with), toward its baseline, never overshooting, clamped to `[0, 1]`. One step is exact to within `METER_DRIFT_STEP_PRECISION` (two 1/10 000 units), so an interval split into n steps agrees with one step to within n of it. The chat lane decides WHEN a span is integrated — per character, from the minute its meters hold at ([../character-chat/state.md](../character-chat/state.md) §Elapsed-time meter drift). A consumer may override or disable individual meters in its config (`meterOverrides`).
+**Drift.** `applyMeterDrift` integrates each meter's law across an elapsed span of story time in one closed-form step of the shared fixed-point kernel (`@/lib/fixed-point` — the one Worlds' body substrate integrates with), toward its baseline, never overshooting, clamped to `[0, 1]`. One step is exact to within `METER_DRIFT_STEP_PRECISION` (two 1/10 000 units), so an interval split into n steps agrees with one step to within n of it. The chat lane decides WHEN a span is integrated — per character, from the minute its meters hold at ([../character-chat/state.md](../character-chat/state.md) §Elapsed-time meter drift). A consumer may override or disable individual meters in its config (`meterOverrides`).
 
 **Drift is per-character.** At drift time the consuming lane resolves trait-shifted baseline/recovery via `personalizeMeters` ([relationships.md](relationships.md) §Modulation); the global value is the no-trait default. Absent `baseline` / `recoveryPerHour` ⇒ exactly the old pole-seeking drift.
 
 ### Starter meters
 
-Every law and rate is per story hour and matches the successor's body registry
+Every law and rate is per story hour and matches Worlds' body registry
 (`bodyMeterRegistryV1`), so a meter drifts the same way in both lanes —
 **`hygiene` alone excepted**: its rate deliberately diverges (owner ruling
 2026-09-27, real-life timing; see below), and `@vesper/simulation-core`'s own
@@ -63,7 +63,7 @@ hygiene rate is untouched.
 | `mood`         | Valence — 0 low / 0.5 even / 1 bright; linear 0.06/h back to an optimism-shifted keel.                 |
 
 **Hygiene's own derivation** (owner ruling 2026-09-27, #303 review — real-life
-timing, not the successor's pace): washed to 0.95 (`rhythmSelfCareEffects`'s
+timing, not Worlds' pace): washed to 0.95 (`rhythmSelfCareEffects`'s
 wash, and the "freshen" action chip), a noticeable-but-mild odor at ≈10 story
 hours (not filthy yet — the shallower band, `below: 0.86`), and the
 unwashed/filthy band (`below: 0.3`, unchanged, still the one `visibleEffects`
@@ -80,7 +80,7 @@ Stored meters are where drift and sources act. Every consumer of their band voca
 - `energy` reads its **circadian balance**: the reserve minus the character's sleep pressure — simulation-core's `deriveCircadianPressure` and `deriveEnergyRead`, never a second formula — a signed read in −1…1 carried onto the band scale as (read + 1) / 2. Zero (0.5) is the character's own bedtime on a normal day; `tired` (below 0.5) is a negative read, `exhausted` (below 0.3) a read under −0.4.
 - Pressure is derived at read time, never stored, from the character's typed `sleep` schedule rows (weekday masks honored; the window that last began governs), falling back to 23:00–07:00, on the chat calendar (story second 0 is midnight of the `calendarStart` day). It escalates from the last real sleep on record; with none, it assumes the routine was kept.
 - `meterReadPips` gives the strip's chips from read values: each meter's deepest crossed band that names a chip, then mood's valence (`bright` at 0.65, `low` at 0.35).
-- A world-routed chat's meters are the successor's, already read by its own engine: they read as stored.
+- A world-routed chat's meters are Worlds', already read by its own engine: they read as stored.
 
 ### Visible effects in images
 
@@ -121,12 +121,12 @@ scene-current state, not the stable chat-look identity anchor: the chat-look pac
 The single flat arousal threshold above still drives the UI pip and the image
 `visibleEffects` row, but the 1-on-1 lane's own "Current state" narration section instead
 reads a graded physiology (`contracts/meters/arousal-signs.ts`, `deriveChatArousalRead`) — a
-thin adapter over the successor simulation's intimacy read
+thin adapter over Worlds' intimacy read
 ([../engine/bodies.md](../engine/bodies.md)): `quiescent → kindled → flushed → wound_tight →
 cresting`, with an active `afterglow` condition overriding the scale outright. Units convert
 at the boundary (the chat meter is 0..1; the shared read is fixed-point 0..10 000), so both
 lanes share one set of phase boundaries and one afterglow duration
-(`CHAT_AFTERGLOW_DURATION_MINUTES` = 30 story minutes, mirroring the successor's
+(`CHAT_AFTERGLOW_DURATION_MINUTES` = 30 story minutes, mirroring Worlds'
 `AFTERGLOW_DURATION_SECONDS` — owner ruling 2026-09-27: one shared value, never a second
 chat-only number). None of its own narration prose uses "flush"/"blush" or a colour synonym,
 even though the shared read's internal band id happens to be spelled "flushed".

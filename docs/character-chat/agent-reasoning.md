@@ -1,6 +1,6 @@
 # Agent reasoning profiles
 
-The chat menu exposes an **admin-only, per-conversation Agent reasoning** control for comparing structured helper-agent behavior without changing the narrator model. The control is present on the shared conversation surface, so it applies to both ordinary character chats and successor-world chats that use that surface.
+The chat menu exposes an **admin-only, per-conversation Agent reasoning** control for comparing structured helper-agent behavior without changing the narrator model. The control is present on the shared conversation surface, so it applies to both ordinary Character Chat conversations and Worlds chats that use that surface.
 
 The setting is operational experiment configuration, not fiction state. It is stored on `character_chats.agent_reasoning_profile`, defaults to `off`, and is intentionally excluded from pre-exchange state and scenario snapshots. Deleting, editing, regenerating, or choosing **Another take** therefore does not roll the profile backward. A selection begins affecting the next eligible helper-agent call.
 

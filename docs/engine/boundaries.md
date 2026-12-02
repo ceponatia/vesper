@@ -67,15 +67,14 @@ audit.
 
 ## Reaching the engine from chat
 
-**Terminology.** Vesper has two distinct live conversation pipelines: the
-**character-chat pipeline** and the **successor/simulation pipeline**. The
-character-chat pipeline is not deprecated and should not be described as a
-"legacy" system in documentation. The persisted authority enum still uses
-`legacy_chat` as its historical wire value; that identifier remains until a
-separate schema/API migration deliberately renames it.
+**Terminology.** Vesper has two distinct live conversation pipelines:
+**Character Chat** and **Worlds**. Character Chat is not deprecated and should
+not be described as a "legacy" system in documentation. The persisted authority
+enum still uses `legacy_chat` as its historical wire value; that identifier
+remains until a separate schema/API migration deliberately renames it.
 
-A conversation only talks to the simulation engine once it is **routed** —
-successor lane, `engine_authority` past the view threshold, branch and actors
+A conversation only talks to Worlds once it is **routed** — `engine_authority`
+past the view threshold, branch and actors
 mapped. Two chat-scoped routes carry that traffic, both gated by
 `requireSimChat`; a character-chat-routed or shadow chat is refused with 409
 `not_sim_enabled`. The gate is not recomputed client-side:
@@ -97,7 +96,7 @@ projection degrades to `null` (a 503 the client reads as "no card"), never a
 throw, per the read-path default in `docs/resilience.md`. The pure shaping
 lives in `packages/simulation-core/src/lib/world-read.ts`.
 
-**Wardrobe authority follows the routed pipeline.** The successor narrator's
+**Wardrobe authority follows the routed pipeline.** The Worlds narrator's
 primary-character clothing comes from `sim_item_holdings` world truth,
 resolved through the same garment construction the character-chat lane
 reads: a worn set whose blueprints all resolve narrates as the shared garment
@@ -107,10 +106,10 @@ blueprint. A known-empty worn set is represented explicitly (`"no clothing"`
 for the fallback line, an explicit empty status for the structured read),
 while `null` means the simulation wardrobe read was unavailable/not
 applicable; those states must never collapse into each other. The
-character-chat wardrobe row is not a second authority for a successor-routed
+character-chat wardrobe row is not a second authority for a Worlds-routed
 primary: the state PATCH rejects actual wardrobe edits with
 `sim_wardrobe_managed_by_world`. Likewise, the current character-chat
-scene-image route refuses new successor renders with
+scene-image route refuses new Worlds renders with
 `scene_visual_authority_unavailable` until the simulation side exposes a
 structured visual wardrobe projection with coverage/presentation data. This
 is deliberately fail-closed: using character-chat clothing for the image

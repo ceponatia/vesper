@@ -15,7 +15,7 @@ New-conversation dialog; there is no lazy create. One `GET /api/chats/:chatId` e
 the screen: transcript, chat header (title, archived), and character card (name,
 `avatarImageId`, `chatModel`).
 
-The transcript itself is [transcript.md](transcript.md); the successor lane's travel panel is
+The transcript itself is [transcript.md](transcript.md); the Worlds travel panel is
 [world-card.md](world-card.md).
 
 ## Component ownership
@@ -152,7 +152,7 @@ Scenario setup opens the same dialog from a "Story starts" row, so the anchor ha
 points; on phones, where the aside is hidden, that is the only one — the **Roster sheet does not
 show the clock**. The pickup strip's skip chips carry the same landing tooltips.
 
-Below the clock, on successor-engine chats only, sits the **World card**
+Below the clock, on Worlds chats only, sits the **World card**
 ([world-card.md](world-card.md)).
 
 ## Bottom cluster

@@ -2,7 +2,7 @@
 
 # Simulation Kernel
 
-The successor simulation engine's causal spine: the invariants every command and
+Worlds' causal spine: the invariants every command and
 event must satisfy, the components that enforce them, branded identity, story
 time, determinism, and who is allowed to act. Persistence, transactions, the
 command/event envelope shapes, and the scheduler live in

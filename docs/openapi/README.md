@@ -6,7 +6,7 @@ This directory contains hand-maintained OpenAPI 3.1 specifications for Vesper's 
 
 | Specification | Domain | Primary route families |
 | --- | --- | --- |
-| `chats.yaml` | Conversations, transcript, chat state, scene rendering, successor-world provisioning | `/api/chats/*`, `/api/successor-chats/*` |
+| `chats.yaml` | Conversations, transcript, chat state, scene rendering, Worlds provisioning | `/api/chats/*`, `/api/successor-chats/*` |
 | `characters.yaml` | Character library, authoring, cloning, portraits and relationships | `/api/characters/*` |
 | `items.yaml` | Item library, item authoring, classification and item images | `/api/items/*` |
 | `locations.yaml` | Location library, map links, cloning and location images | `/api/locations/*` |

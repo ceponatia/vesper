@@ -108,7 +108,7 @@ The dynamic-temperature band and the static temperature coexist deliberately: a 
 
 ## The request Vesper sends
 
-Both narrator lanes build this call through one model gateway, so the body is the same in character chat and successor chat apart from the messages and the streaming flag:
+Both narrator lanes build this call through one model gateway, so the body is the same in Character Chat and Worlds apart from the messages and the streaming flag:
 
 ```json
 {
@@ -126,7 +126,7 @@ Both narrator lanes build this call through one model gateway, so the body is th
 
 `chat_template_kwargs` is **absent**, and its absence is a requirement rather than an omission: the field 400s this model. The four settings the SDK models travel as call settings; `top_k`, `min_p` and `repetition_penalty` ride the raw body because the OpenAI-compatible client does not model them.
 
-The adapter's 1,024-token cap outranks a lane's own output budget, so the successor lane's generic 2,000 becomes 1,024 on this row. That is the point of an exact-model profile: the cap is this checkpoint's context arithmetic, not a lane's preference.
+The adapter's 1,024-token cap outranks a lane's own output budget, so Worlds' generic 2,000 becomes 1,024 on this row. That is the point of an exact-model profile: the cap is this checkpoint's context arithmetic, not a lane's preference.
 
 ## Context, and the cap that buys it
 

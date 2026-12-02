@@ -15,7 +15,7 @@ visibility**, a `private`/`public` share scope on shareable entities.
 | [player.md](player.md)                     | Who the player is: the persona pointer and the one resolver every consumer reads |
 | [visibility.md](visibility.md)             | The read-widens/write-strict seam and the public representation per kind         |
 | [sharing.md](sharing.md)                   | Copy-on-use cloning, image duplication, and the publish disclosure               |
-| [simulation-authz.md](simulation-authz.md) | The successor lane's ownership anchor for durable commands                       |
+| [simulation-authz.md](simulation-authz.md) | The Worlds ownership anchor for durable commands                                 |
 
 See also: [../streaming-api.md](../streaming-api.md) §Auth (the HTTP surface),
 [../architecture.md](../architecture.md) (module boundaries),

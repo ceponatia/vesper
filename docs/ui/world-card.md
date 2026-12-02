@@ -1,7 +1,7 @@
 # The world card
 
-`components/chat/chat-world-card.tsx` — the successor lane's "Where you are" panel, rendered
-below the clock card on successor-engine chats only (the `/worlds` front door). It is the
+`components/chat/chat-world-card.tsx` — the Worlds "Where you are" panel, rendered
+below the clock card on Worlds chats only (the `/worlds` front door). It is the
 conversation page's only travel surface, so unlike the clock it is **also folded into the phone
 Roster sheet**: the desktop right aside is hidden below `lg` and the card has no other mobile
 home.

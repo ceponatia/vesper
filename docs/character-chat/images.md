@@ -8,17 +8,17 @@ owned by [images/pipelines/](../images/pipelines/README.md).
 
 ## Pipeline scope
 
-Character chat and the successor/simulation pipeline are separate live pipelines; character
-chat is not a "legacy" system. The persisted authority value for a character-chat-routed
+Character Chat and Worlds are separate live pipelines; Character Chat
+is not a "legacy" system. The persisted authority value for a character-chat-routed
 conversation is `legacy_chat`, but documentation uses the pipeline's actual name.
 
-A successor-routed conversation gets its primary character's wardrobe from
+A Worlds-routed conversation gets its primary character's wardrobe from
 simulation-world material truth, while this image pipeline resolves wardrobe from
-character-chat state plus the chat garment store. While the successor side exposes no
+character-chat state plus the chat garment store. While the Worlds side exposes no
 structured visual wardrobe projection with coverage/presentation data, those sources must
-not be mixed: `POST /api/chats/:chatId/scene` refuses successor-routed chats with
+not be mixed: `POST /api/chats/:chatId/scene` refuses Worlds-routed chats with
 `scene_visual_authority_unavailable`. Existing scene rows remain readable. This is a
-fail-closed compatibility boundary, not a statement that successor images should use the
+fail-closed compatibility boundary, not a statement that Worlds images should use the
 character-chat wardrobe as a fallback; doing that could make the narrator describe one
 outfit while the image model paints another.
 

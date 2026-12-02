@@ -44,7 +44,7 @@ studio).
 
 ## World beats
 
-On successor-engine chats, a `MessageBubble` branch renders **world beats**: a muted, centered,
+On Worlds chats, a `MessageBubble` branch renders **world beats**: a muted, centered,
 non-bubble system line for travel, time-skip, scene-ended, item-handoff and performed-action
 events — "You walk to the town square. · <landing>", "Time passes — it's now <landing>.", "You
 hand Mira a small keepsake. · <landing>", "You rest a while. · <landing>".

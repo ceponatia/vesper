@@ -1,6 +1,6 @@
 # World
 
-The successor engine's physical world: locations, zones, and the links between
+Worlds' physical world: locations, zones, and the links between
 them; the access, privacy, and consent layers that gate movement and entry; and
 the journeys actors take to cross the space. Commitments, actions, activities,
 and live-scene arbitration are a separate concern — see

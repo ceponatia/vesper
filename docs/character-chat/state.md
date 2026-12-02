@@ -154,8 +154,8 @@ meters from `metersAtMinutes` to the clock it is handed and re-stamps them there
 - **Laws.** Each meter declares its law in `contracts/meters/registry.ts` — linear
   approach at a per-story-hour rate, or proportional approach by half-life — and
   `applyMeterDrift` integrates both through the shared fixed-point kernel
-  (`@/lib/fixed-point`) the successor's body substrate uses; law and rate per meter
-  match the successor registry, trait-personalized by `personalizeMeters`. One step is
+  (`@/lib/fixed-point`) Worlds' body substrate uses; law and rate per meter
+  match the Worlds registry, trait-personalized by `personalizeMeters`. One step is
   exact to within `METER_DRIFT_STEP_PRECISION` (two 1/10 000 units), so an interval
   split into n steps agrees with one step to within n of it.
 - **Pieces.** An interval is cut wherever one of the character's conditions begins or

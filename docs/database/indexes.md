@@ -38,7 +38,7 @@
   are still planned" hot filter. The per-run composite uniques — cells `(run_id, cell_key)`,
   grades `(run_id, pair_id)`, verdicts `(run_id, profile_id, identity_strategy)` — double as the
   per-run lookups, so no separate ones exist.
-- Successor authority: `sim_events(branch_id, sequence)` unique,
+- Worlds authority: `sim_events(branch_id, sequence)` unique,
   `sim_commands(branch_id, idempotency_key)` primary, the command-ID audit lookup, and the
   `sim_item_holdings` locus lookups (`branch_id` × `container_item_id` for capacity and occupant
   scans, × `actor_id`, × `zone_id`).

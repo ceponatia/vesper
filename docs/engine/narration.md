@@ -147,7 +147,7 @@ A NarrativeCut is immutable and addressable: recompiling the same cut ID
 either reproduces the same `semanticHash` or fails with a version diagnostic.
 Prompt formatting built on top of a cut may change over time, but the
 semantic cut itself stays inspectable and stable. The
-successor narrator reaches a persisted cut through `renderCommittedCut` →
+Worlds narrator reaches a persisted cut through `renderCommittedCut` →
 `buildSimRenderPrompt`, re-reading the same cut for every retry attempt — a
 rerender reuses the same cut ID and hash and carries no command or
 persistence capability of its own. Legacy character chat builds its prompt
@@ -288,7 +288,7 @@ block for a SOLO SCENE block and the JSON contract for `{prose}` — builder
 advances the branch clock 60s (draining triggers) and never dead-ends: it always
 degrades to a deterministic dual-block fallback.
 
-The composer's **Narrator input mode** flows into successor turns, co-present and
+The composer's **Narrator input mode** flows into Worlds turns, co-present and
 solo alike — a `narrator` send is storyteller steering, so it skips input
 admission and reframes the player-turn block.
 
@@ -308,8 +308,8 @@ advance: the clock already jumped the travel. The line is pure
 
 ## Narrator instruction authority
 
-Every narrator builder — successor co-present (`prompts/sim-render.ts`),
-successor solo (`prompts/sim-solo-render.ts`), and the legacy character-chat 1:1
+Every narrator builder — Worlds co-present (`prompts/sim-render.ts`),
+Worlds solo (`prompts/sim-solo-render.ts`), and the legacy character-chat 1:1
 and ensemble builders — emits a tree of **classified nodes** and renders it once,
 rather than joining strings ad hoc. The classification is
 `contracts/narrator-prompts/authority.ts`, and it exists so exactly one layer can
@@ -322,7 +322,7 @@ be swapped for hand-written text without disturbing anything else:
   player-agency law, perception ceilings, untrusted-data fencing, the minor
   fence, per-turn physical and sensory ceilings.
 - **`transport_contract`** — anything software downstream parses: the `[Name]`
-  speaker-tag grammar the chat renderer segments on, the successor's strict JSON
+  speaker-tag grammar the chat renderer segments on, Worlds' strict JSON
   schema, the retry correction block.
 
 **Units split at sentence boundaries, and a mixed sentence takes the strictest

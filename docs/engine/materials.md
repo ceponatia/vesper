@@ -177,7 +177,7 @@ looks authored is how an unreadable row becomes a nudity claim, so "could not
 read the garment" and "authored to cover nothing" must stay distinguishable.
 
 **Narration reads the same resolved wardrobe, never a second derivation.** The
-primary's clothing state reaches the successor narrator as the shared garment
+primary's clothing state reaches the Worlds narrator as the shared garment
 digest — the same `garmentReadout` bands and `buildGarmentDigest` render the
 character-chat lane produces — instead of a joined item-name line, and the
 digest's coverage-derived exposure is the one answer an image or exposure
