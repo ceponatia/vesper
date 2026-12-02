@@ -77,7 +77,7 @@ export async function runControlProbe(row: ImageLabExperimentRow, sink?: Diagnos
       columns: { requestedVersionId: versionId },
     });
   }
-  const references = read.ordered.map((entry) => entry.buffer);
+  const references = read.ordered.map(({ input, buffer }) => ({ buffer, role: input.role }));
 
   const controlRefusal = await checkControlBinding(row, inputs, sink);
   if (controlRefusal) {
