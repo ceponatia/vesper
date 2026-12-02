@@ -12,7 +12,7 @@ import type { DiagnosticSink } from "@/contracts/diagnostics";
 import { disableSafetyChecker, replicateClient } from "../ai";
 import { benchExecutionPolicy } from "./model-adapters";
 import { renderWithModel, type RenderWithModelInput, type RenderWithModelResult } from "./models";
-import { prepareRenderReferences, referencePreparationTarget } from "./reference-preparation";
+import { prepareRenderReferences, referencePreparationTarget, type RenderReferenceInput } from "./reference-preparation";
 import { executeImageRenderPlan, prepareImageIntentLora } from "./render-intent";
 
 type EvaluationDetails = { render: RenderWithModelResult } | { thrown: unknown };
@@ -21,7 +21,7 @@ type EvaluationContext = Pick<ImageRenderIntent, "resolvedLora"> & Pick<RenderWi
   recordWiroTask?: (token: string, taskId: string) => Promise<boolean>;
 };
 type PinnedPayload =
-  | { mode: "direct"; prompt: string; references: Buffer[]; controlInput: Record<string, unknown>; aspect: string | null }
+  | { mode: "direct"; prompt: string; references: RenderReferenceInput[]; controlInput: Record<string, unknown>; aspect: string | null }
   | ({ mode: "trial" } & Pick<RenderWithModelInput,
     "prompt" | "references" | "targetRatio" | "dimensionFacts" | "controlInput" | "timeoutMs"
   >);
@@ -66,11 +66,9 @@ function executePinned(
     const { prompt, references, aspect, controlInput } = payload;
     return replicateClient().runRegistryImageModel(model, {
       prompt,
-      references: await prepareRenderReferences(
-        references.map((buffer) => ({ buffer, role: "reference" })),
-        referencePreparationTarget(model),
-        sink,
-      ),
+      references: await prepareRenderReferences(references, referencePreparationTarget(model), sink),
+      // A numbered probe is evidence about this exact list, not a prefix of it.
+      policy: { references: "require_all" },
       aspect,
       controlInput,
       versionId,

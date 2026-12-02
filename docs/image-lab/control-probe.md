@@ -23,7 +23,7 @@ The Model picker lists registered image-model rows. `Default` keeps the experime
 
 The probe uses a pinned image-system binding that forwards the raw prompt, ordered references, and provider-shaped settings through the existing transport. At run time the selected/default model must still resolve through the registry and must have an exact provider version. A floating version is refused as `image_lab.version_unpinned` before any provider spend.
 
-Reference capacity is also checked before rendering. Unlike production-shaped controlled recipes, a probe refuses an over-capacity request rather than trimming it, because a probe whose record says a fixture was sent when the transport dropped it would be invalid evidence.
+A probe requires the full ordered reference list. If the list exceeds the model’s image count or the transport cannot carry all its bytes, the probe fails before submission rather than silently dropping an image. No prediction is created. A probe whose model never received the fixture cannot provide evidence about it.
 
 ## Settings
 

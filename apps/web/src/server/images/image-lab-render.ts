@@ -41,6 +41,7 @@ import { ownedImageRow } from "./owned-image-reads";
 import { resolveImageLoraForRender } from "./image-loras";
 import { previewLabImage, runPinnedEvaluationImage, runPreparedLabImage } from "./evaluation-image-system";
 import { benchExecutionPolicy } from "./model-adapters";
+import type { RenderReferenceInput } from "./reference-preparation";
 import type { RenderWithModelInput, RenderWithModelResult } from "./models";
 import { priorCivitaiCheckpointPhase } from "./evaluation-civitai-checkpoint";
 import { benchWorkflowProblem, findPinnedLabModel, loadImageCatalog } from "./image-model-catalog";
@@ -84,7 +85,7 @@ export type ImageLabRenderRequest = (
       /** The row as stored — what the provider really sees; a probe sends no profile. */
       model: ImageModel;
       prompt: string;
-      references: Buffer[];
+      references: RenderReferenceInput[];
       controlInput: Record<string, unknown>;
       aspect: string | null;
       versionId: string;
@@ -542,6 +543,20 @@ export async function storeLabRender(
   input: StoreLabRenderInput,
 ): Promise<ImageLabRunPayload> {
   const { sink } = input;
+  if (row.kind === "control_probe" && rendered.unsentReferences?.length) {
+    // Transport refused before dispatch. Keep the refusal, not a provider failure or receipt.
+    return await settleFailed(
+      row,
+      labFailure("capacity_exceeded"),
+      rendered.error ?? "the model cannot send every selected probe reference",
+      sink,
+      {
+        columns: input.columns,
+        meta: { unsentReferences: rendered.unsentReferences },
+        recoveryClaim: input.recoveryClaim,
+      },
+    );
+  }
   const provenance = {
     predictionId: rendered.predictionId ?? null,
     executedVersionId: rendered.executedVersionId ?? null,

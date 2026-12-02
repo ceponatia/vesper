@@ -398,7 +398,7 @@ function labFailureCopy(code: ImageLabFailureCode): string {
     case "control_source_sent":
       return "The experiment also sends the render that fixture was extracted from. Refused before any spend: the output could match the control by copying that reference instead of obeying it. Send a different identity render, or a fixture from another source.";
     case "capacity_exceeded":
-      return "The experiment orders more reference images than this model accepts. Refused rather than trimmed: a record claiming a control was sent that the provider never received is evidence about nothing.";
+      return "The model or transport can’t carry every required reference. Image Lab stopped before submission rather than send an incomplete request.";
     case "source_invalid":
       return "The experiment this pass would refine is gone, is not a kind that can be finished, or never produced a result image. A finishing pass edits that render, so there was nothing to edit. Pick another source and run it again.";
     case "visual_digest_unavailable":
