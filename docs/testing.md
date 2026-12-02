@@ -1,6 +1,6 @@
 # Testing
 
-Vesper uses Vitest 4 with one root-owned application configuration and package-owned workspace configurations. CI is the application validation surface; local application gates are disabled by project policy.
+Vesper uses Vitest 4 with one root-owned application configuration and package-owned workspace configurations. CI is the application validation surface; the local preflight is a resource-capped smoke check, not a replacement for CI.
 
 ## Ownership
 
@@ -8,11 +8,40 @@ This page owns test-project wiring, layer boundaries, shared utility locations, 
 
 ## Execution policy
 
-Do not run application tests or gates on the development machine. The prohibition includes `pnpm test`, every `pnpm test:*` script, direct or package-filtered Vitest, watch mode, application lint, typecheck, build, Docker-backed integration setup, and local substitutes for CI jobs.
+Run no full or standalone application gates on the development machine.
+This includes direct or package-filtered runners, watch mode, builds,
+Docker-backed integration, and local substitutes for CI jobs. The scoped
+preflight is the sole local application-check exception.
 
-Code changes are validated by the applicable jobs in `.github/workflows/ci.yml`. A documentation-only change may run `pnpm lint:docs` locally because `scripts/check-docs.mjs` uses Node built-ins and starts no application service. A skill-owned shell or Python helper may use dependency-free offline fixture tests when those fixtures start neither Vesper nor a database nor an external service.
+A documentation-only change may run `pnpm lint:docs`. Dependency-free
+offline fixtures for helpers may run locally when they start neither Vesper
+nor a database nor an external service.
 
-Command definitions in `package.json` describe suite ownership. CI runs the integration inventory through `scripts/ci-integration.mjs`, which prepares a disposable database and runs one shard. No command's presence authorizes local execution.
+### Scoped local preflight
+
+From the task checkout, with its normal dependencies installed, run
+`pnpm preflight` before the first code push. Use `pnpm preflight --plan`
+to inspect selection without invoking application checkers. The command
+compares against the merge base with local `origin/main` and includes staged,
+unstaged, and non-ignored untracked paths.
+
+- Lint only changed JS/TS files, using the same flat configuration and
+  restrictions except rules that require TypeScript project information.
+- Typecheck changed and directly importing workspaces one at a time. Tooling
+  sources belong to the root project. Run explicitly selected unit files:
+  changed tests, tests importing or mocking changed modules, and tests of
+  direct callers. The local selection follows literal references; CI still
+  checks dynamic, indirect, and integration behavior. Broad package/toolchain
+  changes, or a selection over the file limit, defer the affected stage to CI.
+- Each stage runs alone in a Linux systemd user service with a cgroup v2 hard
+  memory cap, no swap, no IP sockets, a wall-time limit, and desktop memory
+  headroom. No unbounded fallback runs. No installation, application service,
+  integration setup, or paid provider runs are part of the command.
+- Output distinguishes `PASS`, `FAIL`, `NO WORK`, and `UNAVAILABLE` and
+  includes measured cgroup peak RAM for completed stages. Exit codes are 0
+  for no failures or unavailable stages, 1 for a reported check failure, and
+  2 for unavailable checks without a check failure. Leave unavailable stages
+  to GitHub Actions rather than substituting another local command.
 
 ## Test projects
 

@@ -894,12 +894,12 @@ describe.skipIf(!ready)("image lab experiment runs", () => {
     // The admin's instruction, verbatim: the runner never rewrites a probe's prompt.
     expect(experiment?.finalPrompt).toBe(experiment?.instruction);
 
-    // Ordered buffers, the pin, and the direct (non-intent) path the Stage 0
+    // Ordered references, the pin, and the direct (non-intent) path the Stage 0
     // ruling requires.
     const request = captured[0];
     expect(request?.mode).toBe("direct");
     if (request?.mode === "direct") {
-      expect(request.references).toHaveLength(2);
+      expect(request.references.map(({ role }) => role)).toEqual(["identity", "pose"]);
       expect(request.versionId).toBe(PINNED_VERSION);
       expect(request.prompt).toBe(experiment?.instruction);
     }
@@ -1332,6 +1332,36 @@ describe.skipIf(!ready)("image lab experiment runs", () => {
     expect(experiment?.resultImageId).toBeNull();
     // The pin was resolved before the capacity read, so it is on the record.
     expect(experiment?.requestedVersionId).toBe(PINNED_VERSION);
+  });
+
+  it("records a pre-dispatch transport capacity refusal without provider provenance", async () => {
+    const unsentReferences = [{ index: 1, role: "pose", reason: "inline_byte_budget" }] as const;
+    const error = "the model cannot carry the pose reference (#2, inline byte budget)";
+    setImageLabRendererForTesting(() => Promise.resolve({
+      ok: false,
+      error,
+      unsentReferences: [...unsentReferences],
+    }));
+    const { id, sink } = await createRunnableProbe();
+
+    const payload = await runImageLabExperiment(id, ownerId, sink);
+    expect(payload).toMatchObject({
+      status: "failed",
+      failureCode: imageLabDiagnosticCode("capacity_exceeded"),
+      providerOutcome: null,
+    });
+    expect(codes(sink)).toContain(imageLabDiagnosticCode("capacity_exceeded"));
+
+    const [row] = await db().select().from(imageLabExperiments)
+      .where(eq(imageLabExperiments.id, id)).limit(1);
+    expect(row).toMatchObject({
+      requestedVersionId: PINNED_VERSION,
+      executedVersionId: null,
+      predictionId: null,
+      resultImageId: null,
+    });
+    expect(imageMeta(row?.meta)).toMatchObject({ error, unsentReferences });
+    expect(imageMeta(row?.meta)).not.toHaveProperty("renderFailure");
   });
 
   it("discards the output when the experiment is deleted mid-render", async () => {
