@@ -1,6 +1,6 @@
 # Engine operations
 
-How the successor simulation engine is run safely once it is live: retakes,
+How Worlds is run safely once it is live: retakes,
 branches and replay; resilience and security; observability; testing
 approach; and migration practice. API shape, package boundaries,
 and the TypeScript numeric contract belong to the sibling
@@ -230,11 +230,11 @@ quality gain, and no LLM call added for routine progress.
 
 ### Lane separation
 
-Legacy character chat and successor chats stay separate lanes. A successor
+Character Chat and Worlds stay separate lanes. A Worlds
 chat is bound to its own simulated world and is authoritative according to
 its chat's `engine_authority` flag. New interaction patterns still prove
-out in the chat lane first; a chat-lane domain moves behind a successor
-adapter only once the successor contract for that domain exists, and no
+out in Character Chat first; a Character Chat domain moves behind a Worlds
+adapter only once the Worlds contract for that domain exists, and no
 fact ever has two authorities at once.
 
 ### Authored schedules
@@ -271,7 +271,7 @@ application displays or logs which authority served each turn.
 
 ## Validating a migration before it ships
 
-Before a chat-lane domain moves behind a successor adapter, the engine
+Before a Character Chat domain moves behind a Worlds adapter, Worlds
 de-risks the move with a small, deletable spike rather than committing to
 the full adapter up front. Representative spike shapes:
 checking whether existing witness data is enough to filter eligibility

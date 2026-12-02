@@ -12,8 +12,8 @@ These terms are different and should not be used interchangeably:
 
 | Term | Meaning |
 | --- | --- |
-| **Comparison row** | One stored legacy-versus-successor observation for one domain on one exchange. |
-| **Finding** | A problem candidate surfaced by the analyzer or recorder, such as clock drift, a meter difference beyond tolerance, a presence mismatch, or a successor render failure. |
+| **Comparison row** | One stored Character Chat versus Worlds observation for one domain on one exchange. |
+| **Finding** | A problem candidate surfaced by the analyzer or recorder, such as clock drift, a meter difference beyond tolerance, a presence mismatch, or a Worlds render failure. |
 | **Unreviewed row** | A row whose durable status is still `open`. This does not imply a finding exists. |
 | **Ruling / review status** | The human decision recorded after review: Unreviewed, Accepted / no fix needed, or Fixed & verified. |
 
@@ -45,9 +45,9 @@ That includes more than deliberate divergences. Examples:
 
 - the two lanes agree closely enough and the row is simply clean;
 - prose differs stylistically but both versions faithfully represent the world;
-- successor presence disagrees with stale legacy presence and successor is the intended authority;
-- a meter difference follows an intentional successor-domain rule;
-- legacy behavior is being retired and the successor correctly behaves differently.
+- Worlds presence disagrees with stale legacy presence and Worlds is the intended authority;
+- a meter difference follows an intentional Worlds rule;
+- legacy behavior is being retired and Worlds correctly behaves differently.
 
 The old label `intentional` made a clean row awkward to classify because there may be no difference to call intentional. The UI label is deliberately broader while the stored value remains unchanged for compatibility.
 
@@ -67,7 +67,7 @@ Do **not** use this status to mean "we have decided to fix it." Until verificati
 
 Use this order when reviewing a row:
 
-1. **Understand the comparison.** Read the legacy value, successor value, system detail, and surrounding exchange.
+1. **Understand the comparison.** Read the legacy value, Worlds value, system detail, and surrounding exchange.
 2. **Determine intended authority.** Ask what Vesper should do, not merely what legacy currently does.
 3. **Decide whether code/data must change.**
    - No change required → **Accepted / no fix needed**.
@@ -80,23 +80,23 @@ Use this order when reviewing a row:
 
 ### Clean prose pair
 
-Legacy and successor use different wording, but both preserve character voice, player agency, current location, and world state.
+Legacy and Worlds use different wording, but both preserve character voice, player agency, current location, and world state.
 
 **Ruling:** Accepted / no fix needed.
 
 Why: the system is not trying to achieve textual parity.
 
-### Successor corrects stale legacy presence
+### Worlds corrects stale legacy presence
 
-Legacy says the character is present, but the successor simulation places the character in another zone and the surrounding events confirm that departure.
+Legacy says the character is present, but Worlds places the character in another zone and the surrounding events confirm that departure.
 
-**Ruling:** Accepted / no fix needed, assuming the successor location is the intended world truth.
+**Ruling:** Accepted / no fix needed, assuming the Worlds location is the intended world truth.
 
 Why: legacy is the comparison baseline, not the authority to copy blindly.
 
-### Missing successor meter
+### Missing Worlds meter
 
-Legacy tracks a body meter that does not exist on the mirror actor, and the missing meter is still part of the intended successor body model.
+Legacy tracks a body meter that does not exist on the mirror actor, and the missing meter is still part of the intended Worlds body model.
 
 **Ruling while outstanding:** Unreviewed.
 
@@ -108,7 +108,7 @@ This is the pattern used by the original comparison corpus when `stress`, `intox
 
 ### Different meter semantics by design
 
-The same logical meter exists on both sides, but successor intentionally uses a new drift law and the difference is within the accepted successor design.
+The same logical meter exists on both sides, but Worlds intentionally uses a new drift law and the difference is within the accepted Worlds design.
 
 **Ruling:** Accepted / no fix needed.
 
@@ -116,7 +116,7 @@ Record the reasoning as a dated ruling comment on the issue the review belongs t
 
 ### Wrong time advancement
 
-Legacy advances an hour while successor advances only a few minutes for the same mirrored skip, producing a clock finding.
+Legacy advances an hour while Worlds advances only a few minutes for the same mirrored skip, producing a clock finding.
 
 **Ruling while broken:** Unreviewed.
 
@@ -124,9 +124,9 @@ After the clock-mirroring defect is corrected and a follow-up run confirms match
 
 **Final ruling:** Fixed & verified.
 
-### Successor prose invents a player action
+### Worlds prose invents a player action
 
-The structured state is otherwise clean, but the successor prose says the player stands up or speaks words the player never supplied.
+The structured state is otherwise clean, but the Worlds prose says the player stands up or speaks words the player never supplied.
 
 **Ruling while broken:** Unreviewed.
 

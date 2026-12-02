@@ -4,9 +4,9 @@
 
 The **binding** schemas behind the JSONB columns in [database/README.md](../database/README.md).
 They live in `contracts/world/` and `contracts/state/`, and each
-exports an `empty*()` default used as the `parseOr` fallback. The character-chat lane's own tracked
+exports an `empty*()` default used as the `parseOr` fallback. Character Chat's own tracked
 shapes (`character_chat_state`, the scenario, scene memory, plans) are covered by
-[../character-chat/README.md](../character-chat/README.md); the successor engine's shapes by
+[../character-chat/README.md](../character-chat/README.md); Worlds' shapes by
 [../engine/README.md](../engine/README.md).
 
 ## Where each shape is stored

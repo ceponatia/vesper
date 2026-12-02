@@ -14,8 +14,8 @@ to 4 full characters** ([multi-character.md](multi-character.md)) — narrative 
 instead of locations, one ensemble prompt frame, a per-conversation relationship matrix. It
 carries **no** locations, exposure mask, or story threads.
 
-Chat leads new interaction, state, and narration patterns; the **successor simulation
-engine** ([../engine/README.md](../engine/README.md)) is the other live lane, reached
+Chat leads new interaction, state, and narration patterns; **Worlds**
+([../engine/README.md](../engine/README.md)) is the other live lane, reached
 through the `/worlds` front door. Where a shared mechanism exists — memory scope, the
 reaction curve, disposition rendering, narration shape, artifact stripping, the
 generate-timeout race, the draining stream Response — there is **one implementation**, and
@@ -71,7 +71,7 @@ the chat lane must never re-fork it.
 - **Scene memory (schema + merge + movement switch)** — `contracts/turns/chat-scene-memory.ts`
 - **Supporting cast (schema + merge)** — `contracts/turns/chat-supporting-cast.ts` (pure) + `buildSupportingCastSection` in `prompts/character-chat/state-sections.ts` + the finalize merge in `server/engine/chat-state/narrative-fold.ts`; panel in `components/chat/chat-supporting-cast-panel.tsx`
 - **Narrator input** — `wrapNarratorInput`/`narratorInputNote` in `prompts/character-chat/turn-notes.ts` + `inputMode` through route/pipeline (`meta.inputMode`) + the composer toggle in `chat-composer.tsx`
-- **World beats (successor lane)** — a durable transcript trace of travel / time-skip / scene-ended events, `meta.worldBeat = { kind }` on an ordinary `role: "assistant"` row (no migration), the phrased line on `content`. Phrasing `apps/web/src/lib/simulation/world-beat.ts` (pure, `formatSimLanding` stamp — it stays in the app because the stamp bridges the story clock onto the chat lane's calendar); writer `writeWorldBeat` in `server/engine/sim-beats.ts` (fires from the sim-command route + admitted-NL-move seam); excluded from the narrator tail (`isWorldBeatMeta`); `MessageBubble` renders a muted system line
+- **World beats (Worlds)** — a durable transcript trace of travel / time-skip / scene-ended events, `meta.worldBeat = { kind }` on an ordinary `role: "assistant"` row (no migration), the phrased line on `content`. Phrasing `apps/web/src/lib/simulation/world-beat.ts` (pure, `formatSimLanding` stamp — it stays in the app because the stamp bridges the story clock onto the chat lane's calendar); writer `writeWorldBeat` in `server/engine/sim-beats.ts` (fires from the sim-command route + admitted-NL-move seam); excluded from the narrator tail (`isWorldBeatMeta`); `MessageBubble` renders a muted system line
 - **System prompt** — the public roster-selecting entry `server/engine/prompts/character-chat.ts` + its `character-chat/` composition and section owners (+ `prompts/chat-archivist.ts`, `prompts/chat-state.ts`, `prompts/chat-summary.ts`)
 - **Life stage & minor fence** ([perception-gates.md](perception-gates.md)) — `contracts/world/life-stage.ts` (pure registry) + the identity hint and scoped `CONTENT_FRAMING` in `prompts/character-chat/single.ts` and `ensemble.ts`
 - **Relationship block / band profiles** — `contracts/relationships/law.ts` (`composeRelationshipLaw`, band profiles, corners) + `contracts/relationships/bands.ts` (axes) + `contracts/relationships/history.ts` (samples/milestones)

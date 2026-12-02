@@ -14,13 +14,13 @@ For an **existing** legacy conversation:
 2. choose the active conversation under **Start or stop comparison**;
 3. choose **Start comparison**.
 
-Vesper creates a dedicated neutral successor mirror automatically. You do not need to choose an engine authority value, simulation branch, or actor ids yourself.
+Vesper creates a dedicated neutral Worlds mirror automatically. You do not need to choose an engine authority value, simulation branch, or actor ids yourself.
 
-At setup time the mirror copies the current comparable legacy state: clock/calendar, primary presence, body meters known to the successor registry, and structured current wardrobe. It does not use the ordinary starter world, because the starter world's neighbor, lore, items, commitments, routines, and setting would add facts the legacy chat never had.
+At setup time the mirror copies the current comparable legacy state: clock/calendar, primary presence, body meters known to the Worlds registry, and structured current wardrobe. It does not use the ordinary starter world, because the starter world's neighbor, lore, items, commitments, routines, and setting would add facts the legacy chat never had.
 
-When setup is correct, the legacy conversation remains the player-visible authority. The successor comparison runs after each settled plain-send exchange and records its result separately.
+When setup is correct, the legacy conversation remains the player-visible authority. The Worlds comparison runs after each settled plain-send exchange and records its result separately.
 
-If the Engine Comparison page says the conversation is ineligible, use the reason shown there. Common cases are a group chat, an archived chat, or a chat that is already successor-routed rather than legacy-authoritative.
+If the Engine Comparison page says the conversation is ineligible, use the reason shown there. Common cases are a group chat, an archived chat, or a chat that is already Worlds-routed rather than legacy-authoritative.
 
 ## How much to play
 
@@ -39,7 +39,7 @@ A useful played session should cover several of these behaviors when they fit th
 - physical actions whose plausibility depends on location or current activity;
 - a scene transition or return to an earlier location;
 - continuity questions that depend on what happened several exchanges earlier;
-- narration where the successor could incorrectly invent player actions, NPC decisions, or world facts.
+- narration where Worlds could incorrectly invent player actions, NPC decisions, or world facts.
 
 Do not force every test dimension into one scene. Multiple focused sessions are easier to diagnose than one synthetic conversation that does everything at once.
 
@@ -47,9 +47,9 @@ Do not force every test dimension into one scene. Multiple focused sessions are 
 
 Starting comparison gives the two lanes a sensible comparable baseline. It is **not** a continuous state synchronization system.
 
-After the mirror is created, the successor world evolves according to successor rules and the compared player turns. Legacy time skips are explicitly mirrored so clock deltas remain useful. Other later differences are evidence to review, not values that the setup service silently copies back and forth.
+After the mirror is created, Worlds evolves according to Worlds rules and the compared player turns. Legacy time skips are explicitly mirrored so clock deltas remain useful. Other later differences are evidence to review, not values that the setup service silently copies back and forth.
 
-Free-text-only clothing is also not compiled into successor garment objects during setup. Only structured worn wardrobe can be copied without guessing coverage and slots. If a clothing-specific test starts from free-text-only outfit state, either structure the wardrobe first or record that as a test limitation.
+Free-text-only clothing is also not compiled into Worlds garment objects during setup. Only structured worn wardrobe can be copied without guessing coverage and slots. If a clothing-specific test starts from free-text-only outfit state, either structure the wardrobe first or record that as a test limitation.
 
 ## What Vesper records automatically
 
@@ -57,7 +57,7 @@ Each compared exchange produces rows in four domains:
 
 ### Prose
 
-The legacy reply and successor render are stored side by side. A successful render is **not** automatically considered good prose. Human review is required.
+The legacy reply and Worlds render are stored side by side. A successful render is **not** automatically considered good prose. Human review is required.
 
 When reading a prose pair, check for:
 
@@ -65,25 +65,25 @@ When reading a prose pair, check for:
 - wrong time of day, location, presence, clothing, held items, or body state;
 - lost conversational continuity;
 - invented player dialogue, choices, feelings, or actions;
-- an NPC action or decision that the successor world did not authorize;
+- an NPC action or decision that Worlds did not authorize;
 - impossible movement or other physical inconsistency;
-- a legacy behavior worth preserving that the successor has not yet acquired;
-- a legacy mistake that the successor correctly avoids;
+- a legacy behavior worth preserving that Worlds has not yet acquired;
+- a legacy mistake that Worlds correctly avoids;
 - a harmless stylistic difference where both outputs are valid.
 
-Do **not** reduce prose review to "which paragraph sounds better." Engine Comparison is primarily checking whether the successor can faithfully render authoritative state while preserving the parts of the legacy experience that still matter.
+Do **not** reduce prose review to "which paragraph sounds better." Engine Comparison is primarily checking whether Worlds can faithfully render authoritative state while preserving the parts of the legacy experience that still matter.
 
 ### Presence
 
-The recorder compares legacy roster presence with the successor pair's standing co-present engagement. A mismatch is surfaced as a finding.
+The recorder compares legacy roster presence with the Worlds pair's standing co-present engagement. A mismatch is surfaced as a finding.
 
 If a mismatch appears, determine which lane reflects the intended world truth. Legacy is not automatically correct.
 
 ### Meters
 
-The analyzer normalizes legacy `0..1` meter values against successor fixed-point body meters and compares shared keys. It also reports keys present on one side but missing on the other.
+The analyzer normalizes legacy `0..1` meter values against Worlds fixed-point body meters and compares shared keys. It also reports keys present on one side but missing on the other.
 
-A meter finding can mean a missing successor meter, different initialization, different drift semantics, or a legitimate domain change. Inspect the underlying values before deciding.
+A meter finding can mean a missing Worlds meter, different initialization, different drift semantics, or a legitimate domain change. Inspect the underlying values before deciding.
 
 ### Clock
 
@@ -107,7 +107,7 @@ The **unreviewed row count is not a bug count**. Every row starts Unreviewed, in
 
 ## Stopping a played comparison
 
-When you no longer want the detached successor leg to run:
+When you no longer want the detached Worlds leg to run:
 
 1. return to **Account menu → Engine Comparison**;
 2. choose the conversation;
@@ -131,7 +131,7 @@ Use the fixed corpus when:
 
 - changing comparison infrastructure;
 - changing clock, presence, or body-meter migration behavior;
-- changing the successor narrator boundary in a way that could affect the comparison render;
+- changing the Worlds narrator boundary in a way that could affect the comparison render;
 - verifying a fix for a finding that the corpus can reproduce;
 - checking for regression after a domain migration.
 
@@ -153,7 +153,7 @@ A clean corpus is not evidence that all played sessions are clean. A strange pla
 Do not mark the row **Fixed & verified** yet.
 
 1. Leave the comparison row **Unreviewed** while the defect is outstanding.
-2. Capture enough context to reproduce it: chat/exchange, domain, what legacy showed, what successor showed, and which behavior should be authoritative.
+2. Capture enough context to reproduce it: chat/exchange, domain, what legacy showed, what Worlds showed, and which behavior should be authoritative.
 3. Track the implementation work in the relevant issue, plan, PR, or commit.
 4. Re-run the fixed corpus if the affected behavior is covered there, and/or reproduce the played scenario.
 5. Only after the corrected behavior is observed should the original row be marked **Fixed & verified**.

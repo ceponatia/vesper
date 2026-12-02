@@ -75,7 +75,7 @@ vesper/                  # the workspace root: operational scripts + repo toolin
           db/                # drizzle schema, client, query helpers
           ai/                # text and image provider bindings, embeddings, demo fallbacks
           api/               # route-handler support: request schemas, responders, library services
-          engine/            # character-chat pipeline (chat-*) + the successor simulation engine (sim-* / simulation/)
+          engine/            # Character Chat pipeline (chat-*) + Worlds (sim-* / simulation/)
           memory/            # fact supersedence, episodes, fused retrieval (chat-scoped)
           images/            # avatar/scene/variant pipelines, asset registry, identity-pack + lab lifecycle
           authoring/         # character forge + in-sheet fill/re-draft/portrait
@@ -103,8 +103,8 @@ app/api    →  server/*       (route handlers are thin: validate → call serve
 components →  contracts (types only), never server/*
 ```
 
-Two lanes live under `server/engine`: the **character-chat** lane (`chat-*` files —
-[character-chat/](character-chat/README.md)) and the **successor simulation engine**
+Two lanes live under `server/engine`: **Character Chat** (`chat-*` files —
+[character-chat/](character-chat/README.md)) and **Worlds**
 (`sim-*` files + `simulation/`, an event-sourced world model — contracts in
 [engine/](engine/README.md)).
 These are the only two lanes — there is no world/session lane. The simulation lane's
@@ -141,7 +141,7 @@ finalize: state row + facts (+supersedence) + episode, then jobs
 ```
 
 The full lifecycle is [character-chat/pipeline.md](character-chat/pipeline.md). The
-successor engine's request flow (command → event → synchronous projection → NarrativeCut) is
+Worlds' request flow (command → event → synchronous projection → NarrativeCut) is
 [engine/commands-events.md](engine/commands-events.md).
 
 ## Naming

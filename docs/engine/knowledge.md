@@ -1,6 +1,6 @@
 # Knowledge, Belief, and Memory
 
-This doc covers what a character in the successor simulation engine knows and
+This doc covers what a character in Worlds knows and
 believes, how that spreads between characters, how relationship state and
 interpersonal consent are tracked, and how the engine recalls any of it back
 into a scene.

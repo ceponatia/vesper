@@ -1,6 +1,6 @@
-# Successor simulation authority
+# Worlds authority
 
-The `sim_*` tables are an isolated successor-engine authority catalog; they do not dual-write the
+The `sim_*` tables are an isolated Worlds authority catalog; they do not dual-write the
 character-chat rows. Their behavior is [../engine/README.md](../engine/README.md).
 
 ## World, branch, command, event

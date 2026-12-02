@@ -227,13 +227,13 @@ re-exports fewer verbs than the handler declares.
 
 ## Sim-routed dispatch (`POST /api/chats/:chatId`)
 
-When a chat is routed to the successor engine (its `engine_authority` is past the view
+When a chat is routed to Worlds (its `engine_authority` is past the view
 threshold, branch-linked, and actor-mapped — the GET envelope's `chat.simRouted` flag), the
-POST fork resolves authority **once, before kind dispatch**: every operation has successor
+POST fork resolves authority **once, before kind dispatch**: every operation has Worlds
 semantics or is refused, and the legacy pipeline (`submitChatMessage`) is unreachable for
 it.
 
-The successor response keeps the existing plain-text transport. It sends invisible
+The Worlds response keeps the existing plain-text transport. It sends invisible
 heartbeats while world resolution, generation, and the full-cut audit run; after the audit
 accepts one telling, that approved prose is revealed in small paced chunks so the reply
 grows in the bubble instead of arriving as one blob. This is deliberately post-audit
@@ -254,8 +254,8 @@ above. A refusal returns before the exchange lock is taken and touches nothing:
 - **any kind with `attachmentIds`** — **refused** with 409 `sim_unsupported_operation`;
   vision reads are not wired to the sim lane. Checked first, so it wins over every rule below.
 - **`action_beat`, or any kind with `action` set** — **refused** with 409
-  `sim_unsupported_operation`; legacy action chips have no successor semantics.
-- **`regenerate` / `rerun`** — **refused** with 409 `sim_unsupported_operation`. A successor
+  `sim_unsupported_operation`; legacy action chips have no Worlds semantics.
+- **`regenerate` / `rerun`** — **refused** with 409 `sim_unsupported_operation`. A Worlds
   retake re-renders the reply's committed cut, so it needs a committed `meta.cutId` on the
   target reply, and the chat envelope cannot prove that per reply; accepting either kind would
   leave a visible operation that 409s on legitimate solo replies. `runSimChatExchange` keeps
@@ -272,7 +272,7 @@ The UI renders chat controls from the **capability manifest** on the GET envelop
 manifest turns off Stop, photo attachments, editing and deleting transcript lines, rerun from
 a message, the latest-reply retake ("another take"), and the legacy action chips, and turns on
 the world actions. **Prompt** (an `open` on an empty transcript) and **Go on** (a `continue`
-after a settled reply) stay available and run the successor semantics above.
+after a settled reply) stay available and run the Worlds semantics above.
 
 ## Diagnostics
 

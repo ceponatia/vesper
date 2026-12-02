@@ -1,6 +1,6 @@
 # Bodies
 
-A character's embodied state in the successor simulation: the three-layer
+A character's embodied state in Worlds: the three-layer
 body model, the meters and conditions that live on it, the one modifier
 contract every temporary effect uses, the coupling graph between systems, and
 the authored daily rhythms — sleep, wash, meal — that give a body a schedule.

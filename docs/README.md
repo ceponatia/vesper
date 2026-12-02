@@ -1,13 +1,13 @@
 # Vesper documentation
 
-Vesper is an LLM-powered romance roleplaying game: a web app where you forge characters (AI-drafted, human-edited) and talk to them in **character chat** — a narrative model plays the character and narrates the scene while a fan-out of parallel state agents keeps per-character state in sync (wardrobe, meters, conditions, facts, relationship arc, and generated imagery). Alongside it runs the **successor simulation engine**, an event-sourced world model reached through the `/worlds` front door.
+Vesper is an LLM-powered romance roleplaying game: a web app where you forge characters (AI-drafted, human-edited) and talk to them in **Character Chat** — a narrative model plays the character and narrates the scene while a fan-out of parallel state agents keeps per-character state in sync (wardrobe, meters, conditions, facts, relationship arc, and generated imagery). Alongside it runs **Worlds**, an event-sourced world model reached through the `/worlds` front door.
 
 It is a fork of reverie — itself a ground-up rewrite of the original companion-app — and shares reverie's lineage: dynamic state management, RAG memory, and multi-agent parallel orchestration feeding facts to the narrative model. The difference is focus. Reverie is a broadly-scoped roleplaying engine — it *can* host romantic and adult play, but as one mode among many. Vesper forks that engine to develop in a single direction: intimate, character-driven romance, optimized for mature, adult scenarios. Freed from staying general-purpose, the systems behind those scenarios — relationship and affinity progression, per-sense exposure gating, intimacy staging, and uncensored imagery — are first-class here and free to evolve as the product's core rather than incidental features.
 
-**Direction (owner).** Vesper runs **two lanes**. The **character-chat** lane
-(`docs/character-chat/`) is the sessionless conversation surface the successor engine grew out of,
-and the **successor simulation engine** (`apps/web/src/server/engine/simulation` + the `sim_*`
-tables; reference in [engine/](engine/README.md)) is the event-sourced world model whose successor
+**Direction (owner).** Vesper runs **two lanes**. **Character Chat**
+(`docs/character-chat/`) is the sessionless conversation surface Worlds grew out of,
+and **Worlds** (`apps/web/src/server/engine/simulation` + the `sim_*`
+tables; reference in [engine/](engine/README.md)) is the event-sourced world model whose
 chats are born via the `/worlds` front door. There is no third lane: new interaction, state and
 narration patterns are proven in chat first, and a mechanism the two lanes share has **one**
 implementation neither may re-fork.
@@ -22,7 +22,7 @@ implementation neither may re-fork.
 | [contracts/](contracts/README.md)                 | Attribute registry, body model, meters, conditions — and how to extend them                                                                   |
 | [database/](database/README.md)                   | Drizzle schema, pgvector, migration workflow, indexes and transactional invariants                                                            |
 | [character-chat/](character-chat/README.md)       | The chat lane: exchange pipeline, prompt architecture, tracked state, supporting cast & narrator input, initiative, the ensemble, images, API |
-| [engine/](engine/README.md)                       | The successor simulation engine: kernel and events, world, minds, bodies and materials, LOD, boundaries, operations                           |
+| [engine/](engine/README.md)                       | Worlds: kernel and events, world, minds, bodies and materials, LOD, boundaries, operations                                                    |
 | [engine-comparison/](engine-comparison/README.md) | The two-lane comparison harness: provisioning, playtesting, and recorded rulings                                                              |
 | [memory.md](memory.md)                            | Episodes, semantic facts + supersedence, fused retrieval — chat-scoped                                                                        |
 | [streaming-api.md](streaming-api.md)              | HTTP API surface (library, chat, auth, pagination)                                                                                            |

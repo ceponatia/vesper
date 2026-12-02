@@ -22,7 +22,7 @@ intimate-craft block — lives in `prompts/charter.ts` as parameterized number-f
 with the authored-profile section builders (bio excerpt, voice anchors, micro exemplars,
 preferences) in `prompts/profile-sections.ts`. `character-chat/single.ts` and
 `character-chat/ensemble.ts` compose them
-byte-identically (snapshot-pinned); the successor narrator (`prompts/sim-render.ts`)
+byte-identically (snapshot-pinned); the Worlds narrator (`prompts/sim-render.ts`)
 consumes the SAME units, so craft fixes land in one place for both lanes. How those units
 are classified, and which layer a prompt experiment may replace, is
 [../engine/narration.md](../engine/narration.md) §Narrator instruction authority.

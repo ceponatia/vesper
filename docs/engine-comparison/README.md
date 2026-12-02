@@ -1,8 +1,8 @@
 # Engine Comparison
 
-Engine Comparison is Vesper's legacy-versus-successor migration harness. It lets a normal legacy character chat remain authoritative while the successor simulation independently evaluates the same player turns against a dedicated mirror world. The results are recorded for later review; the successor comparison never rewrites the legacy transcript or legacy chat state.
+Engine Comparison is Vesper's Character Chat versus Worlds migration harness. It lets a normal legacy character chat remain authoritative while Worlds independently evaluates the same player turns against a dedicated mirror world. The results are recorded for later review; the Worlds comparison never rewrites the legacy transcript or legacy chat state.
 
-The lane-separation contract governs it: no fact ever has two authorities at once, and the per-chat `engine_authority` flag names which lane holds a chat ([../engine/operations.md](../engine/operations.md) §Feature flags owns that flag and its values). A comparison chat sits at the `successor_shadow` value — the legacy pipeline stays authoritative and the successor leg is evidence.
+The lane-separation contract governs it: no fact ever has two authorities at once, and the per-chat `engine_authority` flag names which lane holds a chat ([../engine/operations.md](../engine/operations.md) §Feature flags owns that flag and its values). A comparison chat sits at the `successor_shadow` value — the legacy pipeline stays authoritative and the Worlds leg is evidence.
 
 ## The retired name
 
@@ -22,16 +22,16 @@ The identifiers `successor_shadow`, `/admin/shadow`, `sim_shadow_divergences`, a
 
 Engine Comparison answers a migration question:
 
-> Given the same player turn, what does the legacy chat lane do, what does the successor engine do, and is any difference a problem?
+> Given the same player turn, what does Character Chat do, what does Worlds do, and is any difference a problem?
 
 Legacy is a control sample, **not automatically the correct answer**. A difference can mean any of the following:
 
-- the successor has a defect or missing contract;
-- legacy has stale or undesirable behavior that the successor correctly avoids;
+- Worlds has a defect or missing contract;
+- legacy has stale or undesirable behavior that Worlds correctly avoids;
 - both outputs are valid but different;
 - the automated comparison found no issue and the row simply has not been reviewed yet.
 
-The purpose of review is therefore to understand differences, not to force the successor to reproduce legacy behavior byte-for-byte.
+The purpose of review is therefore to understand differences, not to force Worlds to reproduce legacy behavior byte-for-byte.
 
 ## Starting Engine Comparison
 
@@ -55,12 +55,12 @@ No simulation identifiers need to be entered manually. The service creates the m
 
 ### What the mirror starts with
 
-An existing chat's mirror is initialized from the chat's **current comparable legacy state**, not from the ordinary successor starter world. It carries:
+An existing chat's mirror is initialized from the chat's **current comparable legacy state**, not from the ordinary Worlds starter world. It carries:
 
 - the resolved player name/persona identity and primary character name;
 - the current story clock and calendar date;
 - whether the primary character is currently present with the player;
-- the primary character's current body-meter values for meters the successor body contract knows;
+- the primary character's current body-meter values for meters Worlds' body contract knows;
 - the primary character's current **structured** worn wardrobe.
 
 The mirror deliberately does **not** mint the normal starter world's neighbor, keepsake, meal, commitments, routines, authored lore, or other invented setting facts. Those would contaminate the comparison before the first turn.
@@ -84,20 +84,20 @@ A historical/manually mapped comparison world is unlinked but is not destructive
 
 ## What runs during a comparison
 
-A chat in the internal `successor_shadow` authority mode continues to run the legacy pipeline normally. After a plain-send exchange settles, Vesper runs a detached successor comparison against the linked mirror branch and records four rows for the exchange:
+A chat in the internal `successor_shadow` authority mode continues to run the legacy pipeline normally. After a plain-send exchange settles, Vesper runs a detached Worlds comparison against the linked mirror branch and records four rows for the exchange:
 
 | Domain   | What is compared                                                           | How it is judged                                                                                  |
 | -------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Prose    | Legacy reply vs successor render                                           | Human review; the analyzer only detects render failures                                           |
-| Presence | Legacy roster presence vs successor physical/engagement truth              | Recorder can identify mismatches                                                                  |
-| Meters   | Legacy 0..1 meters vs successor fixed-point body meters normalized to 0..1 | Analyzer flags shared-meter differences beyond the configured tolerance and missing mirror meters |
+| Prose    | Legacy reply vs Worlds render                                           | Human review; the analyzer only detects render failures                                           |
+| Presence | Legacy roster presence vs Worlds physical/engagement truth              | Recorder can identify mismatches                                                                  |
+| Meters   | Legacy 0..1 meters vs Worlds fixed-point body meters normalized to 0..1 | Analyzer flags shared-meter differences beyond the configured tolerance and missing mirror meters |
 | Clock    | Story-time movement in each lane                                           | Analyzer compares successive deltas rather than incompatible absolute clock values                |
 
 A legacy time skip is mirrored onto the comparison branch so clock movement remains comparable.
 
 ### Important limitation
 
-Comparison mode is intentionally a migration harness, not a second fully authoritative play session. The comparison leg is detached, skips live deliberation, and does not necessarily exercise every successor-only admission or recall path. Treat it as evidence about the compared domains, not proof that an authoritative successor turn would be byte-for-byte identical to the comparison render.
+Comparison mode is intentionally a migration harness, not a second fully authoritative play session. The comparison leg is detached, skips live deliberation, and does not necessarily exercise every Worlds-only admission or recall path. Treat it as evidence about the compared domains, not proof that an authoritative Worlds turn would be byte-for-byte identical to the comparison render.
 
 ## Two kinds of evidence
 
@@ -118,7 +118,7 @@ The database still stores the original three `verdict` values for compatibility.
 | **Accepted / no fix needed** | `intentional` | The row was reviewed and is acceptable. This includes a clean comparison or a deliberate/harmless difference. |
 | **Fixed & verified**         | `fixed`       | The row exposed a real defect, the defect was corrected, and a follow-up comparison verified the correction.  |
 
-A row being **Unreviewed does not mean Vesper detected a bug**. All rows begin in that state. Separately, the comparison report surfaces automatically detected unresolved findings from clock, meters, presence, and successor render failures.
+A row being **Unreviewed does not mean Vesper detected a bug**. All rows begin in that state. Separately, the comparison report surfaces automatically detected unresolved findings from clock, meters, presence, and Worlds render failures.
 
 Do not mark a row **Fixed & verified** merely because you decided that it *needs* a fix. Leave it Unreviewed until the implementation is changed and the result has been checked again.
 

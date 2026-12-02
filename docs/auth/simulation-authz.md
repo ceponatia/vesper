@@ -1,6 +1,6 @@
-# The successor lane's ownership anchor
+# The Worlds ownership anchor
 
-`sim_worlds` and `sim_branches` deliberately carry **no owner column**, so the successor lane's
+`sim_worlds` and `sim_branches` deliberately carry **no owner column**, so Worlds'
 only account boundary is the chat anchor: `character_chats.sim_branch_id` →
 `character_chats.owner_id`.
 
