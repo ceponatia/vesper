@@ -36,9 +36,10 @@ Run the helper with Codex `exec_command`. When it yields a `session_id`, continu
 that same session with `write_stdin` until it exits. Keep the user updated during
 a long wait. Do not create a separate monitor around the probe.
 
-Never run Vesper's pnpm, Vitest, lint, typecheck, build, or verification gates
-locally. CI is the gate. When it fails, use `ci-failure.sh`, read the code, fix,
-push, and wait on the new full head.
+Do not reproduce CI failures by running standalone application gates locally.
+The scoped before-push preflight is owned by `vesper-testing`, not PR review.
+When CI fails, use `ci-failure.sh`, read the code, fix, push, and wait on the
+new full head.
 
 ## Review rule
 

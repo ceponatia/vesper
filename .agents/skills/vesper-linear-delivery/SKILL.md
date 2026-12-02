@@ -36,6 +36,9 @@ writer. A skill grants no authority beyond the user's request.
   extra perspective or parallelism helps; set no quota. Brief by outcome,
   acceptance, checkout and owned paths, dependencies, authorized actions, and
   required evidence. Review the combined result, not just each worker's report.
+- Before the first code push use the merged, resource-capped preflight in
+  `vesper-testing`. Fix its reported failures; record unavailable checks for
+  CI instead of invoking stand-alone gates.
 - Use `vesper-testing` for test admission and evidence. The lead reviews the
   work and completes agent validation; it may delegate a review pass without
   waiting for the user to arrange one. Seek an independent review for material
