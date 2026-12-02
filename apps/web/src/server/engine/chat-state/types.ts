@@ -273,19 +273,18 @@ export interface ChatStateSnapshot {
   conditions: ActiveCondition[];
   mindNote: string;
   premise: string;
-  /** Structured worn item-definition ids — the Character sheet's equip editor. */
+  /** Equipped library item-definition ids — the Character sheet's wardrobe editor. */
   wornItemIds: string[];
-  /** The active outfit preset id — the sheet's preset switcher state. */
+  /** The active outfit preset id — the sheet's preset switcher. */
   outfitPresetId: string;
-  /** Free-text outfit overlay/fallback (ad-hoc + legacy looks) — the sheet's free-text field. */
+  /** Retained historical text. The sheet has no free-text field; reads leave this empty. */
   outfit: string;
   /**
-   * The RENDERED garment phrase (worn items + overlay) for the read-only strip
-   * chip. Filled by the async state routes via the wardrobe seam; the
-   * sync `chatStateSnapshot` defaults it to the overlay text.
+   * Rendered phrase of the equipped items, for the read-only strip chip.
+   * The state routes fill it from the wardrobe resolve; `chatStateSnapshot` leaves it empty.
    */
   outfitLabel: string;
-  /** Manual intimate-reveal flag (free-text path); computed from coverage when items are worn. */
+  /** Intimate exposure derived from equipped coverage on the state routes; the sync snapshot leaves it false. */
   outfitExposed: boolean;
   /** Who the player is here + what they're wearing — chat-wide. */
   playerState: ChatPlayerState;

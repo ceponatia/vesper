@@ -256,10 +256,8 @@ describe("a wardrobe that failed to load keeps the covered default", () => {
   });
 
   it("a stale manual exposure flag cannot undress a structured wardrobe whose load failed", async () => {
-    // The healthy structured path ignores `outfitExposed` entirely — a DB blip
-    // lands on the fallback path, where the flag used to speak and resurrect an
-    // author/model coverage bypass over items that are still worn. The flag may
-    // only answer on the genuinely free-text path (the legacy-flag test above).
+    // A failed item load stays covered. The retained exposure flag does not
+    // undress items that failed to load, and prose is not a wardrobe.
     const resolved = await resolveChatWardrobe(
       { wornItemIds: ["def_vanished"], outfit: "", outfitExposed: true },
       "owner",

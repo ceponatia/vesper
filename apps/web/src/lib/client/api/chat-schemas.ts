@@ -255,14 +255,13 @@ export const chatStateSnapshotSchema = z.object({
   // False ⇒ a seed-on-read (no row yet); the chat strip then previews the authored
   // Starting Relationship. Defaults true so a missing flag shows the stored disposition.
   persisted: z.boolean().catch(true),
-  // Structured worn state: the worn item-definition ids + active preset
-  // id (the Character sheet's equip editor), the free-text outfit overlay/fallback, and the
-  // manual intimate-reveal flag (superseded by computed coverage when items are worn).
+  // Equipped library item ids and the active preset — the Character sheet's wardrobe editor.
+  // `outfit` is retained historical text; reads leave it empty. Coverage comes from the equipped set.
   wornItemIds: z.array(z.string()).catch([]),
   wardrobeKnown: z.boolean().optional().catch(undefined),
   outfitPresetId: textOr(""),
   outfit: textOr(""),
-  // Rendered garment phrase (worn items + overlay) for the read-only strip chip.
+  // Rendered phrase of the equipped items, for the read-only strip chip.
   outfitLabel: textOr(""),
   outfitExposed: z.boolean().catch(false),
   /** The presentation graph for this member's worn garments. */

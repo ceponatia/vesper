@@ -132,8 +132,8 @@ function recordedFit(): string | undefined {
  *
  * `null` is the honest answer to an UNMODELLED wardrobe, and the caller must
  * treat it as "do not run the garment domain" rather than as "wearing nothing":
- * a legacy chat on the free-text path knows nothing about what is on this body,
- * and a read that assumed bare skin there would be spectacularly wrong.
+ * a chat whose garments were never materialized knows nothing about what is on
+ * this body, and a read that assumed bare skin there would be spectacularly wrong.
  */
 export function buildChatGarmentAffordance(input: ChatGarmentAffordanceInput): ChatGarmentAffordanceRead | null {
   const atMinutes = Math.max(0, Math.trunc(input.clockMinutes));
@@ -236,8 +236,8 @@ export interface ChatGarmentCoverageCutInput {
  * pure garment stages `buildChatGarmentAffordance` runs. Nothing else is run to
  * get it: no cue selection, no hair domain, no perception view.
  *
- * `null` means "this cut could not model the wardrobe" — the free-text path,
- * legacy worn ids with no materialized instances, or a degraded item load — and
+ * `null` means "this cut could not model the wardrobe" — no worn instances, or a
+ * degraded item load — and
  * the caller's dressed-check turns that into `unavailable`, never bare skin. An
  * empty read (`entries: []`) is the OTHER answer: derivation ran and nothing
  * covers anything.

@@ -74,13 +74,12 @@ import { paidOutputOffer } from "./paid-output";
  */
 
 /**
- * The look cache key (chat-wardrobe-parity — new key shape, ruled): sorted structured
- * worn item ids + the free-text overlay + a coverage-computed exposure fingerprint +
- * appearance-relevant narrative overlays (a haircut invalidates the look like a change
- * of clothes) + the garment fingerprint and the hair-occlusion band, each appended only
- * when it says something. Structured worn state replaces the old free-text `outfit` string; a
- * legacy/free-text chat (empty worn list) keys on the overlay alone, so its key stays
- * stable across the change. PURE and order-stable.
+ * The look cache key: sorted equipped item ids + the overlay argument + a
+ * coverage-computed exposure fingerprint + appearance-relevant narrative overlays
+ * (a haircut invalidates the look like a change of clothes) + the garment
+ * fingerprint and the hair-occlusion band, each appended only when it says
+ * something. The wardrobe resolve passes an empty overlay; equipped item ids are
+ * the look. PURE and order-stable.
  *
  * A DETERMINISM SEAM: this is the `meta.lookKey` `latestChatLook` compares, so if
  * the assembled string or its hash ever moves, every existing chat silently

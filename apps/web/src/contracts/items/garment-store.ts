@@ -288,9 +288,7 @@ export function wornGarmentInstances(store: ChatGarmentStore, actorId: string): 
  * **The compatibility projection** (audit ruling P.4): the worn-locus instances'
  * definition ids, in store order — exactly what `wornItemIds` /
  * `ChatPlayerState.wornItemIds` held before this slice. Instances with no library
- * provenance (R2's minted ad-hoc garments) are absent by construction: they had
- * no id to appear as, and they keep riding the free-text overlay until slice 6
- * replaces the phrase with the digest.
+ * provenance are absent by construction: they have no library id to appear as.
  */
 export function wornGarmentDefinitionIds(store: ChatGarmentStore, actorId: string): string[] {
   return wornGarmentInstances(store, actorId).flatMap((instance) =>

@@ -4,28 +4,20 @@ import type { ClothingLayer } from "./item";
 import type { WornItemInput } from "./visibility";
 
 /**
- * COVERAGE from garment nouns in free text — the chat lane's wardrobe overlay
- * ("Also / instead" on the character sheet, `outfit` on chat state) turned into
- * the same coverage rows a real worn item produces. Two consumers, both in
- * `server/engine/chat-wardrobe.ts`:
+ * COVERAGE from garment nouns in prose, turned into the same coverage-row shape
+ * a real worn item produces. The Character sheet has no free-text garment field.
+ * `resolveChatWardrobe` and `resolvePlayerWardrobe` do not call this module;
+ * equipped library items are the wardrobe.
  *
- * - **`resolveChatWardrobe`** — on the structured path the rows are UNIONED with
- *   the real worn items before `exposedRegions`, and on the free-text path they
- *   are the only wardrobe there is.
- * - **`resolvePlayerWardrobe`** — the persona twin, same two shapes.
+ * The rows below are the scanner's own output. They are not unioned into the
+ * equipped set, and they are not a fallback when that set is empty.
  *
- * The defect this exists for: an overlay reading "pale lavender gown with
- * delicate beading" contributed ZERO coverage, so a character in a thong plus
- * that gown computed `torso: "bare"` and the scene-image prompt emitted intimate
- * chest anatomy — nipples rendered through the described gown.
- *
- * **These rows only ever reach `exposedRegions`.** They are never handed to the
+ * **These rows are coverage-shaped inputs.** They are not handed to the
  * occlusion resolver, the garment cue ranker, or the affordance coverage read —
- * nobody may take a synthetic row for a garment the wardrobe actually owns. Two
- * things follow: on the structured path text can only ADD coverage (the SFW-safe
- * direction — it can hide anatomy, never bare it), and a template's incidental
- * non-exposure ids (the `top` template's `shoulders` under a tube top) cost
- * nothing, because only chest / groin-hips-buttocks / thighs / feet are read.
+ * nobody may take a synthetic row for a garment the wardrobe actually owns.
+ * A template's incidental non-exposure ids (the `top` template's `shoulders`
+ * under a tube top) cost nothing here, because only chest /
+ * groin-hips-buttocks / thighs / feet are read.
  *
  * **Precision beats recall**, harder than in the noun registry itself: an
  * unmapped noun contributes nothing, which is exactly today's behavior and
@@ -40,13 +32,10 @@ import type { WornItemInput } from "./visibility";
  * `displacementMarkers` suppress the row entirely — unless a `negationExceptions`
  * word un-negates what comes after it ("not wearing anything but a thong" is a
  * worn thong, and `bareStateWords` is what arms that flip). The failure
- * directions are asymmetric and decide the design: suppressing wrongly costs that
- * garment's coverage, and — since a denial now speaks for the free-text read
- * (below) — reports its region bare, while MISSING a displacement over-covers,
- * and over-covering a bared body is the failure this module exists to make
- * impossible in the other direction, with nothing but the archivist's `exposed`
- * flag to fight it. Both cost something; the second still costs more, which is
- * why the qualifier registries stay wide while the coverage table stays narrow.
+ * directions are asymmetric and decide the design: suppressing wrongly omits
+ * that garment's row, while missing a displacement keeps a row for clothing the
+ * sentence moved aside. Both cost something; the second still costs more, which
+ * is why the qualifier registries stay wide while the coverage table stays narrow.
  * Under-covering a genuinely worn garment is the one thing that must never
  * happen, which is why every qualifier is scoped to ONE noun — window-scoped
  * negation with conjunction inheritance, and a shared window apportioned at its
@@ -75,13 +64,10 @@ import type { WornItemInput } from "./visibility";
  * the one span that coordinates rather than compares, and it keeps the plain hinge.
  *
  * **A denial is INFORMATION, not the absence of it** (`overlayGarmentReads`). A
- * suppressed garment leaves no coverage row, and for the union path that is the
- * whole story — but "not wearing a shirt" with nothing else named then produced
- * ZERO rows, which is the same shape as prose naming no clothing at all, and the
- * free-text caller reads that shape as fully covered: a stated-bare chest came
- * back dressed. So the scan reports BOTH sides. The worn rows are unchanged; the
- * denied garments hand back the coverage ids they claimed, which the resolver
- * reads as bareness wherever no worn row speaks for the same region.
+ * suppressed garment leaves no coverage row, so "not wearing a shirt" with
+ * nothing else named and prose that names no clothing would look the same if
+ * the scan reported only worn rows. The scan reports BOTH sides. The worn rows
+ * are unchanged; the denied garments hand back the coverage ids they claimed.
  *
  * **Displacement counts as denial here.** "her shirt hanging open" and "gown
  * pooled at her waist" make the same claim a negation does — that garment is not
@@ -662,8 +648,8 @@ export const coordinatorSplitters: ReadonlySet<string> = new Set(["and", "or", "
  * hanging open with buttons undone and jeans" is one continuous postmodifier
  * phrase of the SHIRT, and the participle after the "with" is what says so.
  * Hinging there fenced the shirt right and then handed `buttons undone` forward
- * to displace the jeans too — the worn garment stripped and the free-text read
- * reporting a bare pelvis. Being marked says something needs fencing; it does not
+ * to displace the jeans too — the worn garment stripped and a denied pelvis
+ * reported for the jeans. Being marked says something needs fencing; it does not
  * say the phrase has ENDED, and only the lookahead answers that.
  */
 export const conditionalSplitters: ReadonlySet<string> = new Set(["with"]);
@@ -772,8 +758,7 @@ function windowHas(segment: readonly string[], markers: ReadonlySet<string>): bo
  *
  * Reading either registry as a bare presence check gets one of the three
  * in-segment readings wrong; ignoring `deniedBefore` gets the fourth wrong in the
- * one direction this module refuses — a stated-worn garment stripped, and on the
- * free-text path a bare torso reported through it.
+ * one direction this module refuses — a stated-worn garment stripped.
  *
  * A kept-via-exception noun reports `false`, which ENDS the denial scope for the
  * noun after it — the vacuous carry then keeps "not wearing underwear except a
@@ -1258,10 +1243,8 @@ export function overlayGarmentReads(text: string): OverlayGarmentReads {
 }
 
 /**
- * The worn half alone — the union input both structured paths hand to
- * `exposedRegions` alongside the real items. Text may only ADD cover there, so
- * the denials are deliberately unreachable from this shape: a modelled wardrobe
- * knows what is on the body better than prose describing it does.
+ * The worn half alone. The wardrobe resolve does not call this. Denials stay on
+ * `overlayGarmentReads`; this shape returns only the worn rows.
  */
 export function overlayWornInputs(text: string): WornItemInput[] {
   return overlayGarmentReads(text).worn;

@@ -158,8 +158,9 @@ export const qwenImageEdit2511PositivePack: ImagePositivePackVersion = {
  * concepts a CACHE-KEYED anchor may not state suppressed.
  *
  * The look anchor is minted once and reused under `chatLookKey` (worn item
- * ids, the outfit overlay, the coverage fingerprint, appearance overlays, the
- * garment fingerprint, the hair-occlusion band) until that key moves. The
+ * ids, an overlay string the wardrobe resolve leaves empty, the coverage
+ * fingerprint, appearance overlays, the garment fingerprint, the hair-occlusion
+ * band) until that key moves. The
  * committed cut it compiles from carries more than the key hashes — the
  * current layer (body-surface wetness, garment condition and arrangement,
  * active conditions) and the body-language layer (posture, gaze, hands).

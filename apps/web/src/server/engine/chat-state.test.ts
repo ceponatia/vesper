@@ -59,9 +59,8 @@ describe("seedChatState", () => {
   });
 
   it("seeds the structured worn list + active preset from the default preset", () => {
-    // The default preset (outfits[0]) holds library item IDS — the pure seed now writes them
-    // straight into the structured `wornItemIds` (no marker hack) + the active preset id; the
-    // free-text overlay starts empty.
+    // The default preset (outfits[0]) holds library item IDS. The seed writes them
+    // into `wornItemIds` plus the active preset id. The retained outfit text starts empty.
     const dressedProfile = () =>
       makeProfile({ outfits: [{ id: "everyday", name: "Everyday", items: ["itemid1abc", "itemid2def"] }] });
     const empty = seedChatState(makeProfile());
@@ -178,7 +177,7 @@ describe("seedChatState", () => {
       schedule: [{ startMinute: 0, endMinute: 1439, locationName: "home", activity: "resting", outfitPresetId: "sleep" }],
     });
     const state = { ...seedChatState(rhythm), wornItemIds: [], outfit: "a cocktail dress" };
-    // No profile ⇒ no re-dress: the free-text overlay is untouched.
+    // No profile ⇒ no re-dress: the retained outfit text is untouched.
     expect(applyTimeSkip(state, "hours", 200).outfit).toBe("a cocktail dress");
     expect(applyTimeSkip(state, "hours", 200).wornItemIds).toEqual([]);
     // With the profile ⇒ the rhythm dresses her structurally and leaves legacy data untouched.

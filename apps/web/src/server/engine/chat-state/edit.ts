@@ -54,11 +54,11 @@ export interface ChatStateEdit {
   mindNote?: string;
   meters?: Record<string, number>;
   conditions?: ActiveCondition[];
-  /** Structured worn item-definition ids — the sheet's equip editor. */
+  /** Equipped library item-definition ids — the sheet's wardrobe editor. */
   wornItemIds?: string[];
-  /** The active outfit preset id (rung 1) — the sheet's preset switcher. */
+  /** The active outfit preset id — the sheet's preset switcher. */
   outfitPresetId?: string;
-  /** Free-text outfit overlay/fallback (ad-hoc + legacy looks). */
+  /** Retained historical text. This edit does not apply it. */
   outfit?: string;
   outfitExposed?: boolean;
   /**

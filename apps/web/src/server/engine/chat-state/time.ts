@@ -430,9 +430,9 @@ export function applyTimeSkipToScenario(
 
 /**
  * Rhythm auto-dress: a schedule row covering the skipped-to clock that names an
- * outfit preset re-dresses the character for that window — in STRUCTURED form,
- * seeding the worn list + active preset from that
- * preset's items and clearing the free-text overlay. A skip is a scene boundary,
+ * outfit preset re-dresses the character for that window, seeding the worn list
+ * and active preset from that preset's items. Retained outfit text is left as
+ * stored. A skip is a scene boundary,
  * so the rhythm wins over the tracked outfit (undressed overnight → dressed for
  * the morning shift). The weekday and minute-of-day are REAL — resolved against
  * the scenario's calendar anchor rather than a `clock % 1440` / day-mod-7
