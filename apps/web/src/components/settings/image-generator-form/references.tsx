@@ -1,5 +1,6 @@
 import type { ImageReferenceRole } from "@vesper/image-system";
 import { IMAGE_GENERATOR_MAX_PRIMARY, type ImageGeneratorDedicatedRole } from "@/contracts/images/image-generator";
+import { IMAGE_REFERENCE_MAX_SOURCE_BYTES } from "@/contracts/images/image-generator-upload";
 import { imageGeneratorApi, imageUrl } from "@/lib/client/api";
 import { readReferenceImageFile, REFERENCE_IMAGE_FILE_ACCEPT } from "@/lib/client/reference-image-file";
 import { Button } from "@/components/ui/button";
@@ -60,7 +61,7 @@ function GeneratorUploadButton({
 
   const upload = async (file: File) => {
     setUploading(true);
-    const read = await readReferenceImageFile(file);
+    const read = await readReferenceImageFile(file, IMAGE_REFERENCE_MAX_SOURCE_BYTES);
     if (!read.ok) {
       setUploading(false);
       toast.push({ title: "Upload failed", description: read.error, tone: "error" });

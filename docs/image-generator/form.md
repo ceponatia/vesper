@@ -189,8 +189,8 @@ deleting the original Files item therefore cannot invalidate an already-selected
 reference.
 
 Every Generator primary-reference row and every dedicated structural slot also offers **Upload
-image** beside **Choose image / Change image**. The upload accepts PNG, JPEG, WebP, or AVIF up to the
-same data-URL ceiling the route enforces. It does not crop or reframe the source; EXIF orientation is
+image** beside **Choose image / Change image**. The upload accepts PNG, JPEG, WebP, or AVIF up to 4 MiB of
+source file bytes, just like importing from Files. It does not crop or reframe the source; EXIF orientation is
 materialized and the canonical storage path encodes the raster as WebP while preserving composition
 and dimensions.
 

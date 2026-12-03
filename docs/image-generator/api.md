@@ -22,7 +22,7 @@ Applications integrating image execution start with the [image-system package AP
 Everything is self-scoped: models, images, and runs resolve against the requesting admin's own id,
 and another owner's run answers the same 404 a nonexistent one does.
 
-The upload POST is synchronous and starts no provider work. It accepts one bounded raster data URL,
+The upload POST is synchronous and starts no provider work. It accepts one bounded raster data URL (up to 4 MiB of source image bytes, matching Files import),
 runs the shared upload quota/abuse guard, then stores the decoded image through the normal
 row-before-file image lifecycle. PNG, JPEG, WebP, and AVIF are accepted; the shared decoder rejects
 other MIME types and oversized decoded payloads before they reach Sharp. The stored row has no

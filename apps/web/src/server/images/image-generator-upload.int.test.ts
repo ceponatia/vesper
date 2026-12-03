@@ -1,9 +1,16 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import sharp from "sharp";
+import { POST as postUpload } from "@/app/api/admin/self/image-generator/uploads/route";
+import { IMAGE_REFERENCE_MAX_SOURCE_BYTES } from "@/contracts/images/image-generator-upload";
 import { eq } from "drizzle-orm";
 import {
+  apiRequest,
+  bindAuthUser,
   endTestPool,
+  expectJson,
   probeIntegrationDb,
   purgeOwnerRows,
+  routeCtx,
   seedTestUser,
   testPngDataUrl,
   withTempDataRoot,
@@ -14,6 +21,9 @@ import { imageMeta } from "./asset-storage";
 import { readOwnedImageBytes } from "./owned-image-reads";
 import { importAdminFilesImageReference, uploadImageGeneratorReference } from "./upload";
 
+const auth = vi.hoisted(() => ({ user: { id: "", email: "", name: "Generator Upload", role: "admin" as const } }));
+vi.mock("@/server/auth", async () => (await import("@/server/test-support")).routeAuthModule(auth));
+
 const ready = await probeIntegrationDb("image generator upload.int.test", "images");
 
 let temp: TempDataRoot | undefined;
@@ -23,7 +33,9 @@ let otherOwnerId = "";
 beforeAll(async () => {
   if (!ready) return;
   temp = await withTempDataRoot("vesper-image-generator-upload-int");
-  ownerId = (await seedTestUser("image-generator-upload-int")).id;
+  const owner = await seedTestUser("image-generator-upload-int", { role: "admin" });
+  ownerId = owner.id;
+  bindAuthUser(auth, owner);
   otherOwnerId = (await seedTestUser("image-generator-upload-int-b")).id;
 });
 
@@ -66,6 +78,25 @@ describe.skipIf(!ready)("Image Generator direct uploads", () => {
     // while a second owner cannot confirm/read the asset by id.
     await expect(readOwnedImageBytes(result.imageId, ownerId)).resolves.toBeInstanceOf(Buffer);
     await expect(readOwnedImageBytes(result.imageId, otherOwnerId)).resolves.toBeNull();
+  });
+
+  it("accepts a direct reference above the old transport ceiling while bounding larger requests", async () => {
+    const png = await sharp({
+      create: { width: 1120, height: 1050, channels: 3, background: "navy" },
+    }).png({ compressionLevel: 0 }).toBuffer();
+    const dataUrl = `data:image/png;base64,${png.toString("base64")}`;
+    // This exercises both the former 3M-character schema and the default 4 MiB JSON reader.
+    expect(dataUrl.length).toBeGreaterThan(4 * 1024 * 1024);
+    expect(png.byteLength).toBeLessThanOrEqual(IMAGE_REFERENCE_MAX_SOURCE_BYTES);
+    const path = "/api/admin/self/image-generator/uploads";
+    const { imageId } = await expectJson<{ imageId: string }>(
+      await postUpload(apiRequest(path, { body: { dataUrl, fileName: "large reference.png" } }), routeCtx()), 201,
+    );
+    await expect(readOwnedImageBytes(imageId, ownerId)).resolves.toBeInstanceOf(Buffer);
+
+    const oversized = `data:image/png;base64,${Buffer.alloc(IMAGE_REFERENCE_MAX_SOURCE_BYTES + 4096).toString("base64")}`;
+    const rejected = await postUpload(apiRequest(path, { body: { dataUrl: oversized } }), routeCtx());
+    expect(rejected.status).toBe(413);
   });
 
   it("imports Files bytes into the same owner-scoped image-id contract", async () => {
