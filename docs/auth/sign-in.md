@@ -1,5 +1,8 @@
 # Sign-up and sign-in
 
+Successful email and password sign-in opens the dashboard in a fresh page load.
+If the credentials are rejected, the sign-in form stays open and shows the error.
+
 ## Sign-up control (`ALLOW_SIGNUP`)
 
 Self-service sign-up is **disabled by default** — only seeded or approved accounts can sign in.

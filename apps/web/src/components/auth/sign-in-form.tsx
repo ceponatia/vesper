@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { apiGet } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";
@@ -33,7 +32,6 @@ function isKnownProvider(p: string): p is KnownProvider {
  * success the signed session cookie is set, so we route home.
  */
 export function SignInForm() {
-  const router = useRouter();
   const toast = useToast();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
@@ -56,12 +54,6 @@ export function SignInForm() {
     };
   }, []);
 
-  function onDone(title: string) {
-    toast.push({ title, tone: "success" });
-    router.push("/");
-    router.refresh();
-  }
-
   async function submit() {
     setBusy(true);
     setError(null);
@@ -69,12 +61,14 @@ export function SignInForm() {
       mode === "signin"
         ? await signIn.email({ email, password })
         : await signUp.email({ email, password, name: name.trim() || email.split("@")[0] || "Player" });
-    setBusy(false);
     if (result.error) {
+      setBusy(false);
       setError(result.error.message ?? "Something went wrong. Try again.");
       return;
     }
-    onDone(mode === "signin" ? "Signed in" : "Account created");
+    // Start a fresh document request with the new session cookie, rather
+    // than reusing a previously cached signed-out redirect.
+    globalThis.location.replace("/");
   }
 
   async function onMagicLink() {
