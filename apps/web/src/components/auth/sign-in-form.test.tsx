@@ -21,7 +21,7 @@ function submitCredentials() {
   render(<SignInForm />);
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "player@example.test" } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "mock-fixture-password" } });
-  fireEvent.click(screen.getByRole("button", { name: "Sign in", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 }
 
 it("requests a fresh dashboard page after email sign-in succeeds", async () => {
