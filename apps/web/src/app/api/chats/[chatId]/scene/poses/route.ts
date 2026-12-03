@@ -1,4 +1,4 @@
-import { imageGeneratorUploadRequestSchema } from "@/contracts/images/image-generator-upload";
+import { scenePoseUploadRequestSchema } from "@/contracts/images/image-generator-upload";
 import type { ScenePoseChoices } from "@/contracts/images/scene-pose";
 import { jsonError, jsonOk, readBody, uploadRejection, withOwnedChat } from "@/server/api";
 import { isSimRoutedAuthority, loadChatScenario, readChatEngineAuthority } from "@/server/engine";
@@ -64,7 +64,7 @@ export const POST = withOwnedChat<Params, OwnedChat>(
     if (isSimRoutedAuthority(await readChatEngineAuthority(owned.chat.id))) {
       return jsonError("scene_visual_authority_unavailable", POSE_WORLD_UNAVAILABLE, 409);
     }
-    const parsed = await readBody(req, imageGeneratorUploadRequestSchema);
+    const parsed = await readBody(req, scenePoseUploadRequestSchema);
     if (!parsed.ok) return parsed.response;
 
     const blocked = await uploadRejection(user, req, parsed.value.dataUrl);

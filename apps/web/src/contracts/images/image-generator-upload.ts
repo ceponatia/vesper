@@ -1,29 +1,32 @@
 import { z } from "zod";
 
-/**
- * Transport ceiling for a local Image Generator reference/control upload.
- *
- * The upload travels as a base64 data URL. This deliberately matches the
- * existing avatar/Image Lab upload ceiling so the browser can reject the same
- * oversized payload the route would reject before decode. `decodeDataUrl`
- * independently enforces its decoded-byte and raster-MIME limits.
- */
-export const IMAGE_GENERATOR_UPLOAD_DATA_URL_MAX_CHARS = 3_000_000;
+/** Source-byte ceiling shared by Generator direct uploads and Files imports. */
+export const IMAGE_REFERENCE_MAX_SOURCE_BYTES = 4 * 1024 * 1024;
+const DATA_URL_HEADER_CHARS = 64;
+const GENERATOR_DATA_URL_MAX_CHARS =
+  Math.ceil(IMAGE_REFERENCE_MAX_SOURCE_BYTES / 3) * 4 + DATA_URL_HEADER_CHARS;
+/** Allow the base64 overhead plus the escaped filename and JSON wrapper. */
+export const IMAGE_GENERATOR_MAX_UPLOAD_BODY_BYTES = GENERATOR_DATA_URL_MAX_CHARS + 2048;
 
-/**
- * A local file converges into the Generator's existing image-id input contract;
- * raw bytes never become part of a run request.
- */
-export const imageGeneratorUploadRequestSchema = z.object({
-  dataUrl: z
-    .string()
-    .min(1)
-    .max(IMAGE_GENERATOR_UPLOAD_DATA_URL_MAX_CHARS)
-    .refine((value) => value.startsWith("data:image/"), "dataUrl must be an image data URL"),
-  /** Display/provenance only. Never used to determine MIME or provider routing. */
-  fileName: z.string().trim().min(1).max(255).optional(),
-});
+/** Character Chat retains its existing, smaller pose-upload transport ceiling. */
+export const SCENE_POSE_UPLOAD_DATA_URL_MAX_CHARS = 3_000_000;
+export const SCENE_POSE_MAX_UPLOAD_BYTES =
+  Math.floor((SCENE_POSE_UPLOAD_DATA_URL_MAX_CHARS - DATA_URL_HEADER_CHARS) / 4) * 3;
 
+function referenceUploadSchema(maxDataUrlChars: number) {
+  return z.object({
+    dataUrl: z
+      .string()
+      .min(1)
+      .max(maxDataUrlChars)
+      .refine((value) => value.startsWith("data:image/"), "dataUrl must be an image data URL"),
+    /** Display/provenance only. Never used to determine MIME or provider routing. */
+    fileName: z.string().trim().min(1).max(255).optional(),
+  });
+}
+
+export const imageGeneratorUploadRequestSchema = referenceUploadSchema(GENERATOR_DATA_URL_MAX_CHARS);
+export const scenePoseUploadRequestSchema = referenceUploadSchema(SCENE_POSE_UPLOAD_DATA_URL_MAX_CHARS);
 export type ImageGeneratorUploadRequest = z.infer<typeof imageGeneratorUploadRequestSchema>;
 
 /**

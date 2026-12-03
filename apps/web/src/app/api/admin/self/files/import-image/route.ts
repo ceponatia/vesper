@@ -9,7 +9,8 @@ import {
   withOwnerAdmin,
 } from "@/server/api";
 import { AdminFilesError, getAdminFileDownload } from "@/server/admin-files";
-import { IMAGE_REFERENCE_MAX_SOURCE_BYTES, importAdminFilesImageReference } from "@/server/images";
+import { IMAGE_REFERENCE_MAX_SOURCE_BYTES } from "@/contracts/images/image-generator-upload";
+import { importAdminFilesImageReference } from "@/server/images";
 
 export const runtime = "nodejs";
 

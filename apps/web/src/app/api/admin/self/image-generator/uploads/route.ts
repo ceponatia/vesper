@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { imageGeneratorUploadRequestSchema } from "@/contracts/images/image-generator-upload";
+import { IMAGE_GENERATOR_MAX_UPLOAD_BODY_BYTES, imageGeneratorUploadRequestSchema } from "@/contracts/images/image-generator-upload";
 import { jsonError, jsonOk, readBody, uploadRejection, withOwnerAdmin } from "@/server/api";
 import { listImageGeneratorUploads, uploadImageGeneratorReference } from "@/server/images";
 
@@ -16,7 +16,7 @@ export const GET = withOwnerAdmin(async (user) => jsonOk({ uploads: await listIm
  * image id comes back ready for the form to select immediately.
  */
 export const POST = withOwnerAdmin(async (user, req: NextRequest) => {
-  const body = await readBody(req, imageGeneratorUploadRequestSchema);
+  const body = await readBody(req, imageGeneratorUploadRequestSchema, { maxBytes: IMAGE_GENERATOR_MAX_UPLOAD_BODY_BYTES });
   if (!body.ok) return body.response;
 
   const blocked = await uploadRejection(user, req, body.value.dataUrl);

@@ -4,7 +4,7 @@ import { characters, db } from "../db";
 import { logEvent } from "../events";
 import { AVATAR_HEIGHT, AVATAR_WIDTH } from "@vesper/image-system/identity";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
-import { SCENE_POSE_UPLOAD_SOURCE, type ImageGeneratorUploadSource } from "@/contracts/images/image-generator-upload";
+import { IMAGE_REFERENCE_MAX_SOURCE_BYTES, SCENE_POSE_UPLOAD_SOURCE, type ImageGeneratorUploadSource } from "@/contracts/images/image-generator-upload";
 import { createImageAsset, failImage, saveImageBuffer, SHARP_DECODE_LIMITS } from "./asset-storage";
 import { promoteVariant } from "./variants";
 
@@ -24,8 +24,6 @@ export type UploadAvatarResult = { ok: true; avatarImageId: string } | { ok: fal
  * (The route-level data-URL string cap is lower still, set independently.)
  */
 const MAX_DECODED_BYTES = 4 * 1024 * 1024;
-/** Files imports use the same source-byte ceiling as direct Generator uploads. */
-export const IMAGE_REFERENCE_MAX_SOURCE_BYTES = MAX_DECODED_BYTES;
 
 /**
  * Raster formats sharp can safely rasterize without invoking a vector renderer.
@@ -201,7 +199,7 @@ async function storeReferenceUploadDataUrl(
   input: UploadImageGeneratorReferenceInput,
   source: "generator_upload" | typeof SCENE_POSE_UPLOAD_SOURCE,
 ): Promise<UploadImageGeneratorReferenceResult> {
-  const decoded = decodeDataUrl(input.dataUrl);
+  const decoded = decodeDataUrl(input.dataUrl, IMAGE_REFERENCE_MAX_SOURCE_BYTES);
   if (!decoded) {
     input.sink?.push(
       diag("warn", "images.generator_upload.bad_data_url", "Reference upload was not a valid supported image data URL"),
@@ -312,14 +310,14 @@ interface DecodedImage {
  * buffer is materialized, so a bomb is never allocated. The post-decode
  * `byteLength` check on the caller is kept as defense in depth.
  */
-export function decodeDataUrl(dataUrl: string): DecodedImage | null {
+export function decodeDataUrl(dataUrl: string, maxBytes = MAX_DECODED_BYTES): DecodedImage | null {
   const match = /^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i.exec(dataUrl.trim());
   const rawMime = match?.[1];
   const payload = match?.[2];
   if (!rawMime || !payload) return null;
   const mime = rawMime.toLowerCase();
   if (!ALLOWED_MIMES.has(mime)) return null;
-  if (estimatedBase64Bytes(payload) > MAX_DECODED_BYTES) return null;
+  if (estimatedBase64Bytes(payload) > maxBytes) return null;
   try {
     const buffer = Buffer.from(payload, "base64");
     if (buffer.byteLength === 0) return null;
