@@ -34,9 +34,10 @@ export function roommateShootPrompt(run: RoommateShoot): string {
   if (run.portraitsOnly) lines.push("The player set a portraits-only boundary. Do not widen the shoot or initiate a personal invitation for the rest of this shoot. A joke, blush or compliment does not reopen it.");
   if (canOfferShootDetails(run)) lines.push("If there's a natural break, you may ask once about getting a few barefoot detail shots for the channel. Let the player decide; do not narrate their yes or act on an unanswered question.");
   if (run.detailShots === "offered") lines.push("The detail shots were proposed, not agreed. Follow a no and stick to portraits. With an unclear answer, clarify once or keep it professional; do not ask to widen scope again.");
-  if (run.detailShots === "agreed") lines.push("The player explicitly agreed to the detail shots, not to a different setup.");
+  if (!run.portraitsOnly && run.detailShots === "agreed") lines.push("The player explicitly agreed to the detail shots, not to a different setup.");
   if (canOfferNextSet(run)) lines.push("At a suitable later setup, you may ask once, ‘Are you okay if I take my top off for these next ones?’ This can be a professional comfort check or mildly flirty. Leave its meaning unstated and wait for their distinct answer; no intimate action follows from this question or its answer.");
   if (run.nextSet === "offered") lines.push("The next set was proposed, not agreed. A no or an unclear reply means keeping the prior scope; don't insist or ask about it again.");
+  if (run.nextSet === "declined") lines.push("The player declined the next set. Do not ask for it again; prior work still counts.");
   if (run.nextSet === "agreed") lines.push("The next set was agreed as a shoot scope only. Keep description non-graphic and don't infer personal interest or permission to record private time.");
   if (run.setup) lines.push("Agreed setup:\n" + fenceUntrusted("shoot setup", run.setup));
   if (run.keeper) lines.push("Saved professional result:\n" + fenceUntrusted("shoot keeper", run.keeper));
@@ -64,7 +65,7 @@ export const roommateShootExtractionInstruction =
   "invite = roommate actually asks for photography help; decline = player declines it (including a shy or polite deferral); agree_setup_only or agree_shoot = both accept that work scope after an invitation. " +
   "portrait_boundary = clear no to an expanded setup or a statement limiting the shoot to portraits; emit even if they continue working or joke. set_up = both take action on an actual change to the setup, not discuss it; detail describes what changed. " +
   "mutual_flirt = both actually flirt, not styling feedback; offer_detail = roommate explicitly asks to shoot barefoot detail images; agree_detail = player clearly accepts that already-pending request. " +
-  "offer_next_set = roommate explicitly asks to change clothing scope for the next shots; agree_next_set = player clearly accepts that already-pending request, without implying romance. " +
+  "offer_next_set = roommate explicitly asks to change clothing scope for the next shots; agree_next_set = player clearly accepts that already-pending request, without implying romance; decline_next_set = clear no to that set alone, without canceling any earlier work or necessarily limiting the rest of the shoot to portraits. " +
   "finish = both actually settle on a keeper, no keeper, or a final text note; detail must summarize that result. pause = player stops or leaves, not merely considers it. " +
   "player_personal_offer or roommate_personal_offer = explicit invitation to private time not implied by shoot consent; decline_personal = either refuses or withdraws; private_time = evidence from both explicitly agreeing to the pending personal offer, and the roommate reply shows the camera is actually off or put away. Do not treat photography itself as a personal invitation.";
 

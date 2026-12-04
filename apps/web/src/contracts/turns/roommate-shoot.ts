@@ -8,7 +8,7 @@ export const roommateShootSchema = z.object({
   exchangedFlirt: z.boolean(),
   portraitsOnly: z.boolean(),
   detailShots: z.enum(["not_offered", "offered", "agreed"]),
-  nextSet: z.enum(["not_offered", "offered", "agreed"]),
+  nextSet: z.enum(["not_offered", "offered", "agreed", "declined"]),
   setup: z.string().max(180),
   keeper: z.string().max(180),
   personalOffer: z.enum(["none", "player", "roommate"]),
@@ -37,7 +37,7 @@ export function initialRoommateShoot(): RoommateShoot {
 export const ROOMMATE_SHOOT_EVENTS = [
   "invite", "decline", "agree_setup_only", "agree_shoot", "portrait_boundary",
   "set_up", "mutual_flirt", "offer_detail", "agree_detail", "offer_next_set",
-  "agree_next_set", "finish", "pause", "player_personal_offer", "roommate_personal_offer",
+  "agree_next_set", "decline_next_set", "finish", "pause", "player_personal_offer", "roommate_personal_offer",
   "decline_personal", "private_time",
 ] as const;
 
@@ -67,7 +67,7 @@ const containsEvidence = (source: string, excerpt: string) =>
   excerpt.trim().length > 0 && source.includes(excerpt.trim());
 
 const priority: readonly RoommateShootEvent["kind"][] = [
-  "pause", "decline", "portrait_boundary", "decline_personal", "private_time",
+  "pause", "decline", "portrait_boundary", "decline_next_set", "decline_personal", "private_time",
 ];
 
 function rank(event: RoommateShootEvent): number {
@@ -114,8 +114,8 @@ export function settleRoommateShoot(
           change = {
             portraitsOnly: true,
             personalOffer: "none",
-            detailShots: "not_offered",
-            nextSet: "not_offered",
+            detailShots: run.detailShots === "agreed" ? "agreed" : "not_offered",
+            nextSet: run.nextSet === "not_offered" ? "not_offered" : "declined",
           };
           // A boundary can come in the acceptance itself, but is not acceptance
           // on its own. Apply a concurrent, supported scoped yes and nothing else.
@@ -144,6 +144,9 @@ export function settleRoommateShoot(
         if (shooting && !run.portraitsOnly && run.detailShots === "agreed" && run.nextSet === "offered" && player) {
           change = { nextSet: "agreed" };
         }
+        break;
+      case "decline_next_set":
+        if (shooting && player && (run.nextSet === "offered" || run.nextSet === "agreed")) change = { nextSet: "declined" };
         break;
       case "finish":
         if (working && player && roommate && detail) change = { status: "finished", keeper: detail };

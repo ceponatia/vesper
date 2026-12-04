@@ -254,7 +254,7 @@ export async function saveChatScenario(
   const sceneMemory = preserveScenePlaceAssets(scenario.sceneMemory,
     parseOr(chatSceneMemorySchema, current.sceneMemory, emptyChatSceneMemory(), undefined, "character_chats.scene_memory"));
   const guard = guardMessageId
-    ? sql`exists (select 1 from ${characterChatMessages} where id = ${guardMessageId})`
+    ? sql`exists (select 1 from ${characterChatMessages} where id = ${guardMessageId} and chat_id = ${chatId})`
     : sql`true`;
   await writer.execute(sql`
     update ${characterChats} set

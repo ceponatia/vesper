@@ -59,6 +59,16 @@ describe("roommate-shoot authored progress", () => {
     expect(apply(next, "private_time", "Looks good.", "She puts the camera down.")).toEqual(next);
   });
 
+  it("keeps earlier consent and setup when the next set alone is declined", () => {
+    const agreed = apply(detailOffered(), "agree_detail", "Sure, we can do those detail photos.");
+    const setup = apply(agreed, "set_up", "Let's shoot those by the light.", "She gets into position by the light.", "Window detail set");
+    const asked = apply(setup, "offer_next_set", "", "Are you okay with the next set?");
+    const no = apply(asked, "decline_next_set", "Not that one. The previous setup is fine.");
+    expect(no).toMatchObject({ detailShots: "agreed", nextSet: "declined", portraitsOnly: false, setup: setup.setup });
+    expect(canOfferNextSet(no)).toBe(false);
+    expect(apply(no, "agree_next_set", "Looks good.")).toEqual(no);
+  });
+
   it("prioritizes explicit narrowing and ignores a repeated or privately thought agreement", () => {
     const offered = detailOffered();
     const response = "I like the look, but no, let's stick with portraits.";

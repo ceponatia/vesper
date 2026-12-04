@@ -62,6 +62,7 @@ let otherOwnerId = "";
 let firstCharacterId = "";
 let secondCharacterId = "";
 let minorId = "";
+let unknownAgeId = "";
 let foreignCharacterId = "";
 
 beforeAll(async () => {
@@ -81,6 +82,7 @@ beforeAll(async () => {
   firstCharacterId = await makeCharacter("Sable", "27");
   secondCharacterId = await makeCharacter("Nora", "29");
   minorId = await makeCharacter("Young character", "16");
+  unknownAgeId = await makeCharacter("Unset age", "");
   foreignCharacterId = await makeCharacter("Foreign character", "30", otherOwnerId);
 });
 
@@ -148,6 +150,7 @@ describe.runIf(ready)("Authored scenario starts and normal Character Chat settle
     const base = { characterIds: [firstCharacterId], memory: "fresh", scenarioId: ROOMMATE_SHOOT_ID };
     await expectApiError(await create({ ...base, characterIds: [foreignCharacterId] }), 404, "not_found");
     await expectApiError(await create({ ...base, characterIds: [minorId] }), 400, "adult_character_required");
+    await expectApiError(await create({ ...base, characterIds: [unknownAgeId] }), 400, "adult_character_required");
     await expectApiError(await create({ ...base, characterIds: [firstCharacterId, secondCharacterId] }), 400, "invalid_scenario");
     await expectApiError(await create({ ...base, memory: "shared" }), 400, "invalid_scenario");
     await expectApiError(await create({ ...base, presetId: "saved-preset" }), 400, "invalid_scenario");
