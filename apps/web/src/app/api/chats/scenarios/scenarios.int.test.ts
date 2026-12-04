@@ -202,7 +202,37 @@ describe.runIf(ready)("Authored scenario starts and normal Character Chat settle
     expect(await read(id)).toMatchObject({ status: "paused", portraitsOnly: true, keeper: "", privateTime: false });
   });
 
-  it("does not turn a stopped or failed narrator response into shoot progress", async () => {
+  it("locks the next set until the specific pending offer is accepted and leaves earlier work intact on a no", async () => {
+    const { id } = await start();
+    const prompt = "Would you take a few portraits for my channel?";
+    await turn(id, "", prompt, [event("invite", "", prompt)], "open");
+    const yes = "I've got a little time. Let's take your portraits.";
+    const conf = "Thanks. Let's go by the window.";
+    await turn(id, yes, conf, [event("agree_shoot", yes, conf)]);
+    const joke = "Is there a side that isn't trouble?";
+    const tease = "Wouldn't you like to know?";
+    await turn(id, joke, tease, [event("mutual_flirt", joke, tease)]);
+    const request = "Could you take some barefoot detail shots?";
+    await turn(id, "I check the exposure.", request, [event("offer_detail", "", request)]);
+    await turn(id, "Maybe. What's the framing?", "We can decide later.", []);
+    expect(await read(id)).toMatchObject({ detailShots: "offered", nextSet: "not_offered", privateTime: false });
+    expect(script.prompts.at(-1)).not.toContain("Are you okay if I take my top off");
+    const detailYes = "Yes, we can do the close-ups you asked about.";
+    await turn(id, detailYes, "She adjusts the lighting for the detail setup.", [event("agree_detail", detailYes)]);
+    const next = "Would you be comfortable with a different set where I take my top off?";
+    await turn(id, "I set the camera down beside me.", next, [event("offer_next_set", "", next)]);
+    expect(script.prompts.at(-1)).toContain("Are you okay if I take my top off");
+    const no = "Not for this set, thanks. The close-ups are fine.";
+    await turn(id, no, "Of course. Let's stick to the close-ups.", [event("decline_next_set", no)]);
+    expect(await read(id)).toMatchObject({ detailShots: "agreed", nextSet: "declined", portraitsOnly: false, privateTime: false });
+    const keeper = "Let's keep the second close-up.";
+    const agreed = "Agreed, the second one.";
+    await turn(id, keeper, agreed, [event("finish", keeper, agreed, "Second close-up")]);
+    expect(script.prompts.at(-1)).not.toContain("Are you okay if I take my top off");
+    expect(await read(id)).toMatchObject({ status: "finished", keeper: "Second close-up", privateTime: false });
+  });
+
+  it("does not turn a failed narrator response into shoot progress", async () => {
     const { id } = await start();
     const before = await read(id);
     script.fail = true;
