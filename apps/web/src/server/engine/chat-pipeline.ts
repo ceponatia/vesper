@@ -392,7 +392,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
       }
       case "regenerate": {
         const target = await lastAssistantMessage(chatId, sink);
-        if (!target) {
+        if (!target || target.meta.scenarioOpening) {
           releaseChatLock();
           return { ok: false, code: "nothing_to_regenerate", message: "there is no reply to regenerate yet" };
         }

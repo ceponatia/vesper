@@ -23,6 +23,7 @@ const script = vi.hoisted(() => ({
   events: [] as RoommateShootEvent[],
   offeredContexts: [] as Array<string | undefined>,
   prompts: [] as string[],
+  histories: [] as Array<Array<{ role: string; content: string }>>,
   fail: false,
   degrade: false,
 }));
@@ -32,6 +33,7 @@ vi.mock("@/server/engine/character-chat", async (importOriginal) => {
   return {
     ...actual,
     streamCharacterChat: (input: Parameters<typeof actual.streamCharacterChat>[0]) => {
+      script.histories.push(input.history);
       script.prompts.push(input.system + "\n" + input.history.map((m) => m.content).join("\n"));
       return (async function* () {
         if (script.fail) throw new Error("scripted narration unavailable");
@@ -126,12 +128,20 @@ async function read(chatId: string) {
 
 describe.runIf(ready)("Authored scenario starts and normal Character Chat settlement", () => {
   it("starts the roommate role locally for owned adults and preserves None, identity and privacy", async () => {
+    const callCount = script.histories.length;
     const ordinary = await expectJson<Created>(await create({ characterIds: [firstCharacterId], memory: "fresh" }), 201);
     const first = await start();
     const replay = await start();
     const second = await start(secondCharacterId);
     expect(new Set([ordinary.memoryGroupId, first.memoryGroupId, replay.memoryGroupId, second.memoryGroupId]).size).toBe(4);
-    expect(await read(replay.id)).toEqual(await read(first.id));
+    expect(script.histories).toHaveLength(callCount);
+    expect(await expectJson<{ messages: unknown[] }>(await getMessagePage(ordinary.id), 200)).toMatchObject({ messages: [] });
+    expect(await read(replay.id)).toMatchObject({ status: "invited" });
+    expect(await read(first.id)).toMatchObject({ status: "invited" });
+    expect(await loadChatScenario(first.id)).toMatchObject({
+      sceneMemory: { current: "the living room" },
+      calendarStart: { hour: 16 },
+    });
     expect(await loadChatState(first.id, firstCharacterId)).toMatchObject({ relationship: { kind: "roommate" } });
     expect(await loadChatState(second.id, secondCharacterId)).toMatchObject({ relationship: { kind: "roommate" } });
     await turn(ordinary.id, "Hello.", "Hello again.", []);
@@ -169,12 +179,27 @@ describe.runIf(ready)("Authored scenario starts and normal Character Chat settle
 
   it("saves ordinary turns, preserves a boundary after a tangent, retakes safely, and leaves without finishing", async () => {
     const { id } = await start();
-    const ask = "Would you help me with the photos?";
-    expect(await turn(id, "", ask, [event("invite", "", ask)], "open")).toContain("help me");
-    expect(await read(id)).toMatchObject({ status: "invited" });
+    type Transcript = { messages: Array<{ id: string; role: string; content: string; meta: unknown }> };
+    const firstPage = await expectJson<Transcript>(await getMessagePage(id), 200);
+    expect(firstPage.messages).toHaveLength(1);
+    const [opening] = firstPage.messages;
+    if (!opening) throw new Error("No saved opening message");
+    expect(opening).toMatchObject({ role: "assistant", meta: { scenarioOpening: true } });
+    expect(opening.content).toContain("living room");
+    expect(opening.content).toContain("sofa");
+    expect(opening.content).toContain("think you could help me?");
+    expect(await read(id)).toMatchObject({ status: "invited", lastReplyId: opening.id });
+    const modelCalls = script.histories.length;
+    await expectApiError(await sendChat(apiRequest(`/api/chats/${id}`, { body: { kind: "regenerate", content: "" } }), routeCtx({ chatId: id })), 400, "nothing_to_regenerate");
+    expect(script.histories).toHaveLength(modelCalls);
+    expect(await expectJson<Transcript>(await getMessagePage(id), 200)).toMatchObject({ messages: [opening] });
     const yes = "I can help take the portraits.";
     const ack = "Great, let's do portraits.";
     await turn(id, yes, ack, [event("agree_shoot", yes, ack)]);
+    const history = script.histories.at(-1);
+    expect(history).toHaveLength(2);
+    expect(history?.[0]).toEqual({ role: "assistant", content: opening.content });
+    expect(history?.[1]).toMatchObject({ role: "user", content: expect.stringContaining(yes) });
     expect(await read(id)).toMatchObject({ status: "shooting" });
     const advice = "Let's put the lamp behind the chair.";
     const moved = "She puts the lamp behind the chair.";
@@ -204,8 +229,6 @@ describe.runIf(ready)("Authored scenario starts and normal Character Chat settle
 
   it("locks the next set until the specific pending offer is accepted and leaves earlier work intact on a no", async () => {
     const { id } = await start();
-    const prompt = "Would you take a few portraits for my channel?";
-    await turn(id, "", prompt, [event("invite", "", prompt)], "open");
     const yes = "I've got a little time. Let's take your portraits.";
     const conf = "Thanks. Let's go by the window.";
     await turn(id, yes, conf, [event("agree_shoot", yes, conf)]);
