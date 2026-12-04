@@ -10,6 +10,7 @@ import {
   characterChats,
   characters,
   chatParticipants,
+  chatPlaytestRuns,
   db,
   simBranches,
   simShadowDivergences,
@@ -57,10 +58,11 @@ async function comparisonRowCount(chatId: string): Promise<number> {
  * group chats are intentionally ineligible rather than partially compared.
  */
 export async function readEngineComparisonStatus(chatId: string): Promise<EngineComparisonStatus> {
-  const [authority, count, rows] = await Promise.all([
+  const [authority, count, rows, [scenario]] = await Promise.all([
     readChatEngineAuthority(chatId),
     participantCount(chatId),
     comparisonRowCount(chatId),
+    db().select({ chatId: chatPlaytestRuns.chatId }).from(chatPlaytestRuns).where(eq(chatPlaytestRuns.chatId, chatId)).limit(1),
   ]);
   if (!authority) return { active: false, canStart: false, reason: "Conversation not found.", rows };
 
@@ -76,6 +78,7 @@ export async function readEngineComparisonStatus(chatId: string): Promise<Engine
       rows,
     };
   }
+  if (scenario) return { active: false, canStart: false, reason: "Authored scenarios use Character Chat only.", rows };
   if (count !== 1) {
     return {
       active: false,

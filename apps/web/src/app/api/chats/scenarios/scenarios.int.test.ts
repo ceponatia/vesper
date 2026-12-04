@@ -2,14 +2,16 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PlaytestRun } from "@/contracts/turns/chat-playtest";
 import { characterChats, characters, chatParticipants, db } from "@/server/db";
+import { readEngineComparisonStatus } from "@/server/engine";
 import {
   apiRequest, bindAuthUser, drainStream, endTestPool, expectApiError, expectJson,
   probeIntegrationDb, purgeOwnerRows, routeCtx, seedTestUser, withAuthUser,
 } from "@/server/test-support";
 import { POST as createChat } from "../route";
-import { GET as transcript, POST as sendChat } from "../[chatId]/route";
+import { GET as transcript, PATCH as updateChat, POST as sendChat } from "../[chatId]/route";
 import { GET as runGet, POST as choose } from "../[chatId]/authored-scenario/route";
 import { GET as list } from "./route";
+import { POST as addParticipant } from "../[chatId]/participants/route";
 
 const authState = vi.hoisted(() => ({ user: { id: "", email: "", name: "Playtest owner", role: "user" as const } }));
 const script = vi.hoisted(() => ({ prose: "", fail: false, prompts: [] as string[] }));
@@ -108,6 +110,11 @@ describe.runIf(ready)("Character Chat playtests with real authz and persistence"
       await transcript(apiRequest(`/api/chats/${first.chatId}`), routeCtx({ chatId: first.chatId })), 200,
     );
     expect(envelope.chat.hasAuthoredScenario).toBe(true);
+    expect(await readEngineComparisonStatus(first.chatId)).toMatchObject({ active: false, canStart: false });
+    await expectApiError(await addParticipant(
+      apiRequest(`/api/chats/${first.chatId}/participants`, { body: { characterId: secondCharacterId } }),
+      routeCtx({ chatId: first.chatId }),
+    ), 409, "fixed_roster");
     const { memoryGroupId: continuedGroup } = await expectJson<{ memoryGroupId: string }>(
       await create({ characterIds: [firstCharacterId], memory: "shared" }), 201,
     );
@@ -147,6 +154,12 @@ describe.runIf(ready)("Character Chat playtests with real authz and persistence"
     const [untouched] = await db().select({ clock: characterChats.clockMinutes }).from(characterChats)
       .where(eq(characterChats.id, ordinaryChatId));
     expect(untouched?.clock).toBe(0);
+    await expectJson(await updateChat(
+      apiRequest(`/api/chats/${first.chatId}`, { method: "PATCH", body: { archived: true } }),
+      routeCtx({ chatId: first.chatId }),
+    ), 200);
+    expect(await expectJson(await readRun(first.chatId), 200)).toEqual(settled);
+    await expectApiError(await act(first.chatId, chosen.id), 404, "not_found");
   });
 
   it("shows the committed outcome even when ordinary narration contradicts it or fails", async () => {
