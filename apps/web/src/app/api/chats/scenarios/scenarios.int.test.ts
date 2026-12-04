@@ -16,8 +16,8 @@ import { POST as addParticipant } from "../[chatId]/participants/route";
 const authState = vi.hoisted(() => ({ user: { id: "", email: "", name: "Playtest owner", role: "user" as const } }));
 const script = vi.hoisted(() => ({ prose: "", fail: false, prompts: [] as string[] }));
 vi.mock("@/server/auth", async () => (await import("@/server/test-support")).routeAuthModule(authState));
-vi.mock("../../../../server/engine/character-chat", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../../../../server/engine/character-chat")>();
+vi.mock("@/server/engine/character-chat", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/engine/character-chat")>();
   return {
     ...actual,
     streamCharacterChat: (input: Parameters<typeof actual.streamCharacterChat>[0]) => {
