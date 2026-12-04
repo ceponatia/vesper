@@ -631,6 +631,17 @@ export const characterChats = pgTable(
 );
 
 /**
+ * Owner-admin Character Chat playtest state. Ordinary narration, state edits,
+ * and retakes do not write these receipts. The owning chat controls visibility
+ * and teardown; a replay creates a new chat rather than resetting a run.
+ */
+export const chatPlaytestRuns = pgTable("chat_playtest_runs", {
+  chatId: text("chat_id").primaryKey().references(() => characterChats.id, { onDelete: "cascade" }),
+  fixtureId: text("fixture_id").notNull(),
+  outcome: jsonb("outcome"),
+});
+
+/**
  * Chat membership. `memory_group_id`
  * keys this participant's facts/episodes scope (memory groups — D7):
  * "continue our shared history" chats reuse the character's existing group,

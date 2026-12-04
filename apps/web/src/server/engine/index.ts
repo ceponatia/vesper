@@ -144,3 +144,6 @@ export {
   readDevNarrationShape,
   setDevNarrationShape,
 } from "./prompts/constants";
+
+export { findPlaytestFixture, listPlaytestFixtures } from "./chat-playtest-fixtures";
+export { choosePlaytestAction, getPlaytest, playtestsEnabled, startPlaytest } from "./chat-playtests";
