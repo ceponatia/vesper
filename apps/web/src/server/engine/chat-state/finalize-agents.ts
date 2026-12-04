@@ -13,6 +13,7 @@ import {
 } from "@/contracts";
 import { lifeStageForAge, lifeStageThirdPersonLine } from "@/contracts/world/life-stage";
 import { runChatPulse } from "./pulse-agent";
+import { roommateShootEvidenceContext } from "../roommate-shoot";
 import { runChatExtraction } from "../chat-memory";
 import type { FinalizeChatStateInput } from "./finalize-types";
 import { presentEnsembleMembers } from "./ensemble-roster";
@@ -23,6 +24,7 @@ type RunFinalizationAgentsInput = Pick<
   | "driftedState"
   | "characterName"
   | "scenario"
+  | "roommateShootPlayerInput"
   | "playerName"
   | "characterId"
   | "skipPulse"
@@ -144,6 +146,7 @@ export async function runFinalizationAgents(
       openLoops: input.driftedState.openLoops,
       drives: input.driftedState.drives,
       roster: input.roster,
+      ...(input.roommateShootPlayerInput !== undefined ? { roommateShootContext: roommateShootEvidenceContext(input.scenario.roommateShoot) } : {}),
       supportingCast: input.scenario.supportingCast.map((m) => ({ name: m.name, relation: m.relation })),
       // Open commitments the archivist can mark kept/canceled.
       openPlans: input.scenario.plans

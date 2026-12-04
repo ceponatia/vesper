@@ -20,6 +20,7 @@ import type {
   SupportingCast,
   TraitValue,
 } from "@/contracts";
+import type { RoommateShoot } from "@/contracts/turns/roommate-shoot";
 import type { AttributeValue } from "@/contracts/attributes/value";
 import type { CalendarStart } from "@/lib/clock";
 import type { CallbackEntry } from "../chat-callback";
@@ -37,6 +38,8 @@ import type { VoiceExemplar } from "../chat-voice";
  */
 export interface ChatScenario {
   premise: string;
+  /** Only authored roommate runs carry progress; rolled back with this scenario. */
+  roommateShoot?: RoommateShoot;
   activeSocialCards: SocialReactionCard[];
   sceneAuto: string;
   sceneModel: string;

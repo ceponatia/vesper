@@ -1,27 +1,38 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { PlaytestRun } from "@/contracts/turns/chat-playtest";
-import { characterChats, characters, chatParticipants, db } from "@/server/db";
-import { readEngineComparisonStatus } from "@/server/engine";
+import { emptyCharacterProfile } from "@/contracts";
+import { degradedChatArchivist } from "@/contracts/turns/chat-archivist";
+import { ROOMMATE_SHOOT_ID, type RoommateShootEvent } from "@/contracts/turns/roommate-shoot";
+import { newId } from "@/lib/ids";
+import { characterChatMessages, characterChats, characters, chatPlaytestRuns, db } from "@/server/db";
+import { loadChatScenario, loadChatState, readEngineComparisonStatus } from "@/server/engine";
 import {
   apiRequest, bindAuthUser, drainStream, endTestPool, expectApiError, expectJson,
   probeIntegrationDb, purgeOwnerRows, routeCtx, seedTestUser, withAuthUser,
 } from "@/server/test-support";
 import { POST as createChat } from "../route";
-import { GET as transcript, PATCH as updateChat, POST as sendChat } from "../[chatId]/route";
-import { GET as runGet, POST as choose } from "../[chatId]/authored-scenario/route";
-import { GET as list } from "./route";
+import { GET as transcript, POST as sendChat } from "../[chatId]/route";
+import { GET as exportChat } from "../[chatId]/export/route";
+import { GET as scenarioGet } from "../[chatId]/scenario/route";
 import { POST as addParticipant } from "../[chatId]/participants/route";
+import { GET as list } from "./route";
 
 const authState = vi.hoisted(() => ({ user: { id: "", email: "", name: "Playtest owner", role: "user" as const } }));
-const script = vi.hoisted(() => ({ prose: "", fail: false, prompts: [] as string[] }));
+const script = vi.hoisted(() => ({
+  prose: "",
+  events: [] as RoommateShootEvent[],
+  offeredContexts: [] as Array<string | undefined>,
+  prompts: [] as string[],
+  fail: false,
+  degrade: false,
+}));
 vi.mock("@/server/auth", async () => (await import("@/server/test-support")).routeAuthModule(authState));
 vi.mock("@/server/engine/character-chat", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/engine/character-chat")>();
   return {
     ...actual,
     streamCharacterChat: (input: Parameters<typeof actual.streamCharacterChat>[0]) => {
-      script.prompts.push(input.system);
+      script.prompts.push(input.system + "\n" + input.history.map((m) => m.content).join("\n"));
       return (async function* () {
         if (script.fail) throw new Error("scripted narration unavailable");
         yield script.prose;
@@ -29,28 +40,52 @@ vi.mock("@/server/engine/character-chat", async (importOriginal) => {
     },
   };
 });
+vi.mock("@/server/engine/chat-memory", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/engine/chat-memory")>();
+  return {
+    ...actual,
+    runChatExtraction: async (input: Parameters<typeof actual.runChatExtraction>[0]) => {
+      script.offeredContexts.push(input.roommateShootContext);
+      return {
+        value: script.degrade ? null : { ...degradedChatArchivist(), roommateShootEvents: script.events },
+        degraded: script.degrade,
+        legs: { memory: script.degrade, continuity: script.degrade, character: script.degrade },
+      };
+    },
+  };
+});
 
-const ready = await probeIntegrationDb("playtests.int.test", "chat_playtest_runs");
+const ready = await probeIntegrationDb("roommate-scenarios.int.test", "chat_playtest_runs");
 const entryPath = "/api/chats/scenarios";
-const playtestPath = (chatId: string) => `/api/chats/${chatId}/authored-scenario`;
+const retiredFixture = "letters-at-the-door-v1";
 let otherOwnerId = "";
 let firstCharacterId = "";
 let secondCharacterId = "";
+let minorId = "";
+let unknownAgeId = "";
 let foreignCharacterId = "";
 
 beforeAll(async () => {
   if (!ready) return;
   bindAuthUser(authState, await seedTestUser("playtest-owner", { role: "user" }));
   otherOwnerId = (await seedTestUser("playtest-other", { role: "user" })).id;
-  const makeCharacter = async (name: string, ownerId = authState.user.id) => {
-    const [row] = await db().insert(characters).values({ ownerId, name }).returning({ id: characters.id });
+  const makeCharacter = async (name: string, age: string, ownerId = authState.user.id) => {
+    const profile = emptyCharacterProfile();
+    const [row] = await db().insert(characters).values({
+      ownerId,
+      name,
+      profile: { ...profile, age, playerRelationship: { ...profile.playerRelationship, kind: "estranged colleague" } },
+    }).returning({ id: characters.id });
     if (!row) throw new Error("Could not seed character");
     return row.id;
   };
-  firstCharacterId = await makeCharacter("Sable");
-  secondCharacterId = await makeCharacter("Nora");
-  foreignCharacterId = await makeCharacter("Foreign character", otherOwnerId);
+  firstCharacterId = await makeCharacter("Sable", "27");
+  secondCharacterId = await makeCharacter("Nora", "29");
+  minorId = await makeCharacter("Young character", "16");
+  unknownAgeId = await makeCharacter("Unset age", "");
+  foreignCharacterId = await makeCharacter("Foreign character", "30", otherOwnerId);
 });
+
 afterAll(async () => {
   if (!ready) return;
   await purgeOwnerRows([authState.user.id, otherOwnerId]);
@@ -61,131 +96,169 @@ function create(body: { characterIds: string[]; memory: string; scenarioId?: str
   return createChat(apiRequest("/api/chats", { body }), routeCtx());
 }
 
-async function startFixture(characterId = firstCharacterId): Promise<PlaytestRun> {
-  const response = await list(apiRequest(entryPath), routeCtx());
-  const { fixtures } = await expectJson<{ fixtures: Array<{ id: string }> }>(response, 200);
-  const fixture = fixtures[0];
-  if (!fixture) throw new Error("Smoke fixture missing");
-  const { id } = await expectJson<{ id: string }>(await create({
-    characterIds: [characterId], memory: "fresh", scenarioId: fixture.id,
-  }), 201);
-  return expectJson<PlaytestRun>(await readRun(id), 200);
+type Created = { id: string; memoryGroupId: string };
+
+async function start(characterId = firstCharacterId) {
+  return expectJson<Created>(await create({ characterIds: [characterId], memory: "fresh", scenarioId: ROOMMATE_SHOOT_ID }), 201);
 }
 
-function readRun(chatId: string) {
-  return runGet(apiRequest(playtestPath(chatId)), routeCtx({ chatId }));
+function getMessagePage(chatId: string) {
+  return transcript(apiRequest(`/api/chats/${chatId}`), routeCtx({ chatId }));
 }
 
-function act(chatId: string, actionId: string) {
-  return choose(apiRequest(playtestPath(chatId), { body: { actionId } }), routeCtx({ chatId }));
+async function turn(chatId: string, content: string, prose: string, events: RoommateShootEvent[], kind = "send") {
+  script.prose = prose;
+  script.events = events;
+  const response = await sendChat(apiRequest(`/api/chats/${chatId}`, { body: { content, kind } }), routeCtx({ chatId }));
+  expect(response.status).toBe(200);
+  return drainStream(response);
 }
 
-describe.runIf(ready)("Character Chat playtests with real authz and persistence", () => {
-  it("uses existing characters, isolates memory, enforces ownership, and commits only one choice", async () => {
-    const { id: ordinaryChatId, memoryGroupId: ordinaryGroup } = await expectJson<{ id: string; memoryGroupId: string }>(
-      await create({ characterIds: [firstCharacterId], memory: "fresh" }), 201,
-    );
+function event(kind: RoommateShootEvent["kind"], player = "", roommate = "", detail?: string): RoommateShootEvent {
+  return { kind, player, roommate, detail };
+}
 
-    const first = await startFixture();
-    const replay = await startFixture();
-    expect(first.chatId).not.toBe(replay.chatId);
-    expect(replay).toEqual({ ...first, chatId: replay.chatId });
-    const seats = await db().select({ memory: chatParticipants.memoryGroupId, cast: chatParticipants.characterId })
-      .from(chatParticipants).where(eq(chatParticipants.chatId, first.chatId));
-    const replaySeats = await db().select({ memory: chatParticipants.memoryGroupId, cast: chatParticipants.characterId })
-      .from(chatParticipants).where(eq(chatParticipants.chatId, replay.chatId));
-    expect(seats).toHaveLength(1);
-    expect(replaySeats).toHaveLength(1);
-    expect(replaySeats[0]?.memory).not.toBe(seats[0]?.memory);
-    expect(seats[0]?.cast).toBe(firstCharacterId);
-    expect(replaySeats[0]?.cast).toBe(firstCharacterId);
-    expect(seats[0]?.memory).not.toBe(ordinaryGroup);
-    expect(first.characterName).toBe("Sable");
-    const secondCast = await startFixture(secondCharacterId);
-    expect(secondCast.characterName).toBe("Nora");
-    expect(secondCast.situation).toBe(first.situation);
-    expect(await db().select({ id: characters.id }).from(characters).where(eq(characters.ownerId, authState.user.id)))
-      .toHaveLength(2);
-    const envelope = await expectJson<{ chat: { hasAuthoredScenario: boolean } }>(
-      await transcript(apiRequest(`/api/chats/${first.chatId}`), routeCtx({ chatId: first.chatId })), 200,
-    );
-    expect(envelope.chat.hasAuthoredScenario).toBe(true);
-    expect(await readEngineComparisonStatus(first.chatId)).toMatchObject({ active: false, canStart: false });
+async function read(chatId: string) {
+  const state = (await loadChatScenario(chatId))?.roommateShoot;
+  if (!state) throw new Error("No saved roommate progress");
+  return state;
+}
+
+describe.runIf(ready)("Authored scenario starts and normal Character Chat settlement", () => {
+  it("starts the roommate role locally for owned adults and preserves None, identity and privacy", async () => {
+    const ordinary = await expectJson<Created>(await create({ characterIds: [firstCharacterId], memory: "fresh" }), 201);
+    const first = await start();
+    const replay = await start();
+    const second = await start(secondCharacterId);
+    expect(new Set([ordinary.memoryGroupId, first.memoryGroupId, replay.memoryGroupId, second.memoryGroupId]).size).toBe(4);
+    expect(await read(replay.id)).toEqual(await read(first.id));
+    expect(await loadChatState(first.id, firstCharacterId)).toMatchObject({ relationship: { kind: "roommate" } });
+    expect(await loadChatState(second.id, secondCharacterId)).toMatchObject({ relationship: { kind: "roommate" } });
+    await turn(ordinary.id, "Hello.", "Hello again.", []);
+    expect(script.offeredContexts.at(-1)).toBeUndefined();
+    expect(await loadChatState(ordinary.id, firstCharacterId)).toMatchObject({ relationship: { kind: "estranged colleague" } });
+    const continued = await expectJson<Created>(await create({ characterIds: [firstCharacterId], memory: "shared" }), 201);
+    expect(continued.memoryGroupId).toBe(ordinary.memoryGroupId);
+    expect(await readEngineComparisonStatus(first.id)).toMatchObject({ active: false, canStart: false });
     await expectApiError(await addParticipant(
-      apiRequest(`/api/chats/${first.chatId}/participants`, { body: { characterId: secondCharacterId } }),
-      routeCtx({ chatId: first.chatId }),
+      apiRequest(`/api/chats/${first.id}/participants`, { body: { characterId: secondCharacterId } }), routeCtx({ chatId: first.id }),
     ), 409, "fixed_roster");
-    const { memoryGroupId: continuedGroup } = await expectJson<{ memoryGroupId: string }>(
-      await create({ characterIds: [firstCharacterId], memory: "shared" }), 201,
-    );
-    expect(continuedGroup).toBe(ordinaryGroup);
-
-    const [chosen, alternate] = first.actions;
-    if (!chosen || !alternate) throw new Error("Two choices required");
     await withAuthUser(authState, { id: otherOwnerId }, async () => {
-      await expectApiError(await readRun(first.chatId), 404, "not_found");
-      await expectApiError(await act(first.chatId, chosen.id), 404, "not_found");
+      await expectApiError(await getMessagePage(first.id), 404, "not_found");
     });
-    const countChats = async () => (await db().select({ id: characterChats.id }).from(characterChats)
-      .where(eq(characterChats.ownerId, authState.user.id))).length;
-    const count = await countChats();
-    const config = { characterIds: [firstCharacterId], memory: "fresh", scenarioId: first.fixture.id };
-    await expectApiError(await create({ ...config, characterIds: [foreignCharacterId] }), 404, "not_found");
-    await expectApiError(await create({ ...config, characterIds: [firstCharacterId, secondCharacterId] }), 400, "invalid_scenario");
-    await expectApiError(await create({ ...config, memory: "shared" }), 400, "invalid_scenario");
-    await expectApiError(await create({ ...config, presetId: "saved-preset" }), 400, "invalid_scenario");
-    await expectApiError(await create({ ...config, scenarioId: "unknown-scenario" }), 404, "not_found");
-    expect(await countChats()).toBe(count);
-    await expectApiError(await act(ordinaryChatId, chosen.id), 404, "not_found");
-    await expectApiError(await act(first.chatId, "invented-choice"), 409, "unavailable_action");
-    expect(await expectJson(await readRun(first.chatId), 200)).toEqual(first);
 
-    const settled = await expectJson<PlaytestRun>(await act(first.chatId, chosen.id), 200);
-    expect(settled.clockMinutes).toBe(first.clockMinutes + chosen.minutes);
-    expect(settled.outcome).toMatchObject({ actionId: chosen.id, clockMinutes: settled.clockMinutes });
-    expect(settled.actions).toEqual([]);
-    expect(await expectJson(await readRun(first.chatId), 200)).toEqual(settled);
-    expect(await expectJson(await act(first.chatId, chosen.id), 200)).toEqual(settled);
-    await expectApiError(await act(first.chatId, alternate.id), 409, "unavailable_action");
-    expect(await expectJson(await readRun(replay.chatId), 200)).toEqual(replay);
-    const [settledChat] = await db().select({ clock: characterChats.clockMinutes }).from(characterChats)
-      .where(eq(characterChats.id, first.chatId));
-    expect(settledChat?.clock).toBe(settled.clockMinutes);
-    const [untouched] = await db().select({ clock: characterChats.clockMinutes }).from(characterChats)
-      .where(eq(characterChats.id, ordinaryChatId));
-    expect(untouched?.clock).toBe(0);
-    await expectJson(await updateChat(
-      apiRequest(`/api/chats/${first.chatId}`, { method: "PATCH", body: { archived: true } }),
-      routeCtx({ chatId: first.chatId }),
-    ), 200);
-    expect(await expectJson(await readRun(first.chatId), 200)).toEqual(settled);
-    await expectApiError(await act(first.chatId, chosen.id), 404, "not_found");
+    const base = { characterIds: [firstCharacterId], memory: "fresh", scenarioId: ROOMMATE_SHOOT_ID };
+    await expectApiError(await create({ ...base, characterIds: [foreignCharacterId] }), 404, "not_found");
+    await expectApiError(await create({ ...base, characterIds: [minorId] }), 400, "adult_character_required");
+    await expectApiError(await create({ ...base, characterIds: [unknownAgeId] }), 400, "adult_character_required");
+    await expectApiError(await create({ ...base, characterIds: [firstCharacterId, secondCharacterId] }), 400, "invalid_scenario");
+    await expectApiError(await create({ ...base, memory: "shared" }), 400, "invalid_scenario");
+    await expectApiError(await create({ ...base, presetId: "saved-preset" }), 400, "invalid_scenario");
+
+    const surfaces = [
+      await getMessagePage(first.id),
+      await scenarioGet(apiRequest(`/api/chats/${first.id}/scenario`), routeCtx({ chatId: first.id })),
+      await exportChat(apiRequest(`/api/chats/${first.id}/export?format=json`), routeCtx({ chatId: first.id })),
+    ];
+    for (const response of surfaces) {
+      expect(response.status).toBe(200);
+      const body = await response.text();
+      expect(body).not.toMatch(/roommateShoot|privately like the player|exchangedFlirt/);
+    }
   });
 
-  it("shows the committed outcome even when ordinary narration contradicts it or fails", async () => {
-    const first = await startFixture();
-    const [chosen] = first.actions;
-    if (!chosen) throw new Error("Smoke choice missing");
-    const settled = await expectJson<PlaytestRun>(await act(first.chatId, chosen.id), 200);
-    const outcome = settled.outcome;
-    if (!outcome) throw new Error("Choice did not settle");
-    const reply = (content: string) => sendChat(
-      apiRequest(`/api/chats/${first.chatId}`, { body: { content } }), routeCtx({ chatId: first.chatId }),
-    );
-    script.prose = "Sable insists that no letter was posted and both letters are still in her hands.";
-    const response = await reply('"What happened to the letters?"');
-    expect(response.status).toBe(200);
-    expect(await drainStream(response)).toContain("no letter was posted");
-    expect(script.prompts.some((prompt) => prompt.includes(outcome.summary))).toBe(true);
-    expect(await expectJson(await readRun(first.chatId), 200)).toEqual(settled);
-    const calls = script.prompts.length;
+  it("saves ordinary turns, preserves a boundary after a tangent, retakes safely, and leaves without finishing", async () => {
+    const { id } = await start();
+    const ask = "Would you help me with the photos?";
+    expect(await turn(id, "", ask, [event("invite", "", ask)], "open")).toContain("help me");
+    expect(await read(id)).toMatchObject({ status: "invited" });
+    const yes = "I can help take the portraits.";
+    const ack = "Great, let's do portraits.";
+    await turn(id, yes, ack, [event("agree_shoot", yes, ack)]);
+    expect(await read(id)).toMatchObject({ status: "shooting" });
+    const advice = "Let's put the lamp behind the chair.";
+    const moved = "She puts the lamp behind the chair.";
+    await turn(id, advice, moved, [event("set_up", advice, moved, "Lamp behind the chair")]);
+    expect(await read(id)).toMatchObject({ setup: "Lamp behind the chair", keeper: "" });
+    // A replacement take with no usable evidence restores the last accepted
+    // anchor, rather than keeping a setup only the discarded reply established.
+    script.degrade = true;
+    try {
+      await turn(id, "", "She pauses, studying the angle.", [], "regenerate");
+    } finally {
+      script.degrade = false;
+    }
+    expect(await read(id)).toMatchObject({ status: "shooting", setup: "", keeper: "" });
+    const boundary = "No, I'd rather stick to portraits.";
+    await turn(id, boundary, "She nods and keeps it professional.", [event("portrait_boundary", boundary)]);
+    const before = await read(id);
+    const tangent = "Did the landlord fix the kitchen sink?";
+    expect(await turn(id, tangent, "She says it was repaired yesterday.", [])).toContain("repaired");
+    expect(await read(id)).toEqual(before);
+    expect(script.prompts.at(-1)).toContain("portraits-only boundary");
+    expect((await getMessagePage(id)).status).toBe(200);
+    const departure = "I get up and leave; I'm late for work.";
+    expect(await turn(id, departure, "She steps aside to let him go.", [event("pause", departure)])).toContain("let him go");
+    expect(await read(id)).toMatchObject({ status: "paused", portraitsOnly: true, keeper: "", privateTime: false });
+  });
+
+  it("locks the next set until the specific pending offer is accepted and leaves earlier work intact on a no", async () => {
+    const { id } = await start();
+    const prompt = "Would you take a few portraits for my channel?";
+    await turn(id, "", prompt, [event("invite", "", prompt)], "open");
+    const yes = "I've got a little time. Let's take your portraits.";
+    const conf = "Thanks. Let's go by the window.";
+    await turn(id, yes, conf, [event("agree_shoot", yes, conf)]);
+    const joke = "Is there a side that isn't trouble?";
+    const tease = "Wouldn't you like to know?";
+    await turn(id, joke, tease, [event("mutual_flirt", joke, tease)]);
+    const request = "Could you take some barefoot detail shots?";
+    await turn(id, "I check the exposure.", request, [event("offer_detail", "", request)]);
+    await turn(id, "Maybe. What's the framing?", "We can decide later.", []);
+    expect(await read(id)).toMatchObject({ detailShots: "offered", nextSet: "not_offered", privateTime: false });
+    expect(script.prompts.at(-1)).not.toContain("Are you okay if I take my top off");
+    const detailYes = "Yes, we can do the close-ups you asked about.";
+    await turn(id, detailYes, "She adjusts the lighting for the detail setup.", [event("agree_detail", detailYes)]);
+    const next = "Would you be comfortable with a different set where I take my top off?";
+    await turn(id, "I set the camera down beside me.", next, [event("offer_next_set", "", next)]);
+    expect(script.prompts.at(-1)).toContain("Are you okay if I take my top off");
+    const no = "Not for this set, thanks. The close-ups are fine.";
+    await turn(id, no, "Of course. Let's stick to the close-ups.", [event("decline_next_set", no)]);
+    expect(await read(id)).toMatchObject({ detailShots: "agreed", nextSet: "declined", portraitsOnly: false, privateTime: false });
+    const keeper = "Let's keep the second close-up.";
+    const agreed = "Agreed, the second one.";
+    await turn(id, keeper, agreed, [event("finish", keeper, agreed, "Second close-up")]);
+    expect(script.prompts.at(-1)).not.toContain("Are you okay if I take my top off");
+    expect(await read(id)).toMatchObject({ status: "finished", keeper: "Second close-up", privateTime: false });
+  });
+
+  it("does not turn a failed narrator response into shoot progress", async () => {
+    const { id } = await start();
+    const before = await read(id);
     script.fail = true;
     try {
-      await drainStream(await reply('"Can you repeat that?"'));
+      await turn(id, "Can I help you with anything?", "Unreachable", [event("invite", "", "Unreachable")]);
     } finally {
       script.fail = false;
     }
-    expect(script.prompts.length).toBeGreaterThan(calls);
-    expect(await expectJson(await readRun(first.chatId), 200)).toEqual(settled);
+    expect(await read(id)).toEqual(before);
+  });
+
+  it("retires the letter launch but retains historic transcript and receipt", async () => {
+    const { fixtures } = await expectJson<{ fixtures: Array<{ id: string }> }>(await list(apiRequest(entryPath), routeCtx()), 200);
+    expect(fixtures.map((f) => f.id)).toEqual([ROOMMATE_SHOOT_ID]);
+    await expectApiError(await create({
+      characterIds: [firstCharacterId], memory: "fresh", scenarioId: retiredFixture,
+    }), 404, "not_found");
+    const old = await expectJson<Created>(await create({ characterIds: [firstCharacterId], memory: "fresh" }), 201);
+    const saved = { actionId: "post-envelope", summary: "The envelope is in the letterbox.", clockMinutes: 25 };
+    await db().insert(chatPlaytestRuns).values({ chatId: old.id, fixtureId: retiredFixture, outcome: saved });
+    await db().insert(characterChatMessages).values({ id: newId(), chatId: old.id, role: "assistant", content: "The letter is ready." });
+    expect(await (await getMessagePage(old.id)).text()).toContain("The letter is ready.");
+    expect((await loadChatScenario(old.id))?.roommateShoot).toBeUndefined();
+    const [row] = await db().select({ outcome: chatPlaytestRuns.outcome }).from(chatPlaytestRuns).where(eq(chatPlaytestRuns.chatId, old.id));
+    expect(row?.outcome).toEqual(saved);
+    const [chat] = await db().select({ id: characterChats.id }).from(characterChats).where(eq(characterChats.id, old.id));
+    expect(chat?.id).toBe(old.id);
   });
 });

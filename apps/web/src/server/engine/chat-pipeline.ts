@@ -1,3 +1,6 @@
+import { lifeStageForAge } from "@/contracts/world/life-stage";
+import { roommateShootActive } from "@/contracts/turns/roommate-shoot";
+import { roommateShootPrompt } from "./roommate-shoot";
 import { DEFAULT_ENGINE_AUTHORITY } from "@vesper/simulation-core/contracts/authority";
 import { prepareChatTurnRecall, prepareChatTurnBeats, prepareChatTurnPresentation } from "./chat-turn-prepare";
 import { commitChatTurnRecognition, commitChatTurnVisualCues, settleChatTurnMembers } from "./chat-turn-settle";
@@ -666,6 +669,8 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
     }
     const preExchangeScenario = storedScenario;
     const baseScenario = storedScenario ?? seedChatScenario(profile);
+    const roommateShoot = lifeStageForAge(profile.age)?.minor === false ? baseScenario.roommateShoot : undefined;
+    const shootPlaying = roommateShoot !== undefined && roommateShootActive(roommateShoot);
     // ONE story clock, ticked once per exchange (never per member).
     const tickedClock = baseScenario.clockMinutes + CHAT_TICK_MINUTES;
 
@@ -993,6 +998,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
       // meanwhile) assembles its own prompt from its own inputs and cannot see it.
       instructionSource,
       ...(conversation ? { conversation } : {}),
+      ...(roommateShoot ? { authoredScenarioDirection: roommateShootPrompt(roommateShoot) } : {}),
       name: characterName,
       profile,
       priorSummary: summaryState?.summary,
@@ -1019,7 +1025,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
       attachments: attachmentDescriptions?.length ? { descriptions: attachmentDescriptions } : undefined,
       // One-turn selfie license, armed above; "opener" is
       // the initiative beat's register-conditional arm.
-      selfie: selfieRequested ? "request" : selfieOfferEligible ? "offer" : openerSelfieEligible ? "opener" : undefined,
+      selfie: shootPlaying ? undefined : selfieRequested ? "request" : selfieOfferEligible ? "offer" : openerSelfieEligible ? "opener" : undefined,
       // One-turn cue invitation, now the continue-cue only: a "has something to say"
       // continue threads its tapped open loop here so the character opens about exactly the
       // right thing. The sensory arms were superseded by `sensoryAllowance` below.
@@ -1376,7 +1382,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
         });
       }
 
-      if (opening) {
+      if (opening && !(shootPlaying && completedStoryReply && !stopped)) {
         // Opening beat: fold drift into the state — no fan-out, there was no
         // player act and barely any narrative to archive. Record the surfaced
         // bands so the first real turn doesn't re-announce them, clear the
@@ -1489,6 +1495,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
           // still skips it (no player act to react to) — and so does a narrator-mode
           // input (authored story events are not a player act to classify).
           skipPulse:
+            opening ||
             (effectiveKind === "continue" && !openerSelfieEligible) ||
             effectiveKind === "action_beat" ||
             narratorInput ||
@@ -1504,13 +1511,16 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
           driftedState: ensembleActive ? { ...driftedState, quietExchanges: primaryQuiet } : driftedState,
           now,
           exchange: { player: agentPlayerContent, assistant: full },
+          ...(shootPlaying && !narratorInput && !stopped && completedStoryReply
+            ? { roommateShootPlayerInput: playerContent }
+            : {}),
           // The recap ledger grounds the memory scribe's fact names.
           priorSummary: summaryState?.summary,
           retrieved: memory,
           // A member-addressed selfie request (ruling 12) never burns the
           // PRIMARY's ring — the member's own settle handles it below. The
           // opener arm counts as an offer (same ring kind, same cooldown).
-          selfie: selfieTargetOther
+          selfie: shootPlaying || selfieTargetOther
             ? { requested: false, offerEligible: false }
             : { requested: selfieRequested, offerEligible: selfieOfferEligible || openerSelfieEligible },
           scenario,
@@ -1777,12 +1787,12 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
         );
         // Selfie first (more specific than a big-moment scene — the shared
         // one-live-render-per-chat dedupe keeps only whichever queues first).
-        if (finalized.selfieSend) {
+        if (!shootPlaying && finalized.selfieSend) {
           input.onSelfie?.({ assistantMessageId, characterId, exchangeTrace });
         }
         // "Auto at big moments" (slice 9): opt-in per chat, fire-and-forget — a failed
         // or skipped render never touches the settled reply.
-        if (finalized.bigMoment && scenario.sceneAuto === "milestones") {
+        if (!shootPlaying && finalized.bigMoment && scenario.sceneAuto === "milestones") {
           input.onBigMoment?.({ assistantMessageId, exchangeTrace });
         }
         // R4 shadow signal: every settled exchange, unconditional — the route

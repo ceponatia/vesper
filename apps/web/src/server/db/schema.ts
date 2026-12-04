@@ -631,9 +631,9 @@ export const characterChats = pgTable(
 );
 
 /**
- * Owner-admin Character Chat playtest state. Ordinary narration, state edits,
- * and retakes do not write these receipts. The owning chat controls visibility
- * and teardown; a replay creates a new chat rather than resetting a run.
+ * Character Chat playtest state. The fixture ID discriminates the payload:
+ * archived smoke-test receipts and active authored progress coexist. The owning
+ * chat controls visibility and teardown; a fresh run never resets another one.
  */
 export const chatPlaytestRuns = pgTable("chat_playtest_runs", {
   chatId: text("chat_id").primaryKey().references(() => characterChats.id, { onDelete: "cascade" }),

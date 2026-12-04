@@ -456,6 +456,7 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
       tier: "binding",
       text: chatPhysicalGuidanceBlock(input.physicalGuidance),
     },
+    { tier: "binding", text: input.authoredScenarioDirection ?? "" },
     { tier: "binding", text: input.notationNote?.trim() ?? "" },
     { tier: "binding", text: input.conversation ? renderConversationDirective(input.conversation, displayName, playerName) : "" },
     { tier: "binding", text: buildAttachmentsSection(input.attachments, playerName ?? "the player") },

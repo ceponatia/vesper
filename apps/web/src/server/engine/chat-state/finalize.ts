@@ -8,6 +8,7 @@ import { foldFinalizationWardrobe } from "./wardrobe-fold";
 import { foldFinalizationSurface } from "./surface-fold";
 import { foldPrimaryPersonalFields, foldPrimaryProgression } from "./character-fold";
 import { persistFinalization } from "./finalize-persist";
+import { applyRoommateShootEvidence } from "../roommate-shoot";
 import { enqueueFinalization } from "./finalize-enqueue";
 
 /**
@@ -25,6 +26,7 @@ export async function finalizeChatState(input: FinalizeChatStateInput): Promise<
     driftedState: input.driftedState,
     characterName: input.characterName,
     scenario: input.scenario,
+    roommateShootPlayerInput: input.roommateShootPlayerInput,
     playerName: input.playerName,
     characterId: input.characterId,
     skipPulse: input.skipPulse,
@@ -161,10 +163,20 @@ export async function finalizeChatState(input: FinalizeChatStateInput): Promise<
   // The scenario save: the merged scene memory, the ticked
   // clock the pipeline already applied, and the one-shot skip note clearing —
   // guarded like the state save.
+  // Let authored actions ride the normal guarded scenario save and rollback
+  // anchor. With no usable continuity evidence, keep the previous progress.
+  const priorShoot = input.scenario.roommateShoot;
+  const roommateShoot = priorShoot && input.roommateShootPlayerInput !== undefined && !archivist.legs.continuity
+    ? applyRoommateShootEvidence(priorShoot, archivist.value?.roommateShootEvents ?? [], {
+        player: input.roommateShootPlayerInput,
+        assistant: input.exchange.assistant,
+      }, input.assistantMessageId)
+    : priorShoot;
   const settledScenario: ChatScenario = {
     // Both one-shot notes clear together: the exchange that rendered the skip
     // note also rendered the meanwhile note.
     ...input.scenario,
+    ...(roommateShoot ? { roommateShoot } : {}),
     sceneMemory,
     supportingCast,
     plans,

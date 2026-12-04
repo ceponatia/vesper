@@ -20,6 +20,7 @@ import {
   authoredRelationshipRecordSchema,
   unseenMilestoneReason,
 } from "@/contracts";
+import { lifeStageForAge } from "@/contracts/world/life-stage";
 import { calendarStartSchema } from "@/lib/clock";
 import { newId } from "@/lib/ids";
 import { parseOr } from "@/lib/parse";
@@ -210,6 +211,9 @@ export const POST = withUser(async (user, req: NextRequest) => {
     const fixture = findPlaytestFixture(body.value.scenarioId);
     if (!fixture) return jsonError("not_found", "scenario not found", 404);
     const profile = parseOr(characterProfileSchema, primary.profile ?? {}, emptyCharacterProfile(), undefined, "characters.profile");
+    if (lifeStageForAge(profile.age)?.minor !== false) {
+      return jsonError("adult_character_required", "Choose a character with a confirmed adult age for this scenario.", 400);
+    }
     return jsonOk(await startPlaytest({
       ownerId: user.id, characterId: primary.id, profile, fixture, title: body.value.title,
     }), 201);

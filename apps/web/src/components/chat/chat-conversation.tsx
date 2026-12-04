@@ -58,7 +58,6 @@ import { useChatTranscript } from "./use-chat-transcript";
 import { useChatExchange } from "./use-chat-exchange";
 import { useChatScroll } from "./use-chat-scroll";
 import { ChatComposer } from "./chat-composer";
-import { AuthoredScenarioCard } from "./authored-scenario-card";
 import { ChatTranscriptView } from "./chat-transcript";
 import { ConversationMenu, MenuPopover, RenameDialog } from "./chat-conversation-menu";
 
@@ -1079,10 +1078,6 @@ export function ChatConversation({ chatId }: { chatId: string }) {
           </aside>
         ) : null}
         <ChatTranscriptView
-          scenario={ready && hasAuthoredScenario && character ? (
-            <AuthoredScenarioCard key={chatId} chatId={chatId} characterId={character.id} archived={archived}
-              busy={sending} onSettled={() => void refreshState()} />
-          ) : null}
           lines={lines} loading={bootstrap.loading} error={bootstrap.error} onRetry={() => bootstrap.reload()}
           ready={ready} hasEarlier={hasEarlier} loadingEarlier={loadingEarlier}
           loadEarlier={() => transcript.loadEarlier(preparePrepend)}

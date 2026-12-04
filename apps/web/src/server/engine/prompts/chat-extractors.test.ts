@@ -60,6 +60,7 @@ const LEG_SCHEMAS: Record<ChatExtractorLegId, { keyof: () => string[] }> = {
 function armedKeys(legId: ChatExtractorLegId, context: ChatExtractorContext): string[] {
   const grounded = (context.garmentHandles?.entries.length ?? 0) > 0;
   const disarmed = grounded ? ["outfit", "playerOutfit"] : ["garmentOperations"];
+  if (!context.roommateShootContext) disarmed.push("roommateShootEvents");
   return LEG_SCHEMAS[legId]
     .keyof()
     .filter((key) => !disarmed.includes(key))
@@ -139,6 +140,17 @@ describe("the extractor legs are composed from the field library", () => {
       // And every example parses as its leg's own output.
       expect(() => chatArchivistSchema.parse(example)).not.toThrow();
     }
+  });
+
+  it("arms scenario evidence on the shared continuity leg only when a roommate shoot is active", () => {
+    const context = { ...grounded, roommateShootContext: "Shoot: shooting; detail request: offered." };
+    const system = buildChatExtractorSystem("continuity", context);
+    const keys = armedKeys("continuity", context);
+    expect(instructedKeys(system).sort()).toEqual(keys);
+    for (const example of examplesIn(system)) expect(Object.keys(example).sort()).toEqual(keys);
+    expect(buildChatExtractorPrompt("continuity", context)).toContain(context.roommateShootContext);
+    expect(buildChatExtractorSystem("character", context)).not.toContain("roommateShootEvents");
+    expect(buildChatExtractorSystem("continuity", grounded)).not.toContain("roommateShootEvents");
   });
 
   it.each<ChatExtractorLegId>(["memory", "continuity", "character", "personal"])(

@@ -1,3 +1,4 @@
+import { db } from "@/server/db";
 import type { ChatState, ChatScenario } from "./types";
 import { persistSurfaceTransferSettlement } from "./surface-transfer";
 import { saveChatState, saveChatScenario } from "./store";
@@ -41,6 +42,19 @@ export async function persistFinalization(
       preExchangeState: input.preExchangeState,
       preExchangeScenario: input.preExchangeScenario,
       ...(transferSettled.destination === undefined ? {} : { destination: transferSettled.destination }),
+    });
+  } else if (settledScenario.roommateShoot) {
+    // Keep the current progress and its rollback anchor together for retakes.
+    await db().transaction(async (tx) => {
+      await saveChatState({
+        chatId: input.chatId,
+        characterId: input.characterId,
+        promptMessageId: input.promptMessageId,
+        state: settledState,
+      }, tx);
+      await saveChatScenario(input.chatId, settledScenario, input.promptMessageId, tx);
+      await savePreExchangeSnapshot(input.chatId, input.characterId, input.preExchangeState, input.promptMessageId, tx);
+      await savePreExchangeScenario(input.chatId, input.preExchangeScenario, input.promptMessageId, tx);
     });
   } else {
     await saveChatState({

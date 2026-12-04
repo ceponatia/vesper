@@ -1,25 +1,13 @@
-/** Published fixture IDs are versioned so a replay can retain its authored rules. */
+import { ROOMMATE_SHOOT_ID } from "@/contracts/turns/roommate-shoot";
+
+/** Only currently launchable fixtures. Retired IDs remain in their saved rows. */
 const fixtures = [
   {
-    id: "letters-at-the-door-v1",
-    title: "Letters at the Door",
-    brief: "Help with two letters before it’s time to leave.",
-    situation: "At the door, your companion has one addressed envelope and one unfinished letter. There’s time to post the envelope or help finish the letter, but not both.",
+    id: ROOMMATE_SHOOT_ID,
+    title: "Before the Light Goes: The Roommate Shoot",
+    brief: "An adult roommate asks for help with a photo shoot before the good window light goes.",
+    situation: "Two adult roommates share an apartment. The roommate wants help with promotional portraits for her channel before the afternoon light goes. The player studied photography.",
     clockMinutes: 20,
-    choices: [
-      {
-        id: "post-envelope",
-        label: "Post the addressed envelope",
-        minutes: 5,
-        summary: "The envelope is in the letterbox. The unfinished letter can wait until tomorrow.",
-      },
-      {
-        id: "finish-letter",
-        label: "Help finish the letter",
-        minutes: 8,
-        summary: "The second letter is finished. Both envelopes will be posted tomorrow.",
-      },
-    ],
   },
 ] as const;
 
