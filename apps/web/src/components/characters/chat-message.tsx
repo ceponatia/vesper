@@ -33,6 +33,7 @@ export interface ChatLine {
    * system line (no portrait, no bubble, no actions) — `content` is the phrased text.
    */
   worldBeat?: string;
+  scenarioOpening?: true;
 }
 
 /**

@@ -125,6 +125,8 @@ const FIELD_SCHEMAS = {
   actionBeat: chatActionIdSchema,
   /** The player cut the stream short; whatever streamed persisted. */
   stopped: z.boolean(),
+  /** Authored scenario opener, not a generated reply eligible for a retake. */
+  scenarioOpening: z.literal(true),
 
   // --- either role, successor lane ----------------------------------------
   /** Written by the successor exchange rather than the legacy pipeline. */
@@ -208,6 +210,7 @@ export interface ChatMessageMeta {
   inputMode?: ChatMessageInputMode;
   actionBeat?: ChatActionId;
   stopped?: boolean;
+  scenarioOpening?: true;
   simTurn?: boolean;
   simOpening?: boolean;
   solo?: boolean;

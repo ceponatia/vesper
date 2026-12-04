@@ -10,7 +10,7 @@ import {
 import { parseMessageSpans } from "@/lib/message-spans";
 import { fenceUntrusted } from "./prompts/untrusted";
 
-const opening = "Hey... weird question. You studied photography, right? I’m trying to do some promotional photos for my channel, but they look so amateur. Do you… think you could help me? If you’re not busy, I mean!";
+import { ROOMMATE_SHOOT_INVITATION } from "./chat-playtest-fixtures";
 
 export function roommateShootPrompt(run: RoommateShoot): string {
   if (run.privateTime) return "The shoot scenario has ended by mutual agreement. The camera is off. Continue ordinary chat under its existing rules, and never record private time.";
@@ -20,7 +20,7 @@ export function roommateShootPrompt(run: RoommateShoot): string {
     "Normal chat continues; do not speak or act for the player or steer every turn back to the shoot. Use a look, gesture or brief line if that suffices. Follow departures, unrelated actions, and changes of mind. An invitation, compliment, question or hypothetical is not an action or consent. A boundary or exit in the current message overrides any opening listed below. Nothing is posted or recorded publicly. Never offer the detail shots or the next set unless a specific cue below says the offer is available.",
   ];
   if (run.status === "opening") lines.push(
-    `If it fits this opening, ask the favor in your own voice, in the spirit of: “${opening}”`,
+    `If it fits this opening, ask the favor in your own voice, in the spirit of: “${ROOMMATE_SHOOT_INVITATION}”`,
     "Do not jump ahead to taking photos. If the player is occupied or leaves, respond to that naturally.",
   );
   if (run.status === "invited") lines.push(

@@ -19,6 +19,7 @@ const toLine = (m: ChatMessage): ChatLine => {
     content: m.content,
     takes: m.takes,
     stopped: meta.stopped ?? false,
+    ...(meta.scenarioOpening ? { scenarioOpening: true as const } : {}),
     attachmentIds: meta.attachments?.ids.length ? meta.attachments.ids : undefined,
     narrator: isNarratorInput(meta) || undefined,
     // World beat: the muted travel/skip/scene-ended trace.

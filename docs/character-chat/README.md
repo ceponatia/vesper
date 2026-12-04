@@ -29,9 +29,12 @@ starts an ordinary chat with the usual memory and preset options. The premise
 and roommate relationship belong to the fresh conversation, not the Library sheet.
 Scenario history does not enter ordinary shared-history chats.
 
-Play with the regular composer. Prompt the character to open, then help with the
-shoot, make a smaller offer, decline, or leave in your own words. There is no
-choice card. Approving a setup or agreeing on a keeper is separate from accepting
+A fresh run opens with an authored message: the player is on the living-room
+sofa when their roommate comes downstairs to ask for photography help. This is
+saved as the first message in the normal transcript, so it survives reload and
+the narrator can read it on the first player turn. No model call is needed to
+start. Help with the shoot, make a smaller offer, decline, or leave in your own
+words using the regular composer. There is no choice card. Approving a setup or agreeing on a keeper is separate from accepting
 a proposed change in scope or anything personal. The scenario records a text
 result; it does not make images, publish content, or schedule another shoot.
 

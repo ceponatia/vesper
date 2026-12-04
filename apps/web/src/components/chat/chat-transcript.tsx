@@ -93,7 +93,7 @@ export function ChatTranscriptView({ lines, loading, error, onRetry, ready, hasE
                   knownNames={rosterNames}
                   avatarImageId={avatarImageId}
                   streaming={sending}
-                  takeTarget={!archived && line.id === lastAssistantId}
+                  takeTarget={!archived && !line.scenarioOpening && line.id === lastAssistantId}
                   canEditHistory={capabilities.canEditHistory}
                   canDeleteHistory={capabilities.canDeleteHistory}
                   canRerunFromMessage={capabilities.canRerunFromMessage}

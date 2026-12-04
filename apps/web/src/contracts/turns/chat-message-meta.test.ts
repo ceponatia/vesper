@@ -54,6 +54,7 @@ const INVENTORY: ReadonlyArray<{ role: "user" | "assistant"; key: string; value:
   { role: "assistant", key: "modelId", value: "model/test" },
   { role: "assistant", key: "attempts", value: 2 },
   { role: "assistant", key: "confirmStatus", value: "confirmed" },
+  { role: "assistant", key: "scenarioOpening", value: true },
   { role: "assistant", key: "worldBeat", value: { kind: "traveled" } },
   { role: "assistant", key: "compositionFallbacks", value: ["traveled_alone"] },
   // Stored as stable CODES, exactly like `compositionFallbacks` — never as
