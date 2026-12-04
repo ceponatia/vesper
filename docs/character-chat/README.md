@@ -21,6 +21,25 @@ reaction curve, disposition rendering, narration shape, artifact stripping, the
 generate-timeout race, the draining stream Response — there is **one implementation**, and
 the chat lane must never re-fork it.
 
+## Scenario playtests
+
+In a development or test environment, an account with the admin role can open
+`/admin/playtests` and launch a fixed scenario such as **Letters at the Door**.
+A production-mode test build also requires `VESPER_ENABLE_PLAYTEST_SCENARIOS=1`.
+Each start or replay creates a private Character Chat with a fictional character,
+fresh memory, and a separate receipt. Keep the run's URL to return to it.
+
+A scenario choice advances the chat clock and saves the outcome together. The
+playtest screen shows the recorded outcome, not generated prose; replaying the
+same choice returns the same receipt. **Open Character Chat** allows optional
+free-form dialogue. The ordinary narrator can describe or even contradict
+events, but cannot change the saved choice. The playtest view keeps the clock
+at the moment the choice settled, rather than reflecting subsequent dialogue.
+
+The scenario runner owns fixed fixtures and structured choices, not ordinary
+chat, map travel, or a general quest system. Integration coverage uses scripted
+narration to check the outcome independently of what the model says.
+
 ## Reading order
 
 | Doc                                          | What it covers                                                                            |
