@@ -21,6 +21,7 @@ export function ChatRosterPanel({
   chatId,
   roster,
   archived,
+  fixedRoster = false,
   onChanged,
   onOpenSheet,
   privacyMode,
@@ -28,6 +29,7 @@ export function ChatRosterPanel({
   chatId: string;
   roster: ChatRosterMember[];
   archived: boolean;
+  fixedRoster?: boolean;
   /** Refetch the conversation envelope after a roster mutation. */
   onChanged: () => void;
   /** Open THIS member's character sheet. */
@@ -144,7 +146,7 @@ export function ChatRosterPanel({
           ) : null}
         </div>
       ))}
-      {!archived && roster.length < MAX_ROSTER ? (
+      {!archived && !fixedRoster && roster.length < MAX_ROSTER ? (
         <button
           type="button"
           onClick={() => setPickerOpen(true)}

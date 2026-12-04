@@ -31,6 +31,7 @@ export const POST = withUser<Params>(async (user, req: NextRequest, ctx) => {
   const owned = await loadOwnedChat(chatId, user.id);
   if (!owned) return jsonError("not_found", "chat not found", 404);
   if (owned.chat.archivedAt) return jsonError("chat_archived", "restore this conversation to change its roster", 409);
+  if (owned.chat.hasAuthoredScenario) return jsonError("fixed_roster", "An authored scenario uses the character you started with.", 409);
   const busy = chatBusyResponse(chatId);
   if (busy) return busy;
 

@@ -228,6 +228,7 @@ export const chatsApi = {
     title?: string;
     memory: "shared" | "fresh";
     presetId?: string;
+    scenarioId?: string;
   }) => apiPost(createdRefSchema, "/api/chats", body),
   /**
    * The full conversation envelope: the newest transcript page (oldest first) +

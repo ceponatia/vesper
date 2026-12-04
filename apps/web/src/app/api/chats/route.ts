@@ -25,7 +25,7 @@ import { newId } from "@/lib/ids";
 import { parseOr } from "@/lib/parse";
 import { jsonError, jsonOk, readBody, withUser } from "@/server/api";
 import { characterChats, characterChatState, characters, chatParticipants, chatScenarioPresets, db } from "@/server/db";
-import { hasOwnedWardrobeItems, editChatState, saveChatScenario, seedChatRelationships, seedChatScenario } from "@/server/engine";
+import { findPlaytestFixture, startPlaytest, hasOwnedWardrobeItems, editChatState, saveChatScenario, seedChatRelationships, seedChatScenario } from "@/server/engine";
 import { loadOwnedRoster, resolveChatMemoryGroupId } from "./owned";
 
 /**
@@ -56,6 +56,7 @@ const createBodySchema = z.object({
   memory: z.enum(["shared", "fresh"]),
   /** Seed the new conversation's scenario from a saved preset. */
   presetId: z.string().min(1).optional(),
+  scenarioId: z.string().min(1).max(80).optional(),
 });
 
 const listMetersSchema = z.record(z.string(), z.number());
@@ -201,6 +202,18 @@ export const POST = withUser(async (user, req: NextRequest) => {
   const roster = await loadOwnedRoster(user.id, characterIds);
   const primary = roster?.[0];
   if (!roster || !primary) return jsonError("not_found", "character not found", 404);
+
+  if (body.value.scenarioId) {
+    if (body.value.characterIds.length !== 1 || memory !== "fresh" || body.value.presetId) {
+      return jsonError("invalid_scenario", "Choose one character and fresh memory, without a saved preset.", 400);
+    }
+    const fixture = findPlaytestFixture(body.value.scenarioId);
+    if (!fixture) return jsonError("not_found", "scenario not found", 404);
+    const profile = parseOr(characterProfileSchema, primary.profile ?? {}, emptyCharacterProfile(), undefined, "characters.profile");
+    return jsonOk(await startPlaytest({
+      ownerId: user.id, characterId: primary.id, profile, fixture, title: body.value.title,
+    }), 201);
+  }
 
   const [preset] = body.value.presetId
     ? await db()

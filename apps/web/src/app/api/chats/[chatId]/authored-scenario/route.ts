@@ -1,19 +1,17 @@
 import { z } from "zod";
-import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
-import { choosePlaytestAction, getPlaytest, playtestsEnabled } from "@/server/engine";
+import { jsonError, jsonOk, readBody, withUser } from "@/server/api";
+import { choosePlaytestAction, getPlaytest } from "@/server/engine";
 
 type Params = { chatId: string };
 const actionSchema = z.object({ actionId: z.string().min(1).max(80) }).strict();
 
-export const GET = withOwnerAdmin<Params>(async (user, _req, { params }) => {
-  if (!playtestsEnabled()) return jsonError("not_found", "not found", 404);
+export const GET = withUser<Params>(async (user, _req, { params }) => {
   const { chatId } = await params;
   const run = await getPlaytest(user.id, chatId);
   return run ? jsonOk(run) : jsonError("not_found", "playtest not found", 404);
 });
 
-export const POST = withOwnerAdmin<Params>(async (user, req, { params }) => {
-  if (!playtestsEnabled()) return jsonError("not_found", "not found", 404);
+export const POST = withUser<Params>(async (user, req, { params }) => {
   const body = await readBody(req, actionSchema);
   if (!body.ok) return body.response;
   const { chatId } = await params;

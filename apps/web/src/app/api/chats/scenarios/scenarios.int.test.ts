@@ -6,15 +6,15 @@ import {
   apiRequest, bindAuthUser, drainStream, endTestPool, expectApiError, expectJson,
   probeIntegrationDb, purgeOwnerRows, routeCtx, seedTestUser, withAuthUser,
 } from "@/server/test-support";
-import { POST as createOrdinaryChat } from "../../../chats/route";
-import { POST as sendChat } from "../../../chats/[chatId]/route";
-import { GET as runGet, POST as choose } from "./[chatId]/route";
-import { GET as list, POST as start } from "./route";
+import { POST as createChat } from "../route";
+import { GET as transcript, POST as sendChat } from "../[chatId]/route";
+import { GET as runGet, POST as choose } from "../[chatId]/authored-scenario/route";
+import { GET as list } from "./route";
 
-const authState = vi.hoisted(() => ({ user: { id: "", email: "", name: "Playtest owner", role: "admin" as const } }));
+const authState = vi.hoisted(() => ({ user: { id: "", email: "", name: "Playtest owner", role: "user" as const } }));
 const script = vi.hoisted(() => ({ prose: "", fail: false, prompts: [] as string[] }));
 vi.mock("@/server/auth", async () => (await import("@/server/test-support")).routeAuthModule(authState));
-vi.mock("../../../../../server/engine/character-chat", async (importOriginal) => {
+vi.mock("../../../../server/engine/character-chat", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../../../server/engine/character-chat")>();
   return {
     ...actual,
@@ -29,14 +29,25 @@ vi.mock("../../../../../server/engine/character-chat", async (importOriginal) =>
 });
 
 const ready = await probeIntegrationDb("playtests.int.test", "chat_playtest_runs");
-const entryPath = "/api/admin/self/playtests";
-const playtestPath = (chatId: string) => `${entryPath}/${chatId}`;
+const entryPath = "/api/chats/scenarios";
+const playtestPath = (chatId: string) => `/api/chats/${chatId}/authored-scenario`;
 let otherOwnerId = "";
+let firstCharacterId = "";
+let secondCharacterId = "";
+let foreignCharacterId = "";
 
 beforeAll(async () => {
   if (!ready) return;
-  bindAuthUser(authState, await seedTestUser("playtest-owner", { role: "admin" }));
-  otherOwnerId = (await seedTestUser("playtest-other", { role: "admin" })).id;
+  bindAuthUser(authState, await seedTestUser("playtest-owner", { role: "user" }));
+  otherOwnerId = (await seedTestUser("playtest-other", { role: "user" })).id;
+  const makeCharacter = async (name: string, ownerId = authState.user.id) => {
+    const [row] = await db().insert(characters).values({ ownerId, name }).returning({ id: characters.id });
+    if (!row) throw new Error("Could not seed character");
+    return row.id;
+  };
+  firstCharacterId = await makeCharacter("Sable");
+  secondCharacterId = await makeCharacter("Nora");
+  foreignCharacterId = await makeCharacter("Foreign character", otherOwnerId);
 });
 afterAll(async () => {
   if (!ready) return;
@@ -44,12 +55,19 @@ afterAll(async () => {
   await endTestPool();
 });
 
-async function startFixture(): Promise<PlaytestRun> {
+function create(body: { characterIds: string[]; memory: string; scenarioId?: string; presetId?: string }) {
+  return createChat(apiRequest("/api/chats", { body }), routeCtx());
+}
+
+async function startFixture(characterId = firstCharacterId): Promise<PlaytestRun> {
   const response = await list(apiRequest(entryPath), routeCtx());
   const { fixtures } = await expectJson<{ fixtures: Array<{ id: string }> }>(response, 200);
   const fixture = fixtures[0];
   if (!fixture) throw new Error("Smoke fixture missing");
-  return expectJson<PlaytestRun>(await start(apiRequest(entryPath, { body: { fixtureId: fixture.id } }), routeCtx()), 201);
+  const { id } = await expectJson<{ id: string }>(await create({
+    characterIds: [characterId], memory: "fresh", scenarioId: fixture.id,
+  }), 201);
+  return expectJson<PlaytestRun>(await readRun(id), 200);
 }
 
 function readRun(chatId: string) {
@@ -61,13 +79,10 @@ function act(chatId: string, actionId: string) {
 }
 
 describe.runIf(ready)("Character Chat playtests with real authz and persistence", () => {
-  it("keeps fixtures and normal chats separate, locks out other admins and non-admins, and commits one choice", async () => {
-    const [ordinary] = await db().insert(characters)
-      .values({ ownerId: authState.user.id, name: "Ordinary chat control" }).returning({ id: characters.id });
-    if (!ordinary) throw new Error("Ordinary character missing");
-    const { id: ordinaryChatId } = await expectJson<{ id: string }>(await createOrdinaryChat(
-      apiRequest("/api/chats", { body: { characterIds: [ordinary.id], memory: "fresh" } }), routeCtx(),
-    ), 201);
+  it("uses existing characters, isolates memory, enforces ownership, and commits only one choice", async () => {
+    const { id: ordinaryChatId, memoryGroupId: ordinaryGroup } = await expectJson<{ id: string; memoryGroupId: string }>(
+      await create({ characterIds: [firstCharacterId], memory: "fresh" }), 201,
+    );
 
     const first = await startFixture();
     const replay = await startFixture();
@@ -80,7 +95,23 @@ describe.runIf(ready)("Character Chat playtests with real authz and persistence"
     expect(seats).toHaveLength(1);
     expect(replaySeats).toHaveLength(1);
     expect(replaySeats[0]?.memory).not.toBe(seats[0]?.memory);
-    expect(replaySeats[0]?.cast).not.toBe(seats[0]?.cast);
+    expect(seats[0]?.cast).toBe(firstCharacterId);
+    expect(replaySeats[0]?.cast).toBe(firstCharacterId);
+    expect(seats[0]?.memory).not.toBe(ordinaryGroup);
+    expect(first.characterName).toBe("Sable");
+    const secondCast = await startFixture(secondCharacterId);
+    expect(secondCast.characterName).toBe("Nora");
+    expect(secondCast.situation).toBe(first.situation);
+    expect(await db().select({ id: characters.id }).from(characters).where(eq(characters.ownerId, authState.user.id)))
+      .toHaveLength(2);
+    const envelope = await expectJson<{ chat: { hasAuthoredScenario: boolean } }>(
+      await transcript(apiRequest(`/api/chats/${first.chatId}`), routeCtx({ chatId: first.chatId })), 200,
+    );
+    expect(envelope.chat.hasAuthoredScenario).toBe(true);
+    const { memoryGroupId: continuedGroup } = await expectJson<{ memoryGroupId: string }>(
+      await create({ characterIds: [firstCharacterId], memory: "shared" }), 201,
+    );
+    expect(continuedGroup).toBe(ordinaryGroup);
 
     const [chosen, alternate] = first.actions;
     if (!chosen || !alternate) throw new Error("Two choices required");
@@ -88,12 +119,16 @@ describe.runIf(ready)("Character Chat playtests with real authz and persistence"
       await expectApiError(await readRun(first.chatId), 404, "not_found");
       await expectApiError(await act(first.chatId, chosen.id), 404, "not_found");
     });
-    await withAuthUser(authState, { role: "user" }, async () => {
-      await expectApiError(await list(apiRequest(entryPath), routeCtx()), 404, "not_found");
-      await expectApiError(await start(apiRequest(entryPath, { body: { fixtureId: first.fixture.id } }), routeCtx()), 404, "not_found");
-      await expectApiError(await readRun(first.chatId), 404, "not_found");
-      await expectApiError(await act(first.chatId, chosen.id), 404, "not_found");
-    });
+    const countChats = async () => (await db().select({ id: characterChats.id }).from(characterChats)
+      .where(eq(characterChats.ownerId, authState.user.id))).length;
+    const count = await countChats();
+    const config = { characterIds: [firstCharacterId], memory: "fresh", scenarioId: first.fixture.id };
+    await expectApiError(await create({ ...config, characterIds: [foreignCharacterId] }), 404, "not_found");
+    await expectApiError(await create({ ...config, characterIds: [firstCharacterId, secondCharacterId] }), 400, "invalid_scenario");
+    await expectApiError(await create({ ...config, memory: "shared" }), 400, "invalid_scenario");
+    await expectApiError(await create({ ...config, presetId: "saved-preset" }), 400, "invalid_scenario");
+    await expectApiError(await create({ ...config, scenarioId: "unknown-scenario" }), 404, "not_found");
+    expect(await countChats()).toBe(count);
     await expectApiError(await act(ordinaryChatId, chosen.id), 404, "not_found");
     await expectApiError(await act(first.chatId, "invented-choice"), 409, "unavailable_action");
     expect(await expectJson(await readRun(first.chatId), 200)).toEqual(first);
@@ -124,7 +159,7 @@ describe.runIf(ready)("Character Chat playtests with real authz and persistence"
     const reply = (content: string) => sendChat(
       apiRequest(`/api/chats/${first.chatId}`, { body: { content } }), routeCtx({ chatId: first.chatId }),
     );
-    script.prose = "Iris insists that no letter was posted and both letters are still in her hands.";
+    script.prose = "Sable insists that no letter was posted and both letters are still in her hands.";
     const response = await reply('"What happened to the letters?"');
     expect(response.status).toBe(200);
     expect(await drainStream(response)).toContain("no letter was posted");

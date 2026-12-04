@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps, RefObject, UIEventHandler } from "react";
+import type { ComponentProps, ReactNode, RefObject, UIEventHandler } from "react";
 import type { ApiError, ImageRecord } from "@/lib/client/api";
 import { MessageBubble, type ChatLine } from "@/components/characters/chat-message";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ type BubbleProps = ComponentProps<typeof MessageBubble>;
 interface TranscriptProps {
   lines: ChatLine[];
   loading: boolean;
+  scenario?: ReactNode;
   error: ApiError | null;
   onRetry: () => void;
   ready: boolean;
@@ -54,7 +55,7 @@ interface TranscriptProps {
 export function ChatTranscriptView({ lines, loading, error, onRetry, ready, hasEarlier,
   loadingEarlier, loadEarlier, scrollRef, contentRef, onScroll, pinned, jumpToLatest, who, name, rosterNames, avatarImageId,
   sending, archived, lastAssistantId, capabilities, privacyMode, sceneAnchors,
-  onRecoverScene, onEnlargeAvatar, actions }: TranscriptProps) {
+  onRecoverScene, onEnlargeAvatar, actions, scenario }: TranscriptProps) {
   return (
     <div className="relative min-h-0 flex-1">
     <div
@@ -63,6 +64,7 @@ export function ChatTranscriptView({ lines, loading, error, onRetry, ready, hasE
       className="h-full overflow-y-auto px-4 py-4"
     >
       <div ref={contentRef} className="mx-auto flex max-w-3xl flex-col gap-3">
+        {scenario}
         {hasEarlier && ready ? (
           <div className="flex justify-center">
             <Button size="sm" variant="quiet" busy={loadingEarlier} onClick={() => void loadEarlier()}>
@@ -78,11 +80,11 @@ export function ChatTranscriptView({ lines, loading, error, onRetry, ready, hasE
           </div>
         ) : error ? (
           <ErrorState error={error} onRetry={onRetry} />
-        ) : lines.length === 0 ? (
+        ) : lines.length === 0 ? (scenario ? null : (
           <p className="m-auto max-w-sm py-10 text-center text-sm text-paper-500">
             Say something to {who} to start the conversation — or let them open the scene with Prompt {who} below.
           </p>
-        ) : (
+        )) : (
           lines.map((line) => {
             const moments = sceneAnchors.get(line.id);
             return (

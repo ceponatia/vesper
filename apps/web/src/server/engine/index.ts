@@ -146,4 +146,4 @@ export {
 } from "./prompts/constants";
 
 export { findPlaytestFixture, listPlaytestFixtures } from "./chat-playtest-fixtures";
-export { choosePlaytestAction, getPlaytest, playtestsEnabled, startPlaytest } from "./chat-playtests";
+export { choosePlaytestAction, getPlaytest, startPlaytest } from "./chat-playtests";
