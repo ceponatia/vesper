@@ -11,6 +11,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { EntityImage } from "@/components/ui/entity-image";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { playtestsApi } from "@/lib/client/api/playtests";
 import { engineComparisonApi } from "@/lib/api-engine-comparison";
 import { charactersApi, chatPresetsApi, chatsApi, type ApiResult, type CharacterSummary } from "@/lib/client/api";
 
@@ -62,6 +63,7 @@ function NewChatDialogContents({
   const search = debouncedFilter.trim();
   const [memory, setMemory] = useState<"shared" | "fresh">("shared");
   const [presetId, setPresetId] = useState("");
+  const [scenarioId, setScenarioId] = useState("");
   const [title, setTitle] = useState("");
   const [engineComparison, setEngineComparison] = useState(false);
   /** If chat creation succeeded but comparison setup failed, retry the setup only. */
@@ -81,6 +83,8 @@ function NewChatDialogContents({
   const selectedIds = characterId ? [characterId] : picked;
   const filtered = characters.data ?? [];
   const comparisonEligible = selectedIds.length === 1;
+  const scenarios = useAsyncData(playtestsApi.list, []);
+  const selectedScenario = comparisonEligible ? scenarios.data?.fixtures.find((scenario) => scenario.id === scenarioId) : undefined;
 
   const togglePick = (id: string) => {
     setPicked((prev) =>
@@ -102,9 +106,9 @@ function NewChatDialogContents({
     if (chatId === null) {
       const result = await chatsApi.create({
         characterIds: selectedIds,
-        memory,
+        memory: selectedScenario ? "fresh" : memory,
         title: title.trim() || undefined,
-        presetId: presetId || undefined,
+        ...(selectedScenario ? { scenarioId: selectedScenario.id } : { presetId: presetId || undefined }),
       });
       if (!result.ok) {
         setError(result.error.message || "could not create the conversation");
@@ -114,7 +118,7 @@ function NewChatDialogContents({
       chatId = result.data.id;
     }
 
-    if (isAdmin && engineComparison && comparisonEligible) {
+    if (!selectedScenario && isAdmin && engineComparison && comparisonEligible) {
       const started = await engineComparisonApi.start(chatId);
       if (!started.ok) {
         // The conversation itself already exists. Keep its id so another click
@@ -146,7 +150,7 @@ function NewChatDialogContents({
             disabled={selectedIds.length === 0 && createdChatId === null}
             onClick={() => void create()}
           >
-            {createdChatId ? "Retry comparison" : "Start chatting"}
+            {createdChatId ? "Retry comparison" : selectedScenario ? "Start scenario" : "Start chatting"}
           </Button>
         </>
       }
@@ -201,7 +205,22 @@ function NewChatDialogContents({
           </div>
         ) : null}
 
-        <div>
+        {comparisonEligible && !createdChatId && (scenarios.data?.fixtures.length ?? 0) > 0 ? (
+          <label className="block">
+            <span className="mb-1.5 block text-xs tracking-wide text-paper-500 uppercase">Scenario (optional)</span>
+            <Select value={scenarioId} onChange={(e) => setScenarioId(e.target.value)} aria-label="Scenario">
+              <option value="">None</option>
+              {scenarios.data?.fixtures.map(({ id, title: scenarioTitle }) => (
+                <option key={id} value={id}>{scenarioTitle}</option>
+              ))}
+            </Select>
+            {selectedScenario ? (
+              <span className="mt-1 block text-xs text-paper-400">{selectedScenario.brief} Scenarios start with fresh memory.</span>
+            ) : null}
+          </label>
+        ) : null}
+
+        {!selectedScenario ? <div>
           <p className="mb-2 text-xs tracking-wide text-paper-500 uppercase">What do they remember?</p>
           <div className="flex flex-col gap-1.5">
             <label className="flex cursor-pointer items-start gap-2 rounded-md border border-ink-600 bg-ink-900/60 px-3 py-2 text-sm">
@@ -235,9 +254,9 @@ function NewChatDialogContents({
               </span>
             </label>
           </div>
-        </div>
+        </div> : null}
 
-        {(presets.data?.length ?? 0) > 0 ? (
+        {!selectedScenario && (presets.data?.length ?? 0) > 0 ? (
           <div>
             <p className="mb-1.5 text-xs tracking-wide text-paper-500 uppercase">Start from preset</p>
             <Select value={presetId} onChange={(e) => setPresetId(e.target.value)} aria-label="Start from a saved scenario preset">
@@ -254,7 +273,7 @@ function NewChatDialogContents({
           </div>
         ) : null}
 
-        {isAdmin ? (
+        {!selectedScenario && isAdmin ? (
           <label
             className={cx(
               "flex items-start gap-2 rounded-md border border-ink-600 bg-ink-900/60 px-3 py-2 text-sm",

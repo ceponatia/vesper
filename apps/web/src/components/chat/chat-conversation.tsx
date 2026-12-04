@@ -58,6 +58,7 @@ import { useChatTranscript } from "./use-chat-transcript";
 import { useChatExchange } from "./use-chat-exchange";
 import { useChatScroll } from "./use-chat-scroll";
 import { ChatComposer } from "./chat-composer";
+import { AuthoredScenarioCard } from "./authored-scenario-card";
 import { ChatTranscriptView } from "./chat-transcript";
 import { ConversationMenu, MenuPopover, RenameDialog } from "./chat-conversation-menu";
 
@@ -135,6 +136,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
   // and a stale true would issue /world for a legacy chat — the exact 409 the
   // gate below exists to prevent.
   const bootstrapChat = bootstrap.data?.chat ?? null;
+  const hasAuthoredScenario = bootstrapChat?.id === chatId && bootstrapChat.hasAuthoredScenario === true;
   const simRouted = bootstrapChat !== null && bootstrapChat.id === chatId && bootstrapChat.simRouted;
   // The player-facing world envelope: fetched only once
   // the bootstrap proves the chat sim-routed — a legacy chat never issues the
@@ -922,6 +924,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
             <ChatRosterPanel
               chatId={chatId}
               roster={roster}
+              fixedRoster={hasAuthoredScenario}
               archived={archived}
               onChanged={() => bootstrap.reload({ silent: true })}
               onOpenSheet={(member) => {
@@ -1048,6 +1051,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
               <ChatRosterPanel
                 chatId={chatId}
                 roster={roster}
+                fixedRoster={hasAuthoredScenario}
                 archived={archived}
                 onChanged={() => bootstrap.reload({ silent: true })}
                 onOpenSheet={(member) => setSheetMember(member)}
@@ -1075,6 +1079,10 @@ export function ChatConversation({ chatId }: { chatId: string }) {
           </aside>
         ) : null}
         <ChatTranscriptView
+          scenario={ready && hasAuthoredScenario && character ? (
+            <AuthoredScenarioCard key={chatId} chatId={chatId} characterId={character.id} archived={archived}
+              busy={sending} onSettled={() => void refreshState()} />
+          ) : null}
           lines={lines} loading={bootstrap.loading} error={bootstrap.error} onRetry={() => bootstrap.reload()}
           ready={ready} hasEarlier={hasEarlier} loadingEarlier={loadingEarlier}
           loadEarlier={() => transcript.loadEarlier(preparePrepend)}

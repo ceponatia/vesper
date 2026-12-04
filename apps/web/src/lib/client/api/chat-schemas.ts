@@ -418,6 +418,7 @@ export const chatTranscriptSchema = z.object({
      * successor semantics yet and the POST refuses them.
      */
     simRouted: z.boolean().catch(false),
+    hasAuthoredScenario: z.boolean().optional(),
     /**
      * Authoritative UI/server operation policy. Null only when reading an
      * older cached payload; the conversation derives the lane-safe fallback.

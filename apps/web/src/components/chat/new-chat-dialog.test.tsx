@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   characters: vi.fn(),
   presets: vi.fn(),
+  scenarios: vi.fn(),
   create: vi.fn(),
   comparison: vi.fn(),
   push: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock("@/components/ui/entity-image", () => {
   }
   return { EntityImage };
 });
+vi.mock("@/lib/client/api/playtests", () => ({ playtestsApi: { list: mocks.scenarios } }));
 vi.mock("@/lib/api-engine-comparison", () => ({ engineComparisonApi: { start: mocks.comparison } }));
 vi.mock("@/lib/client/api", () => ({
   charactersApi: { list: mocks.characters },
@@ -43,11 +45,14 @@ beforeEach(() => {
   vi.useFakeTimers();
   mocks.characters.mockReset();
   mocks.presets.mockReset();
+  mocks.scenarios.mockReset();
   mocks.create.mockReset();
   mocks.comparison.mockReset();
   mocks.push.mockReset();
   mocks.characters.mockResolvedValue({ ok: true, data: [] });
   mocks.presets.mockResolvedValue({ ok: true, data: [] });
+  mocks.scenarios.mockResolvedValue({ ok: true, data: { fixtures: [{ id: "letters", title: "Letters at the Door", brief: "Help with the letters." }] } });
+
 });
 
 afterEach(() => {
@@ -77,5 +82,31 @@ describe("new conversation search (D-398)", () => {
     expect(mocks.characters).toHaveBeenLastCalledWith({});
     await act(async () => { await vi.advanceTimersByTimeAsync(250); });
     expect(mocks.characters).not.toHaveBeenCalledWith({ q: "Nora" });
+  });
+});
+
+describe("authored scenario selection", () => {
+  it("starts a scenario with the selected character and fresh memory", async () => {
+    mocks.create.mockResolvedValue({ ok: true, data: { id: "scenario-chat" } });
+    render(<NewChatDialog open onClose={() => {}} characterId="existing-character" />);
+    await act(async () => { await Promise.resolve(); });
+    fireEvent.change(screen.getByRole("combobox", { name: "Scenario" }), { target: { value: "letters" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Start scenario" })); });
+    expect(mocks.create).toHaveBeenCalledWith({
+      characterIds: ["existing-character"], memory: "fresh", title: undefined, scenarioId: "letters",
+    });
+    expect(mocks.push).toHaveBeenCalledWith("/chat/scenario-chat");
+  });
+
+  it("leaving None selected starts the ordinary shared-memory chat", async () => {
+    mocks.create.mockResolvedValue({ ok: true, data: { id: "normal-chat" } });
+    render(<NewChatDialog open onClose={() => {}} characterId="existing-character" />);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByRole("combobox", { name: "Scenario" })).toHaveProperty("value", "");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Start chatting" })); });
+    expect(mocks.create).toHaveBeenCalledWith({
+      characterIds: ["existing-character"], memory: "shared", title: undefined, presetId: undefined,
+    });
+    expect(mocks.push).toHaveBeenCalledWith("/chat/normal-chat");
   });
 });

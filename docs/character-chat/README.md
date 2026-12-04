@@ -21,24 +21,24 @@ reaction curve, disposition rendering, narration shape, artifact stripping, the
 generate-timeout race, the draining stream Response — there is **one implementation**, and
 the chat lane must never re-fork it.
 
-## Scenario playtests
+## Authored scenarios
 
-In a development or test environment, an account with the admin role can open
-`/admin/playtests` and launch a fixed scenario such as **Letters at the Door**.
-A production-mode test build also requires `VESPER_ENABLE_PLAYTEST_SCENARIOS=1`.
-Each start or replay creates a private Character Chat with a fictional character,
-fresh memory, and a separate receipt. Keep the run's URL to return to it.
+From a character’s **Chat** tab, start a new conversation and optionally choose
+a **Scenario** such as **Letters at the Door**. **None** starts an ordinary chat,
+with the usual memory and saved preset options. A scenario uses that character
+from your library and starts a separate conversation with fresh memory. Its
+history is not carried into ordinary shared-history chats. No admin setting is
+required.
 
-A scenario choice advances the chat clock and saves the outcome together. The
-playtest screen shows the recorded outcome, not generated prose; replaying the
-same choice returns the same receipt. **Open Character Chat** allows optional
-free-form dialogue. The ordinary narrator can describe or even contradict
-events, but cannot change the saved choice. The playtest view keeps the clock
-at the moment the choice settled, rather than reflecting subsequent dialogue.
+The conversation shows the scenario’s brief, choices, and recorded outcome.
+A choice advances the story clock and saves the outcome together; repeating the
+same choice returns the saved result. The narrator can describe the outcome but
+does not decide or rewrite it. **Start a fresh run** replays the scenario with
+the same character in a new conversation.
 
-The scenario runner owns fixed fixtures and structured choices, not ordinary
-chat, map travel, or a general quest system. Integration coverage uses scripted
-narration to check the outcome independently of what the model says.
+The runner owns authored choices, not map travel or a general quest system.
+Integration coverage uses scripted narration to verify the outcome separately
+from what the model says.
 
 ## Reading order
 

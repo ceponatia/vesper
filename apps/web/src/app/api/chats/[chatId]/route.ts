@@ -224,6 +224,7 @@ export const GET = withUser<Params>(async (user, req: NextRequest, ctx) => {
       archivedAt: owned.chat.archivedAt,
       // True when the successor engine owns this chat's turns.
       simRouted,
+      ...(owned.chat.hasAuthoredScenario && !simRouted ? { hasAuthoredScenario: true } : {}),
       // Versioned operation contract: clients must not infer supported controls
       // from `simRouted` because each operation can graduate independently.
       capabilities: chatCapabilitiesForLane(simRouted),

@@ -1,5 +1,5 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { characterChats, characters, chatParticipants, db } from "@/server/db";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { characterChats, characters, chatParticipants, chatPlaytestRuns, db } from "@/server/db";
 import {
   CHAT_LOCK_LABEL_REPAIR,
   CHAT_LOCK_LABEL_WORLD,
@@ -30,6 +30,7 @@ export interface OwnedChat {
     title: string;
     archivedAt: Date | null;
     lastMessageAt: Date;
+    hasAuthoredScenario: boolean;
     /** ChatReplyFailure | null (raw column) — why the last exchange produced no reply. */
     lastReplyFailure: unknown;
   };
@@ -45,6 +46,7 @@ export async function loadOwnedChat(chatId: string, userId: string): Promise<Own
   const rows = await db()
     .select({
       chatId: characterChats.id,
+      scenarioChatId: chatPlaytestRuns.chatId,
       ownerId: characterChats.ownerId,
       title: characterChats.title,
       archivedAt: characterChats.archivedAt,
@@ -61,6 +63,7 @@ export async function loadOwnedChat(chatId: string, userId: string): Promise<Own
     .from(characterChats)
     .innerJoin(chatParticipants, eq(chatParticipants.chatId, characterChats.id))
     .innerJoin(characters, eq(characters.id, chatParticipants.characterId))
+    .leftJoin(chatPlaytestRuns, eq(chatPlaytestRuns.chatId, characterChats.id))
     .where(and(eq(characterChats.id, chatId), eq(characterChats.ownerId, userId)))
     .orderBy(asc(chatParticipants.sort));
   const [primary] = rows;
@@ -84,6 +87,7 @@ export async function loadOwnedChat(chatId: string, userId: string): Promise<Own
       title: primary.title,
       archivedAt: primary.archivedAt,
       lastMessageAt: primary.lastMessageAt,
+      hasAuthoredScenario: primary.scenarioChatId != null,
       lastReplyFailure: primary.lastReplyFailure,
     },
     participant: { characterId: primary.characterId, memoryGroupId: primary.memoryGroupId },
@@ -147,7 +151,8 @@ export async function resolveChatMemoryGroupId(
     .select({ memoryGroupId: chatParticipants.memoryGroupId })
     .from(chatParticipants)
     .innerJoin(characterChats, eq(characterChats.id, chatParticipants.chatId))
-    .where(and(eq(characterChats.ownerId, userId), eq(chatParticipants.characterId, characterId)))
+    .leftJoin(chatPlaytestRuns, eq(chatPlaytestRuns.chatId, characterChats.id))
+    .where(and(eq(characterChats.ownerId, userId), eq(chatParticipants.characterId, characterId), isNull(chatPlaytestRuns.chatId)))
     .orderBy(desc(characterChats.createdAt))
     .limit(1);
   return existing?.memoryGroupId ?? newGroupId;
