@@ -39,10 +39,11 @@ import {
   bodySurfaceStateSchema,
   emptyBodySurfaceState,
 } from "@/contracts";
+import { ROOMMATE_SHOOT_ID, roommateShootSchema } from "@/contracts/turns/roommate-shoot";
 import { attributeValueSchema } from "@/contracts/attributes/value";
 import { calendarStartSchema } from "@/lib/clock";
 import type { ChatScenario, ChatState } from "./types";
-import { db, characterChats, type Db, type DbWriter, characterChatMessages, characterChatState } from "../../db";
+import { db, characterChats, type Db, type DbWriter, characterChatMessages, characterChatState, chatPlaytestRuns } from "../../db";
 import { eq, sql, and } from "drizzle-orm";
 import { parseOr } from "@/lib/parse";
 import { voiceExemplarsSchema } from "../chat-voice";
@@ -78,6 +79,7 @@ const skipHistorySchema = z.array(skipRecordSchema);
  /** The stored-scenario boundary schema — every field heals (docs/resilience.md). */
 export const chatScenarioSchema = z.object({
   premise: z.string().catch("").default(""),
+  roommateShoot: roommateShootSchema.optional().catch(undefined),
   activeSocialCards: z.array(socialReactionCardSchema).catch([]).default([]),
   sceneAuto: z.string().catch("off").default("off"),
   sceneModel: z.string().catch("reference").default("reference"),
@@ -126,6 +128,7 @@ export async function loadChatScenario(
   const [row] = await reader
     .select({
       premise: characterChats.premise,
+      roommateShoot: chatPlaytestRuns.outcome,
       activeSocialCards: characterChats.activeSocialCards,
       sceneAuto: characterChats.sceneAuto,
       sceneModel: characterChats.sceneModel,
@@ -145,11 +148,15 @@ export async function loadChatScenario(
       skipHistory: characterChats.skipHistory,
     })
     .from(characterChats)
+    .leftJoin(chatPlaytestRuns, and(eq(chatPlaytestRuns.chatId, characterChats.id), eq(chatPlaytestRuns.fixtureId, ROOMMATE_SHOOT_ID)))
     .where(eq(characterChats.id, chatId))
     .limit(1);
   if (!row) return null;
   return {
     premise: row.premise,
+    ...(row.roommateShoot === null ? {} : {
+      roommateShoot: parseOr(roommateShootSchema.optional(), row.roommateShoot, undefined, sink, "chat_playtest_runs.roommate_shoot"),
+    }),
     activeSocialCards: parseOr(activeSocialCardsSchema, row.activeSocialCards, [], sink, "character_chats.active_social_cards"),
     sceneAuto: row.sceneAuto,
     sceneModel: row.sceneModel,
@@ -270,6 +277,15 @@ export async function saveChatScenario(
       skip_history = ${JSON.stringify(scenario.skipHistory)}::jsonb
     where id = ${chatId} and ${guard}
   `);
+  // The same chat lock/transaction owns both writes. Restrict to the active ID:
+  // an old letter receipt and ordinary chat remain untouched.
+  if (scenario.roommateShoot) {
+    await writer.update(chatPlaytestRuns).set({ outcome: scenario.roommateShoot }).where(and(
+      eq(chatPlaytestRuns.chatId, chatId),
+      eq(chatPlaytestRuns.fixtureId, ROOMMATE_SHOOT_ID),
+      guard,
+    ));
+  }
 }
 
 /**

@@ -13,6 +13,8 @@ import type { ChatSurfaceTransferInput } from "./surface-transfer";
 
 export interface FinalizeChatStateInput {
   chatId: string;
+  /** Original in-character input; omitted when authored progress is not eligible this turn. */
+  roommateShootPlayerInput?: string;
   characterId: string;
   /** The exchange trace (#637) this finalize ran under, when the caller has one — threaded into every post-turn leg's failure telemetry. */
   traceId?: string;

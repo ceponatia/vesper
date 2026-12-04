@@ -23,22 +23,28 @@ the chat lane must never re-fork it.
 
 ## Authored scenarios
 
-From a character’s **Chat** tab, start a new conversation and optionally choose
-a **Scenario** such as **Letters at the Door**. **None** starts an ordinary chat,
-with the usual memory and saved preset options. A scenario uses that character
-from your library and starts a separate conversation with fresh memory. Its
-history is not carried into ordinary shared-history chats. No admin setting is
-required.
+From an adult character’s **Chat** tab, start a new conversation and optionally
+choose **Before the Light Goes: The Roommate Shoot** under **Scenario**. **None**
+starts an ordinary chat with the usual memory and preset options. The premise
+and roommate relationship belong to the fresh conversation, not the Library sheet.
+Scenario history does not enter ordinary shared-history chats.
 
-The conversation shows the scenario’s brief, choices, and recorded outcome.
-A choice advances the story clock and saves the outcome together; repeating the
-same choice returns the saved result. The narrator can describe the outcome but
-does not decide or rewrite it. **Start a fresh run** replays the scenario with
-the same character in a new conversation.
+Play with the regular composer. Prompt the character to open, then help with the
+shoot, make a smaller offer, decline, or leave in your own words. There is no
+choice card. Approving a setup or agreeing on a keeper is separate from accepting
+a proposed change in scope or anything personal. The scenario records a text
+result; it does not make images, publish content, or schedule another shoot.
 
-The runner owns authored choices, not map travel or a general quest system.
-Integration coverage uses scripted narration to verify the outcome separately
-from what the model says.
+During the normal post-turn continuity pass, explicit player and character
+evidence can propose an authored transition. The server checks the starting
+stage and scope, stores accepted changes with chat state, and gives the next
+reply the settled facts. Failed or uncertain evidence does not advance the
+shoot. Retakes restore the same pre-exchange anchor as ordinary chat. Only the
+narrator's scenario instruction knows the character's private motivation; the
+stored run and ordinary scenario/transcript APIs do not add that information.
+
+**Letters at the Door** was a completed smoke test. It is no longer available to
+start or replay; old conversations and their saved records are retained.
 
 ## Reading order
 

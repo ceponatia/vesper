@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { roommateShootEventsSchema } from "./roommate-shoot";
 import { factDraftSchema } from "../facts/taxonomy";
 
 /**
@@ -115,6 +116,7 @@ export const chatArchivistSchema = z.object({
    * merges as a no-op via `mergeSceneMemory`), so it never fails the turn.
    */
   scene: chatSceneProposalSchema,
+  roommateShootEvents: roommateShootEventsSchema,
   /**
    * The scene's WEATHER and enclosure (body-attribute-affordances slice 4) — the
    * chat lane's authoritative wind/precipitation owner, which the audit found
@@ -407,6 +409,7 @@ export function degradedChatMemoryScribe(): ChatMemoryScribe {
 
 export const chatContinuitySchema = chatArchivistSchema.pick({
   scene: true,
+  roommateShootEvents: true,
   // Weather and body surfaces are scene-level state (one sky, one soaking), so
   // they ride the SHARED continuity leg for the same reason `scene` does — never
   // the per-member personal pass, where several members would each propose a

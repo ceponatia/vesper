@@ -16,6 +16,7 @@ import {
   garmentMoveTargets,
   type GarmentHandleTable,
 } from "@/contracts";
+import { roommateShootExtractionInstruction } from "../roommate-shoot";
 import { channelHint } from "./notation";
 import { fenceUntrusted, UNTRUSTED_DATA_NOTICE } from "./untrusted";
 
@@ -52,6 +53,7 @@ import { fenceUntrusted, UNTRUSTED_DATA_NOTICE } from "./untrusted";
 
 /** Every extractable field. The aggregate schema (`chatArchivistSchema`) owns their shapes. */
 export type ChatExtractorFieldKey =
+  | "roommateShootEvents"
   | "episodeSummary"
   | "facts"
   | "memoryQueries"
@@ -75,6 +77,8 @@ export type ChatExtractorFieldKey =
 /** Everything a field may render from — the union of every leg's inputs. */
 export interface ChatExtractorContext {
   characterName: string;
+  /** Scenario-local stage, no private motivation. */
+  roommateShootContext?: string;
   /** The player persona's name ("the player" if unnamed). */
   playerName: string;
   /** The exchange just completed — the player's line and the reply. */
@@ -186,6 +190,13 @@ function garmentHandleBlock(ctx: ChatExtractorContext): string {
  * ------------------------------------------------------------------------- */
 
 const FIELDS: Record<ChatExtractorFieldKey, ExtractorField> = {
+  roommateShootEvents: {
+    key: "roommateShootEvents",
+    armed: (ctx) => Boolean(ctx.roommateShootContext),
+    instruction: () => roommateShootExtractionInstruction,
+    context: (ctx) => ctx.roommateShootContext ?? "",
+    empty: [],
+  },
   episodeSummary: {
     key: "episodeSummary",
     empty: "",
@@ -717,6 +728,7 @@ const LEGS: Record<ChatExtractorLegId, ExtractorLeg> = {
     // and exactly one grammar is ever rendered.
     fields: [
       "scene",
+      "roommateShootEvents",
       "environment",
       "surfaceWetness",
       "surfaceDeposits",
