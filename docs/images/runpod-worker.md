@@ -68,16 +68,17 @@ The default code path is disabled. No key belongs in the repository or browser.
 | `VESPER_RUNPOD_WORKER_SECRET` | Random server secret (at least 32 characters); derives a scoped token per worker |
 | `VESPER_RUNPOD_IMAGE` | Private or authorized pullable worker image, pinned by digest |
 | `VESPER_RUNPOD_REGISTRY_ID` | Optional Runpod registry credential ID for private images |
-| `VESPER_RUNPOD_EXTERNAL_VOLUME_ID` | Runpod External Volume ID for a private S3 bucket; mutually exclusive with the network volume ID |
+| `VESPER_RUNPOD_GLOBAL_VOLUME_ID` | Runpod Global Volume ID for the model files |
+| `VESPER_RUNPOD_EXTERNAL_VOLUME_ID` | Runpod Enterprise External Volume ID for a private S3 bucket |
 | `VESPER_RUNPOD_VOLUME_ID` | Runpod network volume ID; optional alternative to S3 |
-| `VESPER_RUNPOD_DATA_CENTER` | Required exact data center for a network volume; optional placement restriction for S3 |
+| `VESPER_RUNPOD_DATA_CENTER` | Required exact data center for a network volume; optional placement restriction for Global or External Volume |
 | `VESPER_RUNPOD_GPU` | Exact GPU catalog ID; defaults to `NVIDIA L40S` |
 | `VESPER_RUNPOD_WATCHDOG_SECRET_NAME` | Name of a separate Runpod Secret holding the pod termination key |
 | `VESPER_RUNPOD_CALLBACK_URL` | The Vesper environment’s HTTPS URL ending in `/api/runpod-worker/complete` |
 
 - Verify the GPU price and availability before launch. Start with one 48 GB
-  GPU. The pod mounts exactly one configured model store at /workspace; both
-  storage modes use the same worker image and model files. A native network
+  GPU. The pod mounts exactly one configured model store at /workspace; and
+  all storage modes use the same worker image and model files. A native network
   volume remains billable while the GPU is off.
 - Build `ops/runpod/Dockerfile` with `ops/runpod` as the build context and record
   the resulting digest. The model files are not in the image. Ensure it runs the
@@ -88,7 +89,15 @@ The default code path is disabled. No key belongs in the repository or browser.
   the files under `models/` in the mount root, verify the remote byte counts,
   then upload `models/.vesper-models-v1.json` last. Readiness checks the receipt
   and sizes without downloading or hashing all weights on startup.
-- For S3, use a private bucket or dedicated prefix, with public access blocked.
+- For a [Global Volume](https://docs.runpod.io/storage/globalvolume/overview),
+  keep the first pilot within the account-wide storage allowance and account
+  for read and write request charges. Stage from a dedicated, temporary Pod
+  that mounts the volume, not from the Vesper renderer. Use a single writer,
+  verify the sizes and hashes in place, and publish the readiness receipt
+  last. Do not rely on atomic file renames on the mount. Terminate the staging
+  Pod before starting the renderer. Keep approval and a spending cutoff for
+  each paid staging or rendering session.
+- For Enterprise S3, use a private bucket or dedicated prefix, with public access blocked.
   Register it as a [Runpod External Volume](https://docs.runpod.io/storage/external-volumes)
   with a separate read-only key scoped to that location. Give write access only
   to the staging operator, not the worker. Fly needs only the External Volume

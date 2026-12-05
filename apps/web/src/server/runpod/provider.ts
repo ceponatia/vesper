@@ -30,6 +30,7 @@ export function runpodConfig() {
     master: process.env.VESPER_RUNPOD_WORKER_SECRET?.trim(),
     image: process.env.VESPER_RUNPOD_IMAGE?.trim(),
     volume: process.env.VESPER_RUNPOD_VOLUME_ID?.trim(),
+    globalVolume: process.env.VESPER_RUNPOD_GLOBAL_VOLUME_ID?.trim(),
     externalVolume: process.env.VESPER_RUNPOD_EXTERNAL_VOLUME_ID?.trim(),
     dataCenter: process.env.VESPER_RUNPOD_DATA_CENTER?.trim(),
     gpu: process.env.VESPER_RUNPOD_GPU?.trim() || "NVIDIA L40S",
@@ -37,20 +38,22 @@ export function runpodConfig() {
     callback: process.env.VESPER_RUNPOD_CALLBACK_URL?.trim(),
     watchdogSecret: process.env.VESPER_RUNPOD_WATCHDOG_SECRET_NAME?.trim(),
   };
-  const { key, master, image, volume, externalVolume, dataCenter, gpu, watchdogSecret, callback, registry } = config;
+  const { key, master, image, volume, globalVolume, externalVolume, dataCenter, gpu, watchdogSecret, callback, registry } = config;
+  const storage = ([
+    ["network", volume], ["global", globalVolume], ["external", externalVolume],
+  ] as const).filter(([, volumeId]) => volumeId);
+  const [mountKind, mountId] = storage[0] ?? [];
+  const parsedMountId = id.safeParse(mountId);
   if (!key || !master || master.length < 32 || !image || !/@sha256:[a-f0-9]{64}$/.test(image)
-    || (!volume && !externalVolume) || (volume && externalVolume)
-    || (volume && (!id.safeParse(volume).success || !dataCenter))
-    || (externalVolume && !id.safeParse(externalVolume).success)
+    || storage.length !== 1 || !mountKind || !parsedMountId.success
+    || (mountKind === "network" && !dataCenter)
     || (dataCenter && !id.safeParse(dataCenter).success)
     || (registry && !id.safeParse(registry).success)
     || !callback || !/^https:\/\/[a-z0-9.-]+\/api\/runpod-worker\/complete$/.test(callback)
     || !watchdogSecret || !id.safeParse(watchdogSecret).success) {
     throw new RunpodError("configuration", "Runpod is enabled but the pinned image, volume, or credentials are not configured.", 503);
   }
-  const mount = externalVolume
-    ? { external: [{ volumeId: externalVolume, path: "/workspace" }] }
-    : { network: [{ volumeId: id.parse(volume), path: "/workspace" }] };
+  const mount = { [mountKind]: [{ volumeId: parsedMountId.data, path: "/workspace" }] };
   return { key, master, image, mount, dataCenter, gpu, watchdogSecret, callback, registry };
 }
 
