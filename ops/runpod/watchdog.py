@@ -7,7 +7,7 @@ import re
 import subprocess
 import tempfile
 import time
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 POD = re.compile("[a-z0-9]+")
@@ -30,7 +30,8 @@ def terminate(pod_id, key):
             return 200 <= response.status < 300
     except HTTPError as error:
         return error.code == 404
-    except (URLError, TimeoutError):
+    except OSError:
+        # Includes dropped/reset connections as well as urllib and socket timeouts.
         return False
 
 

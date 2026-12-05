@@ -1,11 +1,14 @@
 """Offline helper fixtures: no server, credentials, model weights, or external calls."""
 
+from http.client import RemoteDisconnected
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 import uuid
 
 from lifecycle import IDLE, OUTPUT_TIMEOUT, UPLOAD_TIMEOUT, Lifecycle
+from watchdog import terminate
 
 WORKFLOWS = Path(__file__).resolve().parent / "workflows"
 
@@ -63,6 +66,13 @@ class LifecycleTests(unittest.TestCase):
         worker.readers = 0
         self.assertEqual(worker.tick(10 + OUTPUT_TIMEOUT), "reclaim")
         self.assertEqual(worker.status()["job"]["phase"], "failed")
+
+    def test_watchdog_treats_dropped_connections_as_unconfirmed_stops(self):
+        for error in (RemoteDisconnected(), ConnectionResetError(), TimeoutError()):
+            with self.subTest(error=type(error).__name__):
+                with patch("watchdog.build_opener") as make_opener:
+                    make_opener.return_value.open.side_effect = error
+                    self.assertFalse(terminate("fakepod", "fake-key"))
 
     def test_local_only_workflows_have_pinned_weights_and_one_input(self):
         models = json.loads((WORKFLOWS / "models.json").read_text())
