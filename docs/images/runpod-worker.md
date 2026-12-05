@@ -68,26 +68,37 @@ The default code path is disabled. No key belongs in the repository or browser.
 | `VESPER_RUNPOD_WORKER_SECRET` | Random server secret (at least 32 characters); derives a scoped token per worker |
 | `VESPER_RUNPOD_IMAGE` | Private or authorized pullable worker image, pinned by digest |
 | `VESPER_RUNPOD_REGISTRY_ID` | Optional Runpod registry credential ID for private images |
-| `VESPER_RUNPOD_VOLUME_ID` | Existing weights volume |
-| `VESPER_RUNPOD_DATA_CENTER` | Exact data center of that volume |
+| `VESPER_RUNPOD_EXTERNAL_VOLUME_ID` | Runpod External Volume ID for a private S3 bucket; mutually exclusive with the network volume ID |
+| `VESPER_RUNPOD_VOLUME_ID` | Runpod network volume ID; optional alternative to S3 |
+| `VESPER_RUNPOD_DATA_CENTER` | Required exact data center for a network volume; optional placement restriction for S3 |
 | `VESPER_RUNPOD_GPU` | Exact GPU catalog ID; defaults to `NVIDIA L40S` |
 | `VESPER_RUNPOD_WATCHDOG_SECRET_NAME` | Name of a separate Runpod Secret holding the pod termination key |
 | `VESPER_RUNPOD_CALLBACK_URL` | The Vesper environment’s HTTPS URL ending in `/api/runpod-worker/complete` |
 
-- Choose the data center after checking GPU availability and price. Start with
-  one 48 GB GPU and a 200 GB network volume as capacity targets. Storage remains
-  billable with the GPU off. Watch compute and storage charges separately.
+- Verify the GPU price and availability before launch. Start with one 48 GB
+  GPU. The pod mounts exactly one configured model store at /workspace; both
+  storage modes use the same worker image and model files. A native network
+  volume remains billable while the GPU is off.
 - Build `ops/runpod/Dockerfile` with `ops/runpod` as the build context and record
   the resulting digest. The model files are not in the image. Ensure it runs the
   configured CUDA runtime and contains both workflow exports.
 - Use `python3 ops/runpod/model_manifest.py stage <local-models-dir>` to download
   pinned model files and verify sizes and hashes. LTX gated weights require an
   authorized Hugging Face account/token (`HF_TOKEN`) during staging only. Upload
-  the entire staged tree, including `.vesper-models-v1.json`, to `models/` on
-  the volume. Prefer the [S3-compatible path](https://docs.runpod.io/storage/s3-api)
-  when supported so staging does not rent a GPU. Only grant the staging operator
-  that storage credential. Readiness checks the manifest and file sizes without
-  downloading or reading tens of gigabytes on every boot.
+  the files under `models/` in the mount root, verify the remote byte counts,
+  then upload `models/.vesper-models-v1.json` last. Readiness checks the receipt
+  and sizes without downloading or hashing all weights on startup.
+- For S3, use a private bucket or dedicated prefix, with public access blocked.
+  Register it as a [Runpod External Volume](https://docs.runpod.io/storage/external-volumes)
+  with a separate read-only key scoped to that location. Give write access only
+  to the staging operator, not the worker. Fly needs only the External Volume
+  ID; do not put AWS keys in Fly, the worker environment, or the registry image.
+  Compare cold and repeat render time and AWS transfer usage before making S3
+  the long-term default. A new pod starts without a local weight cache.
+- For a native network volume, select an exact GPU-compatible data center. Use
+  [Runpod's S3-compatible upload API](https://docs.runpod.io/storage/s3-api)
+  where available so staging does not rent a GPU.
+
 - The GPU container gets a dedicated termination credential through Runpod
   Secrets. Use the smallest available scope and a dedicated project/account if
   it cannot be limited to disposable pilot pods. Only the watchdog process
@@ -106,8 +117,8 @@ The default code path is disabled. No key belongs in the repository or browser.
 
 - The supervisor checks the worker heartbeat independently from the Vesper app.
   It terminates its own pod after the idle signal or if startup/heartbeat is
-  stranded. It retries termination with bounded backoff and never deletes the
-  network volume. It cannot protect against a container that never starts,
+  stranded. It retries termination with bounded backoff and never deletes
+  model storage. It cannot protect against a container that never starts,
   provider downtime, or an invalid management secret. Confirm actual compute
   shutdown in the Runpod console.
 - The read-only `ops/runpod/audit.py` can check the provider directly from an
