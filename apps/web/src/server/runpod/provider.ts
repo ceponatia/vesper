@@ -30,21 +30,28 @@ export function runpodConfig() {
     master: process.env.VESPER_RUNPOD_WORKER_SECRET?.trim(),
     image: process.env.VESPER_RUNPOD_IMAGE?.trim(),
     volume: process.env.VESPER_RUNPOD_VOLUME_ID?.trim(),
+    externalVolume: process.env.VESPER_RUNPOD_EXTERNAL_VOLUME_ID?.trim(),
     dataCenter: process.env.VESPER_RUNPOD_DATA_CENTER?.trim(),
     gpu: process.env.VESPER_RUNPOD_GPU?.trim() || "NVIDIA L40S",
     registry: process.env.VESPER_RUNPOD_REGISTRY_ID?.trim(),
     callback: process.env.VESPER_RUNPOD_CALLBACK_URL?.trim(),
     watchdogSecret: process.env.VESPER_RUNPOD_WATCHDOG_SECRET_NAME?.trim(),
   };
-  const { key, master, image, volume, dataCenter, gpu, watchdogSecret, callback, registry } = config;
+  const { key, master, image, volume, externalVolume, dataCenter, gpu, watchdogSecret, callback, registry } = config;
   if (!key || !master || master.length < 32 || !image || !/@sha256:[a-f0-9]{64}$/.test(image)
-    || !volume || !id.safeParse(volume).success || !dataCenter || !id.safeParse(dataCenter).success
+    || (!volume && !externalVolume) || (volume && externalVolume)
+    || (volume && (!id.safeParse(volume).success || !dataCenter))
+    || (externalVolume && !id.safeParse(externalVolume).success)
+    || (dataCenter && !id.safeParse(dataCenter).success)
     || (registry && !id.safeParse(registry).success)
     || !callback || !/^https:\/\/[a-z0-9.-]+\/api\/runpod-worker\/complete$/.test(callback)
     || !watchdogSecret || !id.safeParse(watchdogSecret).success) {
     throw new RunpodError("configuration", "Runpod is enabled but the pinned image, volume, or credentials are not configured.", 503);
   }
-  return { key, master, image, volume, dataCenter, gpu, watchdogSecret, callback, registry };
+  const mount = externalVolume
+    ? { external: [{ volumeId: externalVolume, path: "/workspace" }] }
+    : { network: [{ volumeId: id.parse(volume), path: "/workspace" }] };
+  return { key, master, image, mount, dataCenter, gpu, watchdogSecret, callback, registry };
 }
 
 export type RunpodConfig = NonNullable<ReturnType<typeof runpodConfig>>;
@@ -68,8 +75,8 @@ export function podCreateBody(config: RunpodConfig, name: string) {
     ...(config.registry ? { registry: config.registry } : {}),
     disk: 35,
     gpu: { id: config.gpu, count: 1, minCudaVersion: "12.8", minRamPerGpu: 32 },
-    dataCenterIds: [config.dataCenter],
-    mounts: { network: [{ volumeId: config.volume, path: "/workspace" }] },
+    ...(config.dataCenter ? { dataCenterIds: [config.dataCenter] } : {}),
+    mounts: config.mount,
     ports: [`${workerPort}/http`],
     startJupyter: false,
     startSsh: false,

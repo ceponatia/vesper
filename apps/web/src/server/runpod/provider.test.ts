@@ -1,0 +1,43 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { podCreateBody, runpodConfig } from "./provider";
+
+describe("Runpod model storage configuration", () => {
+  beforeEach(() => {
+    vi.stubEnv("VESPER_RUNPOD_ENABLED", "true");
+    vi.stubEnv("VESPER_RUNPOD_API_KEY", "fake-control");
+    vi.stubEnv("VESPER_RUNPOD_WORKER_SECRET", "fake-secret".repeat(4));
+    vi.stubEnv("VESPER_RUNPOD_IMAGE", `registry.test/worker@sha256:${"0".repeat(64)}`);
+    vi.stubEnv("VESPER_RUNPOD_WATCHDOG_SECRET_NAME", "fake_watchdog");
+    vi.stubEnv("VESPER_RUNPOD_CALLBACK_URL", "https://app.test/api/runpod-worker/complete");
+    vi.stubEnv("VESPER_RUNPOD_VOLUME_ID", "");
+    vi.stubEnv("VESPER_RUNPOD_EXTERNAL_VOLUME_ID", "");
+    vi.stubEnv("VESPER_RUNPOD_DATA_CENTER", "");
+  });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("mounts the S3-backed volume at the existing model root without an AWS key", () => {
+    vi.stubEnv("VESPER_RUNPOD_EXTERNAL_VOLUME_ID", "ext_abc");
+    const config = runpodConfig();
+    if (!config) throw new Error("enabled configuration was not loaded");
+    const body = podCreateBody(config, "vesper-d485-fixture");
+    expect(body.mounts).toEqual({ external: [{ volumeId: "ext_abc", path: "/workspace" }] });
+    expect(body).not.toHaveProperty("dataCenterIds");
+    expect(body).not.toHaveProperty("queue");
+    expect(Object.keys(body.env)).toEqual([
+      "VESPER_WORKER_TOKEN", "VESPER_WORKER_NAME", "VESPER_WORKER_CALLBACK", "VESPER_WATCHDOG_KEY",
+    ]);
+  });
+
+  it.each([
+    ["", "", ""],
+    ["native", "", ""],
+    ["native", "ext_abc", "US-IL-1"],
+    ["", "s3://bucket", ""],
+    ["", "ext_abc", "invalid center"],
+  ])("rejects missing, invalid, or ambiguous model storage (%s, %s, %s)", (native, external, center) => {
+    vi.stubEnv("VESPER_RUNPOD_VOLUME_ID", native);
+    vi.stubEnv("VESPER_RUNPOD_EXTERNAL_VOLUME_ID", external);
+    vi.stubEnv("VESPER_RUNPOD_DATA_CENTER", center);
+    expect(() => runpodConfig()).toThrow(expect.objectContaining({ code: "configuration" }));
+  });
+});
