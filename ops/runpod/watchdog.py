@@ -1,0 +1,74 @@
+"""PID 1: terminate only the current disposable pod, never its network volume."""
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import time
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+POD = re.compile("[a-z0-9]+")
+BOOT_TIMEOUT = 6 * 60
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *_args, **_kwargs):
+        return None
+
+
+def terminate(pod_id, key):
+    request = Request(
+        f"https://api.runpod.io/v2/pods/{pod_id}",
+        headers={"Authorization": f"Bearer {key}"},
+        method="DELETE",
+    )
+    try:
+        with build_opener(NoRedirect()).open(request, timeout=15) as response:
+            return 200 <= response.status < 300
+    except HTTPError as error:
+        return error.code == 404
+    except (URLError, TimeoutError):
+        return False
+
+
+def run(control, key, pod):
+    boot = time.monotonic() + BOOT_TIMEOUT
+    env = {name: value for name, value in os.environ.items()
+           if not name.startswith(("VESPER_WATCHDOG_", "RUNPOD_"))}
+    env["VESPER_CONTROL_DIR"] = str(control)
+    worker = subprocess.Popen(["python", "/opt/worker/worker.py"], env=env)
+    heartbeat = control / "heartbeat.json"
+    while True:
+        now = time.monotonic()
+        try:
+            mark = json.loads(heartbeat.read_text())
+            should_stop = mark["stop"] or float(mark["until"]) <= now
+        except (OSError, ValueError, TypeError, KeyError):
+            should_stop = boot <= now
+        if worker.poll() is not None or should_stop:
+            break
+        time.sleep(1)
+    # Bounded retries. Keep reporting a truthful Error if the control API
+    # remains unavailable; an operator must confirm billing via Runpod.
+    for delay in (0, 4, 12, 40):
+        time.sleep(delay)
+        if terminate(pod, key):
+            # Runpod may acknowledge before the host disappears; never restart.
+            while True:
+                time.sleep(60)
+    print("Runpod watchdog: termination unconfirmed; check this pod in the Runpod console", flush=True)
+    (control / "stop-failed").touch()
+    while True:
+        time.sleep(60)
+
+
+if __name__ == "__main__":
+    pod_id = os.environ.get("RUNPOD_POD_ID", "")
+    key = os.environ.get("VESPER_WATCHDOG_KEY", "")
+    if not POD.fullmatch(pod_id) or not key or key.startswith("{{"):
+        raise SystemExit("Runpod watchdog credentials or pod identity missing; stop the pod from the Runpod console")
+    with tempfile.TemporaryDirectory(prefix="vesper-worker-") as path:
+        run(Path(path), key, pod_id)

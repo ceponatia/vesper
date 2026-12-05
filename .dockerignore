@@ -59,3 +59,6 @@ packages/image-sd/deployment/
 # Documentation is not needed on the web app, only the repo
 docs/
 
+
+# Standalone GPU worker (built separately from the Fly web image).
+ops/runpod/

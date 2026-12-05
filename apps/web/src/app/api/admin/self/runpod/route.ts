@@ -1,0 +1,50 @@
+import { z } from "zod";
+import { runpodKind } from "@/contracts/images/runpod";
+import { AdminFilesError } from "@/server/admin-files";
+import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
+import { getRunpodStatus, importRunpodJob, RunpodError, startRunpod, stopRunpod, submitRunpodJob } from "@/server/runpod";
+
+export const runtime = "nodejs";
+
+const command = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("start"), confirmSpend: z.literal(true) }),
+  z.object({ action: z.literal("stop") }),
+  z.object({ action: z.literal("submit"), id: z.uuid(), kind: runpodKind,
+    path: z.string().trim().min(1).max(4096), prompt: z.string().trim().min(1).max(2000) }),
+  z.object({ action: z.literal("import"), id: z.uuid() }),
+]);
+
+function authorized(userId: string) {
+  return process.env.VESPER_RUNPOD_OWNER_ID === userId;
+}
+
+function expectedError(error: unknown) {
+  if (error instanceof RunpodError || error instanceof AdminFilesError) return jsonError(error.code, error.message, error.status);
+  return jsonError("runpod_unconfirmed", "Runpod did not confirm the operation. Refresh status before retrying.", 502);
+}
+
+export const GET = withOwnerAdmin(async (user) => {
+  if (!authorized(user.id)) return jsonError("not_found", "not found", 404);
+  try {
+    return jsonOk(await getRunpodStatus());
+  } catch (error) {
+    return expectedError(error);
+  }
+});
+
+export const POST = withOwnerAdmin(async (user, req) => {
+  if (!authorized(user.id)) return jsonError("not_found", "not found", 404);
+  const body = await readBody(req, command);
+  if (!body.ok) return body.response;
+  try {
+    const input = body.value;
+    switch (input.action) {
+      case "start": return jsonOk(await startRunpod());
+      case "stop": return jsonOk(await stopRunpod());
+      case "submit": return jsonOk(await submitRunpodJob(input.id, input.kind, input.prompt, input.path), 202);
+      case "import": return jsonOk(await importRunpodJob(input.id));
+    }
+  } catch (error) {
+    return expectedError(error);
+  }
+});

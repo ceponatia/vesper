@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!lifecycle.py
+!model_manifest.py
+!watchdog.py
+!worker.py
+!workflows/
+!workflows/*.json
+!workflows/COMFY-LICENSE.txt
