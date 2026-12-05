@@ -66,6 +66,18 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
     expect((await getRunpodStatus()).phase).toBe("off");
   });
 
+  it.each([
+    ["GPU_CONCURRENCY_EXCEEDED", "error", "off"],
+    ["HIGH_PERFORMANCE_GPU_CONCURRENCY_EXCEEDED", "error", "off"],
+    ["UNRECOGNIZED_CONFLICT", "starting", "starting"],
+  ])("reconciles HTTP 409 %s without treating an unknown conflict as Off", async (code, startPhase, statusPhase) => {
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => init.method === "POST"
+      ? Response.json({ code }, { status: 409 })
+      : Response.json({ pods: [], pagination: { hasNextPage: false, nextCursor: null } }));
+    expect((await startRunpod()).phase).toBe(startPhase);
+    expect((await getRunpodStatus()).phase).toBe(statusPhase);
+  });
+
   it("does not report Off if a running pod refuses a drain request", async () => {
     const name = "vesper-d485-verified";
     await db().insert(runpodWorkerLease).values({ id: 1, name, podId: "pod123" });

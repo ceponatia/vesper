@@ -87,6 +87,15 @@ export async function provision(config: RunpodConfig, name: string, send: typeof
   if ([400, 401, 402, 403, 404, 422, 429].includes(response.status)) {
     return { pod: null, rejected: true } as const;
   }
+  if (response.status === 409) {
+    // A known account-limit error means no pod was placed. Unknown conflict
+    // codes, missing bodies, and transport errors keep the permit fail-closed.
+    const conflict = parseOrNull(z.object({ code: z.enum([
+      "GPU_CONCURRENCY_EXCEEDED",
+      "HIGH_PERFORMANCE_GPU_CONCURRENCY_EXCEEDED",
+    ]) }), await response.json().catch(() => null));
+    return { pod: null, rejected: conflict !== null } as const;
+  }
   const pod = response.ok ? parseOrNull(podSchema, await response.json()) : null;
   return { pod: pod?.name === name ? pod : null, rejected: false } as const;
 }
