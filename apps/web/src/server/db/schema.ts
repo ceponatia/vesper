@@ -5230,3 +5230,11 @@ export const simCohorts = pgTable(
     check("sim_cohorts_population_nonnegative", sql`${t.population} >= 0`),
   ],
 );
+
+/** Singleton spend authority for the opt-in Runpod pilot. No credentials or media. */
+export const runpodWorkerLease = pgTable("runpod_worker_lease", {
+  id: integer("id").primaryKey(),
+  name: text("name").notNull(),
+  podId: text("pod_id"),
+  createdAt: createdAt(),
+}, (t) => [check("runpod_worker_singleton", sql`${t.id} = 1`)]);
