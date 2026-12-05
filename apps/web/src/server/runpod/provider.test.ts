@@ -11,6 +11,7 @@ describe("Runpod model storage configuration", () => {
     vi.stubEnv("VESPER_RUNPOD_CALLBACK_URL", "https://app.test/api/runpod-worker/complete");
     vi.stubEnv("VESPER_RUNPOD_VOLUME_ID", "");
     vi.stubEnv("VESPER_RUNPOD_EXTERNAL_VOLUME_ID", "");
+    vi.stubEnv("VESPER_RUNPOD_GLOBAL_VOLUME_ID", "");
     vi.stubEnv("VESPER_RUNPOD_DATA_CENTER", "");
   });
   afterEach(() => { vi.unstubAllEnvs(); });
@@ -26,6 +27,22 @@ describe("Runpod model storage configuration", () => {
     expect(Object.keys(body.env)).toEqual([
       "VESPER_WORKER_TOKEN", "VESPER_WORKER_NAME", "VESPER_WORKER_CALLBACK", "VESPER_WATCHDOG_KEY",
     ]);
+  });
+
+  it("mounts Global Volume at the model root without forcing a region", () => {
+    vi.stubEnv("VESPER_RUNPOD_GLOBAL_VOLUME_ID", "gsb_abc");
+    const config = runpodConfig();
+    if (!config) throw new Error("enabled configuration was not loaded");
+    const body = podCreateBody(config, "vesper-d485-fixture");
+    expect(body.mounts).toEqual({ global: [{ volumeId: "gsb_abc", path: "/workspace" }] });
+    expect(body).not.toHaveProperty("dataCenterIds");
+    expect(body).not.toHaveProperty("queue");
+  });
+
+  it("does not silently choose between Global and External Volume", () => {
+    vi.stubEnv("VESPER_RUNPOD_GLOBAL_VOLUME_ID", "gsb_abc");
+    vi.stubEnv("VESPER_RUNPOD_EXTERNAL_VOLUME_ID", "ext_abc");
+    expect(() => runpodConfig()).toThrow(expect.objectContaining({ code: "configuration" }));
   });
 
   it.each([
