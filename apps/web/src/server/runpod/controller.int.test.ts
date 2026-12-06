@@ -67,14 +67,14 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
       ? new Response(null, { status: 503 })
       : Response.json({ pods: [], pagination: { hasNextPage: false, nextCursor: null } }));
     vi.stubGlobal("fetch", send);
-    await startRunpod(defaultSession);
+    expect(await startRunpod(defaultSession)).toMatchObject({ phase: "starting", message: expect.stringContaining("HTTP 503") });
     await startRunpod(defaultSession);
     expect(send.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(1);
     expect((await getRunpodStatus()).phase).not.toBe("off");
 
     await db().delete(runpodWorkerLease); // operator confirms the fixture pod was never created
     send.mockResolvedValueOnce(new Response(null, { status: 400 }));
-    expect((await startRunpod(defaultSession)).phase).toBe("error");
+    expect(await startRunpod(defaultSession)).toMatchObject({ phase: "error", message: expect.stringContaining("HTTP 400") });
     expect((await getRunpodStatus()).phase).toBe("off");
   });
 
@@ -86,7 +86,11 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => init.method === "POST"
       ? Response.json({ code }, { status: 409 })
       : Response.json({ pods: [], pagination: { hasNextPage: false, nextCursor: null } }));
-    expect((await startRunpod(defaultSession)).phase).toBe(startPhase);
+    const result = await startRunpod(defaultSession);
+    expect(result.phase).toBe(startPhase);
+    expect(result.message).toContain("HTTP 409");
+    if (startPhase === "error") expect(result.message).toContain(code);
+    else expect(result.message).not.toContain(code);
     expect((await getRunpodStatus()).phase).toBe(statusPhase);
   });
 

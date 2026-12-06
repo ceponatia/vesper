@@ -100,25 +100,60 @@ export function podCreateBody(config: RunpodConfig, name: string, settings: Runp
   };
 }
 
+const createProblem = z.object({
+  code: z.enum([
+    "GPU_CONCURRENCY_EXCEEDED",
+    "HIGH_PERFORMANCE_GPU_CONCURRENCY_EXCEEDED",
+    "CPU_CONCURRENCY_EXCEEDED",
+    "INSTANT_CLUSTER_NODE_LIMIT_EXCEEDED",
+    "FLASHBOOT_ENDPOINT_LIMIT_EXCEEDED",
+    "NETWORK_VOLUME_SIZE_EXCEEDED",
+  ]),
+});
+const definitiveCreateStatuses = new Set([400, 401, 402, 403, 404, 422, 429]);
+const maxProblemBytes = 8 * 1024;
+
+async function readCreateProblemCode(response: Response) {
+  const reader = response.body?.getReader();
+  if (!reader) return undefined;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      size += part.value.byteLength;
+      if (size > maxProblemBytes) return undefined;
+      chunks.push(part.value);
+    }
+    return parseOrNull(createProblem, JSON.parse(Buffer.concat(chunks, size).toString("utf8")))?.code;
+  } catch {
+    // A missing or unreadable problem body never hides the HTTP status.
+    return undefined;
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+}
+
 export async function provision(config: RunpodConfig, name: string, settings: RunpodStart, createdAt: Date) {
   const response = await runpodFetch(config, "", {
     method: "POST",
     body: JSON.stringify(podCreateBody(config, name, settings, createdAt)),
   });
-  if ([400, 401, 402, 403, 404, 422, 429].includes(response.status)) {
-    return { pod: null, rejected: true } as const;
+  if (!response.ok) {
+    const httpStatus = response.status;
+    const code = await readCreateProblemCode(response);
+    // Diagnostics must never change which refusals can release the spend lease.
+    // Only a known GPU account-limit conflict confirms that no pod was placed.
+    const rejected = definitiveCreateStatuses.has(httpStatus) || (httpStatus === 409 &&
+      (code === "GPU_CONCURRENCY_EXCEEDED" || code === "HIGH_PERFORMANCE_GPU_CONCURRENCY_EXCEEDED"));
+    const failure = { httpStatus, code };
+    // Never include the raw response, request, headers, or exception values.
+    console.warn("[runpod] create refused or unconfirmed", { ...failure, rejected });
+    return { pod: null, rejected, failure };
   }
-  if (response.status === 409) {
-    // A known account-limit error means no pod was placed. Unknown conflict
-    // codes, missing bodies, and transport errors keep the permit fail-closed.
-    const conflict = parseOrNull(z.object({ code: z.enum([
-      "GPU_CONCURRENCY_EXCEEDED",
-      "HIGH_PERFORMANCE_GPU_CONCURRENCY_EXCEEDED",
-    ]) }), await response.json().catch(() => null));
-    return { pod: null, rejected: conflict !== null } as const;
-  }
-  const pod = response.ok ? parseOrNull(podSchema, await response.json()) : null;
-  return { pod: pod?.name === name ? pod : null, rejected: false } as const;
+  const pod = parseOrNull(podSchema, await response.json());
+  return { pod: pod?.name === name ? pod : null, rejected: false, failure: null };
 }
 
 export async function getPod(config: RunpodConfig, podId: string): Promise<Pod | null> {
