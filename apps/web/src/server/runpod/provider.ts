@@ -179,8 +179,19 @@ export function workerFetch(config: RunpodConfig, pod: Pod, path: string, init?:
 }
 
 export async function workerStatus(config: RunpodConfig, pod: Pod) {
-  const response = await workerFetch(config, pod, "/status");
-  const status = response.ok ? parseOrNull(runpodStatus, await response.json()) : null;
-  if (!status) throw new RunpodError("worker_unreachable", "The worker did not report its state. Check the Runpod console.");
+  const response = await workerFetch(config, pod, "/status").catch((error: unknown) => {
+    if (error instanceof Error && ["TypeError", "TimeoutError", "AbortError"].includes(error.name)) {
+      throw new RunpodError("worker_startup_pending", "Waiting for the worker connection.");
+    }
+    throw error;
+  });
+  if ([404, 502, 503, 504].includes(response.status)) {
+    throw new RunpodError("worker_startup_pending", "Waiting for the worker connection.");
+  }
+  if (response.status === 401 || response.status === 403) {
+    throw new RunpodError("worker_auth", "The worker rejected Vesper's credentials. Check the Runpod console.");
+  }
+  const status = response.ok ? parseOrNull(runpodStatus, await response.json().catch(() => null)) : null;
+  if (!status) throw new RunpodError("worker_status_invalid", "The worker did not report a compatible status. Check the Runpod console.");
   return status;
 }

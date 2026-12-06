@@ -35,8 +35,12 @@ or replace Wan or Seedream. The hosted provider paths are unchanged.
    setting, and a maximum of 1 or 2 hours. Confirm **Start paid GPU**.
    Ordinary image generation remains on hosted APIs. The selected profile
    remains fixed until this pod shuts down.
-2. Wait for **Ready**. The status distinguishes model file checks from
-   ComfyUI startup; neither means the weights have been loaded yet.
+2. Wait for **Ready**. Runpod placement and image extraction can take
+   several minutes; the app waits up to 15 minutes for the initial gateway
+   connection before asking you to check the console. Authentication and
+   incompatible status errors are surfaced immediately. The worker then
+   distinguishes model file checks from ComfyUI startup; neither means the
+   weights have been loaded yet.
    Choose a PNG, JPEG, WebP, or AVIF reference up to 4 MiB from Files or
    upload one. Use only approved reference media. The start frame and prompt
    are the only creative inputs to the roughly three-second video recipe.
@@ -250,7 +254,8 @@ Volume, private GHCR package, and registered read-only credential.
 
 - The supervisor checks the worker heartbeat independently from the Vesper app.
   It terminates its own pod after the idle signal or if startup/heartbeat is
-  stranded. It retries termination with bounded backoff and never deletes
+  stranded. Once the container starts, an independent six-minute watchdog
+  bounds the worker's bootstrap regardless of the app's placement timeout. It retries termination with bounded backoff and never deletes
   model storage. It cannot protect against a container that never starts,
   provider downtime, or an invalid management secret. Confirm actual compute
   shutdown in the Runpod console.

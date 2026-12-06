@@ -90,6 +90,26 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
     expect((await getRunpodStatus()).phase).toBe(statusPhase);
   });
 
+  it("keeps reconciling a late startup but exposes auth and timed-out gateway errors", async () => {
+    const name = "vesper-d485-slow-start";
+    await db().insert(runpodWorkerLease).values({ id: 1, name, podId: "pod123", createdAt: new Date(Date.now() - 10 * 60_000) });
+    let gateway = 404;
+    const readyResponse = { phase: "ready", job: null };
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (!url.endsWith("/status")) return Response.json({ id: "pod123", name, status: "RUNNING" });
+      return gateway === 200 ? Response.json(readyResponse) : new Response(null, { status: gateway });
+    });
+    expect((await getRunpodStatus()).phase).toBe("starting");
+    gateway = 401;
+    expect(await getRunpodStatus()).toMatchObject({ phase: "error", message: expect.stringContaining("credentials") });
+    gateway = 200;
+    expect(await getRunpodStatus()).toMatchObject(readyResponse);
+
+    await db().update(runpodWorkerLease).set({ createdAt: new Date(Date.now() - 16 * 60_000) });
+    gateway = 503;
+    expect(await getRunpodStatus()).toMatchObject({ phase: "error", message: expect.stringContaining("still be billing") });
+  });
+
   it("can stop the exact managed pod while provisioning has not opened admissions", async () => {
     const name = "vesper-d485-provisioning";
     await db().insert(runpodWorkerLease).values({ id: 1, name, podId: "pod123" });

@@ -9,7 +9,9 @@ import {
 
 const key = 1;
 const podVisibilityGraceMs = 90_000;
-const workerBootMs = 8 * 60_000;
+// Includes Runpod placement and private image download/extraction, not just
+// ComfyUI bootstrap. The in-container watchdog bounds bootstrap separately.
+const workerBootMs = 15 * 60_000;
 const lease = runpodWorkerLease;
 type Lease = typeof lease.$inferSelect;
 type Active = { config: RunpodConfig; pod: Pod; row: Lease };
@@ -59,16 +61,25 @@ async function inspect(config: RunpodConfig): Promise<Snapshot> {
   if (pod.status !== "RUNNING") {
     return {
       ...status(pod.status === "ERROR" || pod.status === "EXITED" || bootExpired ? "error" : "starting",
-        bootExpired || pod.status === "ERROR" || pod.status === "EXITED" ? "Worker did not start or exited. Stop it or check the Runpod console." : undefined),
+        bootExpired || pod.status === "ERROR" || pod.status === "EXITED"
+          ? "Worker did not start or exited. Stop it or check the Runpod console."
+          : "Runpod is preparing the worker."),
       active,
     };
   }
   try {
     return { status: await workerStatus(config, pod), active };
-  } catch {
+  } catch (error) {
+    if (!(error instanceof RunpodError) || error.code !== "worker_startup_pending") {
+      return {
+        ...status("error", error instanceof RunpodError ? error.message : "Could not verify the worker state. Check the Runpod console."),
+        active,
+      };
+    }
     return {
       ...status(bootExpired ? "error" : "starting",
-        bootExpired ? "Worker is unreachable. It may still be billing. Check the Runpod console." : "Waiting for the worker."),
+        bootExpired ? "Worker is unreachable. It may still be billing. Check the Runpod console."
+          : "Waiting for the worker connection. Runpod may still be extracting its image."),
       active,
     };
   }
