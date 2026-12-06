@@ -12,7 +12,7 @@ const podVisibilityGraceMs = 90_000;
 // Includes Runpod placement and private image download/extraction, not just
 // ComfyUI bootstrap. The in-container watchdog bounds bootstrap separately.
 const workerBootMs = 15 * 60_000;
-const confirmRetryMs = 45_000;
+const confirmRetryMs = 75_000;
 const lease = runpodWorkerLease;
 type Lease = typeof lease.$inferSelect;
 type Active = { config: RunpodConfig; pod: Pod; row: Lease };
@@ -88,24 +88,38 @@ async function inspect(config: RunpodConfig): Promise<Snapshot> {
   const [row] = await db().select().from(lease).where(eq(lease.id, key));
   if (!row) return off(config);
   if (!/^vesper-d485-[a-z0-9-]+$/.test(row.name)) return { ...status("error", "Invalid worker lease identity."), unapplied: true };
-  const pod = row.podId ? await getPod(config, row.podId) : await findPod(config, row.name);
+  let podId = row.podId;
+  if (!podId) {
+    const candidate = await findPod(config, row.name);
+    if (candidate) {
+      await remember(row.name, candidate.id);
+      podId = candidate.id;
+    }
+  }
+  const pod = podId ? await getPod(config, podId) : null;
   const bootExpired = Date.now() - row.createdAt.getTime() >= workerBootMs;
   if (pod && pod.name !== row.name) return { ...status("error", "Worker identity has changed. Check the Runpod console."), unapplied: true };
-  if (row.podId && !pod && Date.now() - row.createdAt.getTime() < podVisibilityGraceMs) {
+  if (podId && !pod && Date.now() - row.createdAt.getTime() < podVisibilityGraceMs) {
     return { ...status("starting", "Waiting for the new pod to appear in Runpod."), unapplied: true };
   }
   if (!pod || pod.status === "TERMINATED") {
-    // An unacknowledged create is never retried on absence from a listing.
-    if (!pod && !row.podId) {
+    // Retain the spend permit if the identity has not been verified by a
+    // direct provider lookup. Even a Create receipt with an ID or a list hit
+    // is not proof of absence if the corresponding pod never became visible.
+    if (!pod && !row.providerSeenAt && !row.readyAt) {
       return { ...status(bootExpired ? "error" : "starting", bootExpired
         ? `Start was not confirmed. Verify ${row.name} with Runpod before releasing the start lock.`
         : "Waiting for Runpod to confirm the worker."), unapplied: true };
     }
-    if (pod && !row.podId) await remember(row.name, pod.id);
-    await drop(pod ? { ...row, podId: pod.id } : row);
+    await drop({ ...row, podId });
     return off(config);
   }
-  if (!row.podId) await remember(row.name, pod.id);
+  if (!row.providerSeenAt) {
+    const now = new Date();
+    await db().update(lease).set({ providerSeenAt: now })
+      .where(and(leaseIs({ ...row, podId: pod.id }), isNull(lease.providerSeenAt)));
+    row.providerSeenAt = now;
+  }
   const active = { config, pod, row: { ...row, podId: pod.id } };
   if (row.terminationRequestedAt) return {
     ...status("stopping", "Termination requested. Waiting for Runpod to confirm the worker is gone."),

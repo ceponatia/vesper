@@ -197,9 +197,21 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
     expect(await maintainRunpodStartup()).toBe(true);
     expect((await db().select().from(runpodWorkerLease))[0]?.podId).toBeNull();
     observed = true;
-    await expect(maintainRunpodStartup()).rejects.toMatchObject({ code: "pod_identity_changed" });
+    expect(await maintainRunpodStartup()).toBe(true);
+    expect((await db().select().from(runpodWorkerLease))[0]?.providerSeenAt).toBeNull();
     expect(send.mock.calls.filter(([url]) => url.includes("?limit"))).toHaveLength(2);
     expect((await getRunpodStatus()).phase).toBe("error");
+  });
+
+  it("retains a Create receipt that never became visible, without launching another pod", async () => {
+    const name = `vesper-d485-${randomUUID()}`;
+    await db().insert(runpodWorkerLease).values({ id: 1, name, podId: "pod123", createdAt: new Date(Date.now() - 16 * 60_000) });
+    const send = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 404 }));
+    vi.stubGlobal("fetch", send);
+    expect(await maintainRunpodStartup()).toBe(true);
+    expect(await startRunpod(defaultSession)).toMatchObject({ phase: "error", message: expect.stringContaining("Start was not confirmed") });
+    expect(send.mock.calls.every(([, init]) => !init.method)).toBe(true);
+    expect((await db().select().from(runpodWorkerLease))[0]?.podId).toBe("pod123");
   });
 
   it("keeps a formerly ready worker during a proxy outage unless Force targets that exact lease", async () => {

@@ -1,5 +1,5 @@
 {
-  "id": "1d1030a0-c142-4489-81b2-06964d19d201",
+  "id": "625cdec1-c7fd-458c-9f90-420571d4230a",
   "prevId": "a3c22ce7-4519-4344-a6df-8497e87f5f5d",
   "version": "7",
   "dialect": "postgresql",
@@ -6805,6 +6805,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "provider_seen_at": {
+          "name": "provider_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "ready_at": {
           "name": "ready_at",

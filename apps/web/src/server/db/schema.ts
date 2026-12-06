@@ -5239,6 +5239,7 @@ export const runpodWorkerLease = pgTable("runpod_worker_lease", {
   name: text("name").notNull(),
   podId: text("pod_id"),
   createdAt: createdAt(),
+  providerSeenAt: timestamp("provider_seen_at", { withTimezone: true }),
   readyAt: timestamp("ready_at", { withTimezone: true }),
   terminationRequestedAt: timestamp("termination_requested_at", { withTimezone: true }),
   lastTerminationAttemptAt: timestamp("last_termination_attempt_at", { withTimezone: true }),
