@@ -166,6 +166,26 @@ telemetry is unknown, not zero. Verify both Files downloads after shutdown;
 record estimated compute at the observed rate and distinguish it from billed
 usage. Do not infer weight residency just because the second run is faster.
 
+### Measured results
+
+One L40S on Secure Cloud, with the pinned LTX-2.5 image-to-video workflow
+as committed. Two clips of about 3 seconds each, at 896x512 and 24 fps,
+submitted about one minute apart. The first finished 12m 01s after
+submission. That was a cold start, mostly the GPU loading weights from the
+volume. The second finished in 40s, warm. Peak VRAM was about 44 GiB of
+48 GB. Pod shutdown was verified afterward.
+
+At about $1.09/hr list price, the cold load is roughly $0.22 of GPU time and
+a warm clip is about $0.01. These are estimates from list price.
+
+This proves only the original pinned workflow fits. New recipes, longer
+clips, or higher resolution are unproven and leave little VRAM headroom.
+Silent generation was not tested. Muting the MP4 is easy, but skipping
+audio compute needs a different graph and a benchmark.
+
+The 15-minute default idle window is intentional because of the cold weight
+load. **Stop GPU** ends a session early once work is done.
+
 ### Private GHCR and Global Volume preflight
 
 Run `ops/runpod/preflight.py` against the exact secret-import bytes on stdin.
