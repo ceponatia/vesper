@@ -263,6 +263,11 @@ Volume, private GHCR package, and registered read-only credential.
   operator machine with a pod-read key and the pilot authentication secret.
   It does not need Vesper or Neon, and reports outstanding, unhealthy, or
   duplicate pods. Check the Runpod console if the independent check fails.
+- A refused or unconfirmed Create response shows the Runpod HTTP status
+  and, when recognized, its machine-readable code in **Runpod worker**. The
+  same diagnostic is in the Fly app logs under `[runpod] create refused or
+  unconfirmed`. Raw provider text, request details and credentials are not
+  included. If a code is absent, do not assume capacity was the cause.
 - If Start is unconfirmed, locate the exact printed managed name in the Runpod
   console. Do not issue more creates to work around the permit. If Runpod
   definitively confirms the pod never started, an authorized operator can

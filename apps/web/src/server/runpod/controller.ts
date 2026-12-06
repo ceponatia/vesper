@@ -108,11 +108,16 @@ export async function startRunpod(settings: RunpodStart): Promise<RunpodStatus> 
   if (!claimed) return getRunpodStatus();
   try {
     const result = await provision(config, name, settings, claimed.createdAt);
+    const diagnostic = result.failure ?
+      ` (Runpod HTTP ${result.failure.httpStatus}${result.failure.code ? `, ${result.failure.code}` : ""})` : "";
     if (result.rejected) {
       await drop(claimed);
-      return status("error", "Runpod declined the start. Check GPU capacity, API permissions and account balance before trying again.").status;
+      return status("error", `Runpod declined the start${diagnostic}. Check Runpod before trying again.`).status;
     }
     if (result.pod) await remember(name, result.pod.id);
+    if (result.failure) {
+      return status("starting", `Start not confirmed${diagnostic}. Checking whether a pod was created.`).status;
+    }
   } catch {
     // The remote could have accepted the call. Retain the lease and reconcile
     // by name; do not return Off or make another Create call.

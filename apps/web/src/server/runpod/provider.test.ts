@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunpodStart } from "@/contracts/images/runpod";
-import { podCreateBody, runpodConfig } from "./provider";
+import { podCreateBody, provision, runpodConfig } from "./provider";
 
 const session = { profile: "video", idleMinutes: null, maxMinutes: 120 } satisfies RunpodStart;
 const createdAt = new Date("2026-12-05T00:00:00Z");
@@ -45,6 +45,29 @@ describe("Runpod model storage configuration", () => {
     expect(body.mounts).toEqual({ global: [{ volumeId: "gsb_abc", path: "/workspace" }] });
     expect(body).not.toHaveProperty("dataCenterIds");
     expect(body).not.toHaveProperty("queue");
+  });
+
+  it.each([
+    Response.json({ code: "SECRET_LOOKING_CODE", detail: "sensitive provider detail" }, { status: 422 }),
+    new Response("invalid JSON with sensitive data", { status: 422 }),
+    Response.json({ code: "GPU_CONCURRENCY_EXCEEDED", detail: "x".repeat(9_000) }, { status: 422 }),
+  ])("keeps the HTTP status but never emits raw or oversized provider text", async (response) => {
+    vi.stubEnv("VESPER_RUNPOD_GLOBAL_VOLUME_ID", "gsb_abc");
+    const config = runpodConfig();
+    if (!config) throw new Error("enabled configuration was not loaded");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+    const log = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      expect(await provision(config, "vesper-d485-fixture", session, createdAt)).toEqual({
+        pod: null, rejected: true, failure: { httpStatus: 422, code: undefined },
+      });
+      expect(log.mock.calls).toEqual([
+        ["[runpod] create refused or unconfirmed", { httpStatus: 422, code: undefined, rejected: true }],
+      ]);
+    } finally {
+      log.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("does not silently choose between Global and External Volume", () => {
