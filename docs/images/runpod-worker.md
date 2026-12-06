@@ -100,8 +100,9 @@ terms before testing with anything other than synthetic fixtures.
   cleanup can claim only an expired lease that has never been made Ready; an
   atomic database claim prevents two Machines issuing simultaneous Deletes.
   It verifies the exact name and pod ID again and drops the lease only after
-  the provider reports that pod gone or terminated. An ambiguous Create with
-  no matching identity stays locked rather than opening another Start.
+  the provider reports that pod gone or terminated. An ambiguous Create or
+  a returned ID that never became visible stays locked rather than opening
+  another Start.
 - A formerly Ready worker that becomes unreachable is not automatically
   force-terminated by startup cleanup. Use graceful **Stop GPU** while the
   worker is reachable. For an unreachable, verified worker, **Force stop**
@@ -233,16 +234,28 @@ telemetry is unknown, not zero. Verify both Files downloads after shutdown;
 record estimated compute at the observed rate and distinguish it from billed
 usage. Do not infer weight residency just because the second run is faster.
 
-### Reference benchmark
+### Measured results
 
-On 2026-12-06, the pinned 48 GB Runpod L40S worker ran two matched LTX-2.5
-distilled INT8 animate-still clips on one session (896 × 512, 24 fps, 73
-frames). Provider Create to authenticated Ready was 4m 57s; submit to durable
-save was 12m 01s for the first and 40s for the second after a 60-second gap.
-Sampled peak VRAM reached 45,159 MiB. Both MP4s remained available after
-provider-confirmed shutdown. This measures the existing animate-still recipe
-with audio generation, not other recipes, longer clips, or skipping audio
-compute.
+On 2026-12-06, one 48 GB L40S on Secure Cloud ran the pinned LTX-2.5
+distilled INT8 animate-still workflow. Two clips were about three seconds
+each (896 × 512, 24 fps, 73 frames), submitted one minute apart. Provider
+Create to authenticated Ready was 4m 57s. From submission to durable save,
+the cold render took 12m 01s; the warm render took 40s. Time to the first
+sampling step includes weight loading and other graph preparation. Sampled
+peak VRAM was 45,159 MiB. Both clips remained downloadable after verified
+pod shutdown.
+
+At the observed $1.09/hr list price, the cold render interval was roughly
+$0.22 of GPU time and the warm render interval was about $0.01. These are
+estimates from list price, not billed totals, and exclude worker provisioning.
+
+This proves only the original pinned workflow fit under those settings. New
+recipes, longer clips, and higher resolution are unproven. Silent generation
+was not tested. Muting the MP4 does not skip audio compute; changing that
+needs a different graph and a benchmark.
+
+The 15-minute default idle window allows warm reuse after the cold render.
+**Stop GPU** ends a session early once work is done.
 
 ### Private GHCR and Global Volume preflight
 
@@ -349,7 +362,8 @@ Volume, private GHCR package, and registered read-only credential.
 - If Start is unconfirmed, locate the exact printed managed name in the Runpod
   console. Do not issue more creates to work around the permit. If Runpod
   definitively confirms the pod never started, an authorized operator can
-  release only the matching permit with a null pod ID from the
+  release only the matching never-seen permit (guard the exact name, stored
+  pod ID or null, and absent provider and Ready observations) from the
   `runpod_worker_lease` table. Never clear the permit to hide an active pod.
 - If **Stop GPU** cannot reach the worker, emergency termination in the Runpod
   console can discard transient work. Verify the exact managed pod identity,
