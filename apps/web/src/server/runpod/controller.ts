@@ -115,7 +115,9 @@ export async function stopRunpod(): Promise<RunpodStatus> {
   const snapshot = await inspect(config);
   if (!snapshot.active) return snapshot.status;
   const { active } = snapshot;
-  if (active.pod.status === "ERROR" || active.pod.status === "EXITED") {
+  if (active.pod.status !== "RUNNING") {
+    // A non-running provider state cannot admit work through Vesper. Stop
+    // provisioning immediately rather than waiting for a worker HTTP port.
     await terminate(config, active.pod);
     return status("stopping").status;
   }

@@ -90,6 +90,20 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
     expect((await getRunpodStatus()).phase).toBe(statusPhase);
   });
 
+  it("can stop the exact managed pod while provisioning has not opened admissions", async () => {
+    const name = "vesper-d485-provisioning";
+    await db().insert(runpodWorkerLease).values({ id: 1, name, podId: "pod123" });
+    const providerUrl = "https://api.runpod.io/v2/pods/pod123";
+    const send = vi.fn(async (url: string, init: RequestInit) => {
+      if (url !== providerUrl) throw new Error("unexpected pod or worker request");
+      return init.method === "DELETE" ? new Response(null, { status: 204 })
+        : Response.json({ id: "pod123", name, status: "PROVISIONING" });
+    });
+    vi.stubGlobal("fetch", send);
+    expect((await stopRunpod()).phase).toBe("stopping");
+    expect(send.mock.calls.filter(([, init]) => init.method === "DELETE")).toHaveLength(1);
+  });
+
   it("does not report Off if a running pod refuses a drain request", async () => {
     const name = "vesper-d485-verified";
     await db().insert(runpodWorkerLease).values({ id: 1, name, podId: "pod123" });

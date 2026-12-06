@@ -26,6 +26,9 @@ const labels: Record<RunpodStatus["phase"], string> = {
 const profileLabels = { video: "Video · LTX-2.5 image to video", image: "Image · Qwen Image Edit 2511" };
 const stages = { checking_models: "Checking model files…", starting_comfy: "Starting ComfyUI…", ready: "ComfyUI ready" };
 const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const definitelyNotSubmitted = new Set([
+  "disabled", "invalid_body", "not_found", "not_ready", "reference_invalid", "worker_busy", "wrong_profile",
+]);
 
 function IdleOptions() {
   return <>
@@ -133,10 +136,7 @@ export function RunpodPage() {
         setDownload(null);
         setUncertainId(null);
       } else {
-        if (result.error.code !== "job_unconfirmed" && result.error.code !== "runpod_unconfirmed"
-            && result.error.code !== "network_error") {
-          setUncertainId(null);
-        }
+        if (definitelyNotSubmitted.has(result.error.code)) setUncertainId(null);
         setNotice(result.error.message);
       }
     });
