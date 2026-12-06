@@ -86,9 +86,11 @@ export async function readVideoSpool(id: string) {
       for (;;) {
         const part = await reader.read();
         if (part.done) break;
-        seen += part.value.byteLength;
+        const chunk: unknown = part.value;
+        if (!(chunk instanceof Uint8Array)) throw new Error("invalid spool stream chunk");
+        seen += chunk.byteLength;
         if (seen > ContentLength) throw new Error("spool size mismatch");
-        chunks.push(part.value);
+        chunks.push(chunk);
       }
       if (seen !== ContentLength) throw new Error("spool size mismatch");
     } finally {
