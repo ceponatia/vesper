@@ -6,9 +6,9 @@ Read the sections needed for the current PR state.
 
 `.agents/skills/vesper-pr-review/ci-failure.sh <pr>` selects the CI run attached to the PR's full current
 head SHA and prints failed jobs and step logs. Diagnose from those logs and the
-code. Vesper's owner has prohibited local `pnpm lint`, `pnpm test`, `pnpm
-typecheck`, and every Vitest invocation; CI is the
-only gate.
+code. Do not rerun CI failures using local standalone application checkers.
+The bounded before-push command is defined by `vesper-testing`; required
+verification still runs in CI.
 
 Two failure patterns need repository-specific handling:
 

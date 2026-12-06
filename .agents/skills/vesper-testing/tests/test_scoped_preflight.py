@@ -85,5 +85,17 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(plan["broad"], ["packages/example/package.json"])
 
 
+class UnitArgumentsTest(unittest.TestCase):
+    def test_selected_paths_are_positional_filters_not_post_separator_arguments(self) -> None:
+        root_args = PREFLIGHT.unit_arguments(".", ["apps/web/src/helper.test.ts"])
+        package_args = PREFLIGHT.unit_arguments("packages/example", ["packages/example/src/helper.test.ts"])
+        self.assertEqual(root_args, (
+            "run", "--project=app", "--maxWorkers=1", "--no-file-parallelism", "./apps/web/src/helper.test.ts",
+        ))
+        self.assertEqual(package_args, (
+            "run", "--maxWorkers=1", "--no-file-parallelism", "./src/helper.test.ts",
+        ))
+
+
 if __name__ == "__main__":
     unittest.main()

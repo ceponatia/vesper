@@ -227,6 +227,14 @@ def report(label: str, *, status: str, detail: str, peak: float | None = None, *
     return {"status": status, **data}
 
 
+def unit_arguments(owner: str, paths: list[str]) -> tuple[str, ...]:
+    project = ("--project=app",) if owner == "." else ()
+    # Vitest preserves args after "--" separately; they are not file filters.
+    # Prefix each path instead so no filename can be mistaken for a flag.
+    filters = (f"./{Path(path).relative_to(owner).as_posix()}" for path in paths)
+    return ("run", *project, "--maxWorkers=1", "--no-file-parallelism", *filters)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", action="store_true", help="print selections without running app checks")
@@ -304,11 +312,8 @@ def run(root: Path, runtime: Path, plan_only: bool) -> int:
                          if (workspace(path) if path.startswith("packages/") else ".") == owner]
                 if not paths:
                     continue
-                cwd = root / owner
-                project = ("--project=app",) if owner == "." else ()
-                filters = (Path(path).relative_to(owner).as_posix() for path in paths)
-                state.append(check("unit", f"unit {owner}", cwd, "vitest/vitest.mjs", "run", *project,
-                                   "--maxWorkers=1", "--no-file-parallelism", "--", *filters))
+                state.append(check("unit", f"unit {owner}", root / owner, "vitest/vitest.mjs",
+                                   *unit_arguments(owner, paths)))
 
     if "FAIL" in state:
         return 1
