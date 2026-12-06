@@ -3,7 +3,6 @@ FROM nvidia/cuda:12.8.1-cudnn-runtime-ubuntu24.04@sha256:ac55d124da4882b497f732d
 
 ENV PATH=/opt/venv/bin:$PATH
 ARG COMFY_REV=7bc2546c3ce1b54250ad40d6e75e7b9adb557cf9
-ENV COMFY_REV=$COMFY_REV
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates ffmpeg python3 python3-venv libgl1 libglib2.0-0t64 \
     && rm -rf /var/lib/apt/lists/* \
     && python3 -m venv /opt/venv \
@@ -20,6 +19,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ca-certific
 WORKDIR /opt/worker
 COPY comfy_session.py lifecycle.py model_manifest.py watchdog.py worker.py ./
 COPY workflows ./workflows
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 COMFY_REV=$COMFY_REV
 EXPOSE 8080
 ENTRYPOINT ["python", "/opt/worker/watchdog.py"]

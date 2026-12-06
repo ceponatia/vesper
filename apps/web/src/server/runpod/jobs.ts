@@ -68,7 +68,8 @@ const imageSystem = createImageSystem<never, never, WorkerResult>({
 export async function submitRunpodJob(id: string, kind: RunpodKind, prompt: string, path: string) {
   const { active, status } = await activeRunpod();
   if (!active || status.phase !== "ready") throw new RunpodError("not_ready", "Wait for Ready before submitting another job.", 409);
-  if (status.session && status.session.profile !== kind) {
+  if (!status.session) throw new RunpodError("not_ready", "Stop the legacy worker and start a session-capable worker.", 409);
+  if (status.session.profile !== kind) {
     throw new RunpodError("wrong_profile", "Start a session for the requested workflow before submitting.", 409);
   }
   const file = await getAdminFileDownload(path);
