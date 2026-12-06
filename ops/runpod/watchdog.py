@@ -1,6 +1,7 @@
 """PID 1: terminate only the current disposable pod, never its network volume."""
 
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -9,6 +10,8 @@ import tempfile
 import time
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from lifecycle import DRAIN_TIMEOUT, session_limits
 
 POD = re.compile("[a-z0-9]+")
 BOOT_TIMEOUT = 6 * 60
@@ -35,21 +38,44 @@ def terminate(pod_id, key):
         return False
 
 
+def should_terminate(mark, now, boot_deadline, hard_limit, worker_alive):
+    if not worker_alive or now >= hard_limit:
+        return True
+    try:
+        until = float(mark["until"])
+        if not math.isfinite(until) or type(mark["booting"]) is not bool or type(mark["stop"]) is not bool:
+            raise ValueError("invalid heartbeat")
+        return mark["stop"] or until <= now or (mark["booting"] and boot_deadline <= now)
+    except (ValueError, TypeError, KeyError):
+        return boot_deadline <= now
+
+
 def run(control, key, pod):
-    boot = time.monotonic() + BOOT_TIMEOUT
+    now = time.monotonic()
+    boot = now + BOOT_TIMEOUT
+    try:
+        *_, admission = session_limits(os.environ, time.time(), now)
+    except (ValueError, KeyError):
+        admission = now  # Invalid configuration never grants an unlimited lease.
+        boot = now
+    hard_limit = min(boot, admission) if admission <= now else admission + DRAIN_TIMEOUT
     env = {name: value for name, value in os.environ.items()
            if not name.startswith(("VESPER_WATCHDOG_", "RUNPOD_"))}
     env["VESPER_CONTROL_DIR"] = str(control)
-    worker = subprocess.Popen(["python", "/opt/worker/worker.py"], env=env)
+    worker = None
+    if hard_limit > now:
+        try:
+            worker = subprocess.Popen(["python", "/opt/worker/worker.py"], env=env)
+        except OSError:
+            pass  # Still terminate the billed pod if the worker cannot launch.
     heartbeat = control / "heartbeat.json"
     while True:
         now = time.monotonic()
         try:
             mark = json.loads(heartbeat.read_text())
-            should_stop = mark["stop"] or float(mark["until"]) <= now
-        except (OSError, ValueError, TypeError, KeyError):
-            should_stop = boot <= now
-        if worker.poll() is not None or should_stop:
+        except (OSError, ValueError):
+            mark = None
+        if should_terminate(mark, now, boot, hard_limit, worker is not None and worker.poll() is None):
             break
         time.sleep(1)
     # Bounded retries. Keep reporting a truthful Error if the control API

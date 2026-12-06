@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RunpodStart } from "@/contracts/images/runpod";
 import { podCreateBody, runpodConfig } from "./provider";
+
+const session = { profile: "video", idleMinutes: null, maxMinutes: 120 } satisfies RunpodStart;
+const createdAt = new Date("2026-12-05T00:00:00Z");
 
 describe("Runpod model storage configuration", () => {
   beforeEach(() => {
     vi.stubEnv("VESPER_RUNPOD_ENABLED", "true");
     vi.stubEnv("VESPER_RUNPOD_API_KEY", "fake-control");
     vi.stubEnv("VESPER_RUNPOD_WORKER_SECRET", "fake-secret".repeat(4));
-    vi.stubEnv("VESPER_RUNPOD_IMAGE", `registry.test/worker@sha256:${"0".repeat(64)}`);
+    vi.stubEnv("VESPER_RUNPOD_SESSION_IMAGE", `registry.test/worker@sha256:${"0".repeat(64)}`);
     vi.stubEnv("VESPER_RUNPOD_WATCHDOG_SECRET_NAME", "fake_watchdog");
     vi.stubEnv("VESPER_RUNPOD_CALLBACK_URL", "https://app.test/api/runpod-worker/complete");
     vi.stubEnv("VESPER_RUNPOD_VOLUME_ID", "");
@@ -20,20 +24,24 @@ describe("Runpod model storage configuration", () => {
     vi.stubEnv("VESPER_RUNPOD_EXTERNAL_VOLUME_ID", "ext_abc");
     const config = runpodConfig();
     if (!config) throw new Error("enabled configuration was not loaded");
-    const body = podCreateBody(config, "vesper-d485-fixture");
+    const body = podCreateBody(config, "vesper-d485-fixture", session, createdAt);
     expect(body.mounts).toEqual({ external: [{ volumeId: "ext_abc", path: "/workspace" }] });
     expect(body).not.toHaveProperty("dataCenterIds");
     expect(body).not.toHaveProperty("queue");
-    expect(Object.keys(body.env)).toEqual([
-      "VESPER_WORKER_TOKEN", "VESPER_WORKER_NAME", "VESPER_WORKER_CALLBACK", "VESPER_WATCHDOG_KEY",
-    ]);
+    expect(body.env).toMatchObject({
+      VESPER_SESSION_PROFILE: "video",
+      VESPER_SESSION_IDLE_MINUTES: "off",
+      VESPER_SESSION_MAX_MINUTES: "120",
+      VESPER_SESSION_CREATED_AT_MS: String(createdAt.getTime()),
+    });
+    expect(body.ports).toEqual(["8080/http"]);
   });
 
   it("mounts Global Volume at the model root without forcing a region", () => {
     vi.stubEnv("VESPER_RUNPOD_GLOBAL_VOLUME_ID", "gsb_abc");
     const config = runpodConfig();
     if (!config) throw new Error("enabled configuration was not loaded");
-    const body = podCreateBody(config, "vesper-d485-fixture");
+    const body = podCreateBody(config, "vesper-d485-fixture", session, createdAt);
     expect(body.mounts).toEqual({ global: [{ volumeId: "gsb_abc", path: "/workspace" }] });
     expect(body).not.toHaveProperty("dataCenterIds");
     expect(body).not.toHaveProperty("queue");

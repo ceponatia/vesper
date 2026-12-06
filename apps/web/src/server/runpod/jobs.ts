@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { imageModelSchema } from "@vesper/image-system";
 import { createImageSystem, type ImageProviderResult, type PinnedImageRequest } from "@vesper/image-system/server";
 import { IMAGE_REFERENCE_MAX_SOURCE_BYTES } from "@/contracts/images/image-generator-upload";
-import { runpodJob, type RunpodKind } from "@/contracts/images/runpod";
+import { runpodJob, runpodStatus, type RunpodKind, type RunpodStart } from "@/contracts/images/runpod";
 import { parseOrNull } from "@/lib/parse";
 import { AdminFilesError, getAdminFileDownload, uploadAdminFile } from "@/server/admin-files";
 import { activeRunpod } from "./controller";
@@ -68,6 +68,10 @@ const imageSystem = createImageSystem<never, never, WorkerResult>({
 export async function submitRunpodJob(id: string, kind: RunpodKind, prompt: string, path: string) {
   const { active, status } = await activeRunpod();
   if (!active || status.phase !== "ready") throw new RunpodError("not_ready", "Wait for Ready before submitting another job.", 409);
+  if (!status.session) throw new RunpodError("not_ready", "Stop the legacy worker and start a session-capable worker.", 409);
+  if (status.session.profile !== kind) {
+    throw new RunpodError("wrong_profile", "Start a session for the requested workflow before submitting.", 409);
+  }
   const file = await getAdminFileDownload(path);
   let png: Buffer;
   try {
@@ -94,6 +98,19 @@ export async function submitRunpodJob(id: string, kind: RunpodKind, prompt: stri
   const job = response.ok ? parseOrNull(runpodJob, await response.json()) : null;
   if (!job || job.id !== id) throw new RunpodError("job_unconfirmed", "The job may have reached Runpod. Refresh status before submitting again.");
   return { job };
+}
+
+export async function changeRunpodIdleLimit(idleMinutes: RunpodStart["idleMinutes"]) {
+  const { active, status } = await activeRunpod();
+  if (!active || !status.session || !["ready", "busy", "starting"].includes(status.phase)) {
+    throw new RunpodError("not_ready", "There is no editable Runpod session.", 409);
+  }
+  const response = await workerFetch(active.config, active.pod, "/session/idle", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ idleMinutes }),
+  });
+  const updated = response.ok ? parseOrNull(runpodStatus, await response.json()) : null;
+  if (!updated) throw new RunpodError("idle_unconfirmed", "Could not change the idle timer. Refresh the worker status.", 409);
+  return updated;
 }
 
 export async function importRunpodJob(id: string, expectedWorker?: string) {

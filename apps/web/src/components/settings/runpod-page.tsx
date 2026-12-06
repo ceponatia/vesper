@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { IMAGE_REFERENCE_MAX_SOURCE_BYTES } from "@/contracts/images/image-generator-upload";
-import { runpodKind, type RunpodKind, type RunpodStatus } from "@/contracts/images/runpod";
+import {
+  runpodIdleMinutes, runpodKind, runpodSessionMinutes, type RunpodStart, type RunpodStatus,
+} from "@/contracts/images/runpod";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { PageContainer } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
@@ -21,12 +23,33 @@ const labels: Record<RunpodStatus["phase"], string> = {
   error: "Needs attention",
 };
 
+const profileLabels = { video: "Video · LTX-2.5 image to video", image: "Image · Qwen Image Edit 2511" };
+const stages = { checking_models: "Checking model files…", starting_comfy: "Starting ComfyUI…", ready: "ComfyUI ready" };
+const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const definitelyNotSubmitted = new Set([
+  "disabled", "invalid_body", "not_found", "not_ready", "reference_invalid", "worker_busy", "wrong_profile",
+]);
+
+function IdleOptions() {
+  return <>
+    <option value="5">5 minutes</option>
+    <option value="15">15 minutes</option>
+    <option value="30">30 minutes</option>
+    <option value="off">Off</option>
+  </>;
+}
+
+function idleSelection(value: string) {
+  return runpodIdleMinutes.safeParse(value === "off" ? null : Number(value));
+}
+
 export function RunpodPage() {
   const { data, error, loading, reload } = useAsyncData(runpodApi.status, []);
   const [action, setAction] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [confirm, setConfirm] = useState(false);
-  const [kind, setKind] = useState<RunpodKind>("image");
+  const [settings, setSettings] = useState<RunpodStart>({ profile: "video", idleMinutes: 15, maxMinutes: 60 });
+  const [uncertainId, setUncertainId] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
   const [path, setPath] = useState("");
   const [upload, setUpload] = useState<File | null>(null);
@@ -34,6 +57,9 @@ export function RunpodPage() {
 
   const phase = data?.phase;
   const job = data?.job;
+  const session = data?.session;
+  const needsReconciliation = uncertainId !== null && uncertainId !== job?.id;
+  const editableIdle = session && (phase === "ready" || phase === "busy" || phase === "starting");
   const visibleOutput = download ?? (job?.phase === "saved"
     ? `runpod-${job.id}.${job.kind === "image" ? "png" : "mp4"}` : null);
   const poll = !error && (phase === "starting" || phase === "busy" || phase === "stopping" || phase === "ready");
@@ -61,12 +87,23 @@ export function RunpodPage() {
   function changePower(next: "start" | "stop") {
     setConfirm(false);
     return perform(next, async () => {
-      const result = await runpodApi[next]();
+      const result = next === "start" ? await runpodApi.start(settings) : await runpodApi.stop();
+      if (next === "start" && result.ok && result.data.phase === "starting") setUncertainId(null);
       setNotice(result.ok ? result.data.message ?? "" : result.error.message);
     });
   }
 
+  function changeIdle(value: string) {
+    const parsed = idleSelection(value);
+    if (!parsed.success) return;
+    return perform("idle", async () => {
+      const result = await runpodApi.changeIdle(parsed.data);
+      if (!result.ok) setNotice(result.error.message);
+    });
+  }
+
   function submit() {
+    if (!session || needsReconciliation) return;
     return perform("render", async () => {
       let source = path;
       if (upload) {
@@ -90,9 +127,18 @@ export function RunpodPage() {
         setPath(source);
         setUpload(null);
       }
-      const result = await runpodApi.submit({ id: crypto.randomUUID(), kind, path: source.trim(), prompt: prompt.trim() });
-      if (result.ok) setDownload(null);
-      else setNotice(result.error.message);
+      const id = crypto.randomUUID();
+      // An unconfirmed submission must not accidentally trigger another paid
+      // render. Re-enable only once this job is observed or this session ends.
+      setUncertainId(id);
+      const result = await runpodApi.submit({ id, kind: session.profile, path: source.trim(), prompt: prompt.trim() });
+      if (result.ok) {
+        setDownload(null);
+        setUncertainId(null);
+      } else {
+        if (definitelyNotSubmitted.has(result.error.code)) setUncertainId(null);
+        setNotice(result.error.message);
+      }
     });
   }
 
@@ -103,14 +149,43 @@ export function RunpodPage() {
         <p aria-live="polite">{error ? error.message : phase ? labels[phase] : loading ? "Checking worker…" : "Unknown"}</p>
         {data?.message ? <p className="text-sm text-paper-400">{data.message}</p> : null}
         <div className="flex flex-wrap gap-2">
-          {phase === "off" && !error ? <Button disabled={action !== null} onClick={() => setConfirm(true)}>Start GPU</Button> : null}
+          {phase === "off" && !error && data?.startAvailable !== false ? <Button disabled={action !== null} onClick={() => setConfirm(true)}>Start GPU</Button> : null}
           {phase && !["disabled", "off", "stopping"].includes(phase) && !error
             ? <Button disabled={action !== null} onClick={() => void changePower("stop")}>Stop GPU</Button> : null}
           <Button disabled={action !== null || loading} onClick={() => reload()}>Refresh status</Button>
         </div>
-        {confirm && phase === "off" && !error ? (
+        {confirm && phase === "off" && !error && data?.startAvailable !== false ? (
           <div className="space-y-2">
-            <p>Starting the GPU incurs Runpod charges. It shuts down after 15 minutes without work.</p>
+            <div className="flex flex-wrap gap-3">
+              <label className="block">
+                Profile
+                <Select value={settings.profile} onChange={(event) => {
+                  const parsed = runpodKind.safeParse(event.target.value);
+                  if (parsed.success) setSettings({ ...settings, profile: parsed.data });
+                }}>
+                  <option value="video">{profileLabels.video}</option>
+                  <option value="image">{profileLabels.image}</option>
+                </Select>
+              </label>
+              <label className="block">
+                Idle shutdown
+                <Select value={settings.idleMinutes ?? "off"} onChange={(event) => {
+                  const parsed = idleSelection(event.target.value);
+                  if (parsed.success) setSettings({ ...settings, idleMinutes: parsed.data });
+                }}><IdleOptions /></Select>
+              </label>
+              <label className="block">
+                Stop taking jobs after
+                <Select value={settings.maxMinutes} onChange={(event) => {
+                  const parsed = runpodSessionMinutes.safeParse(Number(event.target.value));
+                  if (parsed.success) setSettings({ ...settings, maxMinutes: parsed.data });
+                }}>
+                  <option value="60">1 hour</option>
+                  <option value="120">2 hours</option>
+                </Select>
+              </label>
+            </div>
+            <p>Starting the GPU incurs Runpod charges. Accepted work can finish after the session limit.</p>
             <div className="flex gap-2">
               <Button disabled={action !== null} onClick={() => void changePower("start")}>Start paid GPU</Button>
               <Button onClick={() => setConfirm(false)}>Cancel</Button>
@@ -118,19 +193,31 @@ export function RunpodPage() {
           </div>
         ) : null}
       </section>
-      {phase === "ready" && !error ? (
+      {session ? (
+        <section className="space-y-2 py-3" aria-label="Current Runpod session">
+          <p>{profileLabels[session.profile]} · {stages[session.stage]}</p>
+          {session.stage === "ready"
+            ? <p>{session.cachedPossible ? "A previous render may help warm this one." : "The first render still has to load the model."}</p>
+            : null}
+          <p>Stops taking jobs at {clock.format(session.admissionClosesAtMs)}. Accepted jobs can finish after this time.</p>
+          {session.idleClosesAtMs && phase === "ready"
+            ? <p>Idle shutdown at {clock.format(session.idleClosesAtMs)}.</p>
+            : null}
+          {editableIdle ? (
+            <label className="block">
+              Idle shutdown
+              <Select value={session.idleMinutes ?? "off"} disabled={action !== null}
+                onChange={(event) => void changeIdle(event.target.value)}><IdleOptions /></Select>
+            </label>
+          ) : null}
+        </section>
+      ) : null}
+      {phase === "ready" && !error && needsReconciliation ? (
+        <p role="status">Submission unconfirmed. Refresh status before proceeding. If it never appears, stop this worker before starting a new session.</p>
+      ) : null}
+      {phase === "ready" && !error && session && !needsReconciliation ? (
         <form className="mt-5 space-y-3 rounded-card border border-ink-600 bg-ink-850 p-5"
           onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-          <label className="block">
-            Workflow
-            <Select value={kind} onChange={(event) => {
-              const selected = runpodKind.safeParse(event.target.value);
-              if (selected.success) setKind(selected.data);
-            }}>
-              <option value="image">Qwen Image Edit 2511</option>
-              <option value="video">LTX-2.5 image to video</option>
-            </Select>
-          </label>
           <label className="block">
             Prompt
             <textarea className="block w-full rounded border border-ink-600 bg-ink-900 p-2"

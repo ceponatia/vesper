@@ -8,97 +8,54 @@ import json
 import os
 from pathlib import Path
 import re
-import secrets
 import shutil
 import socket
-import subprocess
-import tempfile
 from threading import Lock, Thread
 import time
-from urllib.request import Request, urlopen
+from urllib.request import Request
 from watchdog import NoRedirect
 from urllib.request import build_opener
 
-from lifecycle import IDLE, OUTPUT_TIMEOUT, RENDER_TIMEOUT, Lifecycle
+from comfy_session import ComfySession, UUID
+from lifecycle import IDLE_CHOICES, Lifecycle, session_limits
 from model_manifest import check_models
 
 ROOT = Path(__file__).resolve().parent
-COMFY = "http://127.0.0.1:8188"
-UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 PNG = b"\x89PNG\r\n\x1a\n"
 TOKEN = os.environ["VESPER_WORKER_TOKEN"]
 CONTROL = Path(os.environ["VESPER_CONTROL_DIR"])
 lock = Lock()
-state = Lifecycle(time.monotonic())
+state = None
+comfy = None
 output = None
+failure = None
 
 
-def comfy_json(route, data=None):
-    body = None if data is None else json.dumps(data).encode()
-    req = Request(COMFY + route, data=body, headers={"content-type": "application/json"})
-    with urlopen(req, timeout=15) as res:
-        return json.loads(res.read(4 * 1024 * 1024))
+def fail_session(message):
+    global failure
+    # Call under the state lock. Keep a completed output importable.
+    failure = message
+    state.stop_requested = True
+    print(message, flush=True)
 
 
-def render(kind, image, prompt, target):
-    with tempfile.TemporaryDirectory(prefix="vesper-comfy-") as work:
-        run = Path(work)
-        for folder in ("in", "out", "temp"):
-            (run / folder).mkdir()
-        (run / "in/reference.png").write_bytes(image)
-        graph = json.loads((ROOT / "workflows" / ("qwen.json" if kind == "image" else "ltx.json")).read_text())
-        if kind == "image":
-            graph["170:151"]["inputs"]["prompt"] = prompt
-            graph["170:169"]["inputs"]["seed"] = secrets.randbits(48)
-        else:
-            graph["398:376"]["inputs"]["value"] = prompt
-            for node in ("398:338", "398:339"):
-                graph[node]["inputs"]["noise_seed"] = secrets.randbits(48)
-        # Neither the worker token nor the Runpod credential is available to ComfyUI.
-        env = {key: value for key, value in os.environ.items() if not key.startswith(("VESPER_", "RUNPOD_"))}
-        process = subprocess.Popen(
-            ["python", "/opt/ComfyUI/main.py", "--listen", "127.0.0.1", "--port", "8188",
-             "--disable-all-custom-nodes", "--disable-api-nodes", "--disable-metadata",
-             "--input-directory", str(run / "in"), "--output-directory", str(run / "out"),
-             "--temp-directory", str(run / "temp")],
-            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        try:
-            until = time.monotonic() + RENDER_TIMEOUT
-            startup = time.monotonic() + 180
-            while True:
-                if process.poll() is not None or time.monotonic() >= startup:
-                    raise RuntimeError("comfy_start_failed")
-                try:
-                    comfy_json("/system_stats")
-                    break
-                except OSError:
-                    time.sleep(1)
-            receipt = comfy_json("/prompt", {"prompt": graph}).get("prompt_id")
-            if not isinstance(receipt, str) or not UUID.fullmatch(receipt):
-                raise RuntimeError("invalid_comfy_receipt")
-            while process.poll() is None and time.monotonic() < until:
-                history = comfy_json("/history/" + receipt).get(receipt)
-                if history:
-                    if history.get("status", {}).get("status_str") != "success":
-                        raise RuntimeError("comfy_render_failed")
-                    ext = ".png" if kind == "image" else ".mp4"
-                    files = [p for p in (run / "out").glob("result*" + ext) if p.is_file() and not p.is_symlink()]
-                    if len(files) != 1 or files[0].stat().st_size > 64 * 1024 * 1024:
-                        raise RuntimeError("invalid_output")
-                    shutil.copyfile(files[0], target)
-                    return
-                time.sleep(2)
-            raise RuntimeError("comfy_render_timeout")
-        finally:
-            # Exit the renderer before releasing the slot, including on failure.
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
+def session_status(now):
+    value = state.status(now)
+    idle = state.idle_deadline()
+    value["session"] = {
+        "profile": state.profile,
+        "stage": state.stage,
+        "idleMinutes": state.idle_minutes,
+        "idleClosesAtMs": None if idle is None else round(time.time() * 1000 + (idle - now) * 1000),
+        "admissionClosesAtMs": closes_ms,
+        "cachedPossible": state.cached_possible,
+        "readyFromCreateMs": ready_ms,
+    }
+    if failure:
+        value.update(phase="error", message=failure)
+    if (CONTROL / "stop-failed").exists():
+        value.update(phase="error", message="Runpod did not confirm shutdown. Check the Runpod console.")
+    return value
 
 
 def notify_ready(job_id):
@@ -122,25 +79,28 @@ def notify_ready(job_id):
     print("Runpod output auto-import unconfirmed; retry from the admin page", flush=True)
 
 
-def run_job(job_id, kind, prompt, image):
+def run_job(job_id, prompt, image):
     global output
     target = CONTROL / (job_id + ".result")
     try:
-        render(kind, image, prompt, target)
+        metrics = comfy.render(job_id, prompt, image, target)
         with lock:
-            if state.output(job_id, time.monotonic()):
+            if not comfy.reusable:
+                fail_session("ComfyUI cleanup could not be confirmed. Saving the result before shutdown.")
+            if state.output(job_id, time.monotonic(), metrics):
                 output = target
             else:
                 target.unlink(missing_ok=True)
                 return
         notify_ready(job_id)
-    except Exception as exc:
-        # Never print raw provider/Comfy errors, paths, or user inputs.
-        print("Runpod pilot render failed:", type(exc).__name__, flush=True)
+    except Exception:
+        # If a receipt is uncertain, do not admit work into the same Comfy
+        # queue. Do not log exception messages, prompts, paths or credentials.
         with lock:
-            target.unlink(missing_ok=True)
             if state.is_job(job_id, "running"):
+                target.unlink(missing_ok=True)
                 state.finish(time.monotonic(), failed=True)
+            fail_session("ComfyUI could not confirm the render. The session is shutting down.")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -172,9 +132,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/status":
             with lock:
-                value = state.status()
-                if (CONTROL / "stop-failed").exists():
-                    value.update(phase="error", message="Runpod did not confirm shutdown. Check the Runpod console.")
+                value = session_status(time.monotonic())
             self.send_json(200, value)
             return
         match = re.fullmatch(r"/jobs/([^/]+)/output", self.path)
@@ -211,6 +169,24 @@ class Handler(BaseHTTPRequestHandler):
                 state.stop_requested = True
             self.send_json(202, {"ok": True})
             return
+        if self.path == "/session/idle":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 64:
+                    raise ValueError()
+                change = json.loads(self.rfile.read(length))
+                value = change["idleMinutes"]
+                if set(change) != {"idleMinutes"} or (value is not None and type(value) is not int) or value not in IDLE_CHOICES:
+                    raise ValueError()
+            except (KeyError, TypeError, ValueError, socket.timeout):
+                self.send_json(400, {"error": "bad_idle_limit"})
+                return
+            with lock:
+                now = time.monotonic()
+                changed = state.change_idle(value, now)
+                status = session_status(now)
+            self.send_json(200 if changed else 409, status)
+            return
         ack = re.fullmatch(r"/jobs/([^/]+)/ack", self.path)
         if ack:
             with lock:
@@ -220,7 +196,12 @@ class Handler(BaseHTTPRequestHandler):
                     if output:
                         output.unlink(missing_ok=True)
                     output = None
-                    state.finish(time.monotonic())
+                    now = time.monotonic()
+                    metrics = state.job["metrics"]
+                    metrics["durableImportMs"] = round((now - state.since) * 1000)
+                    state.finish(now)
+                    print(json.dumps({"event": "render_saved", "jobId": ack[1], "profile": state.profile,
+                                      "readyFromCreateMs": ready_ms, **metrics}), flush=True)
             self.send_json(200 if accepted or complete else 409, {"ok": accepted or complete})
             return
         if self.path != "/jobs":
@@ -266,7 +247,7 @@ class Handler(BaseHTTPRequestHandler):
             started = state.running(job_id, time.monotonic())
             job = state.job.copy() if started else None
             if started:
-                Thread(target=run_job, args=(job_id, kind, prompt, image), daemon=True).start()
+                Thread(target=run_job, args=(job_id, prompt, image), daemon=True).start()
         self.send_json(202 if started else 409, job or {"error": "job_expired"})
 
 
@@ -282,29 +263,54 @@ def monitor():
             if decision == "reclaim" and output:
                 output.unlink(missing_ok=True)
                 output = None
-            # A separate PID owns the Runpod credential and termination. The
-            # monotonic deadline doubles as a limit if this worker deadlocks.
-            until = now + 30
-            if state.idle_since is None and state.job["phase"] == "running":
-                until = min(until, state.since + RENDER_TIMEOUT + 45)
-            elif state.idle_since is None and state.job["phase"] == "output":
-                until = min(until, state.since + OUTPUT_TIMEOUT + 5 * 60)
-            elif state.idle_since is not None:
-                until = min(until, state.idle_since + IDLE + 10)
+            if state.ready_at is not None and not state.stop_requested and not comfy.alive():
+                fail_session("ComfyUI exited unexpectedly. The session is shutting down.")
             temp = CONTROL / "heartbeat.tmp"
-            temp.write_text(json.dumps({"until": until, "stop": decision == "terminate"}))
+            temp.write_text(json.dumps({"until": state.heartbeat_until(now), "stop": decision == "terminate", "booting": state.ready_at is None}))
             temp.replace(CONTROL / "heartbeat.json")
         time.sleep(1)
+
+
+def boot_comfy():
+    global comfy, ready_ms
+    try:
+        check_models(Path("/workspace/models"), state.profile)
+        with lock:
+            state.close_if_due(time.monotonic())
+            if state.stop_requested:
+                return
+            state.stage = "starting_comfy"
+        comfy = ComfySession(CONTROL / "comfy", state.profile, ROOT / "workflows", os.environ["COMFY_REV"])
+        comfy.launch()
+        until = time.monotonic() + 180
+        while time.monotonic() < until:
+            if comfy.ping():
+                with lock:
+                    state.close_if_due(time.monotonic())
+                    if not state.stop_requested:
+                        ready_ms = max(0, round(time.time() * 1000 - created_ms))
+                        state.ready(time.monotonic())
+                        print(json.dumps({"event": "comfy_ready", "profile": state.profile,
+                                          "readyFromCreateMs": ready_ms}), flush=True)
+                return
+            time.sleep(1)
+    except (OSError, RuntimeError, ValueError, KeyError):
+        pass
+    with lock:
+        fail_session("ComfyUI did not start or required model files are unavailable. Check the Runpod logs.")
 
 
 def main():
     if len(TOKEN) != 64:
         raise RuntimeError("worker token missing")
-    check_models(Path("/workspace/models"))
-    global state
+    global state, created_ms, closes_ms, ready_ms
+    now = time.monotonic()
+    profile, idle, created_ms, closes_ms, deadline = session_limits(os.environ, time.time(), now)
+    ready_ms = None
+    state = Lifecycle(profile, deadline, idle)
     server = ThreadingHTTPServer(("0.0.0.0", 8080), Handler)
-    state = Lifecycle(time.monotonic())
     Thread(target=monitor, daemon=True).start()
+    Thread(target=boot_comfy, daemon=True).start()
     with server:
         server.serve_forever()
 

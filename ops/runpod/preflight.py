@@ -47,7 +47,7 @@ def expected_values(args):
     return {
         **identifiers,
         "VESPER_RUNPOD_ENABLED": "true",
-        "VESPER_RUNPOD_IMAGE": args.expected_image,
+        ("VESPER_RUNPOD_SESSION_IMAGE" if args.session_worker else "VESPER_RUNPOD_IMAGE"): args.expected_image,
         "VESPER_RUNPOD_GPU": args.expected_gpu,
         "VESPER_RUNPOD_CALLBACK_URL": f"https://{args.expected_app}.fly.dev/api/runpod-worker/complete",
     }
@@ -88,6 +88,7 @@ def main():
     parser = PrivateArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--app", required=True, help="Fly app selected for the operation")
     parser.add_argument("--expected-app", required=True, help="Approved Fly app")
+    parser.add_argument("--session-worker", action="store_true", help="Require the warm-session image setting instead of the old pilot setting")
     parser.add_argument("--expected-image", required=True, help="Approved GHCR reference, pinned by digest")
     parser.add_argument("--expected-registry", required=True, help="Approved Runpod registry credential ID (not the token)")
     parser.add_argument("--expected-global-volume", required=True, help="Approved Runpod Global Volume ID")
