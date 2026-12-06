@@ -635,7 +635,7 @@ describe("runRegistryImageModel", () => {
         prompt: "a scene",
         references: [
           prepared(Buffer.alloc(1_000), { role: "identity" }),
-          prepared(Buffer.alloc(7 * 1024 * 1024), { role: "location" }),
+          prepared(Buffer.alloc(7 * 1024 * 1024), { role: "pose" }),
         ],
         policy: { references: "require_all" },
       },
@@ -643,7 +643,7 @@ describe("runRegistryImageModel", () => {
     );
     expect(refused.ok).toBe(false);
     expect(calls).toHaveLength(0);
-    expect(refused.unsentReferences).toEqual([{ index: 1, role: "location", reason: "inline_byte_budget" }]);
+    expect(refused.unsentReferences).toEqual([{ index: 1, role: "pose", reason: "inline_byte_budget" }]);
     expect(sink.items.map((entry) => entry.code)).toContain("image_model.references_untransmittable");
   });
 

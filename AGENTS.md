@@ -29,12 +29,13 @@
 
 ## Verification and delivery boundaries
 
-- Application tests (including Vitest), lint, typechecks, and builds run only in
-  GitHub Actions. No equivalent invocation, alternate checkout, or temporary
-  config bypasses this. Local exceptions: `pnpm lint:docs` and dependency-free
-  offline helper fixtures that neither load application code/types nor start
-  services or mutate external state. Use
-  [vesper-testing](.agents/skills/vesper-testing/SKILL.md) for evidence and test ownership.
+- GitHub Actions owns application verification. Before the first code push,
+  use the merged, resource-capped `pnpm preflight` entry point from the task
+  checkout; never run its app stages while implementing that entry point.
+  If a stage is unavailable, record why and leave it to CI. Do not run
+  standalone local app gates, builds, or database integration.
+  [Vesper testing](.agents/skills/vesper-testing/SKILL.md) owns the exceptions
+  and evidence rules.
 - Use a branch and PR for code, configuration, dependencies, or workflow changes
   unless the user explicitly directs otherwise. Use conventional commits and
   [vesper-pr-review](.agents/skills/vesper-pr-review/SKILL.md) for current-head CI

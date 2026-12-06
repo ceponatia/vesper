@@ -508,9 +508,9 @@ export type ImageLabExperimentStatus = (typeof imageLabExperimentStatuses)[numbe
  *   extracted from. The output could match the control by copying that reference,
  *   so the run is refused BEFORE any provider spend rather than recording a pass
  *   it could not have earned.
- * - `capacity_exceeded` — the experiment orders more references than the
- *   resolved model accepts. The render path TRIMS an overlong list, so the run
- *   is refused before it instead: a probe whose record claimed a control was
+ * - `capacity_exceeded` — the model cannot accept the requested reference
+ *   count, or a probe's whole reference list cannot fit the transport. The run
+ *   refuses instead of trimming: a probe whose record claimed a control was
  *   sent that the provider never received is evidence about nothing. Raised by
  *   the probe over its whole ordered list, and by `two_character_scene` over its
  *   REQUIRED ones — the two-character rule: if all required

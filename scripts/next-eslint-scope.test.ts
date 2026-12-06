@@ -46,3 +46,25 @@ describe("ESLint scope after the apps/web move", () => {
     expect(client.rules?.["no-restricted-imports"]).toBeDefined();
   });
 });
+
+describe("changed-file preflight ESLint", () => {
+  it("refuses a server deep import without opening a TypeScript project", async () => {
+    const preflight = new ESLint({
+      cwd: repoRoot,
+      overrideConfigFile: path.join(repoRoot, "eslint.preflight.config.mjs"),
+    });
+    const filePath = path.join(repoRoot, "apps/web/src/server/preflight-fixture.ts");
+    const config = (await preflight.calculateConfigForFile(filePath)) as ResolvedConfig & {
+      languageOptions?: { parserOptions?: { projectService?: boolean; project?: boolean } };
+    };
+    const results = await preflight.lintText(
+      'import { render } from "@/server/images/deep";\nexport { render };',
+      { filePath },
+    );
+
+    expect(config.languageOptions?.parserOptions?.projectService).toBe(false);
+    expect(config.languageOptions?.parserOptions?.project).toBe(false);
+    expect(results.flatMap((result) => result.messages.map((message) => message.ruleId)))
+      .toContain("no-restricted-imports");
+  });
+});

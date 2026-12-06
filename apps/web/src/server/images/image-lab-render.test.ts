@@ -71,7 +71,7 @@ function directRequest(references: Buffer[]): ImageLabRenderRequest {
     runId: "probe-civitai-klein",
     model: civitaiModel(),
     prompt: "  Use image two as a guide.  ",
-    references,
+    references: references.map((buffer, index) => ({ buffer, role: index === 0 ? "identity" : "pose" })),
     controlInput: { seed: 0, experimental_toggle: false },
     aspect: null,
     versionId: "v1",
@@ -84,7 +84,7 @@ beforeEach(() => {
   vi.mocked(replicateClient).mockReturnValue(client);
 });
 
-describe("the lab's direct probe and Civitai's required reference format", () => {
+describe("the lab's direct probe transport", () => {
   it("converts a clean webp reference to jpeg for a Civitai model, instead of shipping it unchanged", async () => {
     const webp = await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: 10, g: 20, b: 30 } } })
       .webp()
@@ -101,6 +101,8 @@ describe("the lab's direct probe and Civitai's required reference format", () =>
       controlInput: { seed: 0, experimental_toggle: false },
       aspect: null,
       versionId: "v1",
+      // The transport guard is covered by the image-system package's mocked-HTTP test.
+      policy: { references: "require_all" },
       executionPolicy: { startupBudgetMs: 480_000, renderBudgetMs: 180_000, maxStartupRetries: 1 },
     });
     expect(request?.controlInput).toEqual({ seed: 0, experimental_toggle: false });
@@ -114,6 +116,7 @@ describe("the lab's direct probe and Civitai's required reference format", () =>
     // by this arm's own hardcoded target — exactly the byte-identical
     // reference Civitai accepted and then silently failed on. It must now be
     // re-encoded to jpeg.
+    expect(sent.map(({ role }) => role)).toEqual(["identity", "pose"]);
     expect(sent.map(({ mediaType }) => mediaType)).toEqual(["image/jpeg", "image/jpeg"]);
     expect(sent[0]?.bytes).not.toEqual(webp);
   });
