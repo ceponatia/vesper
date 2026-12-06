@@ -78,6 +78,7 @@ export interface PerChatState {
   /** Admin-only romantic_touch permission override panel (chat-permissions-panel.tsx). */
   permissionsOpen: boolean;
   scenesOpen: boolean;
+  scenePreviewId: string | null;
   portraitOpen: boolean;
   // Reopen affordances (pickup strip, "has something to say").
   pickupDismissed: boolean;
@@ -130,6 +131,7 @@ export const PER_CHAT_DEFAULTS: PerChatState = {
   relationshipOpen: false,
   permissionsOpen: false,
   scenesOpen: false,
+  scenePreviewId: null,
   portraitOpen: false,
   pickupDismissed: false,
   wantsSay: false,

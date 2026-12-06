@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type SyntheticEvent, type TouchEvent } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "./button";
 import { imageAdvisoriesApi, imageUrl, type ClientRenderAdvisory, type ImageRecord } from "@/lib/client/api";
@@ -20,6 +20,7 @@ import {
   appendRetryParam,
   lightboxFailureMessage,
   lightboxStateForView,
+  lightboxSwipeDirection,
   updateLightboxImageStatus,
   type LightboxImageStatus,
   type LightboxView,
@@ -38,6 +39,9 @@ export interface ImageLightboxProps {
   emptyMessage?: string;
   onPrevious?: () => void;
   onNext?: () => void;
+  /** An ordered image collection opts into the shared controls and swipe gestures. */
+  collectionPosition?: { index: number; total: number | null; loading?: boolean };
+  onImageStatusChange?: (status: LightboxImageStatus) => void;
   alt: string;
   onClose: () => void;
   /** Optional caption under the image (e.g. a short label). */
@@ -74,6 +78,20 @@ export interface ImageLightboxProps {
   media?: MediaPreviewKind;
 }
 
+function viewportScale(): number {
+  return typeof window === "undefined" ? 1 : (window.visualViewport?.scale ?? 1);
+}
+
+function subscribeViewportZoom(onChange: () => void): () => void {
+  const viewport = window.visualViewport;
+  viewport?.addEventListener("resize", onChange);
+  return () => viewport?.removeEventListener("resize", onChange);
+}
+
+const neverSubscribe = () => () => {};
+const isViewportZoomed = () => viewportScale() > 1.01;
+const notZoomed = () => false;
+
 /**
  * Full-screen image viewer: darkened backdrop, image scaled to fit the
  * viewport. Escape/backdrop close and Tab stays inside via the shared
@@ -83,8 +101,9 @@ export interface ImageLightboxProps {
  * provenance — the resolved camera, the staging, and each reference view the
  * render sent (dev troubleshooting; docs/ui/conventions.md §Image lightbox).
  */
-export function ImageLightbox({ imageId, open, viewKey, alt, onClose, caption, prompt, meta, comparisonImageId, controls, emptyMessage, onPrevious, onNext, src, media }: ImageLightboxProps) {
+export function ImageLightbox({ imageId, open, viewKey, alt, onClose, caption, prompt, meta, comparisonImageId, controls, emptyMessage, onPrevious, onNext, src, media, collectionPosition, onImageStatusChange }: ImageLightboxProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const swipe = useRef<{ key: string; identifier: number; x: number; y: number } | null>(null);
   const isAdmin = useIsAdmin();
   const toast = useToast();
   // Optimistic overlay for THIS session's own Agree/Disagree clicks — the
@@ -98,6 +117,8 @@ export function ImageLightbox({ imageId, open, viewKey, alt, onClose, caption, p
   const [reviewOverrides, setReviewOverrides] = useState<Record<string, { verdict: "agree" | "disagree" }>>({});
   const [submittingCode, setSubmittingCode] = useState<string | null>(null);
   const visible = open ?? Boolean(imageId);
+  const isImageCollection = visible && collectionPosition !== undefined && (media === undefined || media === "image");
+  const zoomed = useSyncExternalStore(isImageCollection ? subscribeViewportZoom : neverSubscribe, isViewportZoomed, notZoomed);
   const view: LightboxView = { viewKey, imageId, comparisonImageId, visible };
   const [viewState, setViewState] = useState(() => lightboxStateForView(null, view));
   const currentState = lightboxStateForView(viewState, view);
@@ -112,15 +133,18 @@ export function ImageLightbox({ imageId, open, viewKey, alt, onClose, caption, p
 
   if (!visible || typeof document === "undefined") return null;
 
-  const promptText = prompt?.trim() ?? "";
-  const provenance = provenanceLines(meta);
+  // Collection entries can become unavailable after listing. Until the protected
+  // file has loaded, do not expose cached captions, prompt, or provenance.
+  const mediaConfirmed = onImageStatusChange === undefined || imageStatus === "loaded";
+  const promptText = mediaConfirmed ? (prompt?.trim() ?? "") : "";
+  const provenance = mediaConfirmed ? provenanceLines(meta) : [];
   const showPrompt = isAdmin && (promptText.length > 0 || provenance.length > 0);
   // Gated on the same `isAdmin` signal as the provenance panel, at any
   // width (docs/ui/conventions.md §Image lightbox) — a DIFFERENT region from
   // that panel (it is not inside `showPrompt`/the desktop-only aside), but
   // the same audience. The PATCH route stays per-user-owned regardless: only
   // the image's actual owner can record a verdict, admin display or not.
-  const advisories = isAdmin ? (meta?.advisories ?? []) : [];
+  const advisories = isAdmin && mediaConfirmed ? (meta?.advisories ?? []) : [];
   // Only a code this deployment's copy switch recognizes is safe to render —
   // an entry the client schema let through with an unrecognized `code` (the
   // loose parse no longer restricts it to the known enum) falls back to
@@ -142,6 +166,26 @@ export function ImageLightbox({ imageId, open, viewKey, alt, onClose, caption, p
     }
   }
 
+  const canSwipe = isImageCollection && !zoomed;
+  const swipeKey = JSON.stringify([viewKey, imageId]);
+
+  function startSwipe(event: TouchEvent<HTMLDivElement>) {
+    const touch = event.touches.length === 1 ? event.touches.item(0) : null;
+    swipe.current = canSwipe && viewportScale() <= 1.01 && touch !== null && event.target instanceof HTMLImageElement
+      ? { key: swipeKey, identifier: touch.identifier, x: touch.clientX, y: touch.clientY }
+      : null;
+  }
+
+  function endSwipe(event: TouchEvent<HTMLDivElement>) {
+    const start = swipe.current;
+    swipe.current = null;
+    const touch = event.changedTouches.length === 1 ? event.changedTouches.item(0) : null;
+    if (!start || start.key !== swipeKey || !touch || touch.identifier !== start.identifier || event.touches.length !== 0) return;
+    const direction = lightboxSwipeDirection(start, { x: touch.clientX, y: touch.clientY }, viewportScale());
+    if (direction === -1) onPrevious?.();
+    if (direction === 1) onNext?.();
+  }
+
   return createPortal(
     <div
       ref={panelRef}
@@ -151,7 +195,8 @@ export function ImageLightbox({ imageId, open, viewKey, alt, onClose, caption, p
       tabIndex={-1}
       className="fixed inset-0 z-50 flex flex-col bg-ink-950/95 pt-12 text-paper-100 backdrop-blur-[2px]"
       onKeyDown={(event) => {
-        if (event.target instanceof HTMLElement && (event.target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName))) return;
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (event.target instanceof HTMLElement && (event.target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "VIDEO", "AUDIO"].includes(event.target.tagName))) return;
         if (event.key === "ArrowLeft" && onPrevious) { event.preventDefault(); onPrevious(); }
         if (event.key === "ArrowRight" && onNext) { event.preventDefault(); onNext(); }
       }}
@@ -175,10 +220,20 @@ export function ImageLightbox({ imageId, open, viewKey, alt, onClose, caption, p
         </div>
       ) : null}
       <div className="flex min-h-0 flex-1 items-stretch justify-center gap-4 overflow-auto px-3 pb-3 md:px-6" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-        <div className={cx("flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-2", comparisonImageId && showComparison ? "hidden md:flex" : "")} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+        <div
+          className={cx("flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-2", comparisonImageId && showComparison ? "hidden md:flex" : "", canSwipe && "touch-[pan-y_pinch-zoom]")}
+          onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
+          onTouchStart={canSwipe ? startSwipe : undefined}
+          onTouchMove={canSwipe ? (event) => { if (event.touches.length !== 1 || viewportScale() > 1.01) swipe.current = null; } : undefined}
+          onTouchEnd={canSwipe ? endSwipe : undefined}
+          onTouchCancel={canSwipe ? () => { swipe.current = null; } : undefined}
+        >
           <LightboxImage key={JSON.stringify([viewKey, imageId, comparisonImageId])} imageId={imageId} src={src} media={media} alt={alt} emptyMessage={emptyMessage}
-            onStatusChange={(status) => setViewState((previous) => updateLightboxImageStatus(previous, view, status))} />
-          {caption ? <p className="shrink-0 text-center text-sm text-paper-300">{caption}</p> : null}
+            onStatusChange={(status) => {
+              setViewState((previous) => updateLightboxImageStatus(previous, view, status));
+              onImageStatusChange?.(status);
+            }} />
+          {mediaConfirmed && caption ? <p className="shrink-0 text-center text-sm text-paper-300">{caption}</p> : null}
           {knownAdvisories.length > 0 ? (
             <div className="flex w-full max-w-md shrink-0 flex-col gap-2">
               {knownAdvisories.map((advisory) => {
@@ -267,6 +322,19 @@ export function ImageLightbox({ imageId, open, viewKey, alt, onClose, caption, p
         </aside>
       ) : null}
       </div>
+      {collectionPosition ? (
+        <nav aria-label="Image navigation" className="flex shrink-0 items-center justify-center gap-3 border-t border-ink-700 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          <Button size="sm" variant="ghost" aria-keyshortcuts="ArrowLeft" aria-disabled={!onPrevious}
+            className="aria-disabled:opacity-40" onClick={onPrevious}>← Previous</Button>
+          <span role="status" aria-live="polite" className="min-w-16 text-center text-sm tabular-nums text-paper-300">
+            {collectionPosition.loading ? "Loading more…" : collectionPosition.total === null
+              ? String(collectionPosition.index)
+              : `${String(collectionPosition.index)} of ${String(collectionPosition.total)}`}
+          </span>
+          <Button size="sm" variant="ghost" aria-keyshortcuts="ArrowRight" aria-disabled={!onNext}
+            className="aria-disabled:opacity-40" onClick={onNext}>Next →</Button>
+        </nav>
+      ) : null}
       {controls ? <div className="max-h-[45dvh] shrink-0 overflow-y-auto border-t border-ink-600 bg-ink-900 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6">{typeof controls === "function" ? controls({ imageStatus }) : controls}</div> : null}
     </div>, document.body,
   );

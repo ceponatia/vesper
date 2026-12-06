@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { emptyBodyReferenceSet, emptyCharacterPortraitAcceptance } from "@/contracts";
+import { emptyBodyReferenceSet, emptyCharacterPortraitAcceptance, referenceViewSummarySchema } from "@/contracts";
 import { charactersApi, imageProfilesApi, ownedImagesApi, referenceViewsApi } from "@/lib/client/api";
 import { imageRecordSchema, type ImageRecord } from "@/lib/client/api/images";
 import { PortraitStudio, type PortraitStudioProps } from "./portrait-studio";
@@ -129,4 +129,55 @@ it("shows empty history and keeps optional body image controls behind a closed d
   expect(within(dialog).getByText("No alternate portraits yet.")).toBeTruthy();
   fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
   expect(document.activeElement).toBe(history);
+});
+
+it("swipes from the portrait to body and angle references, but not into portrait history", async () => {
+  const alternate = imageRecordSchema.parse({ id: "history-only", kind: "avatar", status: "ready" });
+  const props = studioFixture([alternate], "accepted");
+  vi.mocked(referenceViewsApi.get).mockResolvedValue({
+    ok: true,
+    data: {
+      set: {
+        acceptedImageId: "accepted", building: false, views: [
+          referenceViewSummarySchema.parse({
+            angle: "front_full", wardrobe: "clothed", imageId: "front-reference", state: "unreviewed",
+            method: null, reviewedAt: null, failureCode: null, failureMessage: null, updatedAt: null, consumable: false,
+          }),
+        ],
+      },
+      planned: 0,
+      bodyReferences: {
+        ...emptyBodyReferenceSet(),
+        images: [{ slot: 1, imageId: "body-reference", tag: "clothed", withheld: false, updatedAt: null }],
+      },
+    },
+  });
+  render(<PortraitStudio {...props} />);
+  const opener = screen.getByRole("button", { name: "Enlarge candidate portrait" });
+  await screen.findByRole("button", { name: "Review image" });
+  opener.focus();
+  fireEvent.click(opener);
+  const lightbox = screen.getByRole("dialog", { name: "Maya" });
+  const photo = () => within(lightbox).getByRole("img");
+  const touches = (x: number) => {
+    const touch = { identifier: 1, clientX: x, clientY: 100 };
+    return { 0: touch, length: 1, item: () => touch };
+  };
+  fireEvent.touchStart(photo(), { touches: touches(150) });
+  fireEvent.touchEnd(photo(), { touches: [], changedTouches: touches(50) });
+  expect(photo().getAttribute("src")).toBe("/api/images/body-reference/file?preview=live");
+  expect(within(lightbox).getByText("2 of 3")).toBeTruthy();
+  fireEvent.keyDown(lightbox, { key: "ArrowRight" });
+  expect(photo().getAttribute("src")).toBe("/api/images/front-reference/file?preview=live");
+  expect(within(lightbox).queryByRole("button", { name: /approve|reject/i })).toBeNull();
+  expect(within(lightbox).getByRole("button", { name: /Next/ }).getAttribute("aria-disabled")).toBe("true");
+  fireEvent.keyDown(lightbox, { key: "Escape" });
+  expect(document.activeElement).toBe(opener);
+
+  fireEvent.click(screen.getByRole("button", { name: "History" }));
+  const history = screen.getByRole("dialog", { name: "Portrait history" });
+  fireEvent.click(within(history).getByRole("button", { name: "Enlarge portrait" }));
+  const historyViewer = screen.getByRole("dialog", { name: "Maya" });
+  expect(within(historyViewer).getByRole("img").getAttribute("src")).toBe("/api/images/history-only/file?preview=live");
+  expect(within(historyViewer).queryByRole("navigation")).toBeNull();
 });

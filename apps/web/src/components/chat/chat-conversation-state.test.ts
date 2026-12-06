@@ -60,6 +60,7 @@ describe("PER_CHAT_DEFAULTS", () => {
   // The reopen affordances are offered once per conversation opened, so they
   // start un-dismissed; the transcript starts pinned to its newest line.
   it("opens with the reopen affordances live and the transcript pinned", () => {
+    expect(PER_CHAT_DEFAULTS.scenePreviewId).toBeNull();
     expect(PER_CHAT_DEFAULTS.pickupDismissed).toBe(false);
     expect(PER_CHAT_DEFAULTS.wantsSay).toBe(false);
     expect(PER_CHAT_DEFAULTS.pinned).toBe(true);

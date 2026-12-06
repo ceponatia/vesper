@@ -17,7 +17,6 @@ import { ScenePosePicker, type SelectedScenePose } from "./scene-pose-picker";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EntityImage } from "@/components/ui/entity-image";
-import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/tag";
 import { useToast } from "@/components/ui/toast";
@@ -42,6 +41,7 @@ export function SceneStrip({
   scenes: sceneList,
   rendering,
   onRefresh,
+  onEnlarge,
   sceneModel,
   onSceneModelChange,
   sending,
@@ -55,6 +55,7 @@ export function SceneStrip({
   rendering: boolean;
   /** Silent refetch of the shared list (after queueing). */
   onRefresh: () => void;
+  onEnlarge: (id: string) => void;
   /** The chat's stored scene pick — a profile id, or a legacy model id. */
   sceneModel: string;
   /** Save-on-select (no save button) — the page persists via the state PATCH. */
@@ -94,12 +95,6 @@ export function SceneStrip({
       setSavingSceneModel(false);
     }
   };
-  const [enlarged, setEnlarged] = useState<{
-    id: string;
-    prompt: string | null;
-    meta: ImageRecord["meta"];
-    alt: string;
-  } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   // Per-tile, not a single flag: Civitai's download retry can take minutes,
@@ -152,7 +147,6 @@ export function SceneStrip({
       toast.push({ title: "Delete failed", description: result.error.message, tone: "error" });
       return;
     }
-    if (enlarged?.id === pendingDelete) setEnlarged(null);
     setPendingDelete(null);
     toast.push({ title: "Scene deleted", tone: "success" });
     onRefresh();
@@ -331,7 +325,7 @@ export function SceneStrip({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setEnlarged({ id: img.id, prompt: img.prompt || null, meta: img.meta, alt: imageName })}
+                    onClick={() => onEnlarge(img.id)}
                     aria-label="Enlarge scene image"
                     className="block w-full cursor-pointer overflow-hidden rounded-card border border-ink-600 transition-colors hover:border-accent-500/60"
                   >
@@ -357,14 +351,6 @@ export function SceneStrip({
           })}
         </div>
       )}
-
-      <ImageLightbox
-        imageId={enlarged?.id ?? null}
-        alt={enlarged?.alt ?? name}
-        prompt={enlarged?.prompt ?? null}
-        meta={enlarged?.meta ?? null}
-        onClose={() => setEnlarged(null)}
-      />
 
       <ConfirmDialog
         open={pendingDelete !== null}

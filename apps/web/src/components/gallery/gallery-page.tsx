@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { charactersApi, galleryApi, type ApiError, type GalleryImage, type GalleryTab } from "@/lib/client/api";
 import { useAsyncData } from "@/components/hooks/use-async";
@@ -11,7 +11,7 @@ import { cx } from "@/components/ui/cx";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EntityImage } from "@/components/ui/entity-image";
 import { ErrorState } from "@/components/ui/error-state";
-import { ImageLightbox } from "@/components/ui/image-lightbox";
+import { CollectionImageLightbox } from "@/components/ui/image-lightbox-collection";
 import { Select } from "@/components/ui/select";
 import { SkeletonCards } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
@@ -112,6 +112,20 @@ const ENTITY_GROUPS: Record<string, { label: string; order: number }> = {
   world: { label: "Worlds", order: 2 },
 };
 
+function galleryGroups(filtered: GalleryImage[], tab: GalleryTab, view: ViewMode): GalleryGroup[] {
+  const entityGroupOrder = (group: GalleryGroup) => ENTITY_GROUPS[group.images[0]?.entityKind ?? ""]?.order ?? 9;
+  if (tab === "scenes") return groupScenes(filtered, view);
+  if (tab === "portraits") return collectGroups(filtered, (p) =>
+    p.characterId
+      ? { key: p.characterId, href: `/characters/${p.characterId}`, title: p.characterName ?? "Unnamed", subtitle: null }
+      : { key: NONE_KEY, href: null, title: "Unlinked", subtitle: null },
+  );
+  return collectGroups(filtered, (e) => {
+    const head = ENTITY_GROUPS[e.entityKind ?? ""] ?? { label: "Other", order: 9 };
+    return { key: head.label, href: null, title: head.label, subtitle: null };
+  }).sort((a, b) => entityGroupOrder(a) - entityGroupOrder(b));
+}
+
 /**
  * Gallery hub (docs/images/pipelines/scene-images.md §The Gallery hub): the
  * owner's generated art in three tabs — Scenes
@@ -132,14 +146,15 @@ export function GalleryPage() {
   const [characterFilter, setCharacterFilter] = useState("");
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [enlarged, setEnlarged] = useState<{
-    id: string;
-    caption: string;
-    prompt: string | null;
-    meta: GalleryImage["meta"];
-  } | null>(null);
+  const [enlarged, setEnlarged] = useState<string | null>(null);
+  const pageRequest = useRef<{ intoLightbox: boolean } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ ids: string[]; label: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const closeLightbox = () => {
+    if (pageRequest.current) pageRequest.current.intoLightbox = false;
+    setEnlarged(null);
+  };
 
   // The owner's characters, for avatar chips (soft map — chips degrade to initials).
   const characterList = useAsyncData(() => charactersApi.list(), []);
@@ -168,6 +183,9 @@ export function GalleryPage() {
 
   const switchTab = (next: GalleryTab) => {
     if (next === tab) return;
+    pageRequest.current = null;
+    setLoadingMore(false);
+    closeLightbox();
     setTab(next);
     setImages(null);
     setNextCursor(null);
@@ -177,18 +195,56 @@ export function GalleryPage() {
     setSelected(new Set());
   };
 
-  const loadMore = async () => {
-    if (!nextCursor || loadingMore) return;
+  const loadMore = async (intoLightbox = false) => {
+    if (!nextCursor || pageRequest.current) return;
+    const request = { intoLightbox };
+    pageRequest.current = request;
     setLoadingMore(true);
-    const result = await galleryApi.list({ tab, cursor: nextCursor });
-    setLoadingMore(false);
-    if (!result.ok) {
-      toast.push({ title: "Couldn't load more", description: result.error.message, tone: "error" });
-      return;
+    const visited = new Set<string>();
+    const accumulated = [...(images ?? [])];
+    const known = new Set(accumulated.map((image) => image.id));
+    let cursor: string | null = nextCursor;
+    try {
+      while (cursor !== null && !visited.has(cursor)) {
+        visited.add(cursor);
+        const result = await galleryApi.list({ tab, cursor });
+        if (pageRequest.current !== request) return; // Left the tab while this page was loading.
+        if (!result.ok) {
+          toast.push({ title: "Couldn't load more", description: result.error.message, tone: "error" });
+          return;
+        }
+        const added = result.data.images.filter((image) => !known.has(image.id));
+        for (const image of added) known.add(image.id);
+        accumulated.push(...added);
+        setImages((current) => {
+          const prior = current ?? [];
+          const existing = new Set(prior.map((image) => image.id));
+          return [...prior, ...added.filter((image) => !existing.has(image.id))];
+        });
+        cursor = result.data.nextCursor;
+        setNextCursor(cursor !== null && !visited.has(cursor) ? cursor : null);
+        if (!request.intoLightbox) return;
+
+        // A fetched page can add an image to an earlier visual group. Start with
+        // its first new match rather than skipping it because it sorted before
+        // the old tail. Subsequent Previous/Next follows the updated gallery.
+        const fresh = new Set(added.map((image) => image.id));
+        const first = galleryGroups(accumulated.filter(matchesFilter), tab, view)
+          .flatMap((group) => group.images).find((image) => fresh.has(image.id));
+        if (first) {
+          setEnlarged(first.id);
+          return;
+        }
+        // Filters are client-side: an empty matching page is not the end.
+      }
+    } catch {
+      if (pageRequest.current === request) toast.push({ title: "Couldn't load more", tone: "error" });
+    } finally {
+      if (pageRequest.current === request) {
+        pageRequest.current = null;
+        setLoadingMore(false);
+      }
     }
-    const known = new Set((images ?? []).map((i) => i.id));
-    setImages([...(images ?? []), ...result.data.images.filter((i) => !known.has(i.id))]);
-    setNextCursor(result.data.nextCursor);
   };
 
   const toggleFavorite = async (image: GalleryImage) => {
@@ -214,7 +270,7 @@ export function GalleryPage() {
       return;
     }
     const gone = new Set(pendingDelete.ids);
-    if (enlarged && gone.has(enlarged.id)) setEnlarged(null);
+    if (enlarged && gone.has(enlarged)) closeLightbox();
     setImages((prev) => (prev ?? []).filter((i) => !gone.has(i.id)));
     setSelected(new Set());
     setSelectMode(false);
@@ -237,23 +293,10 @@ export function GalleryPage() {
     image.characterId === characterFilter ||
     image.references.some((r) => r.kind === "character" && r.id === characterFilter);
 
-  const filtered = loaded.filter((s) => (!favoritesOnly || s.favorite) && matchesCharacter(s));
+  const matchesFilter = (image: GalleryImage) => (!favoritesOnly || image.favorite) && matchesCharacter(image);
+  const filtered = loaded.filter(matchesFilter);
 
-  const entityGroupOrder = (group: GalleryGroup) => ENTITY_GROUPS[group.images[0]?.entityKind ?? ""]?.order ?? 9;
-  const groups: GalleryGroup[] =
-    tab === "scenes"
-      ? groupScenes(filtered, view)
-      : tab === "portraits"
-        ? collectGroups(filtered, (p) =>
-            p.characterId
-              ? { key: p.characterId, href: `/characters/${p.characterId}`, title: p.characterName ?? "Unnamed", subtitle: null }
-              : { key: NONE_KEY, href: null, title: "Unlinked", subtitle: null },
-          )
-        : collectGroups(filtered, (e) => {
-            const head = ENTITY_GROUPS[e.entityKind ?? ""] ?? { label: "Other", order: 9 };
-            return { key: head.label, href: null, title: head.label, subtitle: null };
-          }).sort((a, b) => entityGroupOrder(a) - entityGroupOrder(b));
-
+  const groups = galleryGroups(filtered, tab, view);
   const toggleSelected = (id: string) => {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -323,7 +366,10 @@ export function GalleryPage() {
             <Select
               aria-label="View mode"
               value={view}
-              onChange={(e) => setView(VIEW_OPTIONS.find((v) => v.id === e.target.value)?.id ?? "character")}
+              onChange={(e) => {
+                closeLightbox();
+                setView(VIEW_OPTIONS.find((v) => v.id === e.target.value)?.id ?? "character");
+              }}
               className="h-8 text-xs"
             >
               {VIEW_OPTIONS.map((v) => (
@@ -336,7 +382,7 @@ export function GalleryPage() {
           <button
             type="button"
             aria-pressed={favoritesOnly}
-            onClick={() => setFavoritesOnly((v) => !v)}
+            onClick={() => { closeLightbox(); setFavoritesOnly((v) => !v); }}
             className={cx(
               "flex h-8 cursor-pointer items-center gap-1 rounded-md border px-2.5 text-xs transition-colors",
               favoritesOnly ? "border-accent-500/60 text-accent-300" : "border-ink-500 text-paper-400 hover:text-paper-200",
@@ -398,7 +444,7 @@ export function GalleryPage() {
                 key={c.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setCharacterFilter(active ? "" : c.id)}
+                onClick={() => { closeLightbox(); setCharacterFilter(active ? "" : c.id); }}
                 className={cx(
                   "flex cursor-pointer items-center gap-1.5 rounded-full border py-0.5 pr-2.5 pl-0.5 text-xs transition-colors",
                   active ? "border-accent-500/60 bg-accent-500/10 text-accent-300" : "border-ink-500 text-paper-400 hover:text-paper-200",
@@ -451,7 +497,6 @@ export function GalleryPage() {
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                 {group.images.map((image) => {
-                  const caption = captionFor(image);
                   const picked = selected.has(image.id);
                   return (
                     <figure key={image.id} className="group flex flex-col gap-1.5">
@@ -461,7 +506,7 @@ export function GalleryPage() {
                           onClick={() =>
                             selectMode
                               ? toggleSelected(image.id)
-                              : setEnlarged({ id: image.id, caption, prompt: image.prompt || null, meta: image.meta })
+                              : setEnlarged(image.id)
                           }
                           aria-label={selectMode ? (picked ? "Deselect image" : "Select image") : "Enlarge image"}
                           className={cx(
@@ -523,24 +568,30 @@ export function GalleryPage() {
               </div>
             </section>
           ))}
-          {nextCursor ? (
-            <div className="flex justify-center">
-              <Button onClick={() => void loadMore()} busy={loadingMore}>
-                Load more
-              </Button>
-            </div>
-          ) : null}
         </div>
       )}
+      {nextCursor && !loading && !error ? (
+        <div className="mt-5 flex justify-center">
+          <Button onClick={() => void loadMore()} busy={loadingMore}>Load more</Button>
+        </div>
+      ) : null}
 
-      <ImageLightbox
-        imageId={enlarged?.id ?? null}
-        alt="Gallery image"
-        caption={enlarged?.caption ?? null}
-        prompt={enlarged?.prompt ?? null}
-        meta={enlarged?.meta ?? null}
-        onClose={() => setEnlarged(null)}
-      />
+      {enlarged ? (
+        <CollectionImageLightbox
+          activeId={enlarged}
+          images={groups.flatMap((group) => group.images.map((image) => ({
+            id: image.id, alt: "Gallery image", caption: captionFor(image), prompt: image.prompt || null, meta: image.meta,
+          })))}
+          onSelect={(id) => {
+            if (pageRequest.current) pageRequest.current.intoLightbox = false;
+            setEnlarged(id);
+          }}
+          onClose={closeLightbox}
+          hasMore={nextCursor !== null}
+          loadingMore={loadingMore}
+          onLoadNext={() => void loadMore(true)}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={pendingDelete !== null}

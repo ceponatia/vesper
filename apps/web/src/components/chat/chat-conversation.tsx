@@ -12,7 +12,7 @@ import {
   formatChatMoment,
   type ChatSkipAmount,
 } from "@/contracts";
-import { charactersApi, chatsApi, type ApiResult, type ChatWorld } from "@/lib/client/api";
+import { charactersApi, chatsApi, type ApiResult, type ChatWorld, type ImageRecord } from "@/lib/client/api";
 import { resolveChatModelId } from "@/lib/narrative-models";
 import { formatStoryClockShort, storyCalendarParams, storyClockAt } from "@/lib/simulation/clock";
 import { decideDraftSeed } from "@/components/hooks/draft-seed";
@@ -49,6 +49,7 @@ import { EntityImage } from "@/components/ui/entity-image";
 import { ErrorState } from "@/components/ui/error-state";
 import { MoodChip } from "@/components/ui/mood-chip";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
+import { CollectionImageLightbox } from "@/components/ui/image-lightbox-collection";
 import { Sheet } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
@@ -59,6 +60,7 @@ import { useChatExchange } from "./use-chat-exchange";
 import { useChatScroll } from "./use-chat-scroll";
 import { ChatComposer } from "./chat-composer";
 import { ChatTranscriptView } from "./chat-transcript";
+import { selfieLabels, selfieSenderName } from "./scene-moment-attribution";
 import { ConversationMenu, MenuPopover, RenameDialog } from "./chat-conversation-menu";
 
 /** Open-eye glyph — the privacy-mode toggle, off state. */
@@ -119,9 +121,14 @@ export function ChatConversation({ chatId }: { chatId: string }) {
   // (`rendering` — covers the slow composer step BEFORE the pending image row exists,
   // the painting-forever fix) or a pending row is visible; refetched after each settled
   // exchange (an auto scene may have queued).
-  const scenes = useAsyncData(() => chatsApi.scenes(chatId), [chatId]);
-  const sceneList = scenes.data?.scenes ?? [];
-  const sceneRendering = scenes.data?.rendering ?? false;
+  const scenes = useAsyncData(async () => {
+    const result = await chatsApi.scenes(chatId);
+    return result.ok ? { ok: true as const, data: { ...result.data, chatId } } : result;
+  }, [chatId]);
+  // useAsyncData retains the previous list during its next fetch.
+  const currentScenes = scenes.data?.chatId === chatId ? scenes.data : null;
+  const sceneList = currentScenes?.scenes ?? [];
+  const sceneRendering = currentScenes?.rendering ?? false;
   usePollWhile(
     sceneRendering || sceneList.some((s) => s.status === "pending"),
     () => scenes.reload({ silent: true }),
@@ -222,6 +229,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
   // The scene-image disclosure: collapsed by default at every width — the
   // transcript keeps the room; a tap remembers the choice for this conversation.
   const [scenesOpen, setScenesOpen] = useState(PER_CHAT_DEFAULTS.scenesOpen);
+  const [scenePreviewId, setScenePreviewId] = useState(PER_CHAT_DEFAULTS.scenePreviewId);
   // The character-portrait lightbox, openable from the header portrait, the desktop
   // standing portrait, and each reply's avatar (the mobile path to a big portrait).
   const [portraitOpen, setPortraitOpen] = useState(PER_CHAT_DEFAULTS.portraitOpen);
@@ -296,6 +304,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
       relationshipOpen: () => setRelationshipOpen(atRest.relationshipOpen),
       permissionsOpen: () => setPermissionsOpen(atRest.permissionsOpen),
       scenesOpen: () => setScenesOpen(atRest.scenesOpen),
+      scenePreviewId: () => setScenePreviewId(atRest.scenePreviewId),
       portraitOpen: () => setPortraitOpen(atRest.portraitOpen),
       pickupDismissed: () => setPickupDismissed(atRest.pickupDismissed),
       wantsSay: () => setWantsSay(atRest.wantsSay),
@@ -990,6 +999,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
                 name={name}
                 hasChat={lines.length > 0}
                 scenes={sceneList}
+                onEnlarge={setScenePreviewId}
                 rendering={sceneRendering}
                 onRefresh={() => scenes.reload({ silent: true })}
                 sceneModel={chatState?.sceneModel ?? ""}
@@ -1085,6 +1095,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
           who={who} name={name} rosterNames={rosterNames} avatarImageId={character?.avatarImageId ?? null}
           sending={sending} archived={archived} lastAssistantId={lastAssistantId} capabilities={capabilities}
           privacyMode={privacyMode} sceneAnchors={sceneAnchors} onRecoverScene={() => scenes.reload({ silent: true })}
+          onEnlargeScene={setScenePreviewId}
           onEnlargeAvatar={() => setPortraitOpen(true)}
           actions={{ editLine, deleteLine, rerun, anotherTake, switchTake, openRemember, markMoment }}
         />
@@ -1318,6 +1329,10 @@ export function ChatConversation({ chatId }: { chatId: string }) {
         roster={roster.map((member) => ({ characterId: member.characterId, name: member.name }))}
       />
 
+      {!privacyMode && scenePreviewId !== null ? (
+        <ChatSceneLightbox activeId={scenePreviewId} name={name} scenes={sceneList}
+          onSelect={setScenePreviewId} onClose={() => setScenePreviewId(null)} />
+      ) : null}
       {/* One lightbox serves every portrait affordance (header / standing / reply avatars). */}
       <ImageLightbox
         imageId={portraitOpen ? (character?.avatarImageId ?? null) : null}
@@ -1325,5 +1340,29 @@ export function ChatConversation({ chatId }: { chatId: string }) {
         onClose={() => setPortraitOpen(false)}
       />
     </div>
+  );
+}
+
+/** Both thumbnail surfaces use this conversation's list in history order. */
+function ChatSceneLightbox({ activeId, name, scenes, onSelect, onClose }: {
+  activeId: string;
+  name: string;
+  scenes: readonly ImageRecord[];
+  onSelect: (id: string) => void;
+  onClose: () => void;
+}) {
+  const selected = scenes.find((row) => row.id === activeId);
+  if (!selected) return null;
+  const altFor = (row: (typeof scenes)[number]) =>
+    row.meta.flavor === "selfie" ? selfieLabels(selfieSenderName(row)).alt : name;
+  // Failed transcript tiles still open their diagnostic; they're not treated as photos.
+  if (selected.status !== "ready") return (
+    <ImageLightbox imageId={selected.id} alt={altFor(selected)} prompt={selected.prompt || null} onClose={onClose} />
+  );
+  return (
+    <CollectionImageLightbox activeId={activeId} onSelect={onSelect} onClose={onClose}
+      images={scenes.filter((row) => row.status === "ready").map((row) => ({
+        id: row.id, alt: altFor(row), prompt: row.prompt || null, meta: row.meta,
+      }))} />
   );
 }

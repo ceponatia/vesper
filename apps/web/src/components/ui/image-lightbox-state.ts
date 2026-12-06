@@ -75,3 +75,34 @@ export function appendRetryParam(url: string, retry: number): string {
 export function lightboxFailureMessage(media: MediaPreviewKind): string {
   return media === "image" ? "This image could not be loaded." : `This ${media} cannot be played in this browser.`;
 }
+
+/** Find neighbors by identity rather than the opener's old index. An unavailable
+ * current image remains visible with its retry action; later navigation skips it. */
+export function lightboxCollectionPosition<T extends { id: string }>(
+  ordered: readonly T[],
+  activeId: string,
+  unavailable: ReadonlySet<string>,
+) {
+  const seen = new Set<string>();
+  const images = ordered.filter(({ id }) => {
+    if (seen.has(id) || (unavailable.has(id) && id !== activeId)) return false;
+    seen.add(id);
+    return true;
+  });
+  const index = images.findIndex(({ id }) => id === activeId);
+  const current = images[index];
+  if (!current) return null;
+  return { current, index: index + 1, count: images.length, previous: images[index - 1], next: images[index + 1] };
+}
+
+/** A mostly horizontal, deliberate one-finger gesture; pinch/pan never turns a page. */
+export function lightboxSwipeDirection(
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+  zoom: number,
+): -1 | 0 | 1 {
+  const x = end.x - start.x;
+  const y = end.y - start.y;
+  if (zoom > 1.01 || Math.abs(x) < 48 || Math.abs(x) < 1.5 * Math.abs(y)) return 0;
+  return x < 0 ? 1 : -1;
+}

@@ -47,7 +47,7 @@ export const GET = withAuthorizedResource<Params, ServableImage>(
     if (row.ownerId !== user.id && !entityIsPublic) return null;
     return { row, entityIsPublic };
   },
-  async (_user, { row, entityIsPublic }) => {
+  async (_user, { row, entityIsPublic }, req) => {
     let buffer: Buffer;
     try {
       buffer = await fs.readFile(absoluteImagePath(row));
@@ -61,7 +61,10 @@ export const GET = withAuthorizedResource<Params, ServableImage>(
         "Content-Type": `image/${format}`,
         ...(format === "webp" ? {} : { "Content-Disposition": `inline; filename="${encodeURIComponent(row.id)}.${format}"` }),
         "Content-Length": String(buffer.byteLength),
-        "Cache-Control": row.kind === "item_reference" ||
+        // A collection may outlive a deletion or visibility change. Its URL
+        // gets a fresh authorization check rather than using the thumbnail's cache.
+        "Cache-Control": req.nextUrl.searchParams.get("preview") === "live" ||
+          row.kind === "item_reference" ||
           (row.kind === "generator_output" && imageMeta(row.meta)["source"] === SCENE_POSE_UPLOAD_SOURCE)
           ? "private, no-store"
           : `${entityIsPublic ? "public" : "private"}, max-age=31536000, immutable`,
