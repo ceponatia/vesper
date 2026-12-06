@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { jsonError, jsonOk, withOwnerAdmin } from "@/server/api";
-import { listVideoHistory } from "@/server/runpod/video-history";
+import { listVideoHistory } from "@/server/runpod";
 
 export const runtime = "nodejs";
 

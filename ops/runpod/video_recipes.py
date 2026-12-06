@@ -7,7 +7,11 @@ import json
 from pathlib import Path
 import subprocess
 
-CATALOG = json.loads((Path(__file__).parent / "workflows/video-recipes.json").read_bytes())
+directory = Path(__file__).parent
+catalog_path = directory / "workflows/video-recipes.json"
+if not catalog_path.is_file():  # Source checkout; release image copies the same contract file.
+    catalog_path = directory.parents[1] / "apps/web/src/contracts/images/video-recipes.json"
+CATALOG = json.loads(catalog_path.read_bytes())
 PRESETS = {item["id"]: item for item in CATALOG["recipes"]}
 DURATIONS = {row["seconds"]: {item["id"]: item for item in row["sizes"]} for row in CATALOG["durations"]}
 FPS = CATALOG["fps"]

@@ -114,7 +114,7 @@ The default code path is disabled. No key belongs in the repository or browser.
   GPU. The pod mounts exactly one configured model store at /workspace; and
   all storage modes use the same worker image and model files. A native network
   volume remains billable while the GPU is off.
-- Build `ops/runpod/Dockerfile` with `ops/runpod` as the build context and record
+- Build with `docker build -f ops/runpod/Dockerfile .` from the repository root and record
   the resulting digest. The model files are not in the image. Ensure it runs the
   configured CUDA runtime and contains both workflow exports.
 - Use `python3 ops/runpod/model_manifest.py stage <local-models-dir>` to download
@@ -159,8 +159,8 @@ The default code path is disabled. No key belongs in the repository or browser.
   size/duration combinations. The worker advertises the exact recipe IDs it
   can execute. It builds only pinned local graphs, encodes the prompt directly
   without an enhancement model, and checks actual H.264 size, frame count, and
-  frame rate before publishing a clip. Only the catalog, not workflow
-  execution code or graph assets, enters the Fly image. Named parameter and
+  frame rate before publishing a clip. The catalog lives in the web contracts and is copied into the worker build;
+  worker execution code and graph assets are kept out of the Fly image. Named parameter and
   media bindings are internal; raw workflow imports are not accepted.
   Model/template existence alone is not evidence that the recipes fit the GPU.
 

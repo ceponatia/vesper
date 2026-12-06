@@ -1,0 +1,14 @@
+**
+!ops/
+!ops/runpod/
+!ops/runpod/*.py
+ops/runpod/test_*.py
+!ops/runpod/workflows/
+!ops/runpod/workflows/*.json
+!ops/runpod/workflows/COMFY-LICENSE.txt
+!apps/
+!apps/web/
+!apps/web/src/
+!apps/web/src/contracts/
+!apps/web/src/contracts/images/
+!apps/web/src/contracts/images/video-recipes.json

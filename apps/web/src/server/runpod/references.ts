@@ -4,8 +4,7 @@ import sharp from "sharp";
 import { IMAGE_REFERENCE_MAX_SOURCE_BYTES } from "@/contracts/images/image-generator-upload";
 import type { VideoSource } from "@/contracts/images/video-lab";
 import { getAdminFileDownload } from "@/server/admin-files";
-import { isOwnedImageSourceKind, ownedImageRow } from "@/server/images/owned-image-reads";
-import { absoluteImagePath } from "@/server/images/paths";
+import { absoluteImagePath, isOwnedImageSourceKind, ownedImageRow } from "@/server/images";
 import { RunpodError } from "./provider";
 
 export const maxNormalizedReferenceBytes = 12 * 1024 * 1024;

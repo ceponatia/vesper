@@ -1,5 +1,5 @@
 import { z } from "zod";
-import spec from "../../../../../ops/runpod/workflows/video-recipes.json";
+import spec from "./video-recipes.json";
 
 export const videoRole = z.enum(["startFrame", "endFrame"]);
 export type VideoRole = z.infer<typeof videoRole>;
