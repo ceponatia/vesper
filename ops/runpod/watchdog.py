@@ -1,6 +1,7 @@
 """PID 1: terminate only the current disposable pod, never its network volume."""
 
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -37,6 +38,18 @@ def terminate(pod_id, key):
         return False
 
 
+def should_terminate(mark, now, boot_deadline, hard_limit, worker_alive):
+    if not worker_alive or now >= hard_limit:
+        return True
+    try:
+        until = float(mark["until"])
+        if not math.isfinite(until) or type(mark["booting"]) is not bool or type(mark["stop"]) is not bool:
+            raise ValueError("invalid heartbeat")
+        return mark["stop"] or until <= now or (mark["booting"] and boot_deadline <= now)
+    except (ValueError, TypeError, KeyError):
+        return boot_deadline <= now
+
+
 def run(control, key, pod):
     now = time.monotonic()
     boot = now + BOOT_TIMEOUT
@@ -60,10 +73,9 @@ def run(control, key, pod):
         now = time.monotonic()
         try:
             mark = json.loads(heartbeat.read_text())
-            should_stop = (mark["stop"] or float(mark["until"]) <= now or (mark["booting"] and boot <= now))
-        except (OSError, ValueError, TypeError, KeyError):
-            should_stop = boot <= now
-        if worker is None or worker.poll() is not None or should_stop or now >= hard_limit:
+        except (OSError, ValueError):
+            mark = None
+        if should_terminate(mark, now, boot, hard_limit, worker is not None and worker.poll() is None):
             break
         time.sleep(1)
     # Bounded retries. Keep reporting a truthful Error if the control API

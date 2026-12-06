@@ -11,7 +11,7 @@ import uuid
 from comfy_session import ComfySession, RECIPE, Timing, compose, result_file
 from lifecycle import IDLE, OUTPUT_TIMEOUT, UPLOAD_TIMEOUT, Lifecycle, session_limits
 from model_manifest import selected_models
-from watchdog import terminate
+from watchdog import should_terminate, terminate
 
 WORKFLOWS = Path(__file__).resolve().parent / "workflows"
 
@@ -107,6 +107,23 @@ class LifecycleTests(unittest.TestCase):
                              ("VESPER_SESSION_IDLE_MINUTES", "90"), ("VESPER_SESSION_CREATED_AT_MS", "99999999999")):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 session_limits({**env, key: invalid}, 1360, 100)
+
+    def test_watchdog_terminates_on_crash_stuck_start_or_exhausted_drain(self):
+        fresh = {"until": 110, "booting": False, "stop": False}
+        cases = (
+            (fresh, 100, 90, 120, True, False),
+            (fresh, 100, 90, 120, False, True),
+            (fresh, 110, 90, 120, True, True),
+            ({**fresh, "until": 140}, 120, 90, 120, True, True),
+            ({**fresh, "booting": True}, 100, 90, 120, True, True),
+            ({**fresh, "stop": True}, 100, 90, 120, True, True),
+            (None, 80, 90, 120, True, False),
+            (None, 100, 90, 120, True, True),
+            ({**fresh, "until": "NaN"}, 100, 90, 120, True, True),
+        )
+        for mark, now, boot, hard, alive, expected in cases:
+            with self.subTest(mark=mark, now=now, alive=alive):
+                self.assertIs(should_terminate(mark, now, boot, hard, alive), expected)
 
     def test_watchdog_treats_dropped_connections_as_unconfirmed_stops(self):
         for error in (RemoteDisconnected(), ConnectionResetError(), TimeoutError()):

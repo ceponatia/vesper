@@ -109,7 +109,7 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
       const name = "vesper-d485-fixture";
       await db().insert(runpodWorkerLease).values({ id: 1, name, podId: "pod123" });
       const png = await testPngBuffer();
-      const mp4 = Buffer.from([0, 0, 0, 12, 0x66, 0x74, 0x79, 0x70, 0, 0, 0, 0]);
+      const clips = new Map<string, Buffer>();
       await uploadAdminFile("", "fixture.png", new ReadableStream({
         start(controller) { controller.enqueue(new Uint8Array(png)); controller.close(); },
       }));
@@ -135,10 +135,11 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
           return Response.json(job, { status: 202 });
         }
         if (url.endsWith("/output") && job?.phase === "output") {
-          const data = job.kind === "image" ? png : mp4;
+          const data = clips.get(job.id);
+          if (!data || !url.endsWith(`/jobs/${job.id}/output`)) throw new Error("unexpected output identity");
           return new Response(new Uint8Array(data), { headers: { "content-length": String(data.byteLength) } });
         }
-        if (url.endsWith("/ack") && job?.phase === "output") {
+        if (job?.phase === "output" && url.endsWith(`/jobs/${job.id}/ack`)) {
           job.phase = "saved";
           return Response.json({ ok: true });
         }
@@ -150,6 +151,8 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
         .rejects.toMatchObject({ code: "wrong_profile" });
       for (const kind of ["video", "video"] as const) {
         const id = randomUUID();
+        const mp4 = Buffer.from([0, 0, 0, 12, 0x66, 0x74, 0x79, 0x70, 0, 0, 0, outputs.length]);
+        clips.set(id, mp4);
         expect((await submitRunpodJob(id, kind, "Change the lighting", "fixture.png")).job.phase).toBe("running");
         job = { id, kind, phase: "output" };
         const imported = await importRunpodJob(id);

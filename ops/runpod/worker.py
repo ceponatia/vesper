@@ -98,6 +98,7 @@ def run_job(job_id, prompt, image):
         # queue. Do not log exception messages, prompts, paths or credentials.
         with lock:
             if state.is_job(job_id, "running"):
+                target.unlink(missing_ok=True)
                 state.finish(time.monotonic(), failed=True)
             fail_session("ComfyUI could not confirm the render. The session is shutting down.")
 
