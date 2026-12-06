@@ -1,6 +1,7 @@
 *
 !Dockerfile
 !lifecycle.py
+!comfy_session.py
 !model_manifest.py
 !watchdog.py
 !worker.py

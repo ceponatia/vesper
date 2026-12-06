@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { parseOrNull } from "@/lib/parse";
-import { runpodStatus } from "@/contracts/images/runpod";
+import { runpodStatus, type RunpodStart } from "@/contracts/images/runpod";
 
 const api = "https://api.runpod.io/v2/pods";
 const workerPort = 8080;
@@ -28,7 +28,8 @@ export function runpodConfig() {
   const config = {
     key: process.env.VESPER_RUNPOD_API_KEY?.trim(),
     master: process.env.VESPER_RUNPOD_WORKER_SECRET?.trim(),
-    image: process.env.VESPER_RUNPOD_IMAGE?.trim(),
+    image: process.env.VESPER_RUNPOD_SESSION_IMAGE?.trim() || process.env.VESPER_RUNPOD_IMAGE?.trim(),
+    sessionConfigured: Boolean(process.env.VESPER_RUNPOD_SESSION_IMAGE?.trim()),
     volume: process.env.VESPER_RUNPOD_VOLUME_ID?.trim(),
     globalVolume: process.env.VESPER_RUNPOD_GLOBAL_VOLUME_ID?.trim(),
     externalVolume: process.env.VESPER_RUNPOD_EXTERNAL_VOLUME_ID?.trim(),
@@ -54,7 +55,7 @@ export function runpodConfig() {
     throw new RunpodError("configuration", "Runpod is enabled but the pinned image, volume, or credentials are not configured.", 503);
   }
   const mount = { [mountKind]: [{ volumeId: parsedMountId.data, path: "/workspace" }] };
-  return { key, master, image, mount, dataCenter, gpu, watchdogSecret, callback, registry };
+  return { key, master, image, sessionConfigured: config.sessionConfigured, mount, dataCenter, gpu, watchdogSecret, callback, registry };
 }
 
 export type RunpodConfig = NonNullable<ReturnType<typeof runpodConfig>>;
@@ -70,7 +71,10 @@ function runpodFetch(config: RunpodConfig, path: string, init?: RequestInit, sen
 }
 
 // No scheduling, retries, or fall-through to a differently priced GPU.
-export function podCreateBody(config: RunpodConfig, name: string) {
+export function podCreateBody(config: RunpodConfig, name: string, settings: RunpodStart, createdAt: Date) {
+  if (!config.sessionConfigured) {
+    throw new RunpodError("session_worker_missing", "Configure the pinned session-capable worker image before starting a GPU.", 409);
+  }
   return {
     name,
     cloud: "SECURE",
@@ -84,6 +88,10 @@ export function podCreateBody(config: RunpodConfig, name: string) {
     startJupyter: false,
     startSsh: false,
     env: {
+      VESPER_SESSION_PROFILE: settings.profile,
+      VESPER_SESSION_IDLE_MINUTES: settings.idleMinutes === null ? "off" : String(settings.idleMinutes),
+      VESPER_SESSION_MAX_MINUTES: String(settings.maxMinutes),
+      VESPER_SESSION_CREATED_AT_MS: String(createdAt.getTime()),
       VESPER_WORKER_TOKEN: workerToken(config, name),
       VESPER_WORKER_NAME: name,
       VESPER_WORKER_CALLBACK: config.callback,
@@ -92,8 +100,11 @@ export function podCreateBody(config: RunpodConfig, name: string) {
   };
 }
 
-export async function provision(config: RunpodConfig, name: string, send: typeof fetch = fetch) {
-  const response = await runpodFetch(config, "", { method: "POST", body: JSON.stringify(podCreateBody(config, name)) }, send);
+export async function provision(config: RunpodConfig, name: string, settings: RunpodStart, createdAt: Date) {
+  const response = await runpodFetch(config, "", {
+    method: "POST",
+    body: JSON.stringify(podCreateBody(config, name, settings, createdAt)),
+  });
   if ([400, 401, 402, 403, 404, 422, 429].includes(response.status)) {
     return { pod: null, rejected: true } as const;
   }

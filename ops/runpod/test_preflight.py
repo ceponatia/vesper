@@ -91,6 +91,12 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertIn("offline configuration checks passed", out)
 
+    def test_session_worker_requires_its_explicit_image_setting(self):
+        self.assertEqual(self.invoke(extra=("--session-worker",))[0], 1)
+        settings = {k: v for k, v in SETTINGS.items() if k != "VESPER_RUNPOD_IMAGE"}
+        settings["VESPER_RUNPOD_SESSION_IMAGE"] = IMAGE
+        self.assertEqual(self.invoke(bundle(settings), extra=("--session-worker",))[0], 0)
+
     def test_missing_required_setting(self):
         for key in SETTINGS:
             with self.subTest(key=key):

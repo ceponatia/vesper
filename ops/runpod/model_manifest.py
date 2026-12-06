@@ -10,6 +10,8 @@ import tempfile
 from urllib.parse import quote, urlencode, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from comfy_session import RECIPE
+
 MANIFEST = Path(__file__).resolve().parent / "workflows/models.json"
 SHA256 = re.compile("[a-f0-9]{64}")
 
@@ -51,11 +53,24 @@ def expected_hash(row, headers):
     return value
 
 
-def check_models(root):
+def selected_models(profile=None):
+    rows = manifest()
+    if profile is None:
+        return rows
+    graph = json.loads((MANIFEST.parent / (RECIPE[profile]["file"] + ".json")).read_bytes())
+    referenced = {value for node in graph.values() for value in node["inputs"].values()
+                  if isinstance(value, str) and value.endswith(".safetensors")}
+    selected = [row for row in rows if Path(row["file"]).name in referenced]
+    if not referenced or len(selected) != len(referenced) or {Path(row["file"]).name for row in selected} != referenced:
+        raise RuntimeError("workflow has missing or ambiguous assets in the pinned manifest")
+    return selected
+
+
+def check_models(root, profile=None):
     marker = json.loads((root / ".vesper-models-v1.json").read_text())
     if marker["manifest"] != digest(MANIFEST):
         raise RuntimeError("staged model manifest does not match worker revision")
-    for row in manifest():
+    for row in selected_models(profile):
         path = root / row["file"]
         hashed = marker["files"].get(row["file"], "")
         if not SHA256.fullmatch(hashed) or (row["sha256"] and row["sha256"] != hashed):
@@ -64,11 +79,16 @@ def check_models(root):
             raise RuntimeError(f"missing or truncated staged model: {row['file']}")
 
 
-def stage(root):
+def stage(root, profile=None):
     token = os.environ.get("HF_TOKEN")
     auth = {"Authorization": "Bearer " + token} if token else {}
+    marker = root / ".vesper-models-v1.json"
     staged = {}
-    for row in manifest():
+    if profile is not None and marker.is_file():
+        prior = json.loads(marker.read_text())
+        if prior.get("manifest") == digest(MANIFEST):
+            staged = prior["files"]
+    for row in selected_models(profile):
         source = row["source"]
         path = root / row["file"]
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -98,7 +118,6 @@ def stage(root):
                 temp.unlink(missing_ok=True)
         staged[row["file"]] = expected
         print(f"Verified {row['file']}", flush=True)
-    marker = root / ".vesper-models-v1.json"
     temp = marker.with_suffix(".tmp")
     temp.write_text(json.dumps({"manifest": digest(MANIFEST), "files": staged}, indent=2) + "\n")
     temp.replace(marker)
@@ -108,9 +127,10 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("action", choices=["stage", "check"])
     cli.add_argument("models_directory", type=Path)
+    cli.add_argument("--profile", choices=sorted(RECIPE))
     args = cli.parse_args()
     try:
-        (stage if args.action == "stage" else check_models)(args.models_directory)
+        (stage if args.action == "stage" else check_models)(args.models_directory, args.profile)
     except OSError as error:
         # HTTP URLs can carry signed parameters; do not print exceptions with URLs.
         raise SystemExit(f"Model preparation failed ({type(error).__name__}).") from None

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
-import type { RunpodStatus } from "@/contracts/images/runpod";
+import type { RunpodStart, RunpodStatus } from "@/contracts/images/runpod";
 import { db, runpodWorkerLease } from "@/server/db";
 import {
   findPod, getPod, provision, RunpodError, runpodConfig, terminate, workerFetch, workerStatus,
@@ -19,6 +19,11 @@ function status(phase: RunpodStatus["phase"], message?: string): Snapshot {
   return { status: { phase, message, job: null } };
 }
 
+function off(config: RunpodConfig): Snapshot {
+  return { status: { phase: "off", job: null, startAvailable: config.sessionConfigured,
+    ...(config.sessionConfigured ? {} : { message: "Configure the pinned session worker image before starting a GPU." }) } };
+}
+
 async function drop(row: Lease) {
   // Exact lease identity; stale status reads cannot clear a subsequent worker.
   await db().delete(lease).where(and(eq(lease.id, key), eq(lease.name, row.name),
@@ -31,7 +36,7 @@ async function remember(name: string, podId: string) {
 
 async function inspect(config: RunpodConfig): Promise<Snapshot> {
   const [row] = await db().select().from(lease).where(eq(lease.id, key));
-  if (!row) return status("off");
+  if (!row) return off(config);
   const pod = row.podId ? await getPod(config, row.podId) : await findPod(config, row.name);
   const bootExpired = Date.now() - row.createdAt.getTime() >= workerBootMs;
   if (pod && pod.name !== row.name) return status("error", "Worker identity has changed. Check the Runpod console.");
@@ -47,7 +52,7 @@ async function inspect(config: RunpodConfig): Promise<Snapshot> {
     }
     if (pod && !row.podId) await remember(row.name, pod.id);
     await drop(pod ? { ...row, podId: pod.id } : row);
-    return status("off");
+    return off(config);
   }
   if (!row.podId) await remember(row.name, pod.id);
   const active = { config, pod, row: { ...row, podId: pod.id } };
@@ -79,16 +84,19 @@ export async function getRunpodStatus(): Promise<RunpodStatus> {
   }
 }
 
-export async function startRunpod(): Promise<RunpodStatus> {
+export async function startRunpod(settings: RunpodStart): Promise<RunpodStatus> {
   const config = runpodConfig();
   if (!config) return status("disabled").status;
+  if (!config.sessionConfigured) {
+    throw new RunpodError("session_worker_missing", "Configure the pinned session-capable worker image before starting a GPU.", 409);
+  }
   // Commit the permit before making the paid call. Competing starts cannot
   // send another request, including across machines or after a process crash.
   const name = `vesper-d485-${randomUUID()}`;
   const [claimed] = await db().insert(lease).values({ id: key, name }).onConflictDoNothing().returning();
   if (!claimed) return getRunpodStatus();
   try {
-    const result = await provision(config, name);
+    const result = await provision(config, name, settings, claimed.createdAt);
     if (result.rejected) {
       await drop(claimed);
       return status("error", "Runpod declined the start. Check GPU capacity, API permissions and account balance before trying again.").status;

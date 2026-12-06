@@ -1,6 +1,6 @@
 # On-demand Runpod worker
 
-The Runpod pilot is an explicit, owner-admin tool in **Settings → Runpod worker**.
+The Runpod session is an explicit, owner-admin tool in **Settings → Runpod worker**.
 It does not register a gameplay model, start compute on an ordinary image request,
 or replace Wan or Seedream. The hosted provider paths are unchanged.
 
@@ -10,10 +10,13 @@ or replace Wan or Seedream. The hosted provider paths are unchanged.
   and durable publication to admin Files. Each app environment uses a dedicated
   Runpod scope and one configured operator account. The **Start paid GPU** action
   is required, even if the worker is a replacement for an unavailable GPU.
-- The worker owns serial admission, the private ComfyUI process, and temporary
-  render files. ComfyUI listens on loopback only. Runpod exposes the authenticated
-  worker façade, not ComfyUI, SSH, or Jupyter. Worker requests cannot set graph
-  nodes, model paths, provider URLs, or output filenames.
+- The worker owns one serial slot, one private ComfyUI process for the session,
+  and temporary render files. ComfyUI listens on loopback only. Runpod exposes
+  the authenticated worker API, not ComfyUI, SSH, or Jupyter. Each render
+  gets an independent copy of the selected pinned workflow, a normalized
+  reference, generated seeds and its own input/output paths. Only the completed
+  receipt and expected output node can publish a result. Requests cannot set
+  graph nodes, model paths, provider URLs, or output filenames.
 - The database singleton records the managed name and eventual pod ID before and
   after the paid create. It contains no media or secrets. A definitive rejection
   releases the permit. An uncertain create retains the permit; a second Start
@@ -21,32 +24,46 @@ or replace Wan or Seedream. The hosted provider paths are unchanged.
   is never enabled.
 - The lease and Dockerfile are independent from the main Fly container. The app
   must use a digest-pinned worker image rather than a mutable registry tag.
-  Enablement requires deliberate environment configuration. The DB migration
-  only creates a new empty table; it does not start a machine or modify other rows.
+  Enablement requires deliberate environment configuration. The session
+  uses the existing singleton lease, so Image and Video cannot be started
+  together in this version. There is no new DB migration.
 
 ## Operation
 
-1. Start the GPU and wait for **Ready**. Select an image from admin Files or upload
-   a PNG, JPEG, WebP, or AVIF up to 4 MiB. Use only approved reference media.
-2. Select Qwen Image Edit 2511 for an edit or LTX-2.5 for a roughly three-second
-   clip. The start frame and prompt are the only creative inputs to the video
-   recipe. One job per worker is accepted at a time, including its input upload
-   and publication. A separate ComfyUI process per job releases one model before
-   the other can load.
+1. Select **Start GPU**, then choose **Video** (default) for LTX-2.5
+   image-to-video or **Image** for Qwen Image Edit 2511, the idle shutdown
+   setting, and a maximum of 1 or 2 hours. Confirm **Start paid GPU**.
+   Ordinary image generation remains on hosted APIs. The selected profile
+   remains fixed until this pod shuts down.
+2. Wait for **Ready**. The status distinguishes model file checks from
+   ComfyUI startup; neither means the weights have been loaded yet.
+   Choose a PNG, JPEG, WebP, or AVIF reference up to 4 MiB from Files or
+   upload one. Use only approved reference media. The start frame and prompt
+   are the only creative inputs to the roughly three-second video recipe.
+   Settings changes in the form apply to the next job, never to a job
+   that already holds the slot. One ComfyUI process handles successive jobs;
+   actual GPU residency depends on ComfyUI's memory management.
 3. The worker tells Vesper when a result is ready. Vesper verifies the callback
    against that worker and job, copies the output to Files, then acknowledges it.
    Download it from the worker screen or Files. The result survives worker shutdown.
    Use **Save result to Files** if automatic import fails. Keeping the page open
-   is not required to render or import. Temporary media lives on the disposable
-   disk, not the model volume. Files uploads and results remain in Files until
-   the operator removes them.
-4. **Stop GPU** closes admission and drains accepted work, including pending
-   output import. If no work is queued, rendering, or awaiting import, the worker
-   terminates after 15 continuous idle minutes. The timer lives in the worker,
-   not in Vesper or Neon. Startup, transfers, render, and unclaimed results have
-   separate deadlines, so a stranded job cannot keep the GPU indefinitely. An
-   unimported result is eligible for cleanup after 10 minutes; save it promptly
-   if Vesper cannot import automatically.
+   is not required to render or import. The worker clears its exact Comfy
+   history and temporary paths for each completed job and keeps the result
+   file until Vesper confirms it is durable. Files uploads and results remain
+   in Files until the operator removes them. If submission is unconfirmed,
+   reconcile the job or stop the worker; don't start a second render on a guess.
+4. The default idle shutdown is 15 minutes from first readiness or from the
+   last settlement (including durable save or confirmed failure). An active job,
+   upload, or pending import is not idle. **Idle shutdown** can be edited
+   per session (5, 15, 30 minutes, or Off); editing and browser polling do
+   not reset elapsed idle time. **Stop GPU** and the maximum session duration
+   both close admission and drain accepted work before termination. The
+   maximum begins at the recorded paid launch attempt before the provider
+   accepts it, so provisioning time counts and renders never extend it. The
+   deadline is not a hard billing cutoff: a render and its import may finish
+   after it. An unimported result expires after 10 minutes once there are no
+   active readers. Independently bounded watchdog deadlines prevent hung
+   starts, renders, or readers from extending a session indefinitely.
 
 The still-image settlement uses the image-system pinned execution/result boundary.
 The pilot’s model record is not selectable elsewhere. Admin Files owns the durable
@@ -66,7 +83,8 @@ The default code path is disabled. No key belongs in the repository or browser.
 | `VESPER_RUNPOD_OWNER_ID` | ID of the sole permitted admin |
 | `VESPER_RUNPOD_API_KEY` | Server-side Runpod key with pods read/write in the pilot scope |
 | `VESPER_RUNPOD_WORKER_SECRET` | Random server secret (at least 32 characters); derives a scoped token per worker |
-| `VESPER_RUNPOD_IMAGE` | Private or authorized pullable worker image, pinned by digest |
+| `VESPER_RUNPOD_SESSION_IMAGE` | Private warm-session worker from this version of the Dockerfile, pinned by digest; required for new starts |
+| `VESPER_RUNPOD_IMAGE` | Legacy pilot digest; permits reconciliation of an existing lease but cannot start a new session |
 | `VESPER_RUNPOD_REGISTRY_ID` | Optional Runpod registry credential ID for private images |
 | `VESPER_RUNPOD_GLOBAL_VOLUME_ID` | Runpod Global Volume ID for the model files |
 | `VESPER_RUNPOD_EXTERNAL_VOLUME_ID` | Runpod Enterprise External Volume ID for a private S3 bucket |
@@ -87,8 +105,11 @@ The default code path is disabled. No key belongs in the repository or browser.
   pinned model files and verify sizes and hashes. LTX gated weights require an
   authorized Hugging Face account/token (`HF_TOKEN`) during staging only. Upload
   the files under `models/` in the mount root, verify the remote byte counts,
-  then upload `models/.vesper-models-v1.json` last. Readiness checks the receipt
-  and sizes without downloading or hashing all weights on startup.
+  then upload `models/.vesper-models-v1.json` last. Pass `--profile video` or
+  `--profile image` to stage just one recipe. Preserve valid staged files and
+  their receipt when adding the other profile. Worker readiness checks the
+  receipt and sizes for the selected recipe without downloading or hashing
+  weights on startup. Both recipes use the same immutable worker build.
 - For a [Global Volume](https://docs.runpod.io/storage/globalvolume/overview),
   keep the first pilot within the account-wide storage allowance and account
   for read and write request charges. Stage from a dedicated, temporary Pod
@@ -117,10 +138,29 @@ The default code path is disabled. No key belongs in the repository or browser.
   The workflow starting points are the official
   [Qwen INT8](https://github.com/Comfy-Org/workflow_templates/blob/main/templates/image_qwen_image_edit_2511_int8.json)
   and [LTX image-to-video](https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_ltx2_5_i2v.json)
-  templates. The pilot uses local nodes only. Check peak VRAM, warm-up, run and
-  import time, identity quality, and billed cost per successful clip using a
-  separately approved, synthetic hardware smoke test. Model/template existence
+  templates. The worker uses local nodes only. Model/template existence
   alone is not evidence that the recipes fit the GPU.
+
+### Measure the first and second video renders
+
+Use a separately approved synthetic test. Record the Runpod GPU, billed rate,
+provider creation and termination times, worker image digest, manifest revision
+and recipe dimensions/duration. Submit two distinct but matched clips on the
+same Video session without restarting or switching profile. Use the
+`comfy_ready` and `render_saved` worker log records (or the status while the
+worker is still live) and copy the metrics before shutdown. Records contain
+recipe checksum, pinned ComfyUI revision, seeds, launch-attempt-to-ready,
+execution, and output-to-durable-ack times, not prompts or source paths.
+
+When available, ComfyUI progress events distinguish time to the first sampling
+step (includes prompt preparation and model loading), the time between first
+and last sampling progress (may include work between the LTX sampler passes),
+and a decode-window estimate. Neither the first-step time nor the window is
+a pure weight-load or GPU-kernel measurement. Sampled NVIDIA VRAM is an
+observed peak, not a guarantee of the true instantaneous peak. Missing
+telemetry is unknown, not zero. Verify both Files downloads after shutdown;
+record estimated compute at the observed rate and distinguish it from billed
+usage. Do not infer weight residency just because the second run is faster.
 
 ### Private GHCR and Global Volume preflight
 
@@ -131,7 +171,9 @@ The Fly target must match the approved app and the callback must be
 `https://<approved-app>.fly.dev/api/runpod-worker/complete`. The image must
 match the approved GHCR digest exactly. This procedure requires the registry
 credential ID and the Global Volume ID, not the GHCR read token or a storage
-key. It admits only the ten private-pilot settings: enabled, owner ID,
+key. Use `--session-worker` for the new `VESPER_RUNPOD_SESSION_IMAGE` setting;
+do not move the old digest to that setting. Without the flag, the CLI checks
+the legacy pilot bundle only. It admits only ten settings: enabled, owner ID,
 control key, worker signing secret, image, registry ID, Global Volume ID,
 GPU, watchdog secret name, and callback. Omit other storage settings and
 placement overrides. The app supports other configurations, but this
@@ -144,7 +186,7 @@ assignment per line, with LF line endings and no quoting, comments, or padded
 values. An exact GPU value can contain interior spaces.
 
 ```sh
-python3 ops/runpod/preflight.py \
+python3 ops/runpod/preflight.py --session-worker \
   --app "$target_app" --expected-app "$approved_app" \
   --expected-image "$approved_image" --expected-registry "$approved_registry_id" \
   --expected-global-volume "$approved_global_volume_id" --expected-owner "$approved_owner_id" \
@@ -159,6 +201,11 @@ the input. The [offline fixture suite](../../ops/runpod/test_preflight.py)
 can be run with `python3 -B ops/runpod/test_preflight.py`.
 
 ### Apply and verify without starting a GPU
+
+These are first-time wiring instructions. For an existing install, verify
+the new image independently and compare against the deployed secret inventory;
+apply only the approved session image setting, without regenerating unrelated
+credentials. Deploying the app alone will not launch the old worker.
 
 1. Make live changes only for a separately authorized rollout. Confirm the Fly
    app, current Machine image digests and health. Confirm the worker image and
