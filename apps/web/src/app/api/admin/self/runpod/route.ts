@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { runpodIdleMinutes, runpodKind, runpodStart } from "@/contracts/images/runpod";
+import { videoSubmission } from "@/contracts/images/video-lab";
 import { AdminFilesError } from "@/server/admin-files";
 import { jsonError, jsonOk, readBody, withOwnerAdmin } from "@/server/api";
-import { changeRunpodIdleLimit, getRunpodStatus, importRunpodJob, RunpodError, startRunpod, stopRunpod, submitRunpodJob } from "@/server/runpod";
+import { changeRunpodIdleLimit, getRunpodStatus, importRunpodJob, RunpodError, startRunpod, stopRunpod, submitRunpodJob, submitVideoLabJob } from "@/server/runpod";
 
 export const runtime = "nodejs";
 
@@ -12,6 +13,7 @@ const command = z.discriminatedUnion("action", [
   z.object({ action: z.literal("stop") }),
   z.object({ action: z.literal("submit"), id: z.uuid(), kind: runpodKind,
     path: z.string().trim().min(1).max(4096), prompt: z.string().trim().min(1).max(2000) }),
+  z.strictObject({ action: z.literal("submit_video"), id: z.uuid(), settings: videoSubmission }),
   z.object({ action: z.literal("import"), id: z.uuid() }),
 ]);
 
@@ -44,6 +46,7 @@ export const POST = withOwnerAdmin(async (user, req) => {
       case "idle": return jsonOk(await changeRunpodIdleLimit(input.idleMinutes));
       case "stop": return jsonOk(await stopRunpod());
       case "submit": return jsonOk(await submitRunpodJob(input.id, input.kind, input.prompt, input.path), 202);
+      case "submit_video": return jsonOk(await submitVideoLabJob(input.id, user.id, input.settings), 202);
       case "import": return jsonOk(await importRunpodJob(input.id));
     }
   } catch (error) {

@@ -2,6 +2,7 @@
 !Dockerfile
 !lifecycle.py
 !comfy_session.py
+!video_recipes.py
 !model_manifest.py
 !watchdog.py
 !worker.py

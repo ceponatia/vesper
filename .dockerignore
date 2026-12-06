@@ -60,5 +60,8 @@ packages/image-sd/deployment/
 docs/
 
 
-# Standalone GPU worker (built separately from the Fly web image).
-ops/runpod/
+# Only the shared recipe contract is needed by the Fly web image.
+ops/runpod/*
+!ops/runpod/workflows/
+ops/runpod/workflows/*
+!ops/runpod/workflows/video-recipes.json

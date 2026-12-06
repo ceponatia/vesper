@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { runpodJob, runpodStatus, type RunpodKind, type RunpodStart } from "@/contracts/images/runpod";
-import { apiGet, apiPost } from "./http";
+import { runpodJob, runpodStatus, videoHistory, type RunpodKind, type RunpodStart } from "@/contracts/images/runpod";
+import type { VideoSettings } from "@/contracts/images/video-lab";
+import { apiGet, apiPost, withQuery } from "./http";
 
 const url = "/api/admin/self/runpod";
 
@@ -11,5 +12,8 @@ export const runpodApi = {
   stop: () => apiPost(runpodStatus, url, { action: "stop" }),
   submit: (input: { id: string; kind: RunpodKind; path: string; prompt: string }) =>
     apiPost(z.object({ job: runpodJob }), url, { action: "submit", ...input }),
+  submitVideo: (id: string, settings: VideoSettings) =>
+    apiPost(z.object({ job: runpodJob }), url, { action: "submit_video", id, settings }),
+  videoHistory: (before?: string) => apiGet(videoHistory, withQuery(`${url}/video-history`, { before })),
   import: (id: string) => apiPost(z.object({ path: z.string(), confirmed: z.boolean() }), url, { action: "import", id }),
 };

@@ -84,6 +84,8 @@ import { newId } from "@/lib/ids";
 import { imageGeneratorRunStatuses } from "@/contracts/images/image-generator";
 import { referenceViewMethods, referenceViewStatuses, referenceViewVerdicts } from "@/contracts/images/reference-views";
 import { bodyReferenceTags } from "@/contracts/images/body-references";
+import type { RunpodMetrics } from "@/contracts/images/runpod";
+import type { VideoMediaDigests, VideoSettings } from "@/contracts/images/video-lab";
 import {
   visualExtractionProposalStatuses,
   visualExtractionRunStatuses,
@@ -5238,3 +5240,18 @@ export const runpodWorkerLease = pgTable("runpod_worker_lease", {
   podId: text("pod_id"),
   createdAt: createdAt(),
 }, (t) => [check("runpod_worker_singleton", sql`${t.id} = 1`)]);
+
+/** Pending before dispatch; published to history only when the MP4 is durable. */
+export const runpodVideoRuns = pgTable("runpod_video_runs", {
+  id: text("id").primaryKey(),
+  ownerId: text("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  workerName: text("worker_name").notNull(),
+  settings: jsonb("settings").$type<VideoSettings>().notNull(),
+  mediaDigests: jsonb("media_digests").$type<VideoMediaDigests>().notNull(),
+  metrics: jsonb("metrics").$type<RunpodMetrics>(),
+  createdAt: createdAt(),
+  savedAt: timestamp("saved_at", { withTimezone: true }),
+}, (t) => [
+  index("runpod_video_runs_owner_saved_idx").on(t.ownerId, t.savedAt.desc()).where(sql`${t.savedAt} IS NOT NULL`),
+  check("runpod_video_runs_saved_metrics", sql`(${t.savedAt} IS NULL) = (${t.metrics} IS NULL)`),
+]);

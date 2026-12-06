@@ -1,11 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { db, runpodWorkerLease } from "@/server/db";
+import { eq } from "drizzle-orm";
+import { db, runpodWorkerLease, users } from "@/server/db";
 import { getAdminFileDownload, uploadAdminFile } from "@/server/admin-files";
-import { endTestPool, probeIntegrationDb, testPngBuffer, withTempDataRoot } from "@/server/test-support";
+import { endTestPool, probeIntegrationDb, seedTestUser, testPngBuffer, withTempDataRoot } from "@/server/test-support";
 import { getRunpodStatus, startRunpod, stopRunpod } from "./controller";
-import { importRunpodJob, submitRunpodJob } from "./jobs";
-import type { RunpodKind, RunpodStart } from "@/contracts/images/runpod";
+import { importRunpodJob, submitRunpodJob, submitVideoLabJob } from "./jobs";
+import type { RunpodKind, RunpodMetrics, RunpodStart } from "@/contracts/images/runpod";
+
+import type { VideoSettings } from "@/contracts/images/video-lab";
+import { listVideoHistory } from "./video-history";
 
 const defaultSession = { profile: "video", idleMinutes: 15, maxMinutes: 60 } satisfies RunpodStart;
 
@@ -143,6 +147,7 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
 
   it("routes successive clips through one video worker and reads both saved outputs with the pod gone", async () => {
     const temp = await withTempDataRoot("vesper-runpod-pilot");
+    const owner = await seedTestUser("runpod-video-owner");
     try {
       const name = "vesper-d485-fixture";
       await db().insert(runpodWorkerLease).values({ id: 1, name, podId: "pod123" });
@@ -151,8 +156,20 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
       await uploadAdminFile("", "fixture.png", new ReadableStream({
         start(controller) { controller.enqueue(new Uint8Array(png)); controller.close(); },
       }));
+      const endFrame = await testPngBuffer(8, 6);
+      await uploadAdminFile("", "end.png", new ReadableStream({
+        start(controller) { controller.enqueue(new Uint8Array(endFrame)); controller.close(); },
+      }));
+      const recipe = "ltx-first-last-v1";
+      const media = { startFrame: { kind: "file", path: "fixture.png" }, endFrame: { kind: "file", path: "end.png" } } as const;
+      const settings: VideoSettings = { recipe, seconds: 5, size: "portrait", seed: 7, prompt: "Change the lighting", media };
+      const metrics: RunpodMetrics = {
+        workflowSha256: "0".repeat(64), revision: "1".repeat(40), seeds: [7], executionMs: 100,
+        video: { width: 384, height: 640, fps: 24, frames: 121 },
+      };
       let gone = false;
-      let job: { id: string; kind: RunpodKind; phase: "running" | "output" | "saved" } | null = null;
+      let configured = false;
+      let job: { id: string; kind: RunpodKind; phase: "running" | "output" | "saved"; metrics?: RunpodMetrics } | null = null;
       const session = {
         profile: "video", stage: "ready", cachedPossible: false, idleMinutes: 15,
         idleClosesAtMs: 2_000_000_000_000, admissionClosesAtMs: 2_000_000_001_000, readyFromCreateMs: 10,
@@ -161,14 +178,23 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
         if (url === "https://api.runpod.io/v2/pods/pod123") {
           return gone ? new Response(null, { status: 404 }) : Response.json({ id: "pod123", name, status: "RUNNING" });
         }
-        if (url.endsWith("/status")) return Response.json({ phase: job && job.phase !== "saved" ? "busy" : "ready", job, session });
+        if (url.endsWith("/status")) return Response.json({
+          phase: job && job.phase !== "saved" ? "busy" : "ready", job, session,
+          videoRecipes: configured ? [recipe] : undefined,
+        });
         if (url.endsWith("/jobs")) {
           const headers = new Headers(init.headers);
           const id = headers.get("x-job-id");
           const kind = headers.get("x-job-kind");
           if (!id || (kind !== "image" && kind !== "video")) throw new Error("missing admission metadata");
-          const body = JSON.parse(String(init.body)) as { image: string };
-          expect(Buffer.from(body.image, "base64").subarray(0, 8)).toEqual(png.subarray(0, 8));
+          const body: unknown = JSON.parse(String(init.body));
+          if (configured) {
+            expect(body).toMatchObject({ prompt: settings.prompt, video: {
+              recipe, seconds: 5, size: "portrait", seed: 7,
+              media: { startFrame: expect.stringMatching(/^iVBOR/), endFrame: expect.stringMatching(/^iVBOR/) },
+            } });
+            expect(JSON.stringify(body)).not.toContain(".png");
+          } else expect(body).toMatchObject({ image: expect.stringMatching(/^iVBOR/) });
           job = { id, kind, phase: "running" };
           return Response.json(job, { status: 202 });
         }
@@ -178,6 +204,7 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
           return new Response(new Uint8Array(data), { headers: { "content-length": String(data.byteLength) } });
         }
         if (job?.phase === "output" && url.endsWith(`/jobs/${job.id}/ack`)) {
+          if (configured) expect((await listVideoHistory(owner.id)).clips).toHaveLength(1);
           job.phase = "saved";
           return Response.json({ ok: true });
         }
@@ -187,17 +214,36 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
       const outputs: Array<{ path: string; bytes: Buffer }> = [];
       await expect(submitRunpodJob(randomUUID(), "image", "Change the lighting", "fixture.png"))
         .rejects.toMatchObject({ code: "wrong_profile" });
-      for (const kind of ["video", "video"] as const) {
+      await expect(submitVideoLabJob(randomUUID(), owner.id, settings)).rejects.toMatchObject({ code: "recipe_unavailable" });
+      for (const mode of ["legacy", "lab"] as const) {
+        const kind = "video";
+        configured = mode === "lab";
         const id = randomUUID();
         const mp4 = Buffer.from([0, 0, 0, 12, 0x66, 0x74, 0x79, 0x70, 0, 0, 0, outputs.length]);
         clips.set(id, mp4);
-        expect((await submitRunpodJob(id, kind, "Change the lighting", "fixture.png")).job.phase).toBe("running");
-        job = { id, kind, phase: "output" };
+        const submitted = configured ? await submitVideoLabJob(id, owner.id, settings)
+          : await submitRunpodJob(id, kind, "Change the lighting", "fixture.png");
+        expect(submitted.job.phase).toBe("running");
+        expect((await listVideoHistory(owner.id)).clips).toEqual([]);
+        job = { id, kind, phase: "output", metrics: configured ? metrics : undefined };
+        if (configured) {
+          job.metrics = { ...metrics, video: { width: 384, height: 640, fps: 24, frames: 73 } };
+          await expect(importRunpodJob(id)).rejects.toMatchObject({ code: "output_invalid" });
+          job.metrics = metrics;
+        }
         const imported = await importRunpodJob(id);
         expect(imported.confirmed).toBe(true);
         outputs.push({ path: imported.path, bytes: mp4 });
       }
       gone = true;
+      const history = await listVideoHistory(owner.id);
+      expect(history.clips).toHaveLength(1);
+      expect(history.clips[0]).toMatchObject({ settings, metrics, outputPath: outputs[1]?.path, mediaDigests: {
+        startFrame: expect.stringMatching(/^[a-f0-9]{64}$/), endFrame: expect.stringMatching(/^[a-f0-9]{64}$/),
+      } });
+      expect(history.clips[0]?.mediaDigests.startFrame).not.toBe(history.clips[0]?.mediaDigests.endFrame);
+      expect((await listVideoHistory("other-owner")).clips).toEqual([]);
+      expect((await listVideoHistory("other-owner", history.clips[0]?.id)).clips).toEqual([]);
       for (const output of outputs) {
         const file = await getAdminFileDownload(output.path);
         try {
@@ -207,6 +253,7 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
         }
       }
     } finally {
+      await db().delete(users).where(eq(users.id, owner.id));
       await temp.cleanup();
     }
   });

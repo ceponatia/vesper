@@ -2,7 +2,8 @@
 
 The Runpod session is an explicit, owner-admin tool in **Settings → Runpod worker**.
 It does not register a gameplay model, start compute on an ordinary image request,
-or replace Wan or Seedream. The hosted provider paths are unchanged.
+or replace Wan or Seedream. The hosted provider paths are unchanged. The Video
+Lab on this page composes shots without exposing the ComfyUI canvas.
 
 ## Authority and boundaries
 
@@ -31,7 +32,7 @@ or replace Wan or Seedream. The hosted provider paths are unchanged.
 ## Operation
 
 1. Select **Start GPU**, then choose **Video** (default) for LTX-2.5
-   image-to-video or **Image** for Qwen Image Edit 2511, the idle shutdown
+   video recipes or **Image** for Qwen Image Edit 2511, the idle shutdown
    setting, and a maximum of 1 or 2 hours. Confirm **Start paid GPU**.
    Ordinary image generation remains on hosted APIs. The selected profile
    remains fixed until this pod shuts down.
@@ -41,15 +42,23 @@ or replace Wan or Seedream. The hosted provider paths are unchanged.
    incompatible status errors are surfaced immediately. The worker then
    distinguishes model file checks from ComfyUI startup; neither means the
    weights have been loaded yet.
-   Choose a PNG, JPEG, WebP, or AVIF reference up to 4 MiB from Files or
-   upload one. Use only approved reference media. The start frame and prompt
-   are the only creative inputs to the roughly three-second video recipe.
-   Settings changes in the form apply to the next job, never to a job
-   that already holds the slot. One ComfyUI process handles successive jobs;
+   Compose the next shot in **Video Lab** even before starting a session.
+   Choose **Animate a still**, **Text to video**, or **Start and end frames**.
+   Select ready images you own, use Files, or upload PNG, JPEG, WebP, or AVIF
+   frames up to 4 MiB each. Choose a frame-size preset and a duration at 24
+   fps. The 5-second presets use smaller dimensions to limit GPU memory.
+   Frames are center-cropped as needed and guide the result, rather than being
+   pasted in pixel for pixel. The generated clip includes the model’s audio.
+   A compatible Video worker must be Ready to start the render. Settings
+   changes apply to the next job, never to a job that already holds the slot. One ComfyUI process handles successive jobs;
    actual GPU residency depends on ComfyUI's memory management.
 3. The worker tells Vesper when a result is ready. Vesper verifies the callback
    against that worker and job, copies the output to Files, then acknowledges it.
-   Download it from the worker screen or Files. The result survives worker shutdown.
+   Play or download it from **Clip history** or Files. It survives worker
+   shutdown. **Reuse settings** restores the recipe, prompt, frame sources,
+   dimensions, duration, and seed without launching or submitting a render.
+   If an input was deleted, choose a replacement. If the clip was removed from
+   Files, history still carries its settings but cannot play the missing file.
    Use **Save result to Files** if automatic import fails. Keeping the page open
    is not required to render or import. The worker clears its exact Comfy
    history and temporary paths for each completed job and keeps the result
@@ -72,8 +81,11 @@ or replace Wan or Seedream. The hosted provider paths are unchanged.
 The still-image settlement uses the image-system pinned execution/result boundary.
 The pilot’s model record is not selectable elsewhere. Admin Files owns the durable
 result and can import a PNG onto the existing reusable Image Generator shelf.
-Video is a downloadable MP4, not a gameplay asset. Both original inputs and
-outputs should be treated as private project data; review the provider and storage
+Video is a downloadable MP4, not a gameplay asset. Owner-scoped run receipts
+record the versioned recipe, source references and normalized hashes, exact
+seeds, graph digest, and measured MP4 properties before the worker releases
+the output. The signed callback is still bound to the active worker and job.
+Both original inputs and outputs should be treated as private project data; review the provider and storage
 terms before testing with anything other than synthetic fixtures.
 
 ## Operator setup
@@ -142,8 +154,15 @@ The default code path is disabled. No key belongs in the repository or browser.
   The workflow starting points are the official
   [Qwen INT8](https://github.com/Comfy-Org/workflow_templates/blob/main/templates/image_qwen_image_edit_2511_int8.json)
   and [LTX image-to-video](https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_ltx2_5_i2v.json)
-  templates. The worker uses local nodes only. Model/template existence
-  alone is not evidence that the recipes fit the GPU.
+  templates and the pinned [LTX first/last blueprint](https://github.com/Comfy-Org/ComfyUI/blob/7bc2546c3ce1b54250ad40d6e75e7b9adb557cf9/blueprints/First%20%26%20Last%20Frame%20to%20Video%20%28LTX-2.5%29.json).
+  The shared recipe catalog defines required and forbidden media roles and
+  size/duration combinations. The worker advertises the exact recipe IDs it
+  can execute. It builds only pinned local graphs, encodes the prompt directly
+  without an enhancement model, and checks actual H.264 size, frame count, and
+  frame rate before publishing a clip. Only the catalog, not workflow
+  execution code or graph assets, enters the Fly image. Named parameter and
+  media bindings are internal; raw workflow imports are not accepted.
+  Model/template existence alone is not evidence that the recipes fit the GPU.
 
 ### Measure the first and second video renders
 

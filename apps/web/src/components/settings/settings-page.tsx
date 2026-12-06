@@ -163,7 +163,7 @@ export function SettingsPage() {
           </p>
           <p className="mt-2 text-sm text-paper-400">
             <Link href="/settings/runpod" className="underline underline-offset-4">
-              Runpod worker
+              Runpod worker and Video Lab
             </Link>
           </p>
           <p className="mt-3 text-xs text-paper-500">

@@ -17,7 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ca-certific
     && ln -s /workspace/models /opt/ComfyUI/models
 
 WORKDIR /opt/worker
-COPY comfy_session.py lifecycle.py model_manifest.py watchdog.py worker.py ./
+COPY comfy_session.py video_recipes.py lifecycle.py model_manifest.py watchdog.py worker.py ./
 COPY workflows ./workflows
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 COMFY_REV=$COMFY_REV
 EXPOSE 8080

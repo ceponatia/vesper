@@ -6,12 +6,14 @@ import { IMAGE_REFERENCE_MAX_SOURCE_BYTES } from "@/contracts/images/image-gener
 import {
   runpodIdleMinutes, runpodKind, runpodSessionMinutes, type RunpodStart, type RunpodStatus,
 } from "@/contracts/images/runpod";
+import type { VideoSettings } from "@/contracts/images/video-lab";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { PageContainer } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { adminFilesApi } from "@/lib/client/api";
 import { runpodApi } from "@/lib/client/api/runpod";
+import { VideoLab } from "./video-lab";
 
 const labels: Record<RunpodStatus["phase"], string> = {
   disabled: "Not configured",
@@ -23,11 +25,12 @@ const labels: Record<RunpodStatus["phase"], string> = {
   error: "Needs attention",
 };
 
-const profileLabels = { video: "Video · LTX-2.5 image to video", image: "Image · Qwen Image Edit 2511" };
+const profileLabels = { video: "Video · LTX-2.5", image: "Image · Qwen Image Edit 2511" };
 const stages = { checking_models: "Checking model files…", starting_comfy: "Starting ComfyUI…", ready: "ComfyUI ready" };
 const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const definitelyNotSubmitted = new Set([
   "disabled", "invalid_body", "not_found", "not_ready", "reference_invalid", "worker_busy", "wrong_profile",
+  "recipe_unavailable", "worker_bad_job", "not_file", "unsafe_path", "invalid_path",
 ]);
 
 function IdleOptions() {
@@ -127,19 +130,27 @@ export function RunpodPage() {
         setPath(source);
         setUpload(null);
       }
-      const id = crypto.randomUUID();
-      // An unconfirmed submission must not accidentally trigger another paid
-      // render. Re-enable only once this job is observed or this session ends.
-      setUncertainId(id);
-      const result = await runpodApi.submit({ id, kind: session.profile, path: source.trim(), prompt: prompt.trim() });
-      if (result.ok) {
-        setDownload(null);
-        setUncertainId(null);
-      } else {
-        if (definitelyNotSubmitted.has(result.error.code)) setUncertainId(null);
-        setNotice(result.error.message);
-      }
+      await sendRender((id) => runpodApi.submit({ id, kind: session.profile, path: source.trim(), prompt: prompt.trim() }));
     });
+  }
+
+  async function sendRender(dispatch: (id: string) => ReturnType<typeof runpodApi.submit>) {
+    const id = crypto.randomUUID();
+    // Observe an unconfirmed id in the live session before another paid render.
+    setUncertainId(id);
+    const result = await dispatch(id);
+    if (result.ok) {
+      setDownload(null);
+      setUncertainId(null);
+    } else {
+      if (definitelyNotSubmitted.has(result.error.code)) setUncertainId(null);
+      setNotice(result.error.message);
+    }
+  }
+
+  function generateVideo(settings: VideoSettings) {
+    if (needsReconciliation || action || phase !== "ready" || session?.profile !== "video") return;
+    return perform("render", () => sendRender((id) => runpodApi.submitVideo(id, settings)));
   }
 
   return (
@@ -215,7 +226,7 @@ export function RunpodPage() {
       {phase === "ready" && !error && needsReconciliation ? (
         <p role="status">Submission unconfirmed. Refresh status before proceeding. If it never appears, stop this worker before starting a new session.</p>
       ) : null}
-      {phase === "ready" && !error && session && !needsReconciliation ? (
+      {phase === "ready" && !error && session && !needsReconciliation && (session.profile === "image" || !data?.videoRecipes) ? (
         <form className="mt-5 space-y-3 rounded-card border border-ink-600 bg-ink-850 p-5"
           onSubmit={(event) => { event.preventDefault(); void submit(); }}>
           <label className="block">
@@ -250,6 +261,11 @@ export function RunpodPage() {
       {job?.phase === "failed" ? <p role="status" className="mt-4">The last job did not complete. Check the worker before retrying.</p> : null}
       {notice ? <p role="status" className="mt-4">{notice}</p> : null}
       {visibleOutput ? <a className="mt-4 block underline" href={adminFilesApi.downloadUrl(visibleOutput)}>Download result</a> : null}
+      {phase && phase !== "disabled" ? <VideoLab
+        ready={phase === "ready" && !error && session?.profile === "video"}
+        disabled={action !== null || needsReconciliation} knownRecipes={data?.videoRecipes}
+        refreshKey={`${phase}/${job?.phase === "saved" && job.kind === "video" ? job.id : ""}`}
+        onGenerate={generateVideo} /> : null}
       <Link className="mt-4 block underline" href="/settings/files">Open Files</Link>
     </PageContainer>
   );
