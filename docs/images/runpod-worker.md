@@ -187,7 +187,7 @@ The default code path is disabled. No key belongs in the repository or browser.
   Register it as a [Runpod External Volume](https://docs.runpod.io/storage/external-volumes)
   with a separate read-only key scoped to that location. Give write access only
   to the staging operator, not the worker. Fly needs only the External Volume
-  ID; do not put AWS keys in Fly, the worker environment, or the registry image.
+  ID; do not put the model-store AWS keys in Fly, the worker environment, or the registry image.
   Compare cold and repeat render time and AWS transfer usage before making S3
   the long-term default. A new pod starts without a local weight cache.
 - For a native network volume, select an exact GPU-compatible data center. Use
