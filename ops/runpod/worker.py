@@ -15,10 +15,11 @@ from urllib.request import Request
 from watchdog import NoRedirect
 from urllib.request import build_opener
 
-from comfy_session import ComfySession, UUID
+from comfy_session import ComfySession, RecoverableRenderError, UUID
 from lifecycle import IDLE_CHOICES, Lifecycle, session_limits
 from model_manifest import check_models
 from video_recipes import decode_reference, parse_video
+from video_spool import put_video_result, video_upload_url
 
 ROOT = Path(__file__).resolve().parent
 TOKEN = os.environ["VESPER_WORKER_TOKEN"]
@@ -52,6 +53,7 @@ def session_status(now):
     }
     if state.profile == "video" and comfy is not None and state.ready_at is not None:
         value["videoRecipes"] = list(comfy.video_presets)
+        value["acceptsVideoSpool"] = True
     if failure:
         value.update(phase="error", message=failure)
     if (CONTROL / "stop-failed").exists():
@@ -80,11 +82,15 @@ def notify_ready(job_id):
     print("Runpod output auto-import unconfirmed; retry from the admin page", flush=True)
 
 
-def run_job(job_id, prompt, image, video):
+def run_job(job_id, prompt, image, video, spool):
     global output
     target = CONTROL / (job_id + ".result")
     try:
         metrics = comfy.render(job_id, prompt, image, target, video)
+        if spool:
+            metrics["stagedForRecovery"] = put_video_result(spool, target, job_id, metrics)
+            if not metrics["stagedForRecovery"]:
+                print("Runpod video spool not confirmed; attempting direct import", flush=True)
         with lock:
             if not comfy.reusable:
                 fail_session("ComfyUI cleanup could not be confirmed. Saving the result before shutdown.")
@@ -94,6 +100,13 @@ def run_job(job_id, prompt, image, video):
                 target.unlink(missing_ok=True)
                 return
         notify_ready(job_id)
+    except RecoverableRenderError:
+        with lock:
+            if state.is_job(job_id, "running"):
+                target.unlink(missing_ok=True)
+                state.finish(time.monotonic(), failed=True)
+            if not comfy.reusable or not comfy.alive():
+                fail_session("ComfyUI cleanup could not be confirmed. The session is shutting down.")
     except Exception:
         # If a receipt is uncertain, do not admit work into the same Comfy
         # queue. Do not log exception messages, prompts, paths or credentials.
@@ -238,9 +251,11 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(prompt, str) or not 0 < len(prompt.strip()) <= 2000:
                 raise ValueError()
             if kind == "video" and set(req) == {"prompt", "video"}:
-                video, image = parse_video(req["video"])
+                settings = dict(req["video"])
+                spool = video_upload_url(settings.pop("spoolPut"), job_id)
+                video, image = parse_video(settings)
             elif set(req) == {"prompt", "image"}:
-                video, image = None, decode_reference(req["image"])
+                video, image, spool = None, decode_reference(req["image"]), None
             else:
                 raise ValueError()
         except (KeyError, TypeError, ValueError, binascii.Error, socket.timeout):
@@ -253,7 +268,7 @@ class Handler(BaseHTTPRequestHandler):
             started = state.running(job_id, time.monotonic())
             job = state.job.copy() if started else None
             if started:
-                Thread(target=run_job, args=(job_id, prompt, image, video), daemon=True).start()
+                Thread(target=run_job, args=(job_id, prompt, image, video, spool), daemon=True).start()
         self.send_json(202 if started else 409, job or {"error": "job_expired"})
 
 

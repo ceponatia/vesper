@@ -10,6 +10,7 @@ import type { VideoSettings } from "@/contracts/images/video-lab";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { PageContainer } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Select } from "@/components/ui/select";
 import { adminFilesApi } from "@/lib/client/api";
 import { runpodApi } from "@/lib/client/api/runpod";
@@ -30,7 +31,7 @@ const stages = { checking_models: "Checking model files…", starting_comfy: "St
 const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const definitelyNotSubmitted = new Set([
   "disabled", "invalid_body", "not_found", "not_ready", "reference_invalid", "worker_busy", "wrong_profile",
-  "recipe_unavailable", "worker_bad_job", "not_file", "unsafe_path", "invalid_path",
+  "spool_unconfigured", "recipe_unavailable", "worker_bad_job", "not_file", "unsafe_path", "invalid_path",
 ]);
 
 function IdleOptions() {
@@ -51,6 +52,7 @@ export function RunpodPage() {
   const [action, setAction] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [forceLease, setForceLease] = useState<string | null>(null);
   const [settings, setSettings] = useState<RunpodStart>({ profile: "video", idleMinutes: 15, maxMinutes: 60 });
   const [uncertainId, setUncertainId] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
@@ -92,6 +94,15 @@ export function RunpodPage() {
     return perform(next, async () => {
       const result = next === "start" ? await runpodApi.start(settings) : await runpodApi.stop();
       if (next === "start" && result.ok && result.data.phase === "starting") setUncertainId(null);
+      setNotice(result.ok ? result.data.message ?? "" : result.error.message);
+    });
+  }
+
+  function forceStop() {
+    if (!forceLease || forceLease !== data?.forceStopLease) return;
+    return perform("force", async () => {
+      const result = await runpodApi.forceStop(forceLease);
+      setForceLease(null);
       setNotice(result.ok ? result.data.message ?? "" : result.error.message);
     });
   }
@@ -163,6 +174,9 @@ export function RunpodPage() {
           {phase === "off" && !error && data?.startAvailable !== false ? <Button disabled={action !== null} onClick={() => setConfirm(true)}>Start GPU</Button> : null}
           {phase && !["disabled", "off", "stopping"].includes(phase) && !error
             ? <Button disabled={action !== null} onClick={() => void changePower("stop")}>Stop GPU</Button> : null}
+          {data?.forceStopLease && !error
+            ? <Button variant="danger" disabled={action !== null} onClick={() => setForceLease(data.forceStopLease ?? null)}>Force stop</Button>
+            : null}
           <Button disabled={action !== null || loading} onClick={() => reload()}>Refresh status</Button>
         </div>
         {confirm && phase === "off" && !error && data?.startAvailable !== false ? (
@@ -204,6 +218,16 @@ export function RunpodPage() {
           </div>
         ) : null}
       </section>
+      <ConfirmDialog
+        open={forceLease !== null && forceLease === data?.forceStopLease}
+        title="Force stop this GPU?"
+        confirmLabel="Force stop GPU"
+        busy={action === "force"}
+        onClose={() => setForceLease(null)}
+        onConfirm={() => void forceStop()}
+      >
+        This stops the unreachable worker immediately and can lose rendering work or files that haven’t reached recovery storage.
+      </ConfirmDialog>
       {session ? (
         <section className="space-y-2 py-3" aria-label="Current Runpod session">
           <p>{profileLabels[session.profile]} · {stages[session.stage]}</p>
@@ -258,12 +282,17 @@ export function RunpodPage() {
           } else setNotice(result.error.message);
         })}>Save result to Files</Button>
       ) : null}
-      {job?.phase === "failed" ? <p role="status" className="mt-4">The last job did not complete. Check the worker before retrying.</p> : null}
+      {job?.phase === "failed" ? <p role="status" className="mt-4">{phase === "ready"
+        ? "The last render failed, but ComfyUI is ready for another job."
+        : "The last render did not complete. Check the worker before retrying."}</p> : null}
+      {job?.phase === "output" && job.metrics?.stagedForRecovery === false
+        ? <p role="alert" className="mt-4">Recovery storage was not confirmed. Save this result before stopping the worker.</p> : null}
       {notice ? <p role="status" className="mt-4">{notice}</p> : null}
       {visibleOutput ? <a className="mt-4 block underline" href={adminFilesApi.downloadUrl(visibleOutput)}>Download result</a> : null}
       {phase && phase !== "disabled" ? <VideoLab
         ready={phase === "ready" && !error && session?.profile === "video"}
-        disabled={action !== null || needsReconciliation} knownRecipes={data?.videoRecipes}
+        disabled={action !== null || needsReconciliation} knownRecipes={data?.acceptsVideoSpool ? data.videoRecipes : undefined}
+        spoolReady={data?.videoSpoolReady === true}
         refreshKey={`${phase}/${job?.phase === "saved" && job.kind === "video" ? job.id : ""}`}
         onGenerate={generateVideo} /> : null}
       <Link className="mt-4 block underline" href="/settings/files">Open Files</Link>

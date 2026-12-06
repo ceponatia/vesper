@@ -4,12 +4,18 @@ import { eq } from "drizzle-orm";
 import { db, runpodWorkerLease, users } from "@/server/db";
 import { getAdminFileDownload, uploadAdminFile } from "@/server/admin-files";
 import { endTestPool, probeIntegrationDb, seedTestUser, testPngBuffer, withTempDataRoot } from "@/server/test-support";
-import { getRunpodStatus, startRunpod, stopRunpod } from "./controller";
-import { importRunpodJob, submitRunpodJob, submitVideoLabJob } from "./jobs";
+import { forceStopRunpod, getRunpodStatus, maintainRunpodStartup, startRunpod, stopRunpod } from "./controller";
+import { importRunpodJob, recoverVideoLabJob, submitRunpodJob, submitVideoLabJob } from "./jobs";
 import type { RunpodKind, RunpodMetrics, RunpodStart } from "@/contracts/images/runpod";
 
 import type { VideoSettings } from "@/contracts/images/video-lab";
 import { listVideoHistory } from "./video-history";
+
+const spoolFixture = vi.hoisted(() => ({ read: vi.fn() }));
+vi.mock("./video-spool", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./video-spool")>();
+  return { ...actual, readVideoSpool: spoolFixture.read };
+});
 
 const defaultSession = { profile: "video", idleMinutes: 15, maxMinutes: 60 } satisfies RunpodStart;
 
@@ -30,6 +36,7 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+    spoolFixture.read.mockReset();
   });
   afterAll(async () => {
     await db().delete(runpodWorkerLease);
@@ -145,6 +152,86 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
     expect((await getRunpodStatus()).phase).toBe("busy");
   });
 
+  it("reaps only the exact never-ready expired worker, with one concurrent Delete and confirmed removal", async () => {
+    const name = `vesper-d485-${randomUUID()}`;
+    const providerUrl = "https://api.runpod.io/v2/pods/pod123";
+    await db().insert(runpodWorkerLease).values({ id: 1, name, podId: "pod123", createdAt: new Date(Date.now() - 16 * 60_000) });
+    let gone = false;
+    let confirmed = false;
+    const send = vi.fn(async (url: string, init: RequestInit) => {
+      if (url === providerUrl) {
+        if (init.method === "DELETE") {
+          gone = true;
+          return new Response(null, { status: 204 });
+        }
+        if (confirmed) return new Response(null, { status: 404 });
+        return Response.json({ id: "pod123", name, status: "RUNNING" });
+      }
+      if (url.endsWith("/status")) return new Response(null, { status: 503 });
+      throw new Error("unexpected URL");
+    });
+    vi.stubGlobal("fetch", send);
+    await Promise.all([maintainRunpodStartup(), maintainRunpodStartup()]);
+    expect(gone).toBe(true);
+    expect(send.mock.calls.filter(([, init]) => init.method === "DELETE")).toHaveLength(1);
+    expect((await db().select().from(runpodWorkerLease))[0]?.terminationRequestedAt).toBeInstanceOf(Date);
+    expect((await getRunpodStatus()).phase).toBe("stopping");
+    confirmed = true;
+    expect(await maintainRunpodStartup()).toBe(false);
+    expect((await getRunpodStatus()).phase).toBe("off");
+  });
+
+  it("does not release a slow unconfirmed create or terminate a worker of a different name", async () => {
+    const name = `vesper-d485-${randomUUID()}`;
+    await db().insert(runpodWorkerLease).values({ id: 1, name, createdAt: new Date(Date.now() - 16 * 60_000) });
+    let observed = false;
+    const send = vi.fn(async (url: string) => {
+      if (url.includes("?limit")) return Response.json({
+        pods: observed ? [{ id: "pod123", name, status: "RUNNING" }] : [],
+        pagination: { nextCursor: null, hasNextPage: false },
+      });
+      if (url.endsWith("/status")) return new Response(null, { status: 503 });
+      return Response.json({ id: "pod123", name: "not-this-lease", status: "RUNNING" });
+    });
+    vi.stubGlobal("fetch", send);
+    expect(await maintainRunpodStartup()).toBe(true);
+    expect((await db().select().from(runpodWorkerLease))[0]?.podId).toBeNull();
+    observed = true;
+    await expect(maintainRunpodStartup()).rejects.toMatchObject({ code: "pod_identity_changed" });
+    expect(send.mock.calls.filter(([url]) => url.includes("?limit"))).toHaveLength(2);
+    expect((await getRunpodStatus()).phase).toBe("error");
+  });
+
+  it("keeps a formerly ready worker during a proxy outage unless Force targets that exact lease", async () => {
+    const name = `vesper-d485-${randomUUID()}`;
+    const providerUrl = "https://api.runpod.io/v2/pods/pod123";
+    await db().insert(runpodWorkerLease).values({ id: 1, name, podId: "pod123", createdAt: new Date(Date.now() - 16 * 60_000) });
+    let visible = true;
+    let available = true;
+    const send = vi.fn(async (url: string, init: RequestInit) => {
+      if (url === providerUrl) {
+        if (init.method === "DELETE") {
+          visible = false;
+          return new Response(null, { status: 204 });
+        }
+        return visible ? Response.json({ id: "pod123", name, status: "RUNNING" }) : new Response(null, { status: 404 });
+      }
+      if (url.endsWith("/status")) return available
+        ? Response.json({ phase: "ready", job: null }) : new Response(null, { status: 503 });
+      throw new Error("unexpected request");
+    });
+    vi.stubGlobal("fetch", send);
+    expect(await getRunpodStatus()).toMatchObject({ phase: "ready" });
+    expect((await db().select().from(runpodWorkerLease))[0]?.readyAt).toBeInstanceOf(Date);
+    available = false;
+    expect(await maintainRunpodStartup()).toBe(true);
+    expect(await getRunpodStatus()).toMatchObject({ phase: "error", forceStopLease: name });
+    await expect(forceStopRunpod("vesper-d485-other")).rejects.toMatchObject({ code: "force_stop_unavailable" });
+    expect(visible).toBe(true);
+    await expect(forceStopRunpod(name)).resolves.toMatchObject({ phase: "stopping" });
+    expect((await getRunpodStatus()).phase).toBe("off");
+  });
+
   it("routes successive clips through one video worker and reads both saved outputs with the pod gone", async () => {
     const temp = await withTempDataRoot("vesper-runpod-pilot");
     const owner = await seedTestUser("runpod-video-owner");
@@ -161,6 +248,10 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
         start(controller) { controller.enqueue(new Uint8Array(endFrame)); controller.close(); },
       }));
       const recipe = "ltx-first-last-v1";
+      vi.stubEnv("VESPER_RUNPOD_SPOOL_BUCKET", "fixture-private-bucket");
+      vi.stubEnv("VESPER_RUNPOD_SPOOL_REGION", "us-east-1");
+      vi.stubEnv("VESPER_RUNPOD_SPOOL_ACCESS_KEY", "fake-fixture-key");
+      vi.stubEnv("VESPER_RUNPOD_SPOOL_SECRET_KEY", "fake-fixture-secret");
       const media = { startFrame: { kind: "file", path: "fixture.png" }, endFrame: { kind: "file", path: "end.png" } } as const;
       const settings: VideoSettings = { recipe, seconds: 5, size: "portrait", seed: 7, prompt: "Change the lighting", media };
       const metrics: RunpodMetrics = {
@@ -180,7 +271,7 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
         }
         if (url.endsWith("/status")) return Response.json({
           phase: job && job.phase !== "saved" ? "busy" : "ready", job, session,
-          videoRecipes: configured ? [recipe] : undefined,
+          videoRecipes: configured ? [recipe] : undefined, acceptsVideoSpool: configured,
         });
         if (url.endsWith("/jobs")) {
           const headers = new Headers(init.headers);
@@ -192,6 +283,7 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
             expect(body).toMatchObject({ prompt: settings.prompt, video: {
               recipe, seconds: 5, size: "portrait", seed: 7,
               media: { startFrame: expect.stringMatching(/^iVBOR/), endFrame: expect.stringMatching(/^iVBOR/) },
+              spoolPut: expect.stringMatching(/^https:\/\/fixture-private-bucket\.s3\.us-east-1\.amazonaws\.com/),
             } });
             expect(JSON.stringify(body)).not.toContain(".png");
           } else expect(body).toMatchObject({ image: expect.stringMatching(/^iVBOR/) });
@@ -231,11 +323,24 @@ describe.skipIf(!ready)("Runpod spend lease", () => {
           await expect(importRunpodJob(id)).rejects.toMatchObject({ code: "output_invalid" });
           job.metrics = metrics;
         }
-        const imported = await importRunpodJob(id);
-        expect(imported.confirmed).toBe(true);
-        outputs.push({ path: imported.path, bytes: mp4 });
+        if (configured) {
+          // The complete callback never arrived. Simulate the pod gone,
+          // recover the same receipt from private storage, and never resubmit.
+          gone = true;
+          spoolFixture.read.mockResolvedValue({ bytes: mp4, metrics });
+          await expect(recoverVideoLabJob("foreign", id)).rejects.toMatchObject({ code: "not_found" });
+          const recovered = await recoverVideoLabJob(owner.id, id);
+          expect(await recoverVideoLabJob(owner.id, id)).toEqual(recovered);
+          expect(spoolFixture.read).toHaveBeenCalledTimes(1);
+          outputs.push({ path: recovered.path, bytes: mp4 });
+        } else {
+          const imported = await importRunpodJob(id);
+          expect(imported.confirmed).toBe(true);
+          outputs.push({ path: imported.path, bytes: mp4 });
+        }
       }
       gone = true;
+      expect(send.mock.calls.filter(([url]) => url.endsWith("/jobs"))).toHaveLength(2);
       const history = await listVideoHistory(owner.id);
       expect(history.clips).toHaveLength(1);
       expect(history.clips[0]).toMatchObject({ settings, metrics, outputPath: outputs[1]?.path, mediaDigests: {

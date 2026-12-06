@@ -1,8 +1,9 @@
-import { and, desc, eq, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, lt, gte, or } from "drizzle-orm";
 import { videoHistoryEntry, type RunpodMetrics, type VideoHistoryEntry } from "@/contracts/images/runpod";
 import { videoFrameCount, videoSizeFor, type VideoMediaDigests, type VideoSettings } from "@/contracts/images/video-lab";
 import { db, runpodVideoRuns as runs } from "@/server/db";
 import { RunpodError } from "./provider";
+import { videoSpoolRetentionMs } from "./video-spool";
 
 const pageSize = 12;
 export const videoPath = (id: string) => `runpod-${id}.mp4`;
@@ -63,4 +64,15 @@ export async function listVideoHistory(ownerId: string, before?: string) {
     if (entry.success) clips.push(entry.data);
   }
   return { clips, nextCursor: rows.length > pageSize ? rows[pageSize - 1]?.id ?? null : null };
+}
+
+export async function videoRunForOperator(id: string, ownerId: string) {
+  const [row] = await db().select().from(runs).where(and(eq(runs.id, id), eq(runs.ownerId, ownerId)));
+  return row;
+}
+
+export async function pendingVideoRuns(ownerId: string, since = new Date(Date.now() - videoSpoolRetentionMs), max = pageSize) {
+  return db().select({ id: runs.id, settings: runs.settings, createdAt: runs.createdAt }).from(runs)
+    .where(and(eq(runs.ownerId, ownerId), isNull(runs.savedAt), gte(runs.createdAt, since)))
+    .orderBy(desc(runs.createdAt)).limit(max);
 }

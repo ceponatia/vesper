@@ -102,6 +102,7 @@ function ClipHistory({ refreshKey, onReuse, disabled }: {
   const [extra, setExtra] = useState<VideoHistoryEntry[]>([]);
   const [next, setNext] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  const [recovering, setRecovering] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [preview, setPreview] = useState<VideoHistoryEntry | null>(null);
   const listed = [...(first.data?.clips ?? []), ...extra];
@@ -122,6 +123,20 @@ function ClipHistory({ refreshKey, onReuse, disabled }: {
       setNotice("Couldn’t load earlier clips.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function recover(id: string) {
+    setNotice("");
+    setRecovering(id);
+    try {
+      const result = await runpodApi.recoverVideo(id);
+      if (result.ok) first.reload({ silent: true });
+      else setNotice(result.error.message);
+    } catch {
+      setNotice("Recovery could not be confirmed. Try saving this run again without rendering.");
+    } finally {
+      setRecovering(null);
     }
   }
 
@@ -156,6 +171,18 @@ function ClipHistory({ refreshKey, onReuse, disabled }: {
           })}
         </ul>
       ) : null}
+      {first.data?.pending.length ? (
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium">Runs not saved</h3>
+          {first.data.pending.map((run) => (
+            <div key={run.id} className="flex items-center justify-between gap-3">
+              <p className="line-clamp-1 text-sm">{run.prompt}</p>
+              <Button size="sm" busy={recovering === run.id} disabled={recovering !== null}
+                onClick={() => void recover(run.id)}>Recover clip</Button>
+            </div>
+          ))}
+        </div>
+      ) : null}
       {notice ? <p role="alert" className="text-xs text-danger-300">{notice}</p> : null}
       {cursor ? <Button size="sm" busy={busy} onClick={() => void loadMore()}>Load earlier clips</Button> : null}
       {preview ? (
@@ -166,9 +193,10 @@ function ClipHistory({ refreshKey, onReuse, disabled }: {
   );
 }
 
-export function VideoLab({ ready, disabled, knownRecipes, refreshKey, onGenerate }: {
+export function VideoLab({ ready, disabled, spoolReady, knownRecipes, refreshKey, onGenerate }: {
   ready: boolean;
   disabled: boolean;
+  spoolReady: boolean;
   knownRecipes?: readonly string[];
   refreshKey: string;
   onGenerate: (settings: VideoSettings) => void;
@@ -194,7 +222,7 @@ export function VideoLab({ ready, disabled, knownRecipes, refreshKey, onGenerate
     <div className="mt-5 space-y-5">
       <form className={panel} aria-label="Video Lab" onSubmit={(event) => {
         event.preventDefault();
-        if (ready && known && !disabled && settings.success) onGenerate(settings.data);
+        if (ready && known && spoolReady && !disabled && settings.success) onGenerate(settings.data);
       }}>
         <h2 className="prose-display text-xl">Video Lab</h2>
         <fieldset className="space-y-3" disabled={disabled}>
@@ -246,7 +274,10 @@ export function VideoLab({ ready, disabled, knownRecipes, refreshKey, onGenerate
             })} />)}
           {!ready ? <p className="text-sm text-paper-400">Start a Video GPU session and wait for Ready to render.</p>
             : !known ? <p className="text-sm text-paper-400">This worker does not have this recipe.</p> : null}
-          <Button type="submit" variant="primary" disabled={!ready || !known || disabled || !settings.success}>Generate video</Button>
+          {!spoolReady ? <p className="text-sm text-paper-400">Private video recovery storage must be configured before rendering.</p> : null}
+          <Button type="submit" variant="primary" disabled={!ready || !known || !spoolReady || disabled || !settings.success}>
+            Generate video
+          </Button>
         </fieldset>
       </form>
       <ClipHistory refreshKey={refreshKey} disabled={disabled} onReuse={(settings) => {

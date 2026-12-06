@@ -5239,6 +5239,9 @@ export const runpodWorkerLease = pgTable("runpod_worker_lease", {
   name: text("name").notNull(),
   podId: text("pod_id"),
   createdAt: createdAt(),
+  readyAt: timestamp("ready_at", { withTimezone: true }),
+  terminationRequestedAt: timestamp("termination_requested_at", { withTimezone: true }),
+  lastTerminationAttemptAt: timestamp("last_termination_attempt_at", { withTimezone: true }),
 }, (t) => [check("runpod_worker_singleton", sql`${t.id} = 1`)]);
 
 /** Pending before dispatch; published to history only when the MP4 is durable. */

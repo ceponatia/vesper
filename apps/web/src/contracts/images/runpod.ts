@@ -20,6 +20,7 @@ export const runpodMetrics = z.object({
   seeds: z.array(z.number().int().nonnegative().max(2 ** 48 - 1)).min(1).max(2),
   executionMs: metricMs,
   video: videoOutput.optional(),
+  stagedForRecovery: z.boolean().optional(),
   toFirstStepMs: metricMs.optional(),
   samplingSpanMs: metricMs.optional(),
   postSamplingMs: metricMs.optional(),
@@ -39,6 +40,9 @@ export const runpodStatus = z.object({
   message: z.string().optional(),
   job: runpodJob.nullable().default(null),
   startAvailable: z.boolean().optional(),
+  forceStopLease: z.string().regex(/^vesper-d485-[a-f0-9-]{36}$/).optional(),
+  videoSpoolReady: z.boolean().optional(),
+  acceptsVideoSpool: z.boolean().optional(),
   videoRecipes: z.array(z.string().max(80)).max(32).optional(),
   session: z.object({
     profile: runpodKind,
@@ -61,4 +65,8 @@ export const videoHistoryEntry = z.object({
   savedAt: z.iso.datetime(),
 });
 export type VideoHistoryEntry = z.infer<typeof videoHistoryEntry>;
-export const videoHistory = z.object({ clips: z.array(videoHistoryEntry), nextCursor: z.uuid().nullable() });
+export const videoHistory = z.object({
+  clips: z.array(videoHistoryEntry),
+  nextCursor: z.uuid().nullable(),
+  pending: z.array(z.object({ id: z.uuid(), prompt: z.string(), createdAt: z.iso.datetime() })),
+});

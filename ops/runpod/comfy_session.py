@@ -108,6 +108,14 @@ class Timing:
         return out
 
 
+class RecoverableRenderError(RuntimeError):
+    """A known terminal failure with no running or queued ComfyUI prompt."""
+
+
+def clean_queue(value):
+    return isinstance(value, dict) and value.get("queue_running") == [] and value.get("queue_pending") == []
+
+
 class ComfySession:
     def __init__(self, folder, profile, workflows, revision):
         self.recipe = RECIPE[profile]
@@ -180,7 +188,11 @@ class ComfySession:
                 (input_folder / name).write_bytes(contents)
             measurements = asyncio.run(self.execute(job, graph, target, recipe))
             if video is not None:
-                measurements["video"] = verify_output(target, video, self.env)
+                try:
+                    measurements["video"] = verify_output(target, video, self.env)
+                except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                    # execute returned only after the known prompt completed.
+                    raise RecoverableRenderError("Video output did not match the requested settings") from error
             return {**measurements, "workflowSha256": checksum, "revision": self.revision, "seeds": seeds}
         finally:
             # The result is a separate, short-lived gateway file until ACK.
@@ -205,6 +217,8 @@ class ComfySession:
             submitted = time.monotonic()
             async with client.post(COMFY + "/prompt", json={"prompt": graph, "client_id": job},
                                    allow_redirects=False) as response:
+                if response.status == 400 and await self.empty_queue(client):
+                    raise RecoverableRenderError("ComfyUI rejected the graph and has no queued work")
                 response.raise_for_status()
                 receipt = (await response.json()).get("prompt_id", "")
             if not isinstance(receipt, str) or not UUID.fullmatch(receipt):
@@ -231,14 +245,20 @@ class ComfySession:
                         history = (await response.json()).get(receipt)
                     if history is None:
                         continue
+                    history_status = history.get("status", {})
+                    if (history_status.get("status_str") == "error"
+                            and any(isinstance(item, list) and len(item) == 2 and item[0] == "execution_error"
+                                    for item in history_status.get("messages", []))):
+                        await self.clear_receipt(client, receipt)
+                        if await self.empty_queue(client):
+                            raise RecoverableRenderError("ComfyUI recorded a failed job and has no queued work")
                     source = result_file(history, recipe, self.output, job)
                     shutil.copyfile(source, target)
                     elapsed = telemetry.report(submitted, time.monotonic())
                     # History includes the private prompt and the graph;
                     # remove just this receipt without flushing model caches.
                     try:
-                        async with client.post(COMFY + "/history", json={"delete": [receipt]}, allow_redirects=False) as response:
-                            response.raise_for_status()
+                        await self.clear_receipt(client, receipt)
                     except (TimeoutError, aiohttp.ClientError):
                         # Preserve the completed result, then retire this daemon.
                         self.reusable = False
@@ -253,6 +273,14 @@ class ComfySession:
                         await gpu_task
                     except asyncio.CancelledError:
                         pass
+
+    async def clear_receipt(self, client, receipt):
+        async with client.post(COMFY + "/history", json={"delete": [receipt]}, allow_redirects=False) as response:
+            response.raise_for_status()
+
+    async def empty_queue(self, client):
+        async with client.get(COMFY + "/queue", allow_redirects=False) as response:
+            return response.ok and clean_queue(await response.json())
 
     async def sample_gpu(self, sampled):
         """Disabled when the image/driver does not expose NVIDIA's CLI."""

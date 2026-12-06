@@ -38,7 +38,7 @@ Lab on this page composes shots without exposing the ComfyUI canvas.
    remains fixed until this pod shuts down.
 2. Wait for **Ready**. Runpod placement and image extraction can take
    several minutes; the app waits up to 15 minutes for the initial gateway
-   connection before asking you to check the console. Authentication and
+   connection before automatic startup cleanup can act. Authentication and
    incompatible status errors are surfaced immediately. The worker then
    distinguishes model file checks from ComfyUI startup; neither means the
    weights have been loaded yet.
@@ -49,7 +49,9 @@ Lab on this page composes shots without exposing the ComfyUI canvas.
    fps. The 5-second presets use smaller dimensions to limit GPU memory.
    Frames are center-cropped as needed and guide the result, rather than being
    pasted in pixel for pixel. The generated clip includes the model’s audio.
-   A compatible Video worker must be Ready to start the render. Settings
+   A compatible Video worker must be Ready and private recovery storage
+   configured before a Video Lab render can start. Legacy pulls without a
+   recovery-aware worker use the old direct-import path only. Settings
    changes apply to the next job, never to a job that already holds the slot. One ComfyUI process handles successive jobs;
    actual GPU residency depends on ComfyUI's memory management.
 3. The worker tells Vesper when a result is ready. Vesper verifies the callback
@@ -59,8 +61,11 @@ Lab on this page composes shots without exposing the ComfyUI canvas.
    dimensions, duration, and seed without launching or submitting a render.
    If an input was deleted, choose a replacement. If the clip was removed from
    Files, history still carries its settings but cannot play the missing file.
-   Use **Save result to Files** if automatic import fails. Keeping the page open
-   is not required to render or import. The worker clears its exact Comfy
+   If automatic import fails while the local output is available, use
+   **Save result to Files**. For a Video Lab job staged to private recovery
+   storage, **Recover clip** reads and verifies the same output even when the
+   pod is gone. Recovery never submits a render. Keeping the page open is not
+   required to render, import, or watch for startup failure. The worker clears its exact Comfy
    history and temporary paths for each completed job and keeps the result
    file until Vesper confirms it is durable. Files uploads and results remain
    in Files until the operator removes them. If submission is unconfirmed,
@@ -88,6 +93,36 @@ the output. The signed callback is still bound to the active worker and job.
 Both original inputs and outputs should be treated as private project data; review the provider and storage
 terms before testing with anything other than synthetic fixtures.
 
+## Browser-independent startup cleanup and output recovery
+
+- The always-on Fly app resumes maintenance from its database lease on boot.
+  A verified Ready observation is persisted before app admission. The startup
+  cleanup can claim only an expired lease that has never been made Ready; an
+  atomic database claim prevents two Machines issuing simultaneous Deletes.
+  It verifies the exact name and pod ID again and drops the lease only after
+  the provider reports that pod gone or terminated. An ambiguous Create with
+  no matching identity stays locked rather than opening another Start.
+- A formerly Ready worker that becomes unreachable is not automatically
+  force-terminated by startup cleanup. Use graceful **Stop GPU** while the
+  worker is reachable. For an unreachable, verified worker, **Force stop**
+  requires separate confirmation for that exact lease; transient work that has
+  not reached storage may be lost. Check the provider if termination is
+  unconfirmed. An idle app with no lease does not poll Neon. A bounded
+  maintenance window expires without clearing unresolved provider identity.
+- Video Lab writes one private recovery object per accepted job to a dedicated
+  AWS S3 bucket outside the model mount. The worker gets only an expiring
+  signed PUT that cannot replace an existing object; it never receives
+  S3 credentials, read or list permissions, or a write path for weights.
+  The app verifies job identity, MP4 size and checksum, and effective video
+  parameters before publishing recovered bytes under the original run ID.
+  A failed staging upload is reported separately; direct callback import
+  remains available while the worker still has the output.
+- The independent recovery bucket expires uploaded objects after seven days.
+  Once Files and history have the receipt, no re-render or further storage
+  access is needed to find that result. A confirmed terminal render failure
+  can leave the worker warm only when its ComfyUI queue is known empty.
+  Ambiguous acceptance, queue state, or cleanup still drains and shuts down.
+
 ## Operator setup
 
 The following are operator procedures for an explicitly authorized rollout.
@@ -109,7 +144,20 @@ The default code path is disabled. No key belongs in the repository or browser.
 | `VESPER_RUNPOD_GPU` | Exact GPU catalog ID; defaults to `NVIDIA L40S` |
 | `VESPER_RUNPOD_WATCHDOG_SECRET_NAME` | Name of a separate Runpod Secret holding the pod termination key |
 | `VESPER_RUNPOD_CALLBACK_URL` | The Vesper environment’s HTTPS URL ending in `/api/runpod-worker/complete` |
+| `VESPER_RUNPOD_SPOOL_BUCKET` | Dedicated private AWS S3 recovery bucket, without dots |
+| `VESPER_RUNPOD_SPOOL_REGION` | AWS region of that recovery bucket |
+| `VESPER_RUNPOD_SPOOL_ACCESS_KEY` | Dedicated app-only AWS key for the spool prefix |
+| `VESPER_RUNPOD_SPOOL_SECRET_KEY` | Secret for the dedicated app-only AWS key |
 
+- Before enabling Video Lab, create the dedicated bucket with Block Public
+  Access, encryption at rest, TLS-only access, and the seven-day expiration
+  policy on `runpod-video-spool/v1/`. Give the app credential only
+  `s3:PutObject` and `s3:GetObject` on that prefix and no delete permission.
+  Require `If-None-Match: *` for writes. Fly is the only place to store the
+  credential. Check the signed upload and recovery read with a synthetic
+  object before any paid GPU test. Runpod Global Volume lacks an off-pod S3
+  API and is not the recovery store. The spool settings are separate from the
+  model-staging bundle and never go in Runpod.
 - Verify the GPU price and availability before launch. Start with one 48 GB
   GPU. The pod mounts exactly one configured model store at /workspace; and
   all storage modes use the same worker image and model files. A native network
@@ -184,6 +232,17 @@ observed peak, not a guarantee of the true instantaneous peak. Missing
 telemetry is unknown, not zero. Verify both Files downloads after shutdown;
 record estimated compute at the observed rate and distinguish it from billed
 usage. Do not infer weight residency just because the second run is faster.
+
+### Reference benchmark
+
+On 2026-12-06, the pinned 48 GB Runpod L40S worker ran two matched LTX-2.5
+distilled INT8 animate-still clips on one session (896 × 512, 24 fps, 73
+frames). Provider Create to authenticated Ready was 4m 57s; submit to durable
+save was 12m 01s for the first and 40s for the second after a 60-second gap.
+Sampled peak VRAM reached 45,159 MiB. Both MP4s remained available after
+provider-confirmed shutdown. This measures the existing animate-still recipe
+with audio generation, not other recipes, longer clips, or skipping audio
+compute.
 
 ### Private GHCR and Global Volume preflight
 

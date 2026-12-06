@@ -8,10 +8,12 @@ import { AdminFilesError, getAdminFileDownload, uploadAdminFile } from "@/server
 import { activeRunpod } from "./controller";
 import { RunpodError, workerFetch, type Pod, type RunpodConfig } from "./provider";
 import { maxNormalizedReferenceBytes, readRunpodFile, readVideoSource } from "./references";
-import { discardRefusedVideoRun, publishVideoRun, reserveVideoRun, videoPath, videoReceiptMatches, videoRunForWorker } from "./video-history";
+import { discardRefusedVideoRun, publishVideoRun, reserveVideoRun, videoPath, videoReceiptMatches, videoRunForOperator, videoRunForWorker } from "./video-history";
+
+import { maxVideoBytes, presignVideoSpool, readVideoSpool } from "./video-spool";
 
 const pngHead = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const maxOutputBytes = 64 * 1024 * 1024;
+const maxOutputBytes = maxVideoBytes;
 const imageRevision = "vesper-qwen2511-int8-v1";
 const pilotModel = imageModelSchema.parse({
   id: "runpod-qwen-image-edit-2511-pilot",
@@ -99,7 +101,7 @@ export async function submitRunpodJob(id: string, kind: RunpodKind, prompt: stri
 
 export async function submitVideoLabJob(id: string, ownerId: string, settings: VideoSettings) {
   const { active, status } = await readyWorker("video");
-  if (!status.videoRecipes?.includes(settings.recipe)) {
+  if (!status.acceptsVideoSpool || !status.videoRecipes?.includes(settings.recipe)) {
     throw new RunpodError("recipe_unavailable", "This worker does not support that recipe. Use a matching Video Lab worker build.", 409);
   }
   const { prompt, media, ...parameters } = settings;
@@ -118,11 +120,12 @@ export async function submitVideoLabJob(id: string, ownerId: string, settings: V
     images[role] = png.toString("base64");
   }
 
+  const spoolPut = await presignVideoSpool(id);
   // Commit the references before sending the request: completion may beat a
   // lost submission response, and an identical job id may never render twice.
   await reserveVideoRun(id, ownerId, active.pod.name, settings, mediaDigests);
   try {
-    return await dispatch(active, id, "video", { prompt, video: { ...parameters, media: images } });
+    return await dispatch(active, id, "video", { prompt, video: { ...parameters, media: images, spoolPut } });
   } catch (error) {
     if (error instanceof RunpodError && ["worker_busy", "worker_bad_job"].includes(error.code)) {
       await discardRefusedVideoRun(id, active.pod.name).catch(() => undefined);
@@ -170,6 +173,31 @@ export async function importRunpodJob(id: string, expectedWorker?: string) {
     }
   }
   const path = resultPath(id, job.kind);
+  await saveOutput(path, bytes);
+  if (videoRun && job.metrics) await publishVideoRun(id, active.pod.name, job.metrics);
+  // Retain the recovery object until its own lifecycle expires. Worker ACK
+  // releases only ephemeral bytes and never grants permission to touch S3.
+  const confirmed = await workerFetch(active.config, active.pod, `/jobs/${id}/ack`, { method: "POST" })
+    .then((response) => response.ok).catch(() => false);
+  return { path, confirmed };
+}
+
+export async function recoverVideoLabJob(ownerId: string, id: string) {
+  const row = await videoRunForOperator(id, ownerId);
+  if (!row) throw new RunpodError("not_found", "Video run not found.", 404);
+  const path = videoPath(id);
+  if (!row.savedAt) {
+    const spool = await readVideoSpool(id);
+    if (!videoReceiptMatches(row.settings, spool.metrics)) {
+      throw new RunpodError("output_invalid", "The recovery file does not match the submitted settings.");
+    }
+    await saveOutput(path, spool.bytes);
+    await publishVideoRun(id, row.workerName, spool.metrics);
+  }
+  return { path };
+}
+
+async function saveOutput(path: string, bytes: Uint8Array) {
   const stream = new ReadableStream<Uint8Array>({ start(out) { out.enqueue(bytes); out.close(); } });
   try {
     await uploadAdminFile("", path, stream);
@@ -184,9 +212,4 @@ export async function importRunpodJob(id: string, expectedWorker?: string) {
       await existing.handle.close().catch(() => undefined);
     }
   }
-  if (videoRun && job.metrics) await publishVideoRun(id, active.pod.name, job.metrics);
-  // The local copy remains downloadable even if the worker disappears after save.
-  const confirmed = await workerFetch(active.config, active.pod, `/jobs/${id}/ack`, { method: "POST" })
-    .then((response) => response.ok).catch(() => false);
-  return { path, confirmed };
 }
