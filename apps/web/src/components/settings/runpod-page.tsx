@@ -6,12 +6,15 @@ import { IMAGE_REFERENCE_MAX_SOURCE_BYTES } from "@/contracts/images/image-gener
 import {
   runpodIdleMinutes, runpodKind, runpodSessionMinutes, type RunpodStart, type RunpodStatus,
 } from "@/contracts/images/runpod";
+import type { VideoSettings } from "@/contracts/images/video-lab";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { PageContainer } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Select } from "@/components/ui/select";
 import { adminFilesApi } from "@/lib/client/api";
 import { runpodApi } from "@/lib/client/api/runpod";
+import { VideoLab } from "./video-lab";
 
 const labels: Record<RunpodStatus["phase"], string> = {
   disabled: "Not configured",
@@ -23,11 +26,12 @@ const labels: Record<RunpodStatus["phase"], string> = {
   error: "Needs attention",
 };
 
-const profileLabels = { video: "Video · LTX-2.5 image to video", image: "Image · Qwen Image Edit 2511" };
+const profileLabels = { video: "Video · LTX-2.5", image: "Image · Qwen Image Edit 2511" };
 const stages = { checking_models: "Checking model files…", starting_comfy: "Starting ComfyUI…", ready: "ComfyUI ready" };
 const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const definitelyNotSubmitted = new Set([
   "disabled", "invalid_body", "not_found", "not_ready", "reference_invalid", "worker_busy", "wrong_profile",
+  "spool_unconfigured", "recipe_unavailable", "worker_bad_job", "not_file", "unsafe_path", "invalid_path",
 ]);
 
 function IdleOptions() {
@@ -48,6 +52,7 @@ export function RunpodPage() {
   const [action, setAction] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [forceLease, setForceLease] = useState<string | null>(null);
   const [settings, setSettings] = useState<RunpodStart>({ profile: "video", idleMinutes: 15, maxMinutes: 60 });
   const [uncertainId, setUncertainId] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
@@ -93,6 +98,15 @@ export function RunpodPage() {
     });
   }
 
+  function forceStop() {
+    if (!forceLease || forceLease !== data?.forceStopLease) return;
+    return perform("force", async () => {
+      const result = await runpodApi.forceStop(forceLease);
+      setForceLease(null);
+      setNotice(result.ok ? result.data.message ?? "" : result.error.message);
+    });
+  }
+
   function changeIdle(value: string) {
     const parsed = idleSelection(value);
     if (!parsed.success) return;
@@ -127,19 +141,27 @@ export function RunpodPage() {
         setPath(source);
         setUpload(null);
       }
-      const id = crypto.randomUUID();
-      // An unconfirmed submission must not accidentally trigger another paid
-      // render. Re-enable only once this job is observed or this session ends.
-      setUncertainId(id);
-      const result = await runpodApi.submit({ id, kind: session.profile, path: source.trim(), prompt: prompt.trim() });
-      if (result.ok) {
-        setDownload(null);
-        setUncertainId(null);
-      } else {
-        if (definitelyNotSubmitted.has(result.error.code)) setUncertainId(null);
-        setNotice(result.error.message);
-      }
+      await sendRender((id) => runpodApi.submit({ id, kind: session.profile, path: source.trim(), prompt: prompt.trim() }));
     });
+  }
+
+  async function sendRender(dispatch: (id: string) => ReturnType<typeof runpodApi.submit>) {
+    const id = crypto.randomUUID();
+    // Observe an unconfirmed id in the live session before another paid render.
+    setUncertainId(id);
+    const result = await dispatch(id);
+    if (result.ok) {
+      setDownload(null);
+      setUncertainId(null);
+    } else {
+      if (definitelyNotSubmitted.has(result.error.code)) setUncertainId(null);
+      setNotice(result.error.message);
+    }
+  }
+
+  function generateVideo(settings: VideoSettings) {
+    if (needsReconciliation || action || phase !== "ready" || session?.profile !== "video") return;
+    return perform("render", () => sendRender((id) => runpodApi.submitVideo(id, settings)));
   }
 
   return (
@@ -152,6 +174,9 @@ export function RunpodPage() {
           {phase === "off" && !error && data?.startAvailable !== false ? <Button disabled={action !== null} onClick={() => setConfirm(true)}>Start GPU</Button> : null}
           {phase && !["disabled", "off", "stopping"].includes(phase) && !error
             ? <Button disabled={action !== null} onClick={() => void changePower("stop")}>Stop GPU</Button> : null}
+          {data?.forceStopLease && !error
+            ? <Button variant="danger" disabled={action !== null} onClick={() => setForceLease(data.forceStopLease ?? null)}>Force stop</Button>
+            : null}
           <Button disabled={action !== null || loading} onClick={() => reload()}>Refresh status</Button>
         </div>
         {confirm && phase === "off" && !error && data?.startAvailable !== false ? (
@@ -193,6 +218,16 @@ export function RunpodPage() {
           </div>
         ) : null}
       </section>
+      <ConfirmDialog
+        open={forceLease !== null && forceLease === data?.forceStopLease}
+        title="Force stop this GPU?"
+        confirmLabel="Force stop GPU"
+        busy={action === "force"}
+        onClose={() => setForceLease(null)}
+        onConfirm={() => void forceStop()}
+      >
+        This stops the unreachable worker immediately and can lose rendering work or files that haven’t reached recovery storage.
+      </ConfirmDialog>
       {session ? (
         <section className="space-y-2 py-3" aria-label="Current Runpod session">
           <p>{profileLabels[session.profile]} · {stages[session.stage]}</p>
@@ -215,7 +250,7 @@ export function RunpodPage() {
       {phase === "ready" && !error && needsReconciliation ? (
         <p role="status">Submission unconfirmed. Refresh status before proceeding. If it never appears, stop this worker before starting a new session.</p>
       ) : null}
-      {phase === "ready" && !error && session && !needsReconciliation ? (
+      {phase === "ready" && !error && session && !needsReconciliation && (session.profile === "image" || !data?.videoRecipes) ? (
         <form className="mt-5 space-y-3 rounded-card border border-ink-600 bg-ink-850 p-5"
           onSubmit={(event) => { event.preventDefault(); void submit(); }}>
           <label className="block">
@@ -247,9 +282,19 @@ export function RunpodPage() {
           } else setNotice(result.error.message);
         })}>Save result to Files</Button>
       ) : null}
-      {job?.phase === "failed" ? <p role="status" className="mt-4">The last job did not complete. Check the worker before retrying.</p> : null}
+      {job?.phase === "failed" ? <p role="status" className="mt-4">{phase === "ready"
+        ? "The last render failed, but ComfyUI is ready for another job."
+        : "The last render did not complete. Check the worker before retrying."}</p> : null}
+      {job?.phase === "output" && job.metrics?.stagedForRecovery === false
+        ? <p role="alert" className="mt-4">Recovery storage was not confirmed. Save this result before stopping the worker.</p> : null}
       {notice ? <p role="status" className="mt-4">{notice}</p> : null}
       {visibleOutput ? <a className="mt-4 block underline" href={adminFilesApi.downloadUrl(visibleOutput)}>Download result</a> : null}
+      {phase && phase !== "disabled" ? <VideoLab
+        ready={phase === "ready" && !error && session?.profile === "video"}
+        disabled={action !== null || needsReconciliation} knownRecipes={data?.acceptsVideoSpool ? data.videoRecipes : undefined}
+        spoolReady={data?.videoSpoolReady === true}
+        refreshKey={`${phase}/${job?.phase === "saved" && job.kind === "video" ? job.id : ""}`}
+        onGenerate={generateVideo} /> : null}
       <Link className="mt-4 block underline" href="/settings/files">Open Files</Link>
     </PageContainer>
   );

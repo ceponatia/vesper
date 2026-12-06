@@ -2,7 +2,8 @@
 
 The Runpod session is an explicit, owner-admin tool in **Settings → Runpod worker**.
 It does not register a gameplay model, start compute on an ordinary image request,
-or replace Wan or Seedream. The hosted provider paths are unchanged.
+or replace Wan or Seedream. The hosted provider paths are unchanged. The Video
+Lab on this page composes shots without exposing the ComfyUI canvas.
 
 ## Authority and boundaries
 
@@ -31,27 +32,40 @@ or replace Wan or Seedream. The hosted provider paths are unchanged.
 ## Operation
 
 1. Select **Start GPU**, then choose **Video** (default) for LTX-2.5
-   image-to-video or **Image** for Qwen Image Edit 2511, the idle shutdown
+   video recipes or **Image** for Qwen Image Edit 2511, the idle shutdown
    setting, and a maximum of 1 or 2 hours. Confirm **Start paid GPU**.
    Ordinary image generation remains on hosted APIs. The selected profile
    remains fixed until this pod shuts down.
 2. Wait for **Ready**. Runpod placement and image extraction can take
    several minutes; the app waits up to 15 minutes for the initial gateway
-   connection before asking you to check the console. Authentication and
+   connection before automatic startup cleanup can act. Authentication and
    incompatible status errors are surfaced immediately. The worker then
    distinguishes model file checks from ComfyUI startup; neither means the
    weights have been loaded yet.
-   Choose a PNG, JPEG, WebP, or AVIF reference up to 4 MiB from Files or
-   upload one. Use only approved reference media. The start frame and prompt
-   are the only creative inputs to the roughly three-second video recipe.
-   Settings changes in the form apply to the next job, never to a job
-   that already holds the slot. One ComfyUI process handles successive jobs;
+   Compose the next shot in **Video Lab** even before starting a session.
+   Choose **Animate a still**, **Text to video**, or **Start and end frames**.
+   Select ready images you own, use Files, or upload PNG, JPEG, WebP, or AVIF
+   frames up to 4 MiB each. Choose a frame-size preset and a duration at 24
+   fps. The 5-second presets use smaller dimensions to limit GPU memory.
+   Frames are center-cropped as needed and guide the result, rather than being
+   pasted in pixel for pixel. The generated clip includes the model’s audio.
+   A compatible Video worker must be Ready and private recovery storage
+   configured before a Video Lab render can start. Legacy pulls without a
+   recovery-aware worker use the old direct-import path only. Settings
+   changes apply to the next job, never to a job that already holds the slot. One ComfyUI process handles successive jobs;
    actual GPU residency depends on ComfyUI's memory management.
 3. The worker tells Vesper when a result is ready. Vesper verifies the callback
    against that worker and job, copies the output to Files, then acknowledges it.
-   Download it from the worker screen or Files. The result survives worker shutdown.
-   Use **Save result to Files** if automatic import fails. Keeping the page open
-   is not required to render or import. The worker clears its exact Comfy
+   Play or download it from **Clip history** or Files. It survives worker
+   shutdown. **Reuse settings** restores the recipe, prompt, frame sources,
+   dimensions, duration, and seed without launching or submitting a render.
+   If an input was deleted, choose a replacement. If the clip was removed from
+   Files, history still carries its settings but cannot play the missing file.
+   If automatic import fails while the local output is available, use
+   **Save result to Files**. For a Video Lab job staged to private recovery
+   storage, **Recover clip** reads and verifies the same output even when the
+   pod is gone. Recovery never submits a render. Keeping the page open is not
+   required to render, import, or watch for startup failure. The worker clears its exact Comfy
    history and temporary paths for each completed job and keeps the result
    file until Vesper confirms it is durable. Files uploads and results remain
    in Files until the operator removes them. If submission is unconfirmed,
@@ -72,9 +86,43 @@ or replace Wan or Seedream. The hosted provider paths are unchanged.
 The still-image settlement uses the image-system pinned execution/result boundary.
 The pilot’s model record is not selectable elsewhere. Admin Files owns the durable
 result and can import a PNG onto the existing reusable Image Generator shelf.
-Video is a downloadable MP4, not a gameplay asset. Both original inputs and
-outputs should be treated as private project data; review the provider and storage
+Video is a downloadable MP4, not a gameplay asset. Owner-scoped run receipts
+record the versioned recipe, source references and normalized hashes, exact
+seeds, graph digest, and measured MP4 properties before the worker releases
+the output. The signed callback is still bound to the active worker and job.
+Both original inputs and outputs should be treated as private project data; review the provider and storage
 terms before testing with anything other than synthetic fixtures.
+
+## Browser-independent startup cleanup and output recovery
+
+- The always-on Fly app resumes maintenance from its database lease on boot.
+  A verified Ready observation is persisted before app admission. The startup
+  cleanup can claim only an expired lease that has never been made Ready; an
+  atomic database claim prevents two Machines issuing simultaneous Deletes.
+  It verifies the exact name and pod ID again and drops the lease only after
+  the provider reports that pod gone or terminated. An ambiguous Create or
+  a returned ID that never became visible stays locked rather than opening
+  another Start.
+- A formerly Ready worker that becomes unreachable is not automatically
+  force-terminated by startup cleanup. Use graceful **Stop GPU** while the
+  worker is reachable. For an unreachable, verified worker, **Force stop**
+  requires separate confirmation for that exact lease; transient work that has
+  not reached storage may be lost. Check the provider if termination is
+  unconfirmed. An idle app with no lease does not poll Neon. A bounded
+  maintenance window expires without clearing unresolved provider identity.
+- Video Lab writes one private recovery object per accepted job to a dedicated
+  AWS S3 bucket outside the model mount. The worker gets only an expiring
+  signed PUT that cannot replace an existing object; it never receives
+  S3 credentials, read or list permissions, or a write path for weights.
+  The app verifies job identity, MP4 size and checksum, and effective video
+  parameters before publishing recovered bytes under the original run ID.
+  A failed staging upload is reported separately; direct callback import
+  remains available while the worker still has the output.
+- The independent recovery bucket expires uploaded objects after seven days.
+  Once Files and history have the receipt, no re-render or further storage
+  access is needed to find that result. A confirmed terminal render failure
+  can leave the worker warm only when its ComfyUI queue is known empty.
+  Ambiguous acceptance, queue state, or cleanup still drains and shuts down.
 
 ## Operator setup
 
@@ -97,12 +145,25 @@ The default code path is disabled. No key belongs in the repository or browser.
 | `VESPER_RUNPOD_GPU` | Exact GPU catalog ID; defaults to `NVIDIA L40S` |
 | `VESPER_RUNPOD_WATCHDOG_SECRET_NAME` | Name of a separate Runpod Secret holding the pod termination key |
 | `VESPER_RUNPOD_CALLBACK_URL` | The Vesper environment’s HTTPS URL ending in `/api/runpod-worker/complete` |
+| `VESPER_RUNPOD_SPOOL_BUCKET` | Dedicated private AWS S3 recovery bucket, without dots |
+| `VESPER_RUNPOD_SPOOL_REGION` | AWS region of that recovery bucket |
+| `VESPER_RUNPOD_SPOOL_ACCESS_KEY` | Dedicated app-only AWS key for the spool prefix |
+| `VESPER_RUNPOD_SPOOL_SECRET_KEY` | Secret for the dedicated app-only AWS key |
 
+- Before enabling Video Lab, create the dedicated bucket with Block Public
+  Access, encryption at rest, TLS-only access, and the seven-day expiration
+  policy on `runpod-video-spool/v1/`. Give the app credential only
+  `s3:PutObject` and `s3:GetObject` on that prefix and no delete permission.
+  Require `If-None-Match: *` for writes. Fly is the only place to store the
+  credential. Check the signed upload and recovery read with a synthetic
+  object before any paid GPU test. Runpod Global Volume lacks an off-pod S3
+  API and is not the recovery store. The spool settings are separate from the
+  model-staging bundle and never go in Runpod.
 - Verify the GPU price and availability before launch. Start with one 48 GB
   GPU. The pod mounts exactly one configured model store at /workspace; and
   all storage modes use the same worker image and model files. A native network
   volume remains billable while the GPU is off.
-- Build `ops/runpod/Dockerfile` with `ops/runpod` as the build context and record
+- Build with `docker build -f ops/runpod/Dockerfile .` from the repository root and record
   the resulting digest. The model files are not in the image. Ensure it runs the
   configured CUDA runtime and contains both workflow exports.
 - Use `python3 ops/runpod/model_manifest.py stage <local-models-dir>` to download
@@ -126,7 +187,7 @@ The default code path is disabled. No key belongs in the repository or browser.
   Register it as a [Runpod External Volume](https://docs.runpod.io/storage/external-volumes)
   with a separate read-only key scoped to that location. Give write access only
   to the staging operator, not the worker. Fly needs only the External Volume
-  ID; do not put AWS keys in Fly, the worker environment, or the registry image.
+  ID; do not put the model-store AWS keys in Fly, the worker environment, or the registry image.
   Compare cold and repeat render time and AWS transfer usage before making S3
   the long-term default. A new pod starts without a local weight cache.
 - For a native network volume, select an exact GPU-compatible data center. Use
@@ -142,8 +203,15 @@ The default code path is disabled. No key belongs in the repository or browser.
   The workflow starting points are the official
   [Qwen INT8](https://github.com/Comfy-Org/workflow_templates/blob/main/templates/image_qwen_image_edit_2511_int8.json)
   and [LTX image-to-video](https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_ltx2_5_i2v.json)
-  templates. The worker uses local nodes only. Model/template existence
-  alone is not evidence that the recipes fit the GPU.
+  templates and the pinned [LTX first/last blueprint](https://github.com/Comfy-Org/ComfyUI/blob/7bc2546c3ce1b54250ad40d6e75e7b9adb557cf9/blueprints/First%20%26%20Last%20Frame%20to%20Video%20%28LTX-2.5%29.json).
+  The shared recipe catalog defines required and forbidden media roles and
+  size/duration combinations. The worker advertises the exact recipe IDs it
+  can execute. It builds only pinned local graphs, encodes the prompt directly
+  without an enhancement model, and checks actual H.264 size, frame count, and
+  frame rate before publishing a clip. The catalog lives in the web contracts and is copied into the worker build;
+  worker execution code and graph assets are kept out of the Fly image. Named parameter and
+  media bindings are internal; raw workflow imports are not accepted.
+  Model/template existence alone is not evidence that the recipes fit the GPU.
 
 ### Measure the first and second video renders
 
@@ -168,23 +236,26 @@ usage. Do not infer weight residency just because the second run is faster.
 
 ### Measured results
 
-One L40S on Secure Cloud, with the pinned LTX-2.5 image-to-video workflow
-as committed. Two clips of about 3 seconds each, at 896x512 and 24 fps,
-submitted about one minute apart. The first finished 12m 01s after
-submission. That was a cold start, mostly the GPU loading weights from the
-volume. The second finished in 40s, warm. Peak VRAM was about 44 GiB of
-48 GB. Pod shutdown was verified afterward.
+On 2026-12-06, one 48 GB L40S on Secure Cloud ran the pinned LTX-2.5
+distilled INT8 animate-still workflow. Two clips were about three seconds
+each (896 × 512, 24 fps, 73 frames), submitted one minute apart. Provider
+Create to authenticated Ready was 4m 57s. From submission to durable save,
+the cold render took 12m 01s; the warm render took 40s. Time to the first
+sampling step includes weight loading and other graph preparation. Sampled
+peak VRAM was 45,159 MiB. Both clips remained downloadable after verified
+pod shutdown.
 
-At about $1.09/hr list price, the cold load is roughly $0.22 of GPU time and
-a warm clip is about $0.01. These are estimates from list price.
+At the observed $1.09/hr list price, the cold render interval was roughly
+$0.22 of GPU time and the warm render interval was about $0.01. These are
+estimates from list price, not billed totals, and exclude worker provisioning.
 
-This proves only the original pinned workflow fits. New recipes, longer
-clips, or higher resolution are unproven and leave little VRAM headroom.
-Silent generation was not tested. Muting the MP4 is easy, but skipping
-audio compute needs a different graph and a benchmark.
+This proves only the original pinned workflow fit under those settings. New
+recipes, longer clips, and higher resolution are unproven. Silent generation
+was not tested. Muting the MP4 does not skip audio compute; changing that
+needs a different graph and a benchmark.
 
-The 15-minute default idle window is intentional because of the cold weight
-load. **Stop GPU** ends a session early once work is done.
+The 15-minute default idle window allows warm reuse after the cold render.
+**Stop GPU** ends a session early once work is done.
 
 ### Private GHCR and Global Volume preflight
 
@@ -291,7 +362,8 @@ Volume, private GHCR package, and registered read-only credential.
 - If Start is unconfirmed, locate the exact printed managed name in the Runpod
   console. Do not issue more creates to work around the permit. If Runpod
   definitively confirms the pod never started, an authorized operator can
-  release only the matching permit with a null pod ID from the
+  release only the matching never-seen permit (guard the exact name, stored
+  pod ID or null, and absent provider and Ready observations) from the
   `runpod_worker_lease` table. Never clear the permit to hide an active pod.
 - If **Stop GPU** cannot reach the worker, emergency termination in the Runpod
   console can discard transient work. Verify the exact managed pod identity,

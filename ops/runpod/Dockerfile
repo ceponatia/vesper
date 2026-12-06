@@ -17,8 +17,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ca-certific
     && ln -s /workspace/models /opt/ComfyUI/models
 
 WORKDIR /opt/worker
-COPY comfy_session.py lifecycle.py model_manifest.py watchdog.py worker.py ./
-COPY workflows ./workflows
+COPY ops/runpod/comfy_session.py ops/runpod/video_recipes.py ops/runpod/video_spool.py ops/runpod/lifecycle.py ops/runpod/model_manifest.py ops/runpod/watchdog.py ops/runpod/worker.py ./
+COPY ops/runpod/workflows ./workflows
+COPY apps/web/src/contracts/images/video-recipes.json ./workflows/video-recipes.json
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 COMFY_REV=$COMFY_REV
 EXPOSE 8080
 ENTRYPOINT ["python", "/opt/worker/watchdog.py"]

@@ -1,6 +1,5 @@
 """Private-model gateway. No arbitrary workflows, URLs, or filenames from callers."""
 
-import base64
 import binascii
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,12 +15,13 @@ from urllib.request import Request
 from watchdog import NoRedirect
 from urllib.request import build_opener
 
-from comfy_session import ComfySession, UUID
+from comfy_session import ComfySession, RecoverableRenderError, UUID
 from lifecycle import IDLE_CHOICES, Lifecycle, session_limits
 from model_manifest import check_models
+from video_recipes import decode_reference, parse_video
+from video_spool import put_video_result, video_upload_url
 
 ROOT = Path(__file__).resolve().parent
-PNG = b"\x89PNG\r\n\x1a\n"
 TOKEN = os.environ["VESPER_WORKER_TOKEN"]
 CONTROL = Path(os.environ["VESPER_CONTROL_DIR"])
 lock = Lock()
@@ -51,6 +51,9 @@ def session_status(now):
         "cachedPossible": state.cached_possible,
         "readyFromCreateMs": ready_ms,
     }
+    if state.profile == "video" and comfy is not None and state.ready_at is not None:
+        value["videoRecipes"] = list(comfy.video_presets)
+        value["acceptsVideoSpool"] = True
     if failure:
         value.update(phase="error", message=failure)
     if (CONTROL / "stop-failed").exists():
@@ -79,11 +82,15 @@ def notify_ready(job_id):
     print("Runpod output auto-import unconfirmed; retry from the admin page", flush=True)
 
 
-def run_job(job_id, prompt, image):
+def run_job(job_id, prompt, image, video, spool):
     global output
     target = CONTROL / (job_id + ".result")
     try:
-        metrics = comfy.render(job_id, prompt, image, target)
+        metrics = comfy.render(job_id, prompt, image, target, video)
+        if spool:
+            metrics["stagedForRecovery"] = put_video_result(spool, target, job_id, metrics)
+            if not metrics["stagedForRecovery"]:
+                print("Runpod video spool not confirmed; attempting direct import", flush=True)
         with lock:
             if not comfy.reusable:
                 fail_session("ComfyUI cleanup could not be confirmed. Saving the result before shutdown.")
@@ -93,6 +100,13 @@ def run_job(job_id, prompt, image):
                 target.unlink(missing_ok=True)
                 return
         notify_ready(job_id)
+    except RecoverableRenderError:
+        with lock:
+            if state.is_job(job_id, "running"):
+                target.unlink(missing_ok=True)
+                state.finish(time.monotonic(), failed=True)
+            if not comfy.reusable or not comfy.alive():
+                fail_session("ComfyUI cleanup could not be confirmed. The session is shutting down.")
     except Exception:
         # If a receipt is uncertain, do not admit work into the same Comfy
         # queue. Do not log exception messages, prompts, paths or credentials.
@@ -234,8 +248,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             req = json.loads(self.rfile.read(length))
             prompt = req["prompt"]
-            image = base64.b64decode(req["image"], validate=True)
-            if not isinstance(prompt, str) or not 0 < len(prompt.strip()) <= 2000 or not image.startswith(PNG) or len(image) > 12 * 1024 * 1024:
+            if not isinstance(prompt, str) or not 0 < len(prompt.strip()) <= 2000:
+                raise ValueError()
+            if kind == "video" and set(req) == {"prompt", "video"}:
+                settings = dict(req["video"])
+                spool = video_upload_url(settings.pop("spoolPut"), job_id)
+                video, image = parse_video(settings)
+            elif set(req) == {"prompt", "image"}:
+                video, image, spool = None, decode_reference(req["image"]), None
+            else:
                 raise ValueError()
         except (KeyError, TypeError, ValueError, binascii.Error, socket.timeout):
             with lock:
@@ -247,7 +268,7 @@ class Handler(BaseHTTPRequestHandler):
             started = state.running(job_id, time.monotonic())
             job = state.job.copy() if started else None
             if started:
-                Thread(target=run_job, args=(job_id, prompt, image), daemon=True).start()
+                Thread(target=run_job, args=(job_id, prompt, image, video, spool), daemon=True).start()
         self.send_json(202 if started else 409, job or {"error": "job_expired"})
 
 

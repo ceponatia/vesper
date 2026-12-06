@@ -1,16 +1,19 @@
 import { createHash } from "node:crypto";
-import sharp from "sharp";
 import { imageModelSchema } from "@vesper/image-system";
 import { createImageSystem, type ImageProviderResult, type PinnedImageRequest } from "@vesper/image-system/server";
-import { IMAGE_REFERENCE_MAX_SOURCE_BYTES } from "@/contracts/images/image-generator-upload";
 import { runpodJob, runpodStatus, type RunpodKind, type RunpodStart } from "@/contracts/images/runpod";
+import { videoRole, type VideoMediaDigests, type VideoSettings } from "@/contracts/images/video-lab";
 import { parseOrNull } from "@/lib/parse";
 import { AdminFilesError, getAdminFileDownload, uploadAdminFile } from "@/server/admin-files";
 import { activeRunpod } from "./controller";
 import { RunpodError, workerFetch, type Pod, type RunpodConfig } from "./provider";
+import { maxNormalizedReferenceBytes, readRunpodFile, readVideoSource } from "./references";
+import { discardRefusedVideoRun, publishVideoRun, reserveVideoRun, videoPath, videoReceiptMatches, videoRunForOperator, videoRunForWorker } from "./video-history";
+
+import { maxVideoBytes, presignVideoSpool, readVideoSpool } from "./video-spool";
 
 const pngHead = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const maxOutputBytes = 64 * 1024 * 1024;
+const maxOutputBytes = maxVideoBytes;
 const imageRevision = "vesper-qwen2511-int8-v1";
 const pilotModel = imageModelSchema.parse({
   id: "runpod-qwen-image-edit-2511-pilot",
@@ -21,7 +24,7 @@ const pilotModel = imageModelSchema.parse({
 });
 
 function resultPath(id: string, kind: RunpodKind) {
-  return `runpod-${id}.${kind === "image" ? "png" : "mp4"}`;
+  return kind === "video" ? videoPath(id) : `runpod-${id}.png`;
 }
 
 async function bytesFrom(response: Response): Promise<Buffer> {
@@ -65,39 +68,70 @@ const imageSystem = createImageSystem<never, never, WorkerResult>({
   pinnedProviders: new Map([["runpod", settlePinnedWorkerImage]]),
 });
 
-export async function submitRunpodJob(id: string, kind: RunpodKind, prompt: string, path: string) {
+async function readyWorker(kind: RunpodKind) {
   const { active, status } = await activeRunpod();
   if (!active || status.phase !== "ready") throw new RunpodError("not_ready", "Wait for Ready before submitting another job.", 409);
   if (!status.session) throw new RunpodError("not_ready", "Stop the legacy worker and start a session-capable worker.", 409);
   if (status.session.profile !== kind) {
     throw new RunpodError("wrong_profile", "Start a session for the requested workflow before submitting.", 409);
   }
-  const file = await getAdminFileDownload(path);
-  let png: Buffer;
-  try {
-    if (!/\.(?:png|jpe?g|webp|avif)$/i.test(file.name) || file.size > IMAGE_REFERENCE_MAX_SOURCE_BYTES) {
-      throw new RunpodError("reference_invalid", "Choose a PNG, JPEG, WebP, or AVIF from Files, up to 4 MiB.", 400);
-    }
-    try {
-      // Strip metadata, and never forward the original uploaded container or filename.
-      png = await sharp(await file.handle.readFile(), { limitInputPixels: 20_000_000 })
-        .rotate().resize(1536, 1536, { fit: "inside", withoutEnlargement: true }).png().toBuffer();
-    } catch {
-      throw new RunpodError("reference_invalid", "That reference could not be decoded.", 400);
-    }
-  } finally {
-    await file.handle.close().catch(() => undefined);
-  }
-  if (png.byteLength > 12 * 1024 * 1024) throw new RunpodError("reference_invalid", "The normalized image is too large.", 400);
+  return { active, status };
+}
+
+async function dispatch(active: { config: RunpodConfig; pod: Pod }, id: string, kind: RunpodKind, payload: unknown) {
   const response = await workerFetch(active.config, active.pod, "/jobs", {
     method: "POST",
     headers: { "content-type": "application/json", "x-job-id": id, "x-job-kind": kind },
-    body: JSON.stringify({ prompt, image: png.toString("base64") }),
+    body: JSON.stringify(payload),
   }, 60_000);
   if (response.status === 409) throw new RunpodError("worker_busy", "Worker is busy or stopping.", 409);
-  const job = response.ok ? parseOrNull(runpodJob, await response.json()) : null;
-  if (!job || job.id !== id) throw new RunpodError("job_unconfirmed", "The job may have reached Runpod. Refresh status before submitting again.");
+  if (response.status === 400) throw new RunpodError("worker_bad_job", "The worker rejected these settings before rendering.", 409);
+  const job = response.status === 202 ? parseOrNull(runpodJob, await response.json()) : null;
+  if (!job || job.id !== id || job.kind !== kind) {
+    throw new RunpodError("job_unconfirmed", "The job may have reached Runpod. Refresh status before submitting again.");
+  }
   return { job };
+}
+
+export async function submitRunpodJob(id: string, kind: RunpodKind, prompt: string, path: string) {
+  const { active } = await readyWorker(kind);
+  const png = await readRunpodFile(path);
+  return dispatch(active, id, kind, { prompt, image: png.toString("base64") });
+}
+
+export async function submitVideoLabJob(id: string, ownerId: string, settings: VideoSettings) {
+  const { active, status } = await readyWorker("video");
+  if (!status.acceptsVideoSpool || !status.videoRecipes?.includes(settings.recipe)) {
+    throw new RunpodError("recipe_unavailable", "This worker does not support that recipe. Use a matching Video Lab worker build.", 409);
+  }
+  const { prompt, media, ...parameters } = settings;
+  const mediaDigests: VideoMediaDigests = {};
+  const images: Partial<Record<(typeof videoRole.options)[number], string>> = {};
+  let bytes = 0;
+  for (const role of videoRole.options) {
+    const source = media[role];
+    if (!source) continue;
+    const png = await readVideoSource(source, ownerId);
+    bytes += png.byteLength;
+    if (bytes > maxNormalizedReferenceBytes) {
+      throw new RunpodError("reference_invalid", "The normalized frames are too large together. Choose smaller images.", 400);
+    }
+    mediaDigests[role] = createHash("sha256").update(png).digest("hex");
+    images[role] = png.toString("base64");
+  }
+
+  const spoolPut = await presignVideoSpool(id);
+  // Commit the references before sending the request: completion may beat a
+  // lost submission response, and an identical job id may never render twice.
+  await reserveVideoRun(id, ownerId, active.pod.name, settings, mediaDigests);
+  try {
+    return await dispatch(active, id, "video", { prompt, video: { ...parameters, media: images, spoolPut } });
+  } catch (error) {
+    if (error instanceof RunpodError && ["worker_busy", "worker_bad_job"].includes(error.code)) {
+      await discardRefusedVideoRun(id, active.pod.name).catch(() => undefined);
+    }
+    throw error;
+  }
 }
 
 export async function changeRunpodIdleLimit(idleMinutes: RunpodStart["idleMinutes"]) {
@@ -119,6 +153,10 @@ export async function importRunpodJob(id: string, expectedWorker?: string) {
   if (!active || (expectedWorker && active.pod.name !== expectedWorker) || !job || job.id !== id || job.phase !== "output") {
     throw new RunpodError("output_unavailable", "This job has no pending output to import.", 409);
   }
+  const videoRun = job.kind === "video" ? await videoRunForWorker(id, active.pod.name) : undefined;
+  if (videoRun && (!job.metrics || !videoReceiptMatches(videoRun.settings, job.metrics))) {
+    throw new RunpodError("output_invalid", "The worker returned a video that does not match the submitted settings.");
+  }
   let bytes: Uint8Array;
   if (job.kind === "image") {
     const result = await imageSystem.runPinnedImage({
@@ -135,6 +173,31 @@ export async function importRunpodJob(id: string, expectedWorker?: string) {
     }
   }
   const path = resultPath(id, job.kind);
+  await saveOutput(path, bytes);
+  if (videoRun && job.metrics) await publishVideoRun(id, active.pod.name, job.metrics);
+  // Retain the recovery object until its own lifecycle expires. Worker ACK
+  // releases only ephemeral bytes and never grants permission to touch S3.
+  const confirmed = await workerFetch(active.config, active.pod, `/jobs/${id}/ack`, { method: "POST" })
+    .then((response) => response.ok).catch(() => false);
+  return { path, confirmed };
+}
+
+export async function recoverVideoLabJob(ownerId: string, id: string) {
+  const row = await videoRunForOperator(id, ownerId);
+  if (!row) throw new RunpodError("not_found", "Video run not found.", 404);
+  const path = videoPath(id);
+  if (!row.savedAt) {
+    const spool = await readVideoSpool(id);
+    if (!videoReceiptMatches(row.settings, spool.metrics)) {
+      throw new RunpodError("output_invalid", "The recovery file does not match the submitted settings.");
+    }
+    await saveOutput(path, spool.bytes);
+    await publishVideoRun(id, row.workerName, spool.metrics);
+  }
+  return { path };
+}
+
+async function saveOutput(path: string, bytes: Uint8Array) {
   const stream = new ReadableStream<Uint8Array>({ start(out) { out.enqueue(bytes); out.close(); } });
   try {
     await uploadAdminFile("", path, stream);
@@ -149,8 +212,4 @@ export async function importRunpodJob(id: string, expectedWorker?: string) {
       await existing.handle.close().catch(() => undefined);
     }
   }
-  // The local copy remains downloadable even if the worker disappears after save.
-  const confirmed = await workerFetch(active.config, active.pod, `/jobs/${id}/ack`, { method: "POST" })
-    .then((response) => response.ok).catch(() => false);
-  return { path, confirmed };
 }

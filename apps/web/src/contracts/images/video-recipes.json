@@ -1,0 +1,44 @@
+{
+  "fps": 24,
+  "durations": [
+    {
+      "seconds": 3,
+      "sizes": [
+        {"id": "landscape", "label": "Landscape", "width": 896, "height": 512},
+        {"id": "portrait", "label": "Portrait", "width": 512, "height": 896},
+        {"id": "square", "label": "Square", "width": 640, "height": 640}
+      ]
+    },
+    {
+      "seconds": 5,
+      "sizes": [
+        {"id": "landscape", "label": "Landscape", "width": 640, "height": 384},
+        {"id": "portrait", "label": "Portrait", "width": 384, "height": 640},
+        {"id": "square", "label": "Square", "width": 512, "height": 512}
+      ]
+    }
+  ],
+  "recipes": [
+    {
+      "id": "ltx-animate-still-v1",
+      "label": "Animate a still",
+      "description": "Use an image to guide the opening shot.",
+      "roles": ["startFrame"],
+      "seconds": [3, 5]
+    },
+    {
+      "id": "ltx-text-v1",
+      "label": "Text to video",
+      "description": "Describe the full shot without a reference image.",
+      "roles": [],
+      "seconds": [3, 5]
+    },
+    {
+      "id": "ltx-first-last-v1",
+      "label": "Start and end frames",
+      "description": "Guide both ends of the shot with images. The model may redraw either frame.",
+      "roles": ["startFrame", "endFrame"],
+      "seconds": [3, 5]
+    }
+  ]
+}

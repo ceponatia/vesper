@@ -15,6 +15,7 @@ import time
 from urllib.request import urlopen
 
 from lifecycle import RENDER_TIMEOUT
+from video_recipes import MAX_SEED, PRESETS, STILL, make_template, verify_output, video_settings
 
 COMFY = "http://127.0.0.1:8188"
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
@@ -27,11 +28,14 @@ RECIPE = {
 }
 
 
-def compose(template, recipe, job, prompt, seeds):
+def compose(template, recipe, job, prompt, seeds, video=None):
     if not UUID.fullmatch(job):
         raise ValueError("invalid job identity")
     graph = deepcopy(template)
-    graph[recipe["source"]]["inputs"]["image"] = job + "/reference.png"
+    for name, node in recipe.get("media", {"reference.png": recipe["source"]}).items():
+        graph[node]["inputs"]["image"] = job + "/" + name
+    if video is not None:
+        video_settings(graph, video)
     graph[recipe["output"]]["inputs"]["filename_prefix"] = job + "/result"
     node, field = recipe["prompt"]
     graph[node]["inputs"][field] = prompt
@@ -66,7 +70,8 @@ def result_file(history, recipe, output, job):
 class Timing:
     def __init__(self, receipt, recipe):
         self.receipt = receipt
-        self.samplers = {node for node, _ in recipe["seeds"]} if recipe["suffix"] == ".png" else {"398:368", "398:344"}
+        self.samplers = recipe.get("samplers", {node for node, _ in recipe["seeds"]} if recipe["suffix"] == ".png"
+                                   else {"398:368", "398:344"})
         self.decoders = recipe["decode"]
         self.start = self.first = self.last = self.decode_start = self.decode_end = self.decode_running = None
 
@@ -103,6 +108,14 @@ class Timing:
         return out
 
 
+class RecoverableRenderError(RuntimeError):
+    """A known terminal failure with no running or queued ComfyUI prompt."""
+
+
+def clean_queue(value):
+    return isinstance(value, dict) and value.get("queue_running") == [] and value.get("queue_pending") == []
+
+
 class ComfySession:
     def __init__(self, folder, profile, workflows, revision):
         self.recipe = RECIPE[profile]
@@ -110,6 +123,13 @@ class ComfySession:
         self.revision = revision
         self.workflow_sha = hashlib.sha256(recipe_bytes).hexdigest()
         self.template = json.loads(recipe_bytes)
+        self.video_presets = {}
+        if profile == "video":
+            for preset_id in PRESETS:
+                graph, binding = make_template(self.template, self.recipe, preset_id)
+                canonical = json.dumps(graph, sort_keys=True, separators=(",", ":")).encode()
+                checksum = self.workflow_sha if preset_id == STILL else hashlib.sha256(canonical).hexdigest()
+                self.video_presets[preset_id] = (graph, binding, checksum)
         self.folder = folder
         folder.mkdir(mode=0o700)
         self.input, self.output, self.temp, self.user = (folder / name for name in ("in", "out", "temp", "user"))
@@ -142,19 +162,38 @@ class ComfySession:
         except OSError:
             return False
 
-    def render(self, job, prompt, image, target):
+    def render(self, job, prompt, image, target, video=None):
         if not UUID.fullmatch(job) or not self.alive():
             raise RuntimeError("ComfyUI is not ready")
-        seeds = [secrets.randbits(48) for _ in self.recipe["seeds"]]
-        graph = compose(self.template, self.recipe, job, prompt, seeds)
+        if video is None:
+            template, recipe, checksum = self.template, self.recipe, self.workflow_sha
+            images = {"reference.png": image}
+            seeds = [secrets.randbits(48) for _ in recipe["seeds"]]
+        else:
+            template, recipe, checksum = self.video_presets[video["id"]]
+            images = image
+            if set(images) != set(recipe["media"]):
+                raise ValueError("invalid render inputs")
+            seed = video["seed"]
+            if seed is None:
+                seed = secrets.randbits(48)
+            seeds = [(seed + offset) & MAX_SEED for offset in range(len(recipe["seeds"]))]
+        graph = compose(template, recipe, job, prompt, seeds, video)
         input_folder = self.input / job
         output_folder = self.output / job
         try:
             input_folder.mkdir(mode=0o700)
             output_folder.mkdir(mode=0o700)
-            (input_folder / "reference.png").write_bytes(image)
-            measurements = asyncio.run(self.execute(job, graph, target))
-            return {**measurements, "workflowSha256": self.workflow_sha, "revision": self.revision, "seeds": seeds}
+            for name, contents in images.items():
+                (input_folder / name).write_bytes(contents)
+            measurements = asyncio.run(self.execute(job, graph, target, recipe))
+            if video is not None:
+                try:
+                    measurements["video"] = verify_output(target, video, self.env)
+                except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                    # execute returned only after the known prompt completed.
+                    raise RecoverableRenderError("Video output did not match the requested settings") from error
+            return {**measurements, "workflowSha256": checksum, "revision": self.revision, "seeds": seeds}
         finally:
             # The result is a separate, short-lived gateway file until ACK.
             # Never delete shared output, another job, or any model volume path.
@@ -165,7 +204,7 @@ class ComfySession:
                 except OSError:
                     self.reusable = False
 
-    async def execute(self, job, graph, target):
+    async def execute(self, job, graph, target, recipe):
         import aiohttp  # Installed as a pinned ComfyUI dependency.
 
         async with AsyncExitStack() as stack:
@@ -178,11 +217,13 @@ class ComfySession:
             submitted = time.monotonic()
             async with client.post(COMFY + "/prompt", json={"prompt": graph, "client_id": job},
                                    allow_redirects=False) as response:
+                if response.status == 400 and await self.empty_queue(client):
+                    raise RecoverableRenderError("ComfyUI rejected the graph and has no queued work")
                 response.raise_for_status()
                 receipt = (await response.json()).get("prompt_id", "")
             if not isinstance(receipt, str) or not UUID.fullmatch(receipt):
                 raise RuntimeError("invalid ComfyUI receipt")
-            telemetry = Timing(receipt, self.recipe)
+            telemetry = Timing(receipt, recipe)
             sampled = []
             gpu_task = asyncio.create_task(self.sample_gpu(sampled))
             try:
@@ -204,14 +245,20 @@ class ComfySession:
                         history = (await response.json()).get(receipt)
                     if history is None:
                         continue
-                    source = result_file(history, self.recipe, self.output, job)
+                    history_status = history.get("status", {})
+                    if (history_status.get("status_str") == "error"
+                            and any(isinstance(item, list) and len(item) == 2 and item[0] == "execution_error"
+                                    for item in history_status.get("messages", []))):
+                        await self.clear_receipt(client, receipt)
+                        if await self.empty_queue(client):
+                            raise RecoverableRenderError("ComfyUI recorded a failed job and has no queued work")
+                    source = result_file(history, recipe, self.output, job)
                     shutil.copyfile(source, target)
                     elapsed = telemetry.report(submitted, time.monotonic())
                     # History includes the private prompt and the graph;
                     # remove just this receipt without flushing model caches.
                     try:
-                        async with client.post(COMFY + "/history", json={"delete": [receipt]}, allow_redirects=False) as response:
-                            response.raise_for_status()
+                        await self.clear_receipt(client, receipt)
                     except (TimeoutError, aiohttp.ClientError):
                         # Preserve the completed result, then retire this daemon.
                         self.reusable = False
@@ -226,6 +273,14 @@ class ComfySession:
                         await gpu_task
                     except asyncio.CancelledError:
                         pass
+
+    async def clear_receipt(self, client, receipt):
+        async with client.post(COMFY + "/history", json={"delete": [receipt]}, allow_redirects=False) as response:
+            response.raise_for_status()
+
+    async def empty_queue(self, client):
+        async with client.get(COMFY + "/queue", allow_redirects=False) as response:
+            return response.ok and clean_queue(await response.json())
 
     async def sample_gpu(self, sampled):
         """Disabled when the image/driver does not expose NVIDIA's CLI."""

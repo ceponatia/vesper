@@ -174,7 +174,7 @@ class ComfySessionTests(unittest.TestCase):
             other.mkdir()
             graphs = []
 
-            async def render(job, graph, target):
+            async def render(job, graph, target, recipe):
                 self.assertEqual((comfy.input / job / "reference.png").read_bytes(), b"reference")
                 graphs.append(graph)
                 target.write_bytes(b"completed")
