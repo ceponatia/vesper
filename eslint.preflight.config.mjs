@@ -12,10 +12,12 @@ const syntaxOnly = config.map((entry) => {
   return { ...entry, settings: { ...entry.settings, "import/resolver": otherResolvers } };
 });
 
-export default [
+const preflightConfig = [
   ...syntaxOnly,
   {
     ...tseslint.configs.disableTypeChecked,
     files: ["**/*.{ts,tsx}"],
   },
 ];
+
+export default preflightConfig;
