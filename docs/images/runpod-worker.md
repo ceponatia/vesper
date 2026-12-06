@@ -122,6 +122,83 @@ The default code path is disabled. No key belongs in the repository or browser.
   separately approved, synthetic hardware smoke test. Model/template existence
   alone is not evidence that the recipes fit the GPU.
 
+### Private GHCR and Global Volume preflight
+
+Run `ops/runpod/preflight.py` against the exact secret-import bytes on stdin.
+Choose the expected identifiers independently from the approved rollout
+record and the provider consoles, not from the bundle under inspection.
+The Fly target must match the approved app and the callback must be
+`https://<approved-app>.fly.dev/api/runpod-worker/complete`. The image must
+match the approved GHCR digest exactly. This procedure requires the registry
+credential ID and the Global Volume ID, not the GHCR read token or a storage
+key. It admits only the ten private-pilot settings: enabled, owner ID,
+control key, worker signing secret, image, registry ID, Global Volume ID,
+GPU, watchdog secret name, and callback. Omit other storage settings and
+placement overrides. The app supports other configurations, but this
+preflight does not validate them.
+
+Use the protected, unchanged export from the approved secret channel. Do not
+source the bundle as shell code, commit it, put values on the command line,
+or enable shell tracing. The import format is plain ASCII `NAME=VALUE`, one
+assignment per line, with LF line endings and no quoting, comments, or padded
+values. An exact GPU value can contain interior spaces.
+
+```sh
+python3 ops/runpod/preflight.py \
+  --app "$target_app" --expected-app "$approved_app" \
+  --expected-image "$approved_image" --expected-registry "$approved_registry_id" \
+  --expected-global-volume "$approved_global_volume_id" --expected-owner "$approved_owner_id" \
+  --expected-watchdog "$approved_watchdog_name" --expected-gpu "$approved_gpu_id" \
+  < "$protected_bundle"
+```
+
+The CLI only checks syntax and agreement with the approved identifiers; it
+does not verify credential permissions, existence, private registry access,
+deployed settings, or GPU readiness. It never contacts a provider or echoes
+the input. The [offline fixture suite](../../ops/runpod/test_preflight.py)
+can be run with `python3 -B ops/runpod/test_preflight.py`.
+
+### Apply and verify without starting a GPU
+
+1. Make live changes only for a separately authorized rollout. Confirm the Fly
+   app, current Machine image digests and health. Confirm the worker image and
+   model readiness receipt have already been verified, the registered GHCR
+   credential has read-only access, and no managed GPU pod or pending lease
+   exists. Check `fly secrets list --app "$target_app" --json` and abort if
+   there are any pre-existing `VESPER_RUNPOD_` settings or any unrelated
+   staged changes.
+2. After the offline check passes, use [Fly secret import](https://docs.fly.io/flyctl/cmd/fly_secrets_import)
+   to stage the same bytes:
+   `fly secrets import --stage --app "$target_app" < "$protected_bundle"`.
+   Check that only the intended names were staged. Use
+   [Fly secret deployment](https://docs.fly.io/flyctl/cmd/fly_secrets_deploy)
+   with `fly secrets deploy --app "$target_app"`. This applies secrets using
+   the existing Fly Launch Machine image and configuration, without building
+   from source. Running Machines restart. Do not substitute `fly deploy`.
+3. Confirm all intended settings are deployed, the Machine image digests
+   stayed unchanged, and the app is healthy. As the configured owner, open
+   **Settings → Runpod worker** and verify **Off**. This confirms app-side
+   configuration and an empty lease; the empty-lease path does not contact
+   Runpod.
+4. In the deployed app environment, use its installed control key from the
+   environment to make a separate read-only
+   [Runpod pod inventory request](https://docs.runpod.io/api-reference-v2/pods/list-pods).
+   Use only HTTPS `GET /v2/pods` on `api.runpod.io`, with a bounded timeout
+   and no redirects. Check all pages before reporting a count. Record only
+   status and counts, not request headers or response bodies. Do not print,
+   copy, or re-enter the key. Confirm there is no active Vesper worker. This
+   verifies control-key read access, not private-image boot or GPU rendering.
+   No Start or Generate belongs to this check. A separately approved synthetic
+   render verifies private-image boot, result delivery, and idle shutdown.
+
+If this first-time import must be reversed, confirm no managed worker is
+active or unresolved. Determine the exact names introduced by this change
+from the baseline and current secret inventory. Unset only those names
+(`fly secrets unset --stage` with the same explicit app), check that no
+unrelated change is staged, and apply with `fly secrets deploy`. Verify the
+original image, app health, and disabled Runpod feature. Preserve the Global
+Volume, private GHCR package, and registered read-only credential.
+
 ## Recovery and cost checks
 
 - The supervisor checks the worker heartbeat independently from the Vesper app.
