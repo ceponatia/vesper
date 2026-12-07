@@ -26,8 +26,20 @@ Lab on this page composes shots without exposing the ComfyUI canvas.
 - The lease and Dockerfile are independent from the main Fly container. The app
   must use a digest-pinned worker image rather than a mutable registry tag.
   Enablement requires deliberate environment configuration. The session
-  uses the existing singleton lease, so Image and Video cannot be started
-  together in this version. There is no new DB migration.
+  uses the singleton lease from migration 0168, so Image and Video cannot
+  be started together. Video Lab and startup recovery also require
+  migrations 0169 and 0170 on the app database. Migration 0169 creates
+  `runpod_video_runs`, one row per video job. `owner_id` references `users`
+  and the row is removed with that user. Reservation stores the worker name,
+  submitted settings, and SHA-256 digests of the normalized frames. `metrics`
+  and `saved_at` stay null until the MP4 is durable, and
+  `runpod_video_runs_saved_metrics` requires them to be present or absent
+  together. Saved rows are indexed by owner and `saved_at`
+  (`runpod_video_runs_owner_saved_idx`). Migration 0170 adds nullable
+  timestamps on `runpod_worker_lease`: `provider_seen_at` when the pod has
+  been seen at the provider, `ready_at` after a verified Ready observation,
+  `termination_requested_at` when termination is claimed, and
+  `last_termination_attempt_at` for the latest termination attempt.
 
 ## Operation
 
@@ -86,10 +98,10 @@ Lab on this page composes shots without exposing the ComfyUI canvas.
 The still-image settlement uses the image-system pinned execution/result boundary.
 The pilot’s model record is not selectable elsewhere. Admin Files owns the durable
 result and can import a PNG onto the existing reusable Image Generator shelf.
-Video is a downloadable MP4, not a gameplay asset. Owner-scoped run receipts
-record the versioned recipe, source references and normalized hashes, exact
-seeds, graph digest, and measured MP4 properties before the worker releases
-the output. The signed callback is still bound to the active worker and job.
+Video is a downloadable MP4, not a gameplay asset. Owner-scoped rows in
+`runpod_video_runs` record the versioned recipe, source references and
+normalized hashes, exact seeds, graph digest, and measured MP4 properties
+before the worker releases the output. The signed callback is still bound to the active worker and job.
 Both original inputs and outputs should be treated as private project data; review the provider and storage
 terms before testing with anything other than synthetic fixtures.
 
@@ -363,7 +375,7 @@ Volume, private GHCR package, and registered read-only credential.
   console. Do not issue more creates to work around the permit. If Runpod
   definitively confirms the pod never started, an authorized operator can
   release only the matching never-seen permit (guard the exact name, stored
-  pod ID or null, and absent provider and Ready observations) from the
+  pod ID or null, and null `provider_seen_at` and `ready_at`) from the
   `runpod_worker_lease` table. Never clear the permit to hide an active pod.
 - If **Stop GPU** cannot reach the worker, emergency termination in the Runpod
   console can discard transient work. Verify the exact managed pod identity,
