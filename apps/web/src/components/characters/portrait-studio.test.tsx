@@ -163,8 +163,18 @@ it("swipes from the portrait to body and angle references, but not into portrait
     const touch = { identifier: 1, clientX: x, clientY: 100 };
     return { 0: touch, length: 1, item: () => touch };
   };
-  fireEvent.touchStart(photo(), { touches: touches(150) });
-  fireEvent.touchEnd(photo(), { touches: [], changedTouches: touches(50) });
+  // jsdom's TouchEvent constructor converts touches to sequences, which
+  // drop the browser TouchList.item() method before React receives them.
+  const dispatchTouch = (type: "touchstart" | "touchend", active: ReturnType<typeof touches> | readonly []) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, {
+      touches: { value: active },
+      changedTouches: { value: touches(type === "touchstart" ? 150 : 50) },
+    });
+    fireEvent(photo(), event);
+  };
+  dispatchTouch("touchstart", touches(150));
+  dispatchTouch("touchend", []);
   expect(photo().getAttribute("src")).toBe("/api/images/body-reference/file?preview=live");
   expect(within(lightbox).getByText("2 of 3")).toBeTruthy();
   fireEvent.keyDown(lightbox, { key: "ArrowRight" });
