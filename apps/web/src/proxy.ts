@@ -14,6 +14,9 @@ import { getSessionCookie } from "better-auth/cookies";
  * (which return their own JSON 401), Next internals, and static files.
  */
 export function proxy(request: NextRequest): NextResponse {
+  // Only the static legal page is public, not any sibling or nested route.
+  if (request.nextUrl.pathname === "/terms") return NextResponse.next();
+
   const sessionCookie = getSessionCookie(request);
   if (!sessionCookie) {
     const signIn = new URL("/sign-in", request.url);

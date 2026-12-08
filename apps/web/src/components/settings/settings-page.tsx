@@ -129,6 +129,13 @@ export function SettingsPage() {
         </section>
       )}
 
+      <section className="mt-6 rounded-card border border-ink-600 bg-ink-850 p-5">
+        <h2 className="prose-display text-lg">About &amp; Legal</h2>
+        <Link href="/terms" className="mt-2 inline-flex min-h-11 items-center text-sm text-paper-200 underline underline-offset-4">
+          Terms of Service
+        </Link>
+      </section>
+
       {/* Admin tools. The page itself re-checks and the API is role-gated, so
           hiding the link is tidiness rather than access control.
 
