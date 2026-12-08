@@ -57,8 +57,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   // PageContainer and must keep the global chrome.
   const isChatConversation = /^\/chat\/[^/]+$/.test(pathname);
 
-  // The sign-in page stands alone — no nav chrome (you're not "in" the app yet).
-  if (pathname === "/sign-in") return <>{children}</>;
+  // Public pages render without workspace navigation or account requests.
+  if (pathname === "/sign-in" || pathname === "/terms") return <>{children}</>;
 
   return (
     <>

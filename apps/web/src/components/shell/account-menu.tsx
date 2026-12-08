@@ -130,6 +130,9 @@ export function AccountMenu() {
               ))
             : null}
           <div className="my-1 border-t border-ink-600" />
+          <Link href="/terms" role="menuitem" onClick={() => setOpen(false)} className={MENU_ITEM_CLASS}>
+            Terms of Service
+          </Link>
           <button
             type="button"
             role="menuitem"

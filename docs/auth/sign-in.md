@@ -3,6 +3,10 @@
 Successful email and password sign-in opens the dashboard in a fresh page load.
 If the credentials are rejected, the sign-in form stays open and shows the error.
 
+The read-only Terms of Service page (`/terms`) is accessible without a session. Signed-in users
+can also reach it from the account menu or Settings → About & Legal. Viewing the page does
+not record acceptance or change account access.
+
 ## Sign-up control (`ALLOW_SIGNUP`)
 
 Self-service sign-up is **disabled by default** — only seeded or approved accounts can sign in.
