@@ -10,7 +10,6 @@ import {
 } from "@/components/images/recovery-copy";
 import { Button } from "@/components/ui/button";
 import { EntityImage } from "@/components/ui/entity-image";
-import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { useToast } from "@/components/ui/toast";
 import { selfieLabels, selfieSenderName } from "./scene-moment-attribution";
 
@@ -60,13 +59,14 @@ export function SceneMomentRow({
   images,
   name,
   onRecovered,
+  onEnlarge,
 }: {
   images: ImageRecord[];
   name: string;
   onRecovered: () => void;
+  onEnlarge: (id: string) => void;
 }) {
   const toast = useToast();
-  const [enlarged, setEnlarged] = useState<{ id: string; prompt: string | null; alt: string } | null>(null);
   // Tracked per image id, not a single flag: Civitai's download retry can take
   // minutes, and only the recovering tile's own control should wait on it —
   // every other tile in the row (and the row's own poll) stays live.
@@ -124,7 +124,7 @@ export function SceneMomentRow({
             <div key={img.id} className={`block w-36 shrink-0 overflow-hidden border ${borderClass}`}>
               <button
                 type="button"
-                onClick={() => setEnlarged({ id: img.id, prompt: img.prompt || null, alt: imageName })}
+                onClick={() => onEnlarge(img.id)}
                 aria-label={selfie ? "Selfie failed — enlarge for details" : "Scene image failed — enlarge for details"}
                 className="flex aspect-[3/4] w-full cursor-pointer flex-col items-center justify-center gap-1.5 bg-ink-800 px-2 text-center text-paper-500 transition-colors hover:border-accent-500/60"
               >
@@ -151,7 +151,7 @@ export function SceneMomentRow({
           <button
             key={img.id}
             type="button"
-            onClick={() => setEnlarged({ id: img.id, prompt: img.prompt || null, alt: imageName })}
+            onClick={() => onEnlarge(img.id)}
             aria-label={failed ? "Selfie failed — enlarge for details" : selfieText ? selfieText.ariaLabel : "Enlarge scene moment"}
             title={selfieText ? selfieText.title : undefined}
             className={`block w-36 shrink-0 cursor-pointer overflow-hidden border transition-colors hover:border-accent-500/60 ${borderClass}`}
@@ -170,12 +170,6 @@ export function SceneMomentRow({
           </button>
         );
       })}
-      <ImageLightbox
-        imageId={enlarged?.id ?? null}
-        alt={enlarged?.alt ?? name}
-        prompt={enlarged?.prompt ?? null}
-        onClose={() => setEnlarged(null)}
-      />
     </div>
   );
 }

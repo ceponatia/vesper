@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { outfitItems, type CharacterProfile } from "@/contracts";
+import { bodyReferenceSlots, outfitItems, referenceViewAngles, referenceViewWardrobeEntries, type CharacterProfile } from "@/contracts";
 import {
   charactersApi,
   imageProfilesApi,
@@ -22,7 +22,9 @@ import {
 } from "@/components/images/recovery-copy";
 import { AvatarUploadDialog } from "./avatar-upload-dialog";
 import { IdentityReferencePanel } from "./identity-reference-panel";
-import { ReferenceViewsPanel } from "./reference-views-panel";
+import { ReferenceViewsPanel, usePortraitReferenceViews } from "./reference-views-panel";
+import { bodyReferenceSlotLabel } from "./body-reference-copy";
+import { referenceViewLabel } from "./reference-view-reviewer";
 import { ImageProfileSelect, pickedProfileId } from "./image-profile-select";
 import { avatarGenerationRows, isAvatarGenerationComplete, type AvatarGenerationRequest } from "./portrait-studio-state";
 import { ActionMenu } from "@/components/ui/action-menu";
@@ -32,7 +34,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { EntityImage } from "@/components/ui/entity-image";
 import { ErrorState } from "@/components/ui/error-state";
 import { Field } from "@/components/ui/field";
-import { ImageLightbox } from "@/components/ui/image-lightbox";
+import { CollectionImageLightbox, type LightboxCollectionImage } from "@/components/ui/image-lightbox-collection";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tag, type TagTone } from "@/components/ui/tag";
@@ -209,7 +211,10 @@ export function PortraitStudio({
   // take minutes (the server contract), and only the recovering row's own
   // controls should wait on it — Promote/Delete on every OTHER row stay live.
   const [recovering, setRecovering] = useState<ReadonlySet<string>>(new Set());
-  const [enlarged, setEnlarged] = useState<{ id: string; prompt: string | null } | null>(null);
+  const references = usePortraitReferenceViews(characterId, acceptance.acceptedImageId, referencePlanKey);
+  const [enlarged, setEnlarged] = useState<{ characterId: string; id: string; source: "studio" | "history" } | null>(null);
+  const currentPreview = enlarged?.characterId === characterId ? enlarged : null;
+  const showStudioImage = (id: string) => setEnlarged({ characterId, id, source: "studio" });
   const [uploadOpen, setUploadOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const historyTrigger = useRef<HTMLButtonElement>(null);
@@ -497,6 +502,24 @@ export function PortraitStudio({
     : undefined;
   const showAcceptedPortrait = !!acceptance.acceptedImageId && acceptance.acceptedImageId !== avatarImageId;
   const hasPortrait = !!avatarImageId || !!acceptance.acceptedImageId;
+  const studioImages: LightboxCollectionImage[] = [
+    ...(avatarImageId ? [{ id: avatarImageId, alt: name, caption: acceptance.isCurrent ? "Your portrait" : "Candidate portrait", prompt: canonicalPrompt }] : []),
+    ...(showAcceptedPortrait && acceptance.acceptedImageId
+      ? [{ id: acceptance.acceptedImageId, alt: name, caption: "Accepted portrait", prompt: acceptedPortrait?.prompt || null }]
+      : []),
+    ...bodyReferenceSlots.flatMap((slot) => {
+      const image = references.data?.bodyReferences.images.find((item) => item.slot === slot);
+      return !image || image.withheld ? [] : [{ id: image.imageId, alt: bodyReferenceSlotLabel(slot) }];
+    }),
+    ...referenceViewWardrobeEntries.flatMap((wardrobe) => referenceViewAngles.flatMap((angle) => {
+      const view = references.data?.set.views.find((item) => item.angle === angle.id && item.wardrobe === wardrobe.id);
+      if (!view?.imageId || view.state === "ineligible") return [];
+      return [{ id: view.imageId, alt: referenceViewLabel(view), caption: referenceViewLabel(view) }];
+    })),
+  ];
+  const historyImages = variants.filter((image) => image.status === "ready").map((image) => ({
+    id: image.id, alt: name, prompt: image.prompt || null, caption: tileCaption(image),
+  }));
 
   return (
     <div className="flex flex-col gap-6">
@@ -511,7 +534,7 @@ export function PortraitStudio({
               <figure className="overflow-hidden rounded-card border border-ink-600 bg-ink-800">
                 <button
                   type="button"
-                  onClick={() => setEnlarged({ id: avatarImageId, prompt: canonicalPrompt })}
+                  onClick={() => showStudioImage(avatarImageId)}
                   aria-label="Enlarge candidate portrait"
                   className="block w-full cursor-pointer"
                 >
@@ -541,10 +564,7 @@ export function PortraitStudio({
               <figure className="overflow-hidden rounded-card border border-ink-600 bg-ink-800">
                 <button
                   type="button"
-                  onClick={() => acceptance.acceptedImageId && setEnlarged({
-                      id: acceptance.acceptedImageId,
-                      prompt: acceptedPortrait?.prompt || null,
-                    })}
+                  onClick={() => { if (acceptance.acceptedImageId) showStudioImage(acceptance.acceptedImageId); }}
                   aria-label="Enlarge accepted portrait"
                   className="block w-full cursor-pointer"
                 >
@@ -688,9 +708,12 @@ export function PortraitStudio({
       ) : null}
 
       <ReferenceViewsPanel
+        key={characterId}
         characterId={characterId}
         name={name}
         planKey={referencePlanKey}
+        views={references}
+        onEnlarge={showStudioImage}
         acceptance={acceptance}
         onChanged={onAvatarChanged}
       />
@@ -833,7 +856,7 @@ export function PortraitStudio({
                     ) : (
                       <button
                         type="button"
-                        onClick={() => setEnlarged({ id: img.id, prompt: img.prompt || null })}
+                        onClick={() => setEnlarged({ characterId, id: img.id, source: "history" })}
                         aria-label="Enlarge portrait"
                         className="block w-full cursor-pointer"
                       >
@@ -897,12 +920,15 @@ export function PortraitStudio({
         }}
       />
 
-      <ImageLightbox
-        imageId={enlarged?.id ?? null}
-        alt={name}
-        prompt={enlarged?.prompt}
-        onClose={() => setEnlarged(null)}
-      />
+      {currentPreview ? (
+        <CollectionImageLightbox
+          key={currentPreview.source}
+          activeId={currentPreview.id}
+          images={currentPreview.source === "history" ? historyImages : studioImages}
+          onSelect={(id) => setEnlarged({ ...currentPreview, id })}
+          onClose={() => setEnlarged(null)}
+        />
+      ) : null}
     </div>
   );
 }

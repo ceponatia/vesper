@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   advisoryReviewKey,
   appendRetryParam,
+  lightboxCollectionPosition,
   lightboxFailureMessage,
   lightboxStateForView,
+  lightboxSwipeDirection,
   updateLightboxImageStatus,
   type LightboxView,
 } from "./image-lightbox-state";
@@ -76,5 +78,40 @@ describe("lightboxFailureMessage", () => {
   it("says video and audio cannot be played, rather than reusing the image wording", () => {
     expect(lightboxFailureMessage("video")).toBe("This video cannot be played in this browser.");
     expect(lightboxFailureMessage("audio")).toBe("This audio cannot be played in this browser.");
+  });
+});
+
+describe("lightbox collections", () => {
+  const images = ["first", "second", "third"].map((id) => ({ id }));
+
+  it("opens at the requested image, navigates in order and stops at the boundaries", () => {
+    expect(lightboxCollectionPosition(images, "second", new Set())).toEqual({
+      current: { id: "second" }, index: 2, count: 3,
+      previous: { id: "first" }, next: { id: "third" },
+    });
+    expect(lightboxCollectionPosition(images, "first", new Set())?.previous).toBeUndefined();
+    expect(lightboxCollectionPosition(images, "third", new Set())?.next).toBeUndefined();
+    expect(lightboxCollectionPosition(images, "another-run", new Set())).toBeNull();
+  });
+
+  it("skips duplicate or unavailable images without hiding the current image's retry", () => {
+    const unavailable = new Set(["second"]);
+    const withDuplicates = [...images.slice(0, 2), { id: "first" }, ...images.slice(2)];
+    expect(lightboxCollectionPosition(withDuplicates, "first", unavailable)).toMatchObject({ count: 2, next: { id: "third" } });
+    expect(lightboxCollectionPosition(withDuplicates, "second", unavailable)).toMatchObject({
+      current: { id: "second" }, previous: { id: "first" }, next: { id: "third" },
+    });
+  });
+});
+
+describe("lightbox swipe", () => {
+  it.each([
+    { x: 20, y: 110, scale: 1, direction: 1 },
+    { x: 180, y: 110, scale: 1, direction: -1 },
+    { x: 120, y: 105, scale: 1, direction: 0 },
+    { x: 180, y: 170, scale: 1, direction: 0 },
+    { x: 20, y: 110, scale: 2, direction: 0 },
+  ])("does not turn the page on a tap, diagonal gesture, or zoomed pan: %j", ({ x, y, scale, direction }) => {
+    expect(lightboxSwipeDirection({ x: 100, y: 100 }, { x, y }, scale)).toBe(direction);
   });
 });

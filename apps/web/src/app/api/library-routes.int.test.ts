@@ -939,6 +939,12 @@ describe.skipIf(!ready)("images: avatar job, portraits, serving", () => {
     expect(file.status).toBe(200);
     expect(file.headers.get("content-type")).toBe("image/webp");
     expect(file.headers.get("cache-control")).toContain("immutable");
+
+    const preview = await imageFileRoute(
+      apiRequest(`/api/images/${avatarImageId}/file?preview=live`), routeCtx({ id: avatarImageId }),
+    );
+    expect(preview.status).toBe(200);
+    expect(preview.headers.get("cache-control")).toBe("private, no-store");
   });
 
   it("404s for missing and non-ready images", async () => {

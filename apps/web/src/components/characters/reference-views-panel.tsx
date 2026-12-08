@@ -65,12 +65,9 @@ import { settledReferenceViewSelectionKeys } from "./reference-view-selection";
  * Loading and failed reads retain the current viewer and offer retry. A polling
  * failure must not discard an author's feedback or hide their review surface.
  *
- * A tile's image opens in the shared `ImageLightbox` (docs/ui/conventions.md
- * §Image lightbox) — a thumbnail is too small to judge identity, anatomy or
- * angle before approving. The viewer is one instance at the panel root, outside
- * every tile, and the thumbnail is its own button beside the review buttons
- * rather than around them, so opening or closing it can neither reach nor be
- * reached by Approve, Reject, Regenerate or Upload.
+ * A tile thumbnail opens the studio's shared photo collection. An explicit
+ * Review action still opens the attempt-pinned reviewer, where silently
+ * swapping a picture during approval would be unsafe.
  *
  * A tile's **History** opens that slot's retained attempts in their own
  * overlay (`reference-view-history.tsx`), mounted last and only while open.
@@ -109,6 +106,8 @@ export interface ReferenceViewsPanelProps {
   name: string;
   /** Identity of the saved apparent-age value that determines eligibility. */
   planKey: string;
+  views: ReturnType<typeof usePortraitReferenceViews>;
+  onEnlarge: (imageId: string) => void;
   /**
    * Which portrait the character's identity comes from, and whether the one on
    * screen is it. Views are measured against the ACCEPTED portrait, so the read
@@ -120,11 +119,15 @@ export interface ReferenceViewsPanelProps {
   onChanged: () => void;
 }
 
-export function ReferenceViewsPanel({ characterId, name, planKey, acceptance, onChanged }: ReferenceViewsPanelProps) {
-  const views = useAsyncData(
-    () => referenceViewsApi.get(characterId),
-    [characterId, acceptance.acceptedImageId, planKey],
-  );
+export function usePortraitReferenceViews(characterId: string, acceptedImageId: string | null, planKey: string) {
+  const query = useAsyncData(async () => {
+    const result = await referenceViewsApi.get(characterId);
+    return result.ok ? { ok: true as const, data: { ...result.data, characterId } } : result;
+  }, [characterId, acceptedImageId, planKey]);
+  return { ...query, data: query.data?.characterId === characterId ? query.data : null };
+}
+
+export function ReferenceViewsPanel({ characterId, name, planKey, acceptance, views, onEnlarge, onChanged }: ReferenceViewsPanelProps) {
   const toast = useToast();
   const [busySlot, setBusySlot] = useState<string | null>(null);
   /**
@@ -442,6 +445,7 @@ export function ReferenceViewsPanel({ characterId, name, planKey, acceptance, on
           // A body image changed mid-build strands that build's renders, so the
           // server refuses it; the controls wait with the sheet.
           building={inFlight || submitting}
+          onEnlarge={onEnlarge}
           onChanged={refetch}
         />
       ) : null}
@@ -536,7 +540,7 @@ export function ReferenceViewsPanel({ characterId, name, planKey, acceptance, on
                     {view.imageId ? (
                       <button
                         type="button"
-                        onClick={() => setEnlarged(view)}
+                        onClick={() => { if (view.imageId !== null) onEnlarge(view.imageId); }}
                         aria-label={`Enlarge ${label}`}
                         className="block h-full w-full cursor-pointer"
                       >
@@ -588,6 +592,9 @@ export function ReferenceViewsPanel({ characterId, name, planKey, acceptance, on
                       label="More"
                       ariaLabel={`${label} actions`}
                       items={[
+                        ...(view.state === "approved" || view.state === "rejected" ? [
+                          { label: "Review details", onSelect: () => setEnlarged(view) },
+                        ] : []),
                         { label: "Upload image", onSelect: () => pickUpload(view), busy, disabled: !eligible || replacementBlocked || submitting || busySlot !== null || recovering.has(slot) },
                         ...(attempted ? [{
                           label: "History",

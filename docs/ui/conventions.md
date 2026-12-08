@@ -113,9 +113,18 @@ resolving `imageUrl(imageId)`; an optional `media` (`image` default, `video`, or
 admin-only panels below, so a `src`-only caller renders neither, and must pass `open` explicitly
 since visibility can no longer fall back to `imageId` being set.
 
-Reference review supplies optional comparison, navigation and action content to this viewer.
-Ordinary callers keep the same enlargement behavior. Review controls stay inside the focus trap
-and remain usable on phones; opening or dismissing an image never implies approval.
+A browsing context supplies an ordered collection to `CollectionImageLightbox`, which uses the
+same viewer and keeps only the active image loaded. The opener selects the starting image.
+Touch swipe, arrow keys, and visible controls stay within that context: one generator run's results,
+one chat's scene history, the current Gallery tab and filters, or the character's portrait and body
+references. The Gallery loads another page when advancing beyond the loaded set. Portrait history
+is a separate collection. Collection images use the protected file route's uncached preview URL;
+an unavailable image has a retry action and is skipped once the user moves past it.
+
+Reference review supplies optional comparison, navigation and action content to the shared viewer.
+Review holds the selected attempt and is not a browse action. Its controls stay inside the focus
+trap and remain usable on phones; opening or dismissing an image never implies approval. Other
+single-image and audio/video callers keep the same viewer without collection navigation.
 
 Beside the image it renders an **admin-and-desktop-only side panel** — gated by `useIsAdmin` and
 hidden below the `md` breakpoint so it never crowds the picture on a phone. It holds the

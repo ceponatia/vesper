@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ErrorState } from "@/components/ui/error-state";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
+import { CollectionImageLightbox } from "@/components/ui/image-lightbox-collection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/tag";
 import { useToast } from "@/components/ui/toast";
@@ -488,6 +489,7 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
   // A single-image run's own result area reads this one entry rather than the
   // grid; absent on every run written before `meta.outputs` existed.
   const soleOutput = outputs.length === 1 ? outputs[0] : undefined;
+  const resultIds = storedOutputIds.length > 0 ? storedOutputIds : run.resultImageId ? [run.resultImageId] : [];
   const promptTransformed = run.finalPrompt !== null && run.finalPrompt !== run.prompt;
 
   /**
@@ -1065,19 +1067,18 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
               : "The record and the hidden image it rendered are removed. Input images are not touched."}
       </ConfirmDialog>
 
-      {/* The prompt rides the lightbox only for an image this run PRODUCED —
-          every output of a fan-out, not just the one the row's column names.
-          An input image was not made from this prompt and must not claim it. */}
-      <ImageLightbox
-        imageId={enlarged}
-        alt="Generator run image"
-        prompt={
-          enlarged !== null && (enlarged === run.resultImageId || storedOutputIds.includes(enlarged))
-            ? (run.finalPrompt ?? run.prompt)
-            : null
-        }
-        onClose={() => setEnlarged(null)}
-      />
+      {/* Inputs open alone: they do not inherit the prompt or the output collection. */}
+      {enlarged !== null && resultIds.includes(enlarged) ? (
+        <CollectionImageLightbox
+          key={run.id}
+          activeId={enlarged}
+          images={resultIds.map((id) => ({ id, alt: "Generator run result", prompt: run.finalPrompt ?? run.prompt }))}
+          onSelect={setEnlarged}
+          onClose={() => setEnlarged(null)}
+        />
+      ) : (
+        <ImageLightbox imageId={enlarged} alt="Generator run input" onClose={() => setEnlarged(null)} />
+      )}
     </div>
   );
 }

@@ -64,6 +64,7 @@ export interface BodyReferencesSectionProps {
    * controls wait and say why.
    */
   building: boolean;
+  onEnlarge: (imageId: string) => void;
   /** Called after any write — the panel refetches the set and the views together. */
   onChanged: () => void;
 }
@@ -75,7 +76,7 @@ interface UploadTarget {
   readonly tag: BodyReferenceTag;
 }
 
-export function BodyReferencesSection({ characterId, name, body, building, onChanged }: BodyReferencesSectionProps) {
+export function BodyReferencesSection({ characterId, name, body, building, onEnlarge, onChanged }: BodyReferencesSectionProps) {
   const toast = useToast();
   const [busySlot, setBusySlot] = useState<BodyReferenceSlot | null>(null);
   const [upload, setUpload] = useState<UploadTarget | null>(null);
@@ -169,7 +170,14 @@ export function BodyReferencesSection({ characterId, name, body, building, onCha
               <div key={slot} className="flex min-w-0 gap-3 rounded-card border border-ink-600 bg-ink-800 p-3">
                 <div className="flex aspect-[3/4] w-24 shrink-0 items-center justify-center overflow-hidden rounded-card border border-ink-700 bg-ink-900">
                   {image ? (
-                    <EntityImage imageId={image.imageId} name={label} alt={`${label} of ${name}`} className="h-full w-full" />
+                    image.withheld ? (
+                      <EntityImage imageId={image.imageId} name={label} alt={`${label} of ${name}`} className="h-full w-full" />
+                    ) : (
+                      <button type="button" onClick={() => onEnlarge(image.imageId)} aria-label={`Enlarge ${label}`}
+                        className="block h-full w-full cursor-pointer">
+                        <EntityImage imageId={image.imageId} name={label} alt={`${label} of ${name}`} className="h-full w-full" />
+                      </button>
+                    )
                   ) : (
                     <span className="px-2 text-center text-xs text-paper-500">No image</span>
                   )}
