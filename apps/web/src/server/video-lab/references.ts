@@ -5,13 +5,13 @@ import { IMAGE_REFERENCE_MAX_SOURCE_BYTES } from "@/contracts/images/image-gener
 import type { VideoSource } from "@/contracts/images/video-lab";
 import { getAdminFileDownload } from "@/server/admin-files";
 import { absoluteImagePath, isOwnedImageSourceKind, ownedImageRow } from "@/server/images";
-import { RunpodError } from "./provider";
+import { VideoLabError } from "./error";
 
 export const maxNormalizedReferenceBytes = 12 * 1024 * 1024;
 const ownedMaxBytes = 24 * 1024 * 1024;
 
 function invalid(message: string) {
-  return new RunpodError("reference_invalid", message, 400);
+  return new VideoLabError("reference_invalid", message, 400);
 }
 
 async function normalizedPng(handle: FileHandle, limit: number) {
@@ -36,14 +36,14 @@ async function normalizedPng(handle: FileHandle, limit: number) {
     if (png.byteLength > maxNormalizedReferenceBytes) throw invalid("The normalized image is too large.");
     return png;
   } catch (error) {
-    if (error instanceof RunpodError) throw error;
+    if (error instanceof VideoLabError) throw error;
     throw invalid("That reference could not be decoded.");
   } finally {
     await handle.close().catch(() => undefined);
   }
 }
 
-export async function readRunpodFile(path: string) {
+async function readReferenceFile(path: string) {
   const file = await getAdminFileDownload(path);
   if (!/\.(?:png|jpe?g|webp|avif)$/i.test(file.name) || file.size > IMAGE_REFERENCE_MAX_SOURCE_BYTES) {
     await file.handle.close().catch(() => undefined);
@@ -53,7 +53,7 @@ export async function readRunpodFile(path: string) {
 }
 
 export async function readVideoSource(source: VideoSource, ownerId: string) {
-  if (source.kind === "file") return readRunpodFile(source.path);
+  if (source.kind === "file") return readReferenceFile(source.path);
   const row = await ownedImageRow(source.id, ownerId);
   if (!row || row.status !== "ready" || !isOwnedImageSourceKind(row.kind)) {
     throw invalid("That reference is no longer available. Choose a ready image you own.");

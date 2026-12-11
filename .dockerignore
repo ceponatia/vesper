@@ -61,4 +61,3 @@ docs/
 
 
 # Standalone GPU worker (built separately from the Fly web image).
-ops/runpod/

@@ -169,8 +169,8 @@ export function SettingsPage() {
             agree/disagree review, never a gate.
           </p>
           <p className="mt-2 text-sm text-paper-400">
-            <Link href="/settings/runpod" className="underline underline-offset-4">
-              Runpod worker and Video Lab
+            <Link href="/settings/video-lab" className="underline underline-offset-4">
+              Video Lab
             </Link>
           </p>
           <p className="mt-3 text-xs text-paper-500">

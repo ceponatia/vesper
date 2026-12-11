@@ -1,8 +1,5 @@
-import type { Metadata } from "next";
-import { RunpodPage } from "@/components/settings/runpod-page";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Runpod worker" };
-
-export default function RunpodRoute() {
-  return <RunpodPage />;
+export default function RetiredRunpodPage() {
+  redirect("/settings/video-lab");
 }

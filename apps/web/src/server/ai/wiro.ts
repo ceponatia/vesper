@@ -215,6 +215,19 @@ type WiroTaskResult =
   | { ok: true; predictionId: string; outputs: unknown }
   | { ok: false; predictionId?: string; error: string; receiptUnacknowledged?: true };
 
+/** Return only the receipt recognized by Wiro. Never retry a submit. */
+export async function submitWiroTask(path: string, body: Record<string, unknown> | FormData) {
+  const parsed = submitted.safeParse(await wiroPost(`/Run/${path}`, body));
+  return parsed.success ? parsed.data : null;
+}
+
+/** Read the exact stored task, not any other task returned by the provider. */
+export async function readWiroTask(taskId: string, token: string) {
+  const detail = taskDetail.safeParse(await wiroPost("/Task/Detail", { tasktoken: token }));
+  const task = detail.success ? detail.data.tasklist[0] : undefined;
+  return task?.id === taskId ? task : null;
+}
+
 /** Layerize and single-image endpoints share task submission and receipt handling. */
 export async function runWiroTask(
   path: string,
@@ -222,10 +235,10 @@ export async function runWiroTask(
   recordTask: (token: string, taskId: string) => Promise<boolean>,
   timeoutMs = 5 * 60_000,
 ): Promise<WiroTaskResult> {
-  const task = submitted.safeParse(await wiroPost(`/Run/${path}`, body));
-  if (!task.success) return { ok: false, error: "Wiro did not confirm task submission" };
+  const task = await submitWiroTask(path, body);
+  if (!task) return { ok: false, error: "Wiro did not confirm task submission" };
 
-  const { taskid: predictionId, socketaccesstoken } = task.data;
+  const { taskid: predictionId, socketaccesstoken } = task;
   if (!(await recordTask(socketaccesstoken, predictionId))) {
     return { predictionId, ok: false, receiptUnacknowledged: true, error: "Vesper could not record the Wiro task for cleanup" };
   }
