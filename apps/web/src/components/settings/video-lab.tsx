@@ -245,7 +245,7 @@ export function VideoLab() {
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [waiting]);
 
-  async function start(value: HostedVideoDraft, id = crypto.randomUUID()) {
+  async function start(value: HostedVideoDraft, id: string = crypto.randomUUID()) {
     if (action.current || waiting) return;
     action.current = true;
     setBusy(true);
