@@ -53,7 +53,7 @@ provider bindings.
 | [identity-packs.md](identity-packs.md)            | Derived face crops: derivation, lifecycle, surfaces, trial harness                       |
 | [render-advisories.md](render-advisories.md)      | Advisory render-quality signals: thresholds, owner review, the comparison record         |
 | [media-jobs.md](media-jobs.md)                    | Owner-scoped portrait, variant, identity, and reference job status                       |
-| [runpod-worker.md](runpod-worker.md)              | Owner-only, on-demand ComfyUI worker, shutdown and durable import                     |
+| [video-lab.md](video-lab.md)                     | Hosted Video Lab, durable history, and retired Runpod transition                          |
 | [vision.md](vision.md)                            | Models reading stored images: portrait→attributes, chat photo reads                      |
 
 ## Demo mode

@@ -1,15 +1,13 @@
 import { createHash } from "node:crypto";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { z } from "zod";
 import { runpodMetrics } from "@/contracts/images/runpod";
-import { RunpodError } from "./provider";
+import { VideoLabError } from "./error";
 
 export const videoSpoolRetentionMs = 7 * 24 * 60 * 60_000;
 export const maxVideoBytes = 64 * 1024 * 1024;
 const maxReceiptBytes = 4096;
 const maxSpoolBytes = maxVideoBytes + maxReceiptBytes + 4;
-const objectType = "application/octet-stream";
 const keyFor = (id: string) => `runpod-video-spool/v1/${z.uuid().parse(id)}.bin`;
 const receipt = z.strictObject({
   jobId: z.uuid(),
@@ -31,7 +29,7 @@ export const videoSpoolConfigured = () => config() !== null;
 
 function storage() {
   const settings = config();
-  if (!settings) throw new RunpodError("spool_unconfigured", "Configure private video recovery storage before starting a render.", 409);
+  if (!settings) throw new VideoLabError("spool_unconfigured", "Legacy video recovery storage is not configured.", 409);
   return {
     bucket: settings.bucket,
     client: new S3Client({
@@ -41,17 +39,6 @@ function storage() {
       requestChecksumCalculation: "WHEN_REQUIRED",
     }),
   };
-}
-
-export async function presignVideoSpool(id: string) {
-  const { client, bucket } = storage();
-  try {
-    return await getSignedUrl(client, new PutObjectCommand({
-      Bucket: bucket, Key: keyFor(id), ContentType: objectType, IfNoneMatch: "*",
-    }), { expiresIn: 3600, signableHeaders: new Set(["content-type", "if-none-match"]) });
-  } finally {
-    client.destroy();
-  }
 }
 
 export function decodeVideoSpool(buffer: Buffer, id: string) {
@@ -99,9 +86,9 @@ export async function readVideoSpool(id: string) {
     return decodeVideoSpool(Buffer.concat(chunks, seen), id);
   } catch (error) {
     if (error instanceof Error && error.name === "NoSuchKey") {
-      throw new RunpodError("spool_pending", "No recoverable file is ready for this run yet.", 409);
+      throw new VideoLabError("spool_pending", "No recoverable file is ready for this run yet.", 409);
     }
-    throw new RunpodError("spool_unconfirmed", "Could not recover the staged file. Check video recovery storage before retrying.");
+    throw new VideoLabError("spool_unconfirmed", "Could not recover the staged file. Check video recovery storage before retrying.");
   } finally {
     client.destroy();
   }

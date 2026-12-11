@@ -1,11 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IMAGE_REFERENCE_MAX_SOURCE_BYTES } from "@/contracts/images/image-generator-upload";
 import type { VideoHistoryEntry } from "@/contracts/images/runpod";
 import {
-  videoCatalog, videoFrameCount, videoRoleLabels, videoSizeFor, videoSubmission,
-  type VideoRole, type VideoSettings, type VideoSource,
+  hostedVideo, hostedVideoDraft, videoCatalog, videoRoleLabels,
+  type HostedVideoDraft, type HostedVideoRun, type VideoRole, type VideoSettings, type VideoSource,
 } from "@/contracts/images/video-lab";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { Button } from "@/components/ui/button";
@@ -17,12 +17,12 @@ import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { adminFilesApi, imageUrl } from "@/lib/client/api";
-import { runpodApi } from "@/lib/client/api/runpod";
+import { videoLabApi } from "@/lib/client/api/video-lab";
+import { PageContainer } from "@/components/shell/app-shell";
 import { OwnedImagePicker } from "./owned-image-picker";
 
 const panel = "space-y-3 rounded-card border border-ink-600 bg-ink-850 p-5";
-const firstRecipe = "ltx-animate-still-v1";
-const defaultDraft: VideoSettings = { recipe: firstRecipe, media: {}, seconds: 3, size: "landscape", prompt: "" };
+const defaultDraft: HostedVideoDraft = { recipe: "pixverse-start-v1", media: {}, seconds: 5, size: "540p", prompt: "", audio: false };
 const fileTypes = ".png,.jpg,.jpeg,.webp,.avif";
 
 function VideoFrame({ role, source, onChange }: {
@@ -46,7 +46,7 @@ function VideoFrame({ role, source, onChange }: {
     setUploading(true);
     try {
       const result = await adminFilesApi.upload({
-        path: "", file: new File([file], `runpod-reference-${crypto.randomUUID()}.${ext}`),
+        path: "", file: new File([file], `video-reference-${crypto.randomUUID()}.${ext}`),
       });
       if (!result.ok) setFailure(result.error.message);
       else {
@@ -93,12 +93,11 @@ function VideoFrame({ role, source, onChange }: {
   );
 }
 
-function ClipHistory({ refreshKey, onReuse, disabled }: {
-  refreshKey: string;
+function LegacyClipHistory({ onReuse, disabled }: {
   onReuse: (settings: VideoSettings) => void;
   disabled: boolean;
 }) {
-  const first = useAsyncData(() => runpodApi.videoHistory(), [refreshKey]);
+  const first = useAsyncData(() => videoLabApi.history(), []);
   const [extra, setExtra] = useState<VideoHistoryEntry[]>([]);
   const [next, setNext] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -114,7 +113,7 @@ function ClipHistory({ refreshKey, onReuse, disabled }: {
     setNotice("");
     setBusy(true);
     try {
-      const result = await runpodApi.videoHistory(cursor);
+      const result = await videoLabApi.history(cursor);
       if (result.ok) {
         setExtra((rows) => [...(first.data?.clips ?? []), ...rows, ...result.data.clips]);
         setNext(result.data.nextCursor);
@@ -130,7 +129,7 @@ function ClipHistory({ refreshKey, onReuse, disabled }: {
     setNotice("");
     setRecovering(id);
     try {
-      const result = await runpodApi.recoverVideo(id);
+      const result = await videoLabApi.recoverLegacy(id);
       if (result.ok) first.reload({ silent: true });
       else setNotice(result.error.message);
     } catch {
@@ -141,8 +140,8 @@ function ClipHistory({ refreshKey, onReuse, disabled }: {
   }
 
   return (
-    <section className={panel} aria-label="Clip history">
-      <h2 className="font-medium">Clip history</h2>
+    <section className={panel} aria-label="Previous Runpod clips">
+      <h2 className="font-medium">Previous Runpod clips</h2>
       {first.error ? <ErrorState error={first.error} onRetry={() => first.reload()} /> : null}
       {first.loading && !first.data ? <Skeleton className="h-24 w-full" /> : null}
       {!first.loading && !first.error && !clips.length ? <p className="text-sm text-paper-400">No saved clips yet.</p> : null}
@@ -156,13 +155,13 @@ function ClipHistory({ refreshKey, onReuse, disabled }: {
               <li key={clip.id} className="space-y-2 rounded-md border border-ink-700 p-3">
                 <p className="line-clamp-2 text-sm">{settings.prompt}</p>
                 <p className="text-xs text-paper-400">
-                  {label}{video ? ` · ${(video.frames / video.fps).toFixed(2)}s · ${video.width} × ${video.height}` : ""}
+                  {"Runpod · "}{label}{video ? ` · ${(video.frames / video.fps).toFixed(2)}s · ${video.width} × ${video.height}` : ""}
                   {" · "}<time dateTime={clip.savedAt}>{new Date(clip.savedAt).toLocaleString()}</time>
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <Button size="sm" onClick={() => setPreview(clip)}>Play</Button>
-                  <Button size="sm" disabled={disabled || !videoSubmission.safeParse(settings).success} onClick={() => onReuse(settings)}>
-                    Reuse settings
+                  <Button size="sm" disabled={disabled} onClick={() => onReuse(settings)}>
+                    Reuse prompt and frames
                   </Button>
                   <a className="text-xs underline underline-offset-4" href={adminFilesApi.downloadUrl(clip.outputPath)}>Download MP4</a>
                 </div>
@@ -177,8 +176,8 @@ function ClipHistory({ refreshKey, onReuse, disabled }: {
           {first.data.pending.map((run) => (
             <div key={run.id} className="flex items-center justify-between gap-3">
               <p className="line-clamp-1 text-sm">{run.prompt}</p>
-              <Button size="sm" busy={recovering === run.id} disabled={recovering !== null}
-                onClick={() => void recover(run.id)}>Recover clip</Button>
+              {run.recoverable ? <Button size="sm" busy={recovering === run.id} disabled={recovering !== null}
+                onClick={() => void recover(run.id)}>Recover clip</Button> : <span className="text-xs text-paper-400">Interrupted · recovery unavailable</span>}
             </div>
           ))}
         </div>
@@ -193,98 +192,246 @@ function ClipHistory({ refreshKey, onReuse, disabled }: {
   );
 }
 
-export function VideoLab({ ready, disabled, spoolReady, knownRecipes, refreshKey, onGenerate }: {
-  ready: boolean;
-  disabled: boolean;
-  spoolReady: boolean;
-  knownRecipes?: readonly string[];
-  refreshKey: string;
-  onGenerate: (settings: VideoSettings) => void;
-}) {
+const statuses: Record<HostedVideoRun["status"], string> = {
+  submitting: "Waiting for submission receipt", pending: "Generating", submission_unknown: "Submission not confirmed",
+  failed: "Failed", saved: "Saved",
+};
+
+export function VideoLab() {
   const [draft, setDraft] = useState(defaultDraft);
   const [seed, setSeed] = useState("");
+  const [waiting, setWaiting] = useState<string | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState<{ id: string; settings: HostedVideoDraft } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [changed, setChanged] = useState<Record<string, HostedVideoRun>>({});
+  const [extra, setExtra] = useState<HostedVideoRun[]>([]);
+  const [next, setNext] = useState<string | null | undefined>(undefined);
+  const [preview, setPreview] = useState<HostedVideoRun | null>(null);
+  const action = useRef(false);
   const promptInput = useRef<HTMLTextAreaElement>(null);
-  const recipe = videoCatalog.recipes.find((row) => row.id === draft.recipe);
-  const sizes = videoCatalog.durations.find((row) => row.seconds === draft.seconds)?.sizes ?? [];
-  const size = videoSizeFor(draft.seconds, draft.size);
-  const known = knownRecipes?.includes(draft.recipe) ?? false;
-  const settings = videoSubmission.safeParse({ ...draft, seed: seed === "" ? undefined : Number(seed) });
-  const frames = videoFrameCount(draft.seconds);
+  const { data, error, loading, reload } = useAsyncData(() => videoLabApi.list(), []);
+  const recipe = hostedVideo.recipes.find((row) => row.id === draft.recipe);
+  const settings = hostedVideoDraft.safeParse({ ...draft, seed: seed === "" ? undefined : Number(seed) });
+  const runList = Object.values({
+    ...Object.fromEntries([...(data?.runs ?? []), ...extra].map((run) => [run.id, run])),
+    ...changed,
+  }).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+  const cursor = next === undefined ? data?.nextCursor : next;
+  const path = (id: string) => `video-${id}.mp4`;
+
+  useEffect(() => {
+    if (!waiting) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    const deadline = Date.now() + 12 * 60_000;
+    async function check(id: string) {
+      const result = await videoLabApi.refresh(id);
+      if (cancelled) return;
+      if (!result.ok) {
+        setNotice(result.error.message);
+        setWaiting(null);
+        return;
+      }
+      const { run } = result.data;
+      setChanged((items) => ({ ...items, [id]: run }));
+      if (run.status === "pending" && !run.message && Date.now() < deadline) {
+        timer = window.setTimeout(() => { void check(id); }, 5_000);
+      } else {
+        setWaiting(null);
+      }
+    }
+    timer = window.setTimeout(() => { void check(waiting); }, 5_000);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [waiting]);
+
+  async function start(value: HostedVideoDraft, id: string = crypto.randomUUID()) {
+    if (action.current || waiting) return;
+    action.current = true;
+    setBusy(true);
+    setNotice("");
+    try {
+      const result = await videoLabApi.submit(id, value);
+      if (!result.ok) {
+        const uncertain = result.error.status === 0 || result.error.status >= 500 || result.error.code === "client.response_shape";
+        setUnconfirmed(uncertain ? { id, settings: value } : null);
+        setNotice(uncertain ? "Submission could not be confirmed. Check the same run before starting another." : result.error.message);
+        reload({ silent: true });
+        return;
+      }
+      setUnconfirmed(null);
+      setChanged((items) => ({ ...items, [id]: result.data.run }));
+      if (result.data.run.status === "pending") setWaiting(id);
+    } finally {
+      setBusy(false);
+      action.current = false;
+    }
+  }
+
+  async function refresh(id: string) {
+    if (action.current || waiting) return;
+    action.current = true;
+    setBusy(true);
+    setNotice("");
+    try {
+      const result = await videoLabApi.refresh(id);
+      if (result.ok) {
+        setChanged((items) => ({ ...items, [id]: result.data.run }));
+        if (result.data.run.status === "pending" && !result.data.run.message) setWaiting(id);
+      } else setNotice(result.error.message);
+    } finally {
+      setBusy(false);
+      action.current = false;
+    }
+  }
+
+  async function loadMore() {
+    if (!cursor || action.current) return;
+    action.current = true;
+    setBusy(true);
+    try {
+      const result = await videoLabApi.list(cursor);
+      if (!result.ok) setNotice(result.error.message);
+      else {
+        setExtra((rows) => [...rows, ...result.data.runs]);
+        setNext(result.data.nextCursor);
+      }
+    } finally {
+      action.current = false;
+      setBusy(false);
+    }
+  }
 
   function changeRecipe(id: string) {
-    const next = videoCatalog.recipes.find((row) => row.id === id);
-    if (!next) return;
-    const media = Object.fromEntries(Object.entries(draft.media).filter(([role]) => next.roles.some((key) => key === role)));
-    setDraft({ ...draft, recipe: id, media, seconds: next.seconds.includes(draft.seconds) ? draft.seconds : next.seconds[0] ?? 3 });
+    const nextRecipe = hostedVideo.recipes.find((option) => option.id === id);
+    if (!nextRecipe) return;
+    const media = Object.fromEntries(Object.entries(draft.media).filter(([role]) => nextRecipe.roles.some((key) => key === role)));
+    setDraft({ ...draft, recipe: id, media, ratio: nextRecipe.roles.length ? undefined : "16:9" });
   }
 
   return (
-    <div className="mt-5 space-y-5">
-      <form className={panel} aria-label="Video Lab" onSubmit={(event) => {
-        event.preventDefault();
-        if (ready && known && spoolReady && !disabled && settings.success) onGenerate(settings.data);
-      }}>
-        <h2 className="prose-display text-xl">Video Lab</h2>
-        <fieldset className="space-y-3" disabled={disabled}>
-          <Field label="Recipe" hint={recipe?.description}>
-            {(id) => <Select id={id} value={draft.recipe} onChange={(event) => changeRecipe(event.target.value)}>
-              {videoCatalog.recipes.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </Select>}
-          </Field>
-          <Field label="Prompt">
-            {(id) => <Textarea ref={promptInput} id={id} value={draft.prompt} maxLength={2000} required
-              onChange={(event) => setDraft({ ...draft, prompt: event.target.value })} />}
-          </Field>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Duration">
-              {(id) => <Select id={id} value={draft.seconds}
-                onChange={(event) => {
-                  const seconds = Number(event.target.value);
-                  const choices = videoCatalog.durations.find((row) => row.seconds === seconds)?.sizes;
-                  const nextSize = videoSizeFor(seconds, draft.size) ?? choices?.[0];
-                  if (nextSize) setDraft({ ...draft, seconds, size: nextSize.id });
+    <PageContainer>
+      <h1 className="mb-5 prose-display text-2xl">Video Lab</h1>
+      <div className="space-y-5">
+        {error ? <ErrorState error={error} onRetry={() => reload()} /> : null}
+        <form className={panel} aria-label="Video composer" onSubmit={(event) => {
+          event.preventDefault();
+          if (data?.available && !unconfirmed && settings.success) void start(settings.data);
+        }}>
+          <h2 className="font-medium">Compose a video</h2>
+          <fieldset className="space-y-3" disabled={busy || waiting !== null}>
+            <Field label="Recipe">
+              {(id) => <Select id={id} value={draft.recipe} onChange={(event) => changeRecipe(event.target.value)}>
+                {hostedVideo.recipes.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </Select>}
+            </Field>
+            <Field label="Prompt">
+              {(id) => <Textarea ref={promptInput} id={id} value={draft.prompt} maxLength={2000} required
+                onChange={(event) => setDraft({ ...draft, prompt: event.target.value })} />}
+            </Field>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Duration">
+                {(id) => <Select id={id} value={draft.seconds}
+                  onChange={(event) => {
+                    const seconds = hostedVideo.durations.find((value) => String(value) === event.target.value);
+                    if (seconds) setDraft({ ...draft, seconds });
+                  }}>
+                  {hostedVideo.durations.map((seconds) => <option key={seconds} value={seconds}>{seconds} seconds</option>)}
+                </Select>}
+              </Field>
+              <Field label="Resolution">
+                {(id) => <Select id={id} value={draft.size} onChange={(event) => {
+                  const size = hostedVideo.qualities.find((item) => item === event.target.value);
+                  if (size) setDraft({ ...draft, size });
                 }}>
-                {recipe?.seconds.map((seconds) => <option key={seconds} value={seconds}>{seconds} seconds</option>)}
-              </Select>}
-            </Field>
-            <Field label="Frame size">
-              {(id) => <Select id={id} value={draft.size} onChange={(event) => setDraft({ ...draft, size: event.target.value })}>
-                {sizes.map((option) => (
-                  <option key={option.id} value={option.id}>{option.label} · {option.width} × {option.height}</option>
-                ))}
-              </Select>}
-            </Field>
-            <Field label="Seed">
-              {(id) => <Input id={id} type="number" min={0} max={2 ** 48 - 1} step={1} placeholder="Random"
-                value={seed} onChange={(event) => setSeed(event.target.value)} />}
-            </Field>
-          </div>
-          {size ? <p className="text-xs text-paper-400">
-            {frames} frames at {videoCatalog.fps} fps ({(frames / videoCatalog.fps).toFixed(2)}s).
-            {recipe?.roles.length ? " Frames are center-cropped to fit." : ""}
-            {draft.seconds === 5 ? " Five-second clips use smaller sizes to limit GPU memory." : ""}
-          </p> : null}
-          {recipe?.roles.map((role) => <VideoFrame key={role} role={role} source={draft.media[role]}
-            onChange={(source) => setDraft((current) => {
-              if (!videoCatalog.recipes.find((row) => row.id === current.recipe)?.roles.includes(role)) return current;
-              const media = { ...current.media };
-              if (source) media[role] = source;
-              else delete media[role];
-              return { ...current, media };
-            })} />)}
-          {!ready ? <p className="text-sm text-paper-400">Start a Video GPU session and wait for Ready to render.</p>
-            : !known ? <p className="text-sm text-paper-400">This worker does not have this recipe.</p> : null}
-          {!spoolReady ? <p className="text-sm text-paper-400">Private video recovery storage must be configured before rendering.</p> : null}
-          <Button type="submit" variant="primary" disabled={!ready || !known || !spoolReady || disabled || !settings.success}>
-            Generate video
-          </Button>
-        </fieldset>
-      </form>
-      <ClipHistory refreshKey={refreshKey} disabled={disabled} onReuse={(settings) => {
-        setDraft(settings);
-        setSeed(settings.seed === undefined ? "" : String(settings.seed));
-        promptInput.current?.focus();
-      }} />
-    </div>
+                  {hostedVideo.qualities.map((quality) => <option key={quality} value={quality}>{quality}</option>)}
+                </Select>}
+              </Field>
+              <Field label="Seed">
+                {(id) => <Input id={id} type="number" min={0} max={2147483647} step={1} placeholder="Random"
+                  value={seed} onChange={(event) => setSeed(event.target.value)} />}
+              </Field>
+            </div>
+            {!recipe?.roles.length ? (
+              <Field label="Aspect ratio">
+                {(id) => <Select id={id} value={draft.ratio} onChange={(event) => {
+                  const ratio = hostedVideo.ratios.find((item) => item === event.target.value);
+                  if (ratio) setDraft({ ...draft, ratio });
+                }}>
+                  {hostedVideo.ratios.map((ratio) => <option key={ratio} value={ratio}>{ratio}</option>)}
+                </Select>}
+              </Field>
+            ) : <p className="text-xs text-paper-400">The first frame sets the aspect ratio.</p>}
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={draft.audio} onChange={(event) => setDraft({ ...draft, audio: event.target.checked })} />
+              Generate audio (may cost more)
+            </label>
+            {recipe?.roles.map((role) => <VideoFrame key={role} role={role} source={draft.media[role]}
+              onChange={(source) => setDraft((current) => {
+                if (!hostedVideo.recipes.find((row) => row.id === current.recipe)?.roles.includes(role)) return current;
+                const media = { ...current.media };
+                if (source) media[role] = source;
+                else delete media[role];
+                return { ...current, media };
+              })} />)}
+            {data && !data.available ? <p className="text-sm text-paper-400">Hosted video is not configured.</p> : null}
+            <Button type="submit" variant="primary" disabled={!data?.available || !settings.success || !!unconfirmed}>
+              Generate video
+            </Button>
+          </fieldset>
+          {unconfirmed ? <Button size="sm" disabled={busy} onClick={() => void start(unconfirmed.settings, unconfirmed.id)}>Check the same submission</Button> : null}
+          {waiting ? <p role="status" className="text-sm">Waiting for the existing render. You can return to it in history.</p> : null}
+          {notice ? <p role="alert" className="text-sm text-danger-300">{notice}</p> : null}
+        </form>
+
+        <section className={panel} aria-label="Hosted clip history">
+          <h2 className="font-medium">Hosted clip history</h2>
+          {loading && !data ? <Skeleton className="h-24 w-full" /> : null}
+          {data && !runList.length ? <p className="text-sm text-paper-400">No hosted video runs yet.</p> : null}
+          <ul className="space-y-2">
+            {runList.map((run) => (
+              <li key={run.id} className="space-y-2 rounded-md border border-ink-700 p-3">
+                <p className="line-clamp-2 text-sm">{run.settings.prompt}</p>
+                <p className="text-xs text-paper-400">
+                  {run.provider} · {run.model} · {run.settings.seconds}s requested · {statuses[run.status]} ·{" "}
+                  <time dateTime={run.createdAt}>{new Date(run.createdAt).toLocaleString()}</time>
+                </p>
+                {run.message ? <p className="text-sm text-paper-400">{run.message}</p> : null}
+                <div className="flex flex-wrap items-center gap-2">
+                  {run.status === "saved" ? <>
+                    <Button size="sm" onClick={() => setPreview(run)}>Play</Button>
+                    <a className="text-xs underline underline-offset-4" href={adminFilesApi.downloadUrl(path(run.id))}>Download MP4</a>
+                    {run.cleanup === "pending" ? <Button size="sm" disabled={busy || !!waiting}
+                      onClick={() => void refresh(run.id)}>Retry provider cleanup</Button> : null}
+                  </> : run.status === "pending" ? <Button size="sm" disabled={busy || !!waiting}
+                    onClick={() => void refresh(run.id)}>Check and save result</Button> : null}
+                  <Button size="sm" disabled={busy || !!waiting || run.status === "submission_unknown" || run.status === "submitting"}
+                    onClick={() => {
+                      setDraft(run.settings);
+                      setSeed(run.settings.seed === undefined ? "" : String(run.settings.seed));
+                      promptInput.current?.focus();
+                    }}>Reuse settings</Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {cursor ? <Button size="sm" busy={busy} onClick={() => void loadMore()}>Load earlier runs</Button> : null}
+          {preview ? (
+            <ImageLightbox open imageId={null} viewKey={preview.id} alt="Generated clip" media="video"
+              src={adminFilesApi.previewUrl(path(preview.id))} onClose={() => setPreview(null)} />
+          ) : null}
+        </section>
+
+        <LegacyClipHistory disabled={busy || !!waiting} onReuse={(old) => {
+          const choice = old.media.endFrame ? "pixverse-start-end-v1" : old.media.startFrame ? "pixverse-start-v1" : "pixverse-text-v1";
+          setDraft({
+            ...defaultDraft, recipe: choice, media: old.media, prompt: old.prompt,
+            ratio: choice === "pixverse-text-v1" ? "16:9" : undefined,
+          });
+          setSeed("");
+          promptInput.current?.focus();
+        }} />
+      </div>
+    </PageContainer>
   );
 }

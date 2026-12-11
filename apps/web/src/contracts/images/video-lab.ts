@@ -77,3 +77,50 @@ export const videoOutput = z.strictObject({
   frames: z.number().int().positive().max(3601),
 });
 export type VideoOutput = z.infer<typeof videoOutput>;
+
+// Hosted controls are independent of the frozen LTX catalog used to validate
+// legacy receipts. Supported values describe Wiro's PixVerse V6 endpoint.
+export const hostedVideoModel = "pixverse/image-to-video-v6";
+export const hostedVideo = {
+  durations: [5, 10, 15],
+  qualities: ["360p", "540p", "720p", "1080p"],
+  ratios: ["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3", "21:9"],
+  recipes: [
+    { id: "pixverse-text-v1", label: "Text to video", roles: [] },
+    { id: "pixverse-start-v1", label: "Animate a still", roles: ["startFrame"] },
+    { id: "pixverse-start-end-v1", label: "First and last frames", roles: ["startFrame", "endFrame"] },
+  ] as readonly { id: string; label: string; roles: readonly VideoRole[] }[],
+} as const;
+
+export const hostedVideoDraft = z.strictObject({
+  ...videoSettings.shape,
+  seconds: z.literal(hostedVideo.durations),
+  size: z.enum(hostedVideo.qualities),
+  ratio: z.enum(hostedVideo.ratios).optional(),
+  seed: z.number().int().min(0).max(2147483647).optional(),
+  audio: z.boolean(),
+}).superRefine((value, ctx) => {
+  const recipe = hostedVideo.recipes.find((item) => item.id === value.recipe);
+  if (!recipe) {
+    ctx.addIssue({ code: "custom", path: ["recipe"], message: "Choose an available video recipe." });
+    return;
+  }
+  for (const role of videoRole.options) {
+    if (recipe.roles.includes(role) !== (value.media[role] !== undefined)) {
+      ctx.addIssue({ code: "custom", path: ["media", role], message: `Check the ${videoRoleLabels[role].toLowerCase()}.` });
+    }
+  }
+  if ((recipe.roles.length === 0) !== (value.ratio !== undefined)) {
+    ctx.addIssue({ code: "custom", path: ["ratio"], message: "Aspect ratio can only be set for text-to-video." });
+  }
+});
+export type HostedVideoDraft = z.infer<typeof hostedVideoDraft>;
+
+export const hostedVideoRun = z.object({
+  id: z.uuid(), settings: hostedVideoDraft, provider: z.literal("wiro"),
+  model: z.string(), createdAt: z.iso.datetime(),
+  status: z.enum(["submitting", "pending", "submission_unknown", "failed", "saved"]),
+  cleanup: z.enum(["not_ready", "pending", "complete"]),
+  message: z.string().nullable(), savedAt: z.iso.datetime().nullable(),
+});
+export type HostedVideoRun = z.infer<typeof hostedVideoRun>;
