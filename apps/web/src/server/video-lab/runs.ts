@@ -56,6 +56,7 @@ export async function submitHostedVideo(ownerId: string, id: string, settings: H
   // Reserve before spend; concurrent retries of the same ID can never submit again.
   const [reservation] = await db().insert(runs).values({
     id, ownerId, settings, mediaDigests, provider: provider.provider, model: provider.model, status: "submitting",
+    createdAt: new Date(), // Match the millisecond precision of history cursors.
   }).onConflictDoNothing().returning();
   if (!reservation) {
     const concurrent = await find(ownerId, id);

@@ -24,7 +24,10 @@ export async function videoFileMatches(path: string, size: number | null, digest
     try {
       if (size !== null && file.size !== size) return false;
       const hash = createHash("sha256");
-      for await (const chunk of file.handle.createReadStream({ autoClose: false })) hash.update(chunk);
+      for await (const chunk of file.handle.createReadStream({ autoClose: false })) {
+        if (!(chunk instanceof Uint8Array)) return false;
+        hash.update(chunk);
+      }
       return hash.digest("hex") === digest;
     } finally {
       await file.handle.close().catch(() => undefined);

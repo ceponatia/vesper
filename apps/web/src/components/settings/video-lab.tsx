@@ -201,6 +201,7 @@ export function VideoLab() {
   const [draft, setDraft] = useState(defaultDraft);
   const [seed, setSeed] = useState("");
   const [waiting, setWaiting] = useState<string | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState<{ id: string; settings: HostedVideoDraft } | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [changed, setChanged] = useState<Record<string, HostedVideoRun>>({});
@@ -244,19 +245,21 @@ export function VideoLab() {
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [waiting]);
 
-  async function start(value: HostedVideoDraft) {
+  async function start(value: HostedVideoDraft, id = crypto.randomUUID()) {
     if (action.current || waiting) return;
     action.current = true;
     setBusy(true);
     setNotice("");
     try {
-      const id = crypto.randomUUID();
       const result = await videoLabApi.submit(id, value);
       if (!result.ok) {
-        setNotice(result.error.message);
+        const uncertain = result.error.status === 0 || result.error.status >= 500 || result.error.code === "client.response_shape";
+        setUnconfirmed(uncertain ? { id, settings: value } : null);
+        setNotice(uncertain ? "Submission could not be confirmed. Check the same run before starting another." : result.error.message);
         reload({ silent: true });
         return;
       }
+      setUnconfirmed(null);
       setChanged((items) => ({ ...items, [id]: result.data.run }));
       if (result.data.run.status === "pending") setWaiting(id);
     } finally {
@@ -313,7 +316,7 @@ export function VideoLab() {
         {error ? <ErrorState error={error} onRetry={() => reload()} /> : null}
         <form className={panel} aria-label="Video composer" onSubmit={(event) => {
           event.preventDefault();
-          if (data?.available && settings.success) void start(settings.data);
+          if (data?.available && !unconfirmed && settings.success) void start(settings.data);
         }}>
           <h2 className="font-medium">Compose a video</h2>
           <fieldset className="space-y-3" disabled={busy || waiting !== null}>
@@ -372,10 +375,11 @@ export function VideoLab() {
                 return { ...current, media };
               })} />)}
             {data && !data.available ? <p className="text-sm text-paper-400">Hosted video is not configured.</p> : null}
-            <Button type="submit" variant="primary" disabled={!data?.available || !settings.success}>
+            <Button type="submit" variant="primary" disabled={!data?.available || !settings.success || !!unconfirmed}>
               Generate video
             </Button>
           </fieldset>
+          {unconfirmed ? <Button size="sm" disabled={busy} onClick={() => void start(unconfirmed.settings, unconfirmed.id)}>Check the same submission</Button> : null}
           {waiting ? <p role="status" className="text-sm">Waiting for the existing render. You can return to it in history.</p> : null}
           {notice ? <p role="alert" className="text-sm text-danger-300">{notice}</p> : null}
         </form>
