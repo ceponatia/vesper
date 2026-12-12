@@ -18,6 +18,7 @@ import { imageModelOptionLabel } from "@/lib/image-model-option-label";
 import { INTIMATE_SCENE_LORA_ID } from "@/contracts/images/intimate-scene-lora";
 import { adminImageModelsApi, chatsApi, imageLabApi, imageLorasApi } from "@/lib/client/api";
 import { useAsyncData } from "@/components/hooks/use-async";
+import { ControlCell } from "@/components/ui/control-row";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -892,14 +893,18 @@ export function ImageLabExperimentForm({
           </div>
         ) : null}
 
-        <div className="flex items-center gap-3">
-          <Button variant="primary" busy={submitting} disabled={!ready} onClick={() => void submit()}>
-            Run experiment
-          </Button>
+        <ControlCell note={
           <p className="text-[11px] text-paper-500">
             The run is refused before any spend if the model&apos;s exact provider version cannot be pinned.
           </p>
-        </div>
+        }>
+          {(descriptionId) => (
+            <Button variant="primary" busy={submitting} disabled={!ready} onClick={() => void submit()}
+              aria-describedby={descriptionId}>
+              Run experiment
+            </Button>
+          )}
+        </ControlCell>
       </div>
     </section>
   );

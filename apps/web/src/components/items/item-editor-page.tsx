@@ -30,6 +30,7 @@ import { LibraryBackLink } from "@/components/library/back-link";
 import { EntityImageStudio } from "@/components/library/entity-image-studio";
 import { PublishToggle } from "@/components/library/publish-toggle";
 import { PageContainer } from "@/components/shell/app-shell";
+import { ControlCell, ControlRow } from "@/components/ui/control-row";
 import { Button } from "@/components/ui/button";
 import { GarmentTemplatePreview } from "./garment-template-preview";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -286,19 +287,21 @@ export function ItemEditorPage({ itemId }: { itemId: string }) {
   return (
     <PageContainer>
       <LibraryBackLink href="/items" label="Items" />
-      <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+      <div className="mb-6 grid gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,29rem)] lg:gap-4">
         <h1 className="prose-display min-w-0 truncate text-2xl">{form.name || "Untitled item"}</h1>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            onClick={() => void draftFromDescription()}
-            busy={drafting}
-            disabled={saving || (!form.name.trim() && !form.description.trim())}
-            title="Propose category, fit, coverage and sensory lines from the name + description — fills empty fields only; review, then save."
-          >
-            ✦ Draft from description
-          </Button>
-          {detail.data ? <PublishToggle kind="item" id={itemId} visibility={detail.data.visibility} /> : null}
-        </div>
+        <ControlRow layout="end">
+          <ControlCell>
+            <Button
+              onClick={() => void draftFromDescription()}
+              busy={drafting}
+              disabled={saving || (!form.name.trim() && !form.description.trim())}
+              title="Propose category, fit, coverage and sensory lines from the name + description — fills empty fields only; review, then save."
+            >
+              ✦ Draft from description
+            </Button>
+          </ControlCell>
+          {detail.data ? <PublishToggle kind="item" id={itemId} visibility={detail.data.visibility} size="md" /> : null}
+        </ControlRow>
       </div>
 
       <Tabs tabs={editorTabs} value={tab} onChange={setTab} className="mb-6" />

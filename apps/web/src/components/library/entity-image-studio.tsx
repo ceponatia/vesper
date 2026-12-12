@@ -245,25 +245,27 @@ export function EntityImageStudio({ entityKind, entityId, name, imageId, onImage
               ? "Generate a clean image, or use your uploaded photo as the library image."
               : "An establishing shot generated from this location’s fields — landscape or interior by its scale."}
           </p>
-          <Button
-            variant="primary"
-            onClick={generate}
-            busy={pending}
-            disabled={isItem && (referenceUnavailable || referenceWrite !== null)}
-            className="w-fit"
-          >
-            {isItem && referenceImageId ? "Generate from reference" : imageId ? "Regenerate" : "Generate image"}
-          </Button>
-          {isItem && referenceImageId ? (
+          <div className="flex flex-wrap items-start gap-2">
             <Button
-              onClick={publishReference}
-              busy={referenceWrite === "publish"}
-              disabled={referenceUnavailable || referenceWrite !== null}
+              variant="primary"
+              onClick={generate}
+              busy={pending}
+              disabled={isItem && (referenceUnavailable || referenceWrite !== null)}
               className="w-fit"
             >
-              Use as item image
+              {isItem && referenceImageId ? "Generate from reference" : imageId ? "Regenerate" : "Generate image"}
             </Button>
-          ) : null}
+            {isItem && referenceImageId ? (
+              <Button
+                onClick={publishReference}
+                busy={referenceWrite === "publish"}
+                disabled={referenceUnavailable || referenceWrite !== null}
+                className="w-fit"
+              >
+                Use as item image
+              </Button>
+            ) : null}
+          </div>
           {pending ? <p className="text-xs text-paper-500">Working — this can take a minute…</p> : null}
           {failed ? <p className="text-xs text-danger-300">Last attempt failed — try again.</p> : null}
         </div>

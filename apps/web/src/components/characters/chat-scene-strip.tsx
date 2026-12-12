@@ -14,6 +14,7 @@ import {
 import { selfieLabels, selfieSenderName } from "@/components/chat/scene-moment-attribution";
 import { ImageProfileSelect } from "./image-profile-select";
 import { ScenePosePicker, type SelectedScenePose } from "./scene-pose-picker";
+import { ControlCell, ControlRow } from "@/components/ui/control-row";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EntityImage } from "@/components/ui/entity-image";
@@ -183,7 +184,7 @@ export function SceneStrip({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-start justify-end gap-2">
+      <ControlRow layout="end">
         {/* Hot-swap profile pick (owner request 2026-07-11): saves on select via
             the state PATCH — no save button. The list is the scene task's
             offered profiles — exactly what resolution accepts, so a stored pick
@@ -203,21 +204,25 @@ export function SceneStrip({
           emptyHint="No scene profile is offered."
         />
         {selectedPose === null ? (
-          <Button size="sm" className="h-8" disabled={sending || savingSceneModel} onClick={() => setPickingPose(true)}>
-            Add pose
-          </Button>
+          <ControlCell>
+            <Button size="sm" className="h-8" disabled={sending || savingSceneModel} onClick={() => setPickingPose(true)}>
+              Add pose
+            </Button>
+          </ControlCell>
         ) : null}
-        <Button
-          size="sm"
-          className="h-8"
-          onClick={generate}
-          busy={generating}
-          disabled={!hasChat || savingSceneModel || poseBlocked}
-          title={!hasChat ? "Say something first — the scene is composed from the conversation" : poseProblem}
-        >
-          Generate scene
-        </Button>
-      </div>
+        <ControlCell>
+          <Button
+            size="sm"
+            className="h-8"
+            onClick={generate}
+            busy={generating}
+            disabled={!hasChat || savingSceneModel || poseBlocked}
+            title={!hasChat ? "Say something first — the scene is composed from the conversation" : poseProblem}
+          >
+            Generate scene
+          </Button>
+        </ControlCell>
+      </ControlRow>
       {pickingPose ? (
         <ScenePosePicker
           chatId={chatId}

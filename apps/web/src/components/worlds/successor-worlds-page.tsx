@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { PageContainer } from "@/components/shell/app-shell";
+import { ControlCell, ControlRow } from "@/components/ui/control-row";
+import { Field } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ErrorState } from "@/components/ui/error-state";
@@ -118,16 +120,15 @@ export function SuccessorWorldsPage() {
             .
           </p>
         ) : (
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-col gap-1">
-              <span className="text-xs text-paper-400">Character</span>
-              <select
+          <ControlRow layout="fill">
+            <Field label="Character">
+              {(id) => <select id={id}
                 value={characterId}
                 onChange={(e) => {
                   setCharacterId(e.target.value);
                   freshIntent();
                 }}
-                className="h-9 min-w-52 rounded-md border border-ink-600 bg-ink-900 px-2 text-sm text-paper-200"
+                className="h-9 w-full min-w-0 rounded-md border border-ink-600 bg-ink-900 px-2 text-sm text-paper-200"
               >
                 <option value="">Choose…</option>
                 {(characters.data ?? []).map((character) => (
@@ -135,11 +136,10 @@ export function SuccessorWorldsPage() {
                     {character.name}
                   </option>
                 ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs text-paper-400">Title (optional)</span>
-              <input
+              </select>}
+            </Field>
+            <Field label="Title (optional)">
+              {(id) => <input id={id}
                 value={title}
                 onChange={(e) => {
                   setTitle(e.target.value);
@@ -147,13 +147,15 @@ export function SuccessorWorldsPage() {
                 }}
                 placeholder="Their world"
                 maxLength={120}
-                className="h-9 min-w-52 rounded-md border border-ink-600 bg-ink-900 px-2 text-sm text-paper-200 placeholder:text-paper-600"
-              />
-            </label>
-            <Button variant="primary" busy={creating} disabled={!characterId} onClick={() => void create()}>
-              Create world & chat
-            </Button>
-          </div>
+                className="h-9 w-full min-w-0 rounded-md border border-ink-600 bg-ink-900 px-2 text-sm text-paper-200 placeholder:text-paper-600"
+              />}
+            </Field>
+            <ControlCell>
+              <Button variant="primary" busy={creating} disabled={!characterId} onClick={() => void create()}>
+                Create world & chat
+              </Button>
+            </ControlCell>
+          </ControlRow>
         )}
         <p className="mt-3 text-xs text-paper-500">
           You&apos;ll get a fresh world — a home, a town square a short walk away, your character, a neighbor, and a

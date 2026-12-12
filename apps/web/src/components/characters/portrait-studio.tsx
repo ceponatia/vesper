@@ -28,6 +28,7 @@ import { referenceViewLabel } from "./reference-view-reviewer";
 import { ImageProfileSelect, pickedProfileId } from "./image-profile-select";
 import { avatarGenerationRows, isAvatarGenerationComplete, type AvatarGenerationRequest } from "./portrait-studio-state";
 import { ActionMenu } from "@/components/ui/action-menu";
+import { ControlCell, ControlRow } from "@/components/ui/control-row";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -720,8 +721,8 @@ export function PortraitStudio({
 
       {avatarImageId ? (
         <Disclosure title="Create a variant" description="Try a different pose, outfit, expression or setting">
-          <div className="flex flex-wrap items-end gap-3">
-            <Field label="Kind" className="w-full sm:w-36">
+          <ControlRow roomy layout="fill">
+            <Field label="Kind">
               {(id) => (
                 <Select id={id} value={kind} onChange={(e) => setKind(e.target.value as PortraitVariantKind)}>
                   {portraitVariantKinds.map((k) => (
@@ -736,19 +737,15 @@ export function PortraitStudio({
                 canonical portrait, so a text-to-image profile would paint a
                 different-looking person (owner ruling 2026-07-29; the variant
                 task's eligibility rules enforce it server-side). */}
-            <Field label="Model" className="w-full sm:w-56">
-              {(id) => (
-                <ImageProfileSelect
-                  id={id}
-                  task="variant"
-                  profiles={variantProfiles.data}
-                  value={variantProfileId}
-                  onChange={setVariantProfileId}
-                  emptyHint="No variant profile is offered."
-                />
-              )}
-            </Field>
-            <Field label="Instruction" className="min-w-0 basis-full lg:flex-1">
+            <ImageProfileSelect
+              label="Model"
+              task="variant"
+              profiles={variantProfiles.data}
+              value={variantProfileId}
+              onChange={setVariantProfileId}
+              emptyHint="No variant profile is offered."
+            />
+            <Field label="Instruction">
               {(id) => (
                 <Textarea
                   id={id}
@@ -761,16 +758,18 @@ export function PortraitStudio({
                 />
               )}
             </Field>
-            <Button
-              variant="primary"
-              onClick={submitVariant}
-              busy={submittingVariant}
-              disabled={!avatarImageId || !instruction.trim()}
-              title={avatarImageId ? undefined : "Generate an avatar first — variants edit the canonical portrait"}
-            >
-              Create variant
-            </Button>
-          </div>
+            <ControlCell>
+              <Button
+                variant="primary"
+                onClick={submitVariant}
+                busy={submittingVariant}
+                disabled={!avatarImageId || !instruction.trim()}
+                title={avatarImageId ? undefined : "Generate an avatar first — variants edit the canonical portrait"}
+              >
+                Create variant
+              </Button>
+            </ControlCell>
+          </ControlRow>
           {/* The bench kind pairs the picked profile with the intimate model, so
               say so where the picker is: the profile still decides prompt strategy,
               references and controls, but the render leaves on Qwen Image Edit 2511
