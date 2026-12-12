@@ -4,10 +4,12 @@ import { db, images, items } from "../db";
 import { unlinkImageFile } from "./asset-deletion";
 import {
   discardStagedWebp,
+  imageMeta,
   lockImageStorageOwner,
   lockNewImageStorageInstall,
   promoteStagedWebp,
   readImageBytes,
+  stageEncodedImage,
   stageWebp,
   type ImageRowExecutor,
   type ImageStorageQuotaDecision,
@@ -32,7 +34,7 @@ function itemSource({ itemId, ownerId }: ItemOwner) {
 /** A failed/missing file remains a selected source until it is removed or replaced, never silent text fallback. */
 async function itemReferenceRow(executor: ImageRowExecutor, owner: ItemOwner, lock = false) {
   const query = executor.select({
-    id: images.id, ownerId: images.ownerId, path: images.path, status: images.status, bytes: images.bytes,
+    id: images.id, ownerId: images.ownerId, path: images.path, status: images.status, bytes: images.bytes, meta: images.meta,
   }).from(images).where(itemSource(owner)).limit(1);
   const [row] = await (lock ? query.for("update") : query);
   return row ?? null;
@@ -129,4 +131,50 @@ export async function removeItemReference(input: ItemOwner & { expectedImageId: 
   if (removal.status !== "written") return removal;
   await unlinkImageFile(removal.removed);
   return { status: "written", referenceImageId: null };
+}
+
+
+type PublishResult =
+  | { status: "published"; imageId: string }
+  | { status: "not_found" | "changed" | "unavailable" }
+  | { status: "quota"; quota: ImageStorageQuotaDecision };
+
+export async function installItemReferenceAsImage(
+  input: ItemOwner & { expectedReferenceImageId: string; expectedItemImageId: string | null },
+): Promise<PublishResult> {
+  const source = await itemReferenceRow(db(), input);
+  if (source?.id !== input.expectedReferenceImageId) return { status: "changed" };
+  const buffer = source.status === "ready" ? await readImageBytes(source) : null;
+  if (!buffer || source.bytes <= 0 || buffer.length !== source.bytes) return { status: "unavailable" };
+
+  const id = newId();
+  const path = imageRelativePath(input.ownerId, id);
+  const stored = { id, ownerId: input.ownerId, path };
+  // Upload already decoded, bounded and normalized these bytes to WebP. Keep an
+  // independent, byte-for-byte copy with a new public-capable identity.
+  const stage = await stageEncodedImage(absoluteImagePath(stored), buffer);
+  const { width, height } = imageMeta(source.meta);
+  try {
+    return await db().transaction(async (tx): Promise<PublishResult> => {
+      await lockImageStorageOwner(tx, input.ownerId);
+      const [item] = await tx.select({ imageId: items.imageId }).from(items).where(ownedItem(input)).limit(1).for("update");
+      if (!item) return { status: "not_found" };
+      const current = await itemReferenceRow(tx, input, true);
+      if (item.imageId !== input.expectedItemImageId || current?.id !== source.id) return { status: "changed" };
+      if (current.status !== "ready" || current.bytes !== stage.bytes) return { status: "unavailable" };
+      const quota = await lockNewImageStorageInstall(tx, input.ownerId, "entity", stage.bytes);
+      if (!quota.allowed) return { status: "quota", quota };
+      await promoteStagedWebp(stage);
+      await tx.insert(images).values({
+        ...stored, kind: "entity", entityKind: "item", entityId: input.itemId, status: "ready",
+        bytes: stage.bytes, prompt: "Uploaded item image",
+        // No source reference ID on the published asset, even in metadata.
+        meta: { source: "item_photo", width, height, bytes: stage.bytes },
+      });
+      await tx.update(items).set({ imageId: id }).where(ownedItem(input));
+      return { status: "published", imageId: id };
+    });
+  } finally {
+    await discardStagedWebp(stage);
+  }
 }

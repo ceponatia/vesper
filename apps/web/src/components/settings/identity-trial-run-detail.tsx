@@ -15,6 +15,8 @@ import {
   trialRunStatusChip,
 } from "@/components/characters/identity-pack-copy";
 import { useAsyncData } from "@/components/hooks/use-async";
+import { ControlCell, ControlRow } from "@/components/ui/control-row";
+import { Field } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ErrorState } from "@/components/ui/error-state";
@@ -153,29 +155,35 @@ export function IdentityTrialRunDetail({ runId, onBack }: { runId: string; onBac
       */}
       {run.counts.planned + run.counts.running > 0 ? (
         <section className="mb-6 rounded-card border border-ink-600 bg-ink-850 p-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="flex items-center gap-2 text-sm text-paper-300">
-              Renders this pass
-              <Input
-                type="number"
-                min={EXECUTE_BATCH_MIN}
-                max={EXECUTE_BATCH_MAX}
-                value={batchSize}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  if (Number.isInteger(next)) setBatchSize(next);
-                }}
-                className="h-8 w-20 text-sm"
-              />
-            </label>
-            <Button variant="primary" busy={executing} onClick={() => void execute()}>
-              Execute
-            </Button>
-            <p className="text-[11px] text-paper-500">
-              {run.counts.planned} cell(s) still planned. Each pass is charged against the daily render budget before it
-              runs.
-            </p>
-          </div>
+          <ControlRow>
+            <Field label="Renders this pass">
+              {(id) => (
+                <Input
+                  id={id}
+                  type="number"
+                  min={EXECUTE_BATCH_MIN}
+                  max={EXECUTE_BATCH_MAX}
+                  value={batchSize}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    if (Number.isInteger(next)) setBatchSize(next);
+                  }}
+                  className="w-20"
+                />
+              )}
+            </Field>
+            <ControlCell note={
+              <p className="max-w-64 text-[11px] text-paper-500">
+                {run.counts.planned} cell(s) still planned. Each pass is charged against the daily render budget before it runs.
+              </p>
+            }>
+              {(descriptionId) => (
+                <Button variant="primary" busy={executing} onClick={() => void execute()} aria-describedby={descriptionId}>
+                  Execute
+                </Button>
+              )}
+            </ControlCell>
+          </ControlRow>
           {run.counts.running > 0 ? (
             <p className="mt-2 text-[11px] text-accent-300">
               {run.counts.running} cell(s) are claimed by an execution pass — those renders may already have been paid

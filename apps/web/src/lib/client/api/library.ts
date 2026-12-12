@@ -597,6 +597,8 @@ export const itemsApi = {
     apiPost(itemImageStartedSchema, `/api/items/${id}/image`, { expectedReferenceImageId }),
   uploadImageReference: (id: string, body: { dataUrl: string; expectedImageId: string | null }) =>
     apiPost(itemReferenceImageSchema, `/api/items/${id}/image/reference`, body),
+  publishImageReference: (id: string, body: { expectedReferenceImageId: string; expectedItemImageId: string | null }) =>
+    apiPatch(z.object({ imageId: idSchema }), `/api/items/${id}/image/reference`, body),
   removeImageReference: (id: string, imageId: string) =>
     apiDelete(withQuery(`/api/items/${id}/image/reference`, { imageId })),
   generateMissingImages: (ids?: readonly string[]) =>

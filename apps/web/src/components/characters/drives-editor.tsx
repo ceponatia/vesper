@@ -9,6 +9,7 @@ import {
   regardBands,
   type Drive,
 } from "@/contracts";
+import { ControlCell, ControlRow } from "@/components/ui/control-row";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -36,12 +37,12 @@ const DEFAULT_GATE_LABEL = `Default — familiarity reaches ${familiarityBandByI
  * silently mid-word. Quiet until the text nears the cap (80%), accent-toned once
  * it hits it.
  */
-function CapCounter({ value, max }: { value: string; max: number }) {
+function capCounter(value: string, max: number) {
   if (value.length < max * 0.8) return null;
   return (
     <span
       aria-live="polite"
-      className={`self-end text-[11px] tabular-nums ${value.length >= max ? "text-accent-300" : "text-paper-500"}`}
+      className={`block text-right text-[11px] tabular-nums ${value.length >= max ? "text-accent-300" : "text-paper-500"}`}
     >
       {value.length}/{max}
     </span>
@@ -89,84 +90,82 @@ export function DrivesEditor({ drives, onChange }: DrivesEditorProps) {
           {drives.map((drive, index) => (
             <li
               key={index}
-              className="grid grid-cols-1 items-end gap-2 rounded-card border border-ink-700 bg-ink-850 p-3 sm:grid-cols-[2fr_2fr_auto_auto_auto]"
+              className="rounded-card border border-ink-700 bg-ink-850 p-3"
             >
-              <Field
-                label="Want"
-                error={!drive.want.trim() ? "Blank — this row is dropped on save." : undefined}
-              >
-                {(id) => (
-                  <div className="flex flex-col gap-0.5">
-                    <Input
-                      id={id}
-                      value={drive.want}
-                      maxLength={DRIVE_WANT_MAX_CHARS}
-                      placeholder="to reopen the gallery under her own name…"
-                      onChange={(e) => update(index, { want: e.target.value })}
-                    />
-                    <CapCounter value={drive.want} max={DRIVE_WANT_MAX_CHARS} />
-                  </div>
-                )}
-              </Field>
-              <Field label="Why (optional)">
-                {(id) => (
-                  <div className="flex flex-col gap-0.5">
-                    <Input
-                      id={id}
-                      value={drive.why}
-                      maxLength={DRIVE_WHY_MAX_CHARS}
-                      placeholder="one line of motive…"
-                      onChange={(e) => update(index, { why: e.target.value })}
-                    />
-                    <CapCounter value={drive.why} max={DRIVE_WHY_MAX_CHARS} />
-                  </div>
-                )}
-              </Field>
-              <Field label="Secrecy">
-                {(id) => (
-                  <Select
-                    id={id}
-                    value={drive.secrecy}
-                    onChange={(e) => setSecrecy(index, e.target.value === "guarded" ? "guarded" : e.target.value === "secret" ? "secret" : "open")}
-                  >
-                    <option value="open">Open</option>
-                    <option value="guarded">Guarded</option>
-                    <option value="secret">Secret</option>
-                  </Select>
-                )}
-              </Field>
-              {drive.secrecy === "secret" ? (
-                <Field label="Reveal gate">
+              <ControlRow roomy layout="fill">
+                <Field
+                  label="Want"
+                  error={!drive.want.trim() ? "Blank — this row is dropped on save." : undefined}
+                  detail={capCounter(drive.want, DRIVE_WANT_MAX_CHARS)}
+                >
+                  {(id, help) => (
+                      <Input
+                        id={id} {...help}
+                        value={drive.want}
+                        maxLength={DRIVE_WANT_MAX_CHARS}
+                        placeholder="to reopen the gallery under her own name…"
+                        onChange={(e) => update(index, { want: e.target.value })}
+                      />
+                  )}
+                </Field>
+                <Field label="Why (optional)" detail={capCounter(drive.why, DRIVE_WHY_MAX_CHARS)}>
+                  {(id, help) => (
+                      <Input
+                        id={id} {...help}
+                        value={drive.why}
+                        maxLength={DRIVE_WHY_MAX_CHARS}
+                        placeholder="one line of motive…"
+                        onChange={(e) => update(index, { why: e.target.value })}
+                      />
+                  )}
+                </Field>
+                <Field label="Secrecy">
                   {(id) => (
-                    <Select id={id} value={gateValue(drive)} onChange={(e) => update(index, { revealBand: parseGate(e.target.value) })}>
-                      <option value="">{DEFAULT_GATE_LABEL}</option>
-                      <optgroup label="Familiarity reaches">
-                        {familiarityBands.map((b) => (
-                          <option key={b.id} value={`familiarity:${b.id}`}>
-                            {b.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="Regard reaches">
-                        {regardBands.map((b) => (
-                          <option key={b.id} value={`regard:${b.id}`}>
-                            {b.label}
-                          </option>
-                        ))}
-                      </optgroup>
+                    <Select
+                      id={id}
+                      value={drive.secrecy}
+                      onChange={(e) => setSecrecy(index, e.target.value === "guarded" ? "guarded" : e.target.value === "secret" ? "secret" : "open")}
+                    >
+                      <option value="open">Open</option>
+                      <option value="guarded">Guarded</option>
+                      <option value="secret">Secret</option>
                     </Select>
                   )}
                 </Field>
-              ) : null}
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => remove(index)}
-                aria-label="Remove drive"
-                className="touch-target w-full sm:col-start-5 sm:w-auto"
-              >
-                ✕
-              </Button>
+                {drive.secrecy === "secret" ? (
+                  <Field label="Reveal gate">
+                    {(id) => (
+                      <Select id={id} value={gateValue(drive)} onChange={(e) => update(index, { revealBand: parseGate(e.target.value) })}>
+                        <option value="">{DEFAULT_GATE_LABEL}</option>
+                        <optgroup label="Familiarity reaches">
+                          {familiarityBands.map((b) => (
+                            <option key={b.id} value={`familiarity:${b.id}`}>
+                              {b.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Regard reaches">
+                          {regardBands.map((b) => (
+                            <option key={b.id} value={`regard:${b.id}`}>
+                              {b.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      </Select>
+                    )}
+                  </Field>
+                ) : null}
+                <ControlCell>
+                  <Button
+                  variant="ghost"
+                  onClick={() => remove(index)}
+                  aria-label="Remove drive"
+                  className="w-9"
+                >
+                    ✕
+                  </Button>
+                </ControlCell>
+              </ControlRow>
             </li>
           ))}
         </ul>

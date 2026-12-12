@@ -1,5 +1,7 @@
 "use client";
 
+import { useId } from "react";
+import { ControlCell } from "@/components/ui/control-row";
 import { isDefaultImageProfileSelection } from "@/contracts/images/image-model-catalog";
 import type { ImageProfileOption, ImageProfileTask } from "@/lib/client/api";
 import { Select } from "@/components/ui/select";
@@ -21,6 +23,7 @@ import { Select } from "@/components/ui/select";
  */
 export function ImageProfileSelect({
   id,
+  label,
   task,
   profiles,
   value,
@@ -31,6 +34,7 @@ export function ImageProfileSelect({
   emptyHint = "No image profile is offered for this.",
 }: {
   id?: string;
+  label?: string;
   task: ImageProfileTask;
   /** Null while loading — the picker shows a single placeholder and stays usable. */
   profiles: ImageProfileOption[] | null;
@@ -41,8 +45,13 @@ export function ImageProfileSelect({
   className?: string;
   emptyHint?: string;
 }) {
+  const ownId = useId();
+  const controlId = id ?? ownId;
+  const labelNode = label ? <label htmlFor={controlId} className="block text-sm font-medium text-paper-300">{label}</label> : undefined;
   if (profiles !== null && profiles.length === 0 && isDefaultImageProfileSelection(task, value)) {
-    return <p className="text-xs text-paper-500">{emptyHint}</p>;
+    return <ControlCell label={label ? <span className="block text-sm font-medium text-paper-300">{label}</span> : undefined}>
+      <p className="text-xs text-paper-500">{emptyHint}</p>
+    </ControlCell>;
   }
 
   const selection = resolveProfileSelection(value, profiles, task);
@@ -57,39 +66,8 @@ export function ImageProfileSelect({
     else groups.push({ modelId: profile.modelId, modelLabel: profile.modelLabel, entries: [profile] });
   }
 
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <Select
-        id={id}
-        value={displayed}
-        onChange={(e) => onChange(e.target.value)}
-        disabled={disabled}
-        title={title}
-        className={className}
-        aria-label="Image profile"
-      >
-        {profiles === null ? (
-          <option value="">Loading profiles…</option>
-        ) : (
-          <>
-            <option value="">
-              {selection.defaultProfile
-                ? `Task default — ${selection.defaultProfile.label} · ${selection.defaultProfile.modelLabel}`
-                : "Task default"}
-            </option>
-            {selection.substituted ? <option value={value} disabled>Saved choice unavailable</option> : null}
-            {groups.map((group) => (
-              <optgroup key={group.modelId} label={group.modelLabel}>
-                {group.entries.map((profile) => (
-                  <option key={profile.id} value={profile.id}>
-                    {profile.label}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </>
-        )}
-      </Select>
+  const notes = selected || selection.substituted ? (
+    <div className="flex flex-col gap-1">
       {selection.substituted ? <p className="text-xs text-danger-300">Choose an available profile or Task default.</p> : null}
       {selected ? (
         <div className="flex flex-col gap-0.5 text-[11px] text-paper-500">
@@ -107,6 +85,45 @@ export function ImageProfileSelect({
         </div>
       ) : null}
     </div>
+  ) : null;
+
+  return (
+    <ControlCell label={labelNode} note={notes}>
+      {(descriptionId) => (
+        <Select
+          id={controlId}
+          value={displayed}
+          onChange={(e) => onChange(e.target.value)}
+          disabled={disabled}
+          title={title}
+          className={className}
+          aria-label={label ? undefined : "Image profile"}
+          aria-describedby={descriptionId}
+        >
+          {profiles === null ? (
+            <option value="">Loading profiles…</option>
+          ) : (
+            <>
+              <option value="">
+                {selection.defaultProfile
+                  ? `Task default — ${selection.defaultProfile.label} · ${selection.defaultProfile.modelLabel}`
+                  : "Task default"}
+              </option>
+              {selection.substituted ? <option value={value} disabled>Saved choice unavailable</option> : null}
+              {groups.map((group) => (
+                <optgroup key={group.modelId} label={group.modelLabel}>
+                  {group.entries.map((profile) => (
+                    <option key={profile.id} value={profile.id}>
+                      {profile.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </>
+          )}
+        </Select>
+      )}
+    </ControlCell>
   );
 }
 

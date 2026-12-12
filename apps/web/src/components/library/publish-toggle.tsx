@@ -2,7 +2,8 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { charactersApi, itemsApi, locationsApi, socialCardsApi, type ApiResult, type Visibility } from "@/lib/client/api";
-import { Button } from "@/components/ui/button";
+import { ControlCell } from "@/components/ui/control-row";
+import { Button, type ButtonSize } from "@/components/ui/button";
 import type { ActionMenuItem } from "@/components/ui/action-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
@@ -39,8 +40,9 @@ const updaters: Record<ShareableKind, (id: string, body: unknown) => Promise<Api
  * other kinds retain a brief inline notice before their one-click action. Copy and flow rule
  * both live in `./publish-disclosure` so a test pins them.
  */
-export function PublishToggle({ kind, id, visibility, onChanged, renderAction }: {
+export function PublishToggle({ kind, id, visibility, onChanged, renderAction, size = "sm" }: {
   kind: ShareableKind; id: string; visibility: Visibility; onChanged?: () => void;
+  size?: ButtonSize;
   renderAction?: (action: ActionMenuItem) => ReactNode;
 }) {
   const toast = useToast();
@@ -85,18 +87,24 @@ export function PublishToggle({ kind, id, visibility, onChanged, renderAction }:
   }
 
   return (
-    <div className="flex min-w-0 flex-col items-start gap-1">
-      {renderAction ? renderAction(action) : <Button
-        variant="ghost"
-        size="sm"
-        busy={action.busy}
-        onClick={action.onSelect}
-        aria-haspopup={action.hasPopup}
-        title={action.title}
-      >
-        {action.label}
-      </Button>}
-      {!confirmable ? <p className="max-w-xs text-xs text-paper-500">{CLONE_DISCLOSURE[kind]}</p> : null}
+    <>
+      <ControlCell note={!confirmable
+        ? <p className="max-w-52 text-xs text-paper-500">{CLONE_DISCLOSURE[kind]}</p>
+        : null}>
+        {(descriptionId) => renderAction ? renderAction(action) : (
+          <Button
+            variant="ghost"
+            size={size}
+            busy={action.busy}
+            onClick={action.onSelect}
+            aria-describedby={descriptionId}
+            aria-haspopup={action.hasPopup}
+            title={action.title}
+          >
+            {action.label}
+          </Button>
+        )}
+      </ControlCell>
       {confirmable ? (
         <ConfirmDialog
           open={confirming}
@@ -115,6 +123,6 @@ export function PublishToggle({ kind, id, visibility, onChanged, renderAction }:
           </div>
         </ConfirmDialog>
       ) : null}
-    </div>
+    </>
   );
 }

@@ -64,6 +64,29 @@ page and owning hooks' matching chat-switch layout effects. The scroll owner res
 the viewport, and the transcript owner supplies one visit identity to async work. Clearing the stream token also supersedes a reply still
 streaming for the chat just left, so it cannot write over the new one.
 
+## Aligned controls and actions
+
+Use `ControlRow` with direct `ControlCell` or `Field` children when buttons and fields act
+together and some have supporting copy. The available width of the group, rather than
+the viewport, determines when it stacks. In a wide group the CSS grid shares label,
+control, and note tracks: the controls align regardless of how much text wraps beneath
+them. The note stays under its own control, and no note elements or gap are added when
+no note exists. Use the roomier breakpoint for dense groups. Keep DOM order as the
+desired keyboard order; pass the field helper props or a cell's description ID to the
+specific control. Use the same button size for peers and a flex wrap for plain buttons
+without notes. Do not pad a shorter field to match the text under its neighbor.
+
+Initial audit:
+
+| Surface | Decision |
+| --- | --- |
+| Item editor and Item Image tab | Draft and Publish share the aligned pattern, with the visibility note under Publish. Item art choices are peers; render status stays below them. |
+| Character Chat Scene Image and pose picker | The model select, Add pose and Generate share a control track. Selection summaries and unavailable-model guidance stay with the picker. The pose chooser's standalone dialog does not need a peer row. |
+| Portrait Studio and character editor | Variant controls share tracks; main portrait warnings already follow the action group. Drive warnings and counters use the note track. The schedule day and row controls have no variable helper under individual controls. |
+| Image Generator, Image Lab and trials | Generation/experiment gate notes sit under their run buttons. In the trial execution row the budget note stays under Execute. Picker dialogs already separate help and footer actions. |
+| Image Models and Settings | Catalog inputs and Add share a control row; profile editing keeps validation above its existing separate action footer. Settings links and Video Lab's standalone render actions have no peer input in the same row. |
+| Location, chat and Worlds editors | Location's lone Publish uses the same cell. Chat composer keeps intentional bottom alignment as its input grows; chat setup dialogs use separate footer actions. A new world's title and character controls share their row with Create. |
+
 ## Polling
 
 Background-job surfaces poll while pending through

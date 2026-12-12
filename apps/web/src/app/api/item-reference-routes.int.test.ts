@@ -9,10 +9,10 @@ import {
   withAuthUser, withTempDataRoot, type TempDataRoot,
 } from "@/server/test-support";
 import { GET as readFile } from "./images/[id]/file/route";
-import { DELETE as deleteItem } from "./items/[id]/route";
+import { GET as readItem, DELETE as deleteItem } from "./items/[id]/route";
 import { POST as cloneItem } from "./items/[id]/clone/route";
 import { GET as readStudio, POST as generate } from "./items/[id]/image/route";
-import { DELETE as removeReference, POST as uploadReference } from "./items/[id]/image/reference/route";
+import { DELETE as removeReference, PATCH as publishReference, POST as uploadReference } from "./items/[id]/image/reference/route";
 
 const auth = vi.hoisted(() => ({ user: { id: "", email: "", name: "Reference editor", role: "admin" as const } }));
 vi.mock("@/server/auth", async () => (await import("@/server/test-support")).routeAuthModule(auth));
@@ -47,6 +47,8 @@ function studio(id: string) {
       uploadReference(apiRequest(refPath, { method: "POST", body: { expectedImageId, dataUrl } }), ctx),
     remove: (imageId: string) =>
       removeReference(apiRequest(`${refPath}?imageId=${encodeURIComponent(imageId)}`, { method: "DELETE" }), ctx),
+    publish: (expectedReferenceImageId: string, expectedItemImageId: string | null) =>
+      publishReference(apiRequest(refPath, { method: "PATCH", body: { expectedReferenceImageId, expectedItemImageId } }), ctx),
     generate: (expectedReferenceImageId: string | null) =>
       generate(apiRequest(path, { method: "POST", body: { expectedReferenceImageId } }), ctx),
   };
@@ -140,6 +142,43 @@ describe.runIf(ready)("Item Studio reference photo routes", () => {
     });
     expect((await file(source.referenceImageId)).status).toBe(200);
     expect(await referenceRows(item.id)).toEqual([{ id: source.referenceImageId }]);
+  });
+
+  it("publishes only an explicit, independent copy and applies normal item visibility", async () => {
+    resetRateLimits();
+    if (!other) throw new Error("Expected second test account");
+    const item = await createItem("clothing", "public");
+    const editor = studio(item.id);
+    const { referenceImageId } = await expectJson<{ referenceImageId: string }>(
+      await editor.upload(null, await testPngDataUrl(48, 64)), 201,
+    );
+    const getItem = () => readItem(apiRequest(`/api/items/${item.id}`), routeCtx({ id: item.id }));
+    expect(await expectJson(await getItem(), 200)).toMatchObject({ item: { imageId: null } });
+    await withAuthUser(auth, other, async () => {
+      expect((await editor.publish(referenceImageId, null)).status).toBe(404);
+    });
+
+    const original = await (await file(referenceImageId)).arrayBuffer();
+    const { imageId } = await expectJson<{ imageId: string }>(await editor.publish(referenceImageId, null), 201);
+    expect(imageId).not.toBe(referenceImageId);
+    expect(await expectJson(await getItem(), 200)).toMatchObject({ item: { imageId } });
+    expect(await expectJson(await editor.get(), 200)).toMatchObject({
+      image: { id: imageId, sourceImageId: null, meta: { source: "item_photo", width: 48, height: 64 } },
+      referenceImageId,
+    });
+    await expectApiError(await editor.publish(referenceImageId, null), 409, "item_image_changed");
+    await withAuthUser(auth, other, async () => {
+      expect((await file(referenceImageId)).status).toBe(404);
+      const display = await file(imageId);
+      expect(display.status).toBe(200);
+      expect(await display.arrayBuffer()).toEqual(original);
+    });
+
+    expect((await editor.remove(referenceImageId)).status).toBe(200);
+    expect((await file(referenceImageId)).status).toBe(404);
+    expect(await (await file(imageId)).arrayBuffer()).toEqual(original);
+    expect(await expectJson(await getItem(), 200)).toMatchObject({ item: { imageId } });
+    expect(await db().select({ id: jobs.id }).from(jobs).where(eq(jobs.ownerId, ownerId))).toEqual([]);
   });
 
   it("allows only one of two simultaneous replacements that saw the same photo", async () => {

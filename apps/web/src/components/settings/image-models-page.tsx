@@ -11,6 +11,7 @@ import {
 } from "@/lib/client/api";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { PageContainer } from "@/components/shell/app-shell";
+import { ControlCell, ControlRow } from "@/components/ui/control-row";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ErrorState } from "@/components/ui/error-state";
@@ -187,9 +188,8 @@ export function ImageModelsPage() {
           className="pt-5"
           hidden={catalogTab !== "models"}
       >
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="flex min-w-0 flex-1 flex-wrap gap-3">
-              <Field label="Search models" className="min-w-0 flex-[1_1_14rem]">
+          <ControlRow roomy layout="fill">
+              <Field label="Search models">
                 {(id) => (
                   <Input
                     id={id}
@@ -199,7 +199,7 @@ export function ImageModelsPage() {
                   />
                 )}
               </Field>
-              <Field label="Task" className="w-44 max-w-full">
+              <Field label="Task">
                 {(id) => (
                   <Select id={id} value={taskFilter} onChange={(event) => setTaskFilter(event.target.value as CatalogTask)}>
                     <option value="all">All tasks</option>
@@ -211,7 +211,7 @@ export function ImageModelsPage() {
                   </Select>
                 )}
               </Field>
-              <Field label="Sort by" className="w-36 max-w-full">
+              <Field label="Sort by">
                 {(id) => (
                   <Select
                     id={id}
@@ -223,20 +223,21 @@ export function ImageModelsPage() {
                   </Select>
                 )}
               </Field>
-            </div>
-            <Button
-              variant="primary"
-              aria-label="Add image model"
-              aria-haspopup="dialog"
-              onClick={(event) => {
-                catalogScrollTop.current = window.scrollY;
-                addTriggerRef.current = event.currentTarget;
-                setAddOpen(true);
-              }}
-            >
-              Add
-            </Button>
-          </div>
+            <ControlCell>
+              <Button
+                variant="primary"
+                aria-label="Add image model"
+                aria-haspopup="dialog"
+                onClick={(event) => {
+                  catalogScrollTop.current = window.scrollY;
+                  addTriggerRef.current = event.currentTarget;
+                  setAddOpen(true);
+                }}
+              >
+                Add
+              </Button>
+            </ControlCell>
+          </ControlRow>
 
           {registry.error ? <ErrorState error={registry.error} onRetry={() => registry.reload()} /> : null}
           {registry.loading && !registry.data ? <Skeleton className="mt-4 h-24 w-full" /> : null}

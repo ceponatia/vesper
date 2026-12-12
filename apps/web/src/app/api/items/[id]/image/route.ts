@@ -42,6 +42,9 @@ export const POST = withAuthorizedResource<ItemImageParams, ItemImageParams>(
   "item",
   loadOwnedItemImageResource,
   async (user, { id }, req) => {
+    const [item] = await db().select({ imageId: items.imageId }).from(items)
+      .where(and(eq(items.id, id), eq(items.ownerId, user.id))).limit(1);
+    if (!item) return jsonError("not_found", "item not found", 404);
     let expectedReferenceImageId: string | null | undefined;
     if (req.body !== null) {
       const body = await readBody(req, itemImageGenerateRequestSchema);
@@ -58,7 +61,7 @@ export const POST = withAuthorizedResource<ItemImageParams, ItemImageParams>(
       activeDedupeKey: `item_image:${id}`,
       payload: { entityKind: "item", entityId: id, sourceImageId },
       run: async () => ({ imageId: await generateEntityImage({
-        entityKind: "item", entityId: id, userId: user.id,
+        entityKind: "item", entityId: id, userId: user.id, expectedItemImageId: item.imageId,
         ...(prepared.reference ? { itemReference: prepared.reference } : {}),
       }) }),
     }, () => imageRenderRejection(user, req));

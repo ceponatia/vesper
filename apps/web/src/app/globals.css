@@ -150,3 +150,71 @@
     }
   }
 }
+
+/*
+ * A field/action group stacks by default. At its own breakpoint, each cell
+ * borrows the group's label, control and note tracks. Empty tracks collapse;
+ * spacing lives on actual labels and notes, not a permanently empty row.
+ */
+.control-row-size {
+  container: control-row / inline-size;
+}
+.control-row-size[data-roomy] {
+  container-name: control-row-roomy;
+}
+.control-row {
+  --control-display: flex;
+  --control-gap: 0.375rem;
+  --control-label-align: stretch;
+  --control-face-align: stretch;
+  display: var(--control-display);
+  flex-direction: column;
+  gap: 0.75rem;
+  grid-auto-flow: column;
+  grid-template-rows: auto auto auto;
+  grid-auto-columns: minmax(0, auto);
+  justify-content: start;
+}
+.control-row[data-layout="end"] {
+  justify-content: end;
+}
+.control-row[data-layout="fill"] {
+  grid-auto-columns: minmax(0, 1fr);
+  justify-content: stretch;
+}
+.control-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.control-row > .control-cell {
+  display: var(--control-display);
+  grid-row: 1 / span 3;
+  grid-template-rows: subgrid;
+  row-gap: var(--control-gap);
+}
+.control-row > .control-cell > [data-control-label] {
+  grid-row: 1;
+  align-self: var(--control-label-align, stretch);
+  margin-block-end: calc(0.375rem - var(--control-gap));
+}
+.control-row > .control-cell > [data-control-face] {
+  grid-row: 2;
+  align-self: var(--control-face-align, stretch);
+  min-inline-size: 0;
+}
+.control-cell > [data-control-note] {
+  overflow-wrap: anywhere;
+}
+.control-row > .control-cell > [data-control-note] {
+  grid-row: 3;
+  margin-block-start: calc(0.375rem - var(--control-gap));
+}
+@supports (grid-template-rows: subgrid) {
+  @container control-row (min-width: 28rem) {
+    .control-row { --control-display: grid; --control-gap: 0rem; --control-label-align: end; --control-face-align: start; row-gap: 0; }
+  }
+  @container control-row-roomy (min-width: 42rem) {
+    .control-row { --control-display: grid; --control-gap: 0rem; --control-label-align: end; --control-face-align: start; row-gap: 0; }
+  }
+}

@@ -285,8 +285,9 @@ jobs:
 
   production-build:
     name: production build
-    needs: changes
-    if: needs.changes.outputs.build == 'true'
+    # Keep independent test gates parallel, but do not build a failed source tree.
+    needs: [changes, lint, static]
+    if: ${{ success() && needs.changes.outputs.build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -312,8 +313,9 @@ jobs:
 
   docker-build:
     name: Docker packaging build
-    needs: changes
-    if: needs.changes.outputs.docker == 'true'
+    # Keep independent test gates parallel, but do not build a failed source tree.
+    needs: [changes, lint, static]
+    if: ${{ success() && needs.changes.outputs.docker == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

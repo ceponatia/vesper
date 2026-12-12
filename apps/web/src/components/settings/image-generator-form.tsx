@@ -32,6 +32,7 @@ import {
 import { INTIMATE_SCENE_LORA_ID, INTIMATE_SCENE_LORA_PREFILL_SLUG } from "@/contracts/images/intimate-scene-lora";
 import { imageGeneratorApi, imageLorasApi, type AdminImageRegistry } from "@/lib/client/api";
 import { useAsyncData, type AsyncState } from "@/components/hooks/use-async";
+import { ControlCell } from "@/components/ui/control-row";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
@@ -774,14 +775,18 @@ export function ImageGeneratorForm({
           )}
         </div>
 
-        <div className="flex items-center gap-3">
-          <Button variant="primary" busy={submitting} disabled={!ready} onClick={() => void submit()}>
-            Run
-          </Button>
+        <ControlCell note={
           <p className="text-[11px] text-paper-500">
             The run is refused before any spend if the model’s exact provider version cannot be pinned.
           </p>
-        </div>
+        }>
+          {(descriptionId) => (
+            <Button variant="primary" busy={submitting} disabled={!ready} onClick={() => void submit()}
+              aria-describedby={descriptionId}>
+              Run
+            </Button>
+          )}
+        </ControlCell>
       </div>
     </section>
   );
