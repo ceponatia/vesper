@@ -45,8 +45,9 @@ import { cloneEntityImages } from "./asset-clone";
 import { monogramSvg } from "./monogram";
 import { generateAvatar, generateAvatarsBatch } from "./avatar";
 import { renderChatPlaceImage } from "./chat-look";
-import { generateEntityImage, generateEntityImagesBatch, missingEntityImageIds } from "./entity";
+import { generateEntityImage, generateEntityImagesBatch, missingEntityImageIds, publishItemReferenceImage } from "./entity";
 import { uploadAvatar } from "./upload";
+import { uploadItemReference } from "./item-reference";
 import { generateVariant, promoteVariant } from "./variants";
 
 vi.mock("../ai", async (importOriginal) => {
@@ -647,6 +648,43 @@ describe.skipIf(!ready)("demo-mode pipelines (AI_FAKE=1)", () => {
     expect(await imageRow(foreignId)).toMatchObject({ ownerId: otherOwner, status: "failed" });
     expect(await readImageBytes(first)).toBeNull();
     expect(runModel).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["individual", "bulk"] as const)("does not let an older %s text render replace an explicitly published photo", async (entry) => {
+    const [item] = await db().insert(items).values({ ownerId: userId, kind: "clothing", name: "Gold coat" }).returning();
+    if (!item) throw new Error("failed to create item");
+    const owner = { itemId: item.id, ownerId: userId };
+    const source = await uploadItemReference({ ...owner, dataUrl: await testPngDataUrl(48, 64), expectedImageId: null });
+    if (source.status !== "written" || !source.referenceImageId) throw new Error("failed to store source");
+    const result = { ok: true, image: await testPngBuffer(64, 64), predictionId: "late-item", sentReferenceCount: 0 } as const;
+    const gate = Promise.withResolvers<void>();
+    const runModel = vi.fn<ReturnType<typeof replicateClient>["runRegistryImageModel"]>(async () => {
+      await gate.promise;
+      return result;
+    });
+    const client = replicateClient();
+    vi.mocked(isDemoMode).mockReturnValueOnce(false);
+    vi.mocked(replicateClient).mockReturnValueOnce({ ...client, runRegistryImageModel: runModel });
+    const rendering = entry === "bulk"
+      ? generateEntityImagesBatch("item", [item.id], userId)
+      : generateEntityImage({ entityKind: "item", entityId: item.id, userId, expectedItemImageId: null });
+    try {
+      await vi.waitFor(() => expect(runModel).toHaveBeenCalledTimes(1));
+      expect(runModel.mock.calls[0]?.[1]).toMatchObject({ references: [] });
+      const published = await publishItemReferenceImage({
+        ...owner, expectedItemImageId: null, expectedReferenceImageId: source.referenceImageId,
+      });
+      if (published.status !== "published") throw new Error("failed to publish source");
+      gate.resolve();
+      await rendering;
+      const [after] = await db().select({ imageId: items.imageId }).from(items).where(eq(items.id, item.id));
+      expect(after?.imageId).toBe(published.imageId);
+      expect(await imageRow(published.imageId)).toMatchObject({ status: "ready", sourceImageId: null });
+      expect(await generateEntityImagesBatch("item", [item.id], userId)).toBe(0);
+    } finally {
+      gate.resolve();
+      await rendering.catch(() => undefined);
+    }
   });
 
   it("generateEntityImage paints a location establishing image and sets imageId", async () => {

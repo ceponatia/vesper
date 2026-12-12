@@ -11,3 +11,8 @@ export const itemReferenceUploadRequestSchema = z.object({
 export const itemImageGenerateRequestSchema = z.object({
   expectedReferenceImageId: itemReferenceImageIdSchema.nullable().optional(),
 });
+
+export const itemReferencePublishRequestSchema = z.object({
+  expectedReferenceImageId: itemReferenceImageIdSchema,
+  expectedItemImageId: itemReferenceImageIdSchema.nullable(),
+});

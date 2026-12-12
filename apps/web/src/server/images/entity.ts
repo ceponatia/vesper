@@ -22,7 +22,7 @@ import { runGameplayImage } from "./gameplay-image-system";
 import { renderAttemptMeta } from "./render-intent";
 import { monogramSvg } from "./monogram";
 import { buildEntityPromptProgram, isEntityPromptRefusal, type EntityPromptProgram } from "./entity-prompt-program";
-import { captureItemReference, type ItemReferenceSnapshot } from "./item-reference";
+import { captureItemReference, installItemReferenceAsImage, type ItemReferenceSnapshot } from "./item-reference";
 
 export type EntityImageKind = "item" | "location";
 
@@ -33,6 +33,8 @@ export interface GenerateEntityImageInput {
   sink?: DiagnosticSink;
   /** Only the explicit Item Image tab route may supply a captured source. */
   itemReference?: PreparedItemReference;
+  /** Item image observed at queue time (null for bulk missing-image jobs). */
+  expectedItemImageId?: string | null;
 }
 
 /** Item is square (catalog tile); location is a 3:2 landscape (its card is 3:2). */
@@ -150,6 +152,7 @@ export async function generateEntityImage(input: GenerateEntityImageInput): Prom
   };
   kickImageSweep();
   const admission = await reserveEntityImage(input, request, wiro);
+  if (admission.kind === "superseded") throw new Error("The item image changed before this render started.");
   if (admission.kind === "busy") {
     if (itemReference) throw new Error("An image is already being generated for this item.");
     return admission.processingImageId;
@@ -225,16 +228,17 @@ export async function generateEntityImage(input: GenerateEntityImageInput): Prom
       return { ok: true, image: result.image, ...renderAttemptMeta(result.attempt, result.advisories) };
     },
     onReady: async (asset) => {
-      if (wiro || itemReference) {
+      if (wiro || input.entityKind === "item") {
         if (!(await db().transaction((tx) => linkTrackedEntityImage(tx, asset)))) return;
         if (wiro) await cleanupImageProviderTasks(asset.id);
       } else {
-        await setEntityImage(input.entityKind, input.entityId, input.userId, asset.id);
+        await db().update(locations).set({ imageId: asset.id }).where(and(
+          eq(locations.id, input.entityId), eq(locations.ownerId, input.userId),
+        ));
       }
       // A pruning failure must not turn a published asset into a failed row
       // after its upstream files have already been cleaned.
-      if (wiro) await reclaimPublishedEntityImages(input, asset.id);
-      else await reclaimOldImages(input.entityKind, input.entityId, input.userId, asset.id);
+      await reclaimPublishedEntityImages(input, asset.id);
     },
     onSettled: ({ imageId: id, status, startedMs }) =>
       void logEvent("image.entity", {
@@ -283,14 +287,6 @@ async function loadEntityName(
   return row ? { name: row.name, prompt: "", negativePrompt: null, meta: {} } : null;
 }
 
-async function setEntityImage(kind: EntityImageKind, id: string, ownerId: string, imageId: string): Promise<void> {
-  if (kind === "item") {
-    await db().update(items).set({ imageId }).where(and(eq(items.id, id), eq(items.ownerId, ownerId)));
-  } else {
-    await db().update(locations).set({ imageId }).where(and(eq(locations.id, id), eq(locations.ownerId, ownerId)));
-  }
-}
-
 /**
  * Single-image-per-entity: after a fresh generation succeeds, drop every other
  * image row for this entity (a prior canonical, plus any lingering failed
@@ -319,6 +315,16 @@ async function reclaimPublishedEntityImages(input: GenerateEntityImageInput, ima
   } catch {
     log.warn("images", "Could not reclaim superseded entity images", { imageId });
   }
+}
+
+export async function publishItemReferenceImage(
+  input: { itemId: string; ownerId: string; expectedReferenceImageId: string; expectedItemImageId: string | null },
+) {
+  const result = await installItemReferenceAsImage(input);
+  if (result.status === "published") {
+    await reclaimPublishedEntityImages({ entityKind: "item", entityId: input.itemId, userId: input.ownerId }, result.imageId);
+  }
+  return result;
 }
 
 /** How many entity images generate concurrently in a batch (user spec). */
@@ -361,6 +367,8 @@ export async function generateEntityImagesBatch(
   sink?: DiagnosticSink,
 ): Promise<number> {
   return runInBatches(ids, ENTITY_IMAGE_BATCH_SIZE, (entityId) =>
-    generateEntityImage({ entityKind, entityId, userId, sink }),
+    generateEntityImage({ entityKind, entityId, userId, sink,
+      ...(entityKind === "item" ? { expectedItemImageId: null } : {}),
+    }),
   );
 }

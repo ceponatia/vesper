@@ -38,18 +38,23 @@ export async function linkTrackedEntityImage(tx: ImageRowExecutor, asset: ImageR
 
 type EntityReservation =
   | { kind: "missing" }
+  | { kind: "superseded" }
   | { kind: "reserved"; asset: ImageRow }
   | { kind: "busy"; processingImageId: string }
   | { kind: "prior"; asset: ImageRow; currentPointer: string | null };
 
 /** Serialize only the short admission, not provider I/O. Preserve prior paid work even if the default changed. */
-export async function reserveEntityImage(input: { entityKind: "item" | "location"; entityId: string; userId: string }, request: CreateImageAssetOptions, wiro: boolean): Promise<EntityReservation> {
+export async function reserveEntityImage(input: { entityKind: "item" | "location"; entityId: string; userId: string; expectedItemImageId?: string | null }, request: CreateImageAssetOptions, wiro: boolean): Promise<EntityReservation> {
   const table = input.entityKind === "item" ? items : locations;
   return db().transaction(async (tx): Promise<EntityReservation> => {
     const [entity] = await tx.select({ imageId: table.imageId }).from(table)
       .where(and(eq(table.id, input.entityId), eq(table.ownerId, input.userId))).limit(1).for("update");
     if (!entity) return { kind: "missing" };
+    const tracked = wiro || input.entityKind === "item";
     if (input.entityKind === "item") {
+      if (input.expectedItemImageId !== undefined && input.expectedItemImageId !== entity.imageId) {
+        return { kind: "superseded" };
+      }
       // Bulk keeps using text, but cannot overtake a pending selected-source
       // render (nor the reverse). The item's lock makes this check atomic.
       const [pendingOtherSource] = await tx.select({ id: images.id }).from(images).where(and(
@@ -74,7 +79,7 @@ export async function reserveEntityImage(input: { entityKind: "item" | "location
         meta[ENTITY_WIRO_NOT_SENT] !== true && paidOutputOffer(prior).state !== "withdrawn"))) {
       return { kind: "prior", asset: prior, currentPointer: entity.imageId };
     }
-    const asset = await createImageAsset(wiro || request.sourceImageId
+    const asset = await createImageAsset(tracked
       ? { ...request, meta: { ...request.meta, [ENTITY_IMAGE_PREVIOUS]: entity.imageId } }
       : request, tx);
     return { kind: "reserved", asset };

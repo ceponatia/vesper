@@ -48,8 +48,7 @@ export interface EntityImageStudioProps {
 
 /**
  * Minimal image studio for library items/locations
- * (docs/images/pipelines/entity-images.md): one canonical image generated
- * from the entity's fields, a
+ * (docs/images/pipelines/entity-images.md): one canonical image from generation or an explicit item photo choice, a
  * Generate/Regenerate button, and click-to-enlarge. Items can save a private
  * reference photo in a separate slot. Generation runs as a background job,
  * so leaving the page never interrupts it; this view polls until it lands.
@@ -65,7 +64,7 @@ export function EntityImageStudio({ entityKind, entityId, name, imageId, onImage
   const [generating, setGenerating] = useState(false);
   const [enlarged, setEnlarged] = useState(false);
   const [referenceEnlarged, setReferenceEnlarged] = useState(false);
-  const [referenceWrite, setReferenceWrite] = useState<"upload" | "remove" | null>(null);
+  const [referenceWrite, setReferenceWrite] = useState<"upload" | "remove" | "publish" | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const actionInFlight = useRef(false);
   const referenceImageId = latest.data?.referenceImageId;
@@ -178,6 +177,37 @@ export function EntityImageStudio({ entityKind, entityId, name, imageId, onImage
     }
   };
 
+  const publishReference = async () => {
+    if (actionInFlight.current || referenceUnavailable || !referenceImageId) return;
+    actionInFlight.current = true;
+    setReferenceWrite("publish");
+    try {
+      const result = await itemsApi.publishImageReference(entityId, {
+        expectedReferenceImageId: referenceImageId, expectedItemImageId: imageId,
+      });
+      if (result.ok) {
+        // A prior render may still settle, but can no longer publish. Stop
+        // watching that job in this tab and reload the authoritative pointers.
+        setGenerating(false);
+        setItemJobId(undefined);
+        setStartRowId(null);
+        setSettlement(null);
+        reload();
+        onImageChanged();
+        toast.push({ title: "Item image updated" });
+      } else {
+        if (result.error.status === 409) {
+          reload();
+          onImageChanged();
+        }
+        toast.push({ title: "Couldn't use the reference photo", description: result.error.message, tone: "error" });
+      }
+    } finally {
+      actionInFlight.current = false;
+      setReferenceWrite(null);
+    }
+  };
+
   const frame = entityKind === "item" ? "aspect-square w-44" : "aspect-[3/2] w-64";
   const failed = !pending && row?.status === "failed";
 
@@ -212,7 +242,7 @@ export function EntityImageStudio({ entityKind, entityId, name, imageId, onImage
           <h3 className="text-xs font-medium tracking-wide text-paper-400 uppercase">{isItem ? "Library image" : "Image"}</h3>
           <p className="text-sm text-paper-400">
             {isItem
-              ? "Generate a clean image from the item’s details and its reference photo, if one is saved."
+              ? "Generate a clean image, or use your uploaded photo as the library image."
               : "An establishing shot generated from this location’s fields — landscape or interior by its scale."}
           </p>
           <Button
@@ -222,8 +252,18 @@ export function EntityImageStudio({ entityKind, entityId, name, imageId, onImage
             disabled={isItem && (referenceUnavailable || referenceWrite !== null)}
             className="w-fit"
           >
-            {imageId ? "Regenerate" : "Generate image"}
+            {isItem && referenceImageId ? "Generate from reference" : imageId ? "Regenerate" : "Generate image"}
           </Button>
+          {isItem && referenceImageId ? (
+            <Button
+              onClick={publishReference}
+              busy={referenceWrite === "publish"}
+              disabled={referenceUnavailable || referenceWrite !== null}
+              className="w-fit"
+            >
+              Use as item image
+            </Button>
+          ) : null}
           {pending ? <p className="text-xs text-paper-500">Working — this can take a minute…</p> : null}
           {failed ? <p className="text-xs text-danger-300">Last attempt failed — try again.</p> : null}
         </div>
@@ -244,7 +284,7 @@ export function EntityImageStudio({ entityKind, entityId, name, imageId, onImage
           <div className="flex max-w-sm flex-col gap-2">
             <h3 className="text-xs font-medium tracking-wide text-paper-400 uppercase">Reference photo (optional)</h3>
             <p className="text-sm text-paper-400">
-              This photo is private in Vesper. It’s sent to the image model only when you generate.
+              The reference stays private. Generate to send it to the image model, or make a separate copy for the library without generating.
             </p>
             {latest.loading ? <p role="status" className="text-xs text-paper-500">Loading reference photo…</p> : null}
             {latest.error ? (
