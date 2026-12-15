@@ -1,3 +1,5 @@
+import { DEEPSEEK_V41_FLASH_ID } from "./agent-models";
+
 /**
  * Curated narrator model options: one pure list shared by the client's chat
  * model dropdown (components/chat/chat-conversation-menu.tsx,
@@ -61,8 +63,9 @@ export const NARRATIVE_MODELS: readonly NarrativeModelOption[] = [
   // docs/getting-started.md §Environment "Tool-model candidate").
   { id: "aion-labs/aion-3.0", label: "Aion 3.0" },
   { id: "aion-labs/aion-3.0-mini", label: "Aion 3.0 Mini" },
-  { id: "~deepseek/deepseek-v4-flash-latest", label: "DeepSeek 4 Flash" },
-  { id: "z-ai/glm-5.2", label: "GLM 5.2" },
+  { id: DEEPSEEK_V41_FLASH_ID, label: "DeepSeek V4.1 Flash" },
+  { id: "z-ai/glm-5.4", label: "GLM 5.4" },
+  { id: "qwen/qwen4-35b-a3b", label: "Qwen4 35B A3B" },
   { id: "google/gemini-3.5-flash", label: "Gemini 3.5 Flash" },
   // Owner ask, 2026-07-21.
   { id: "x-ai/grok-4.5", label: "Grok 4.5" },
@@ -249,6 +252,13 @@ export const DEFAULT_NARRATIVE_MODEL_ID = "aion-labs/aion-2.0";
  */
 export const DEFAULT_CHARACTER_CHAT_MODEL_ID = "aion-labs/aion-3.5";
 
+/** Translate retired narrator selections without keeping them visible in the picker. */
+export function replaceRetiredNarratorId(id: string | null | undefined): string | null | undefined {
+  if (id === "~deepseek/deepseek-v4-flash-latest") return DEEPSEEK_V41_FLASH_ID;
+  if (id === "z-ai/glm-5.2") return "z-ai/glm-5.4";
+  return id;
+}
+
 /**
  * Resolve a persisted/over-the-wire character-chat model id to a curated one: a
  * known {@link NARRATIVE_MODELS} id passes through, while an empty or unrecognised
@@ -257,5 +267,6 @@ export const DEFAULT_CHARACTER_CHAT_MODEL_ID = "aion-labs/aion-3.5";
  * matching a real option and never streams a blank model to the server.
  */
 export function resolveChatModelId(id: string | null | undefined): string {
-  return id && NARRATIVE_MODELS.some((option) => option.id === id) ? id : DEFAULT_CHARACTER_CHAT_MODEL_ID;
+  const current = replaceRetiredNarratorId(id);
+  return current && NARRATIVE_MODELS.some((option) => option.id === current) ? current : DEFAULT_CHARACTER_CHAT_MODEL_ID;
 }

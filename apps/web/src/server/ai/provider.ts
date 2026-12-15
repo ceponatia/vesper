@@ -14,6 +14,7 @@ import {
   DEFAULT_NARRATIVE_MODEL_ID,
   NARRATIVE_MODELS,
   narrativeModelProvider,
+  replaceRetiredNarratorId,
   resolveChatModelId,
 } from "@/lib/narrative-models";
 import { log } from "@/server/log";
@@ -328,7 +329,12 @@ function providerBackedNarrator(modelId: string, fallback: string, scope: string
 }
 
 export function narrativeModelId(worldModel?: string | null): string {
-  const id = resolveCurated(NARRATIVE_MODELS, worldModel, MODEL_DEFAULTS.narrative, "ai.narrative_model");
+  const id = resolveCurated(
+    NARRATIVE_MODELS,
+    replaceRetiredNarratorId(worldModel?.trim()),
+    MODEL_DEFAULTS.narrative,
+    "ai.narrative_model",
+  );
   return providerBackedNarrator(id, MODEL_DEFAULTS.narrative, "ai.narrative_model");
 }
 

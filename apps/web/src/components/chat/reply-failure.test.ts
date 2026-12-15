@@ -60,7 +60,7 @@ describe("replyFailureToast", () => {
   // OpenRouter's. Naming the wrong vendor sends the owner to check the wrong secret.
   describe("credential errors name the provider only when the record identifies one", () => {
     it("names OpenRouter for an OpenRouter narrator", () => {
-      expect(replyFailureToast("Wren", failure({ code: "no_credits", model: "z-ai/glm-5.2" }), NOW).description).toContain(
+      expect(replyFailureToast("Wren", failure({ code: "no_credits", model: "z-ai/glm-5.4" }), NOW).description).toContain(
         "OpenRouter is out of credits",
       );
       expect(
@@ -88,7 +88,7 @@ describe("replyFailureToast", () => {
     });
 
     it("no longer points at the OPENROUTER_API_KEY secret by name", () => {
-      for (const model of ["z-ai/glm-5.2", FABLE, ""]) {
+      for (const model of ["z-ai/glm-5.4", FABLE, ""]) {
         expect(replyFailureToast("Wren", failure({ code: "auth_failed", model }), NOW).description).not.toContain(
           "OPENROUTER_API_KEY",
         );

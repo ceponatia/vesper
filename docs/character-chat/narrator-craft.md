@@ -130,9 +130,11 @@ wording (no extra LLM call): the **shape profiles** and **proportionate-reaction
     per-lane default**. A **dev-only toggle** (`POST /api/dev/narration-shape`, 404 in
     production) force-overrides without a restart.
   - **Per-model reasoning knob** (`NARRATOR_REASONING`, applied by
-    `narrativeProviderOptions`): Aion 2.0 and GLM 5.2 `effort:low`, Aion 3.5 (the chat
-    default) `effort:high`; unlisted narrators, Aion 3.0 included, send no reasoning
-    option. Aion endpoints mandate reasoning and reject `enabled:false`.
+    `narrativeProviderOptions`): Aion 2.0 uses `effort:low` and Aion 3.5 (the chat
+    default) uses `effort:high`. Other selectable OpenRouter narrators, including
+    Aion 3.0, use the model's default reasoning. Aion endpoints mandate reasoning
+    and reject `enabled:false`. Saved narrator choices with a designated successor
+    resolve to that successor without keeping the retired entry in the picker.
 - **Per-shape chat length story** (`chatLengthStory`): the length sentence is keyed to the
   active shape — `concise_immersive` keeps the three-paragraph baseline;
   `aggressive_concise` gets "length follows the beat — one line of dialogue plus an action

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { DEFAULT_AGENT_MODEL_ID } from "@/lib/agent-models";
+import { AGENT_MODELS, DEFAULT_AGENT_MODEL_ID } from "@/lib/agent-models";
 import { DEFAULT_SCENE_COMPOSER_MODEL_ID } from "@/lib/composer-models";
 import {
   DEFAULT_CHARACTER_CHAT_MODEL_ID,
@@ -30,9 +30,34 @@ import {
  */
 
 describe("strict model-id resolvers (codebase-review B3)", () => {
-  it("passes a curated id through", () => {
-    expect(narrativeModelId("z-ai/glm-5.2")).toBe("z-ai/glm-5.2");
-    expect(agentModelId("z-ai/glm-5.2")).toBe("z-ai/glm-5.2");
+  it.each([
+    "qwen/qwen4-35b-a3b",
+    "z-ai/glm-5.4",
+    "deepseek/deepseek-v4.1-flash",
+  ])("offers %s in both narrator lanes over OpenRouter", (id) => {
+    expect(NARRATIVE_MODELS.some((option) => option.id === id)).toBe(true);
+    expect(narrativeModelId(id)).toBe(id);
+    expect(chatNarrativeModelId(id)).toBe(id);
+    expect(narrativeModelProvider(id)).toBe("openrouter");
+    expect(textModel(id).modelId).toBe(id);
+    expect(narrativeProviderOptions(id)).toBeUndefined();
+  });
+
+  it("offers DeepSeek V4.1 Flash, but not narrator-only models, for agents", () => {
+    expect(AGENT_MODELS.map((option) => option.id)).toEqual(["deepseek/deepseek-v4.1-flash"]);
+    expect(agentModelId()).toBe("deepseek/deepseek-v4.1-flash");
+    expect(stateModelId()).toBe(agentModelId());
+    expect(agentModelId("z-ai/glm-5.4")).toBe(agentModelId());
+  });
+
+  it.each([
+    ["z-ai/glm-5.2", "z-ai/glm-5.4"],
+    ["~deepseek/deepseek-v4-flash-latest", "deepseek/deepseek-v4.1-flash"],
+  ])("resolves saved narrator %s to %s without offering the retired row", (previous, current) => {
+    expect(NARRATIVE_MODELS.some((option) => option.id === previous)).toBe(false);
+    expect(narrativeModelId(previous)).toBe(current);
+    expect(chatNarrativeModelId(previous)).toBe(current);
+    expect(agentModelId(previous)).toBe(DEFAULT_AGENT_MODEL_ID);
   });
 
   it("coerces an uncurated slug to the default — never bills an arbitrary model", () => {
@@ -187,7 +212,7 @@ describe("provider-key gate on narrator selection", () => {
 
   it("leaves every OpenRouter narrator untouched by the gate", () => {
     delete process.env.FEATHERLESS_API_TOKEN;
-    expect(chatNarrativeModelId("z-ai/glm-5.2")).toBe("z-ai/glm-5.2");
+    expect(chatNarrativeModelId("z-ai/glm-5.4")).toBe("z-ai/glm-5.4");
     expect(narrativeModelId("aion-labs/aion-2.0")).toBe("aion-labs/aion-2.0");
   });
 

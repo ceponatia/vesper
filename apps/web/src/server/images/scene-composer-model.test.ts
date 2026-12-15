@@ -72,14 +72,9 @@ describe("sceneComposerModelId", () => {
     expect(sceneComposerModelId()).toBe("deepseek/deepseek-v4-flash-0731");
   });
 
-  it("is pinned where the tool lane floats — same family now, deliberately not the same id", () => {
-    // The composer seam and the tool/agent default landed on one model family, so the
-    // original "not the tool default" assertion would now pass on a technicality. What
-    // the separate seam still buys is real and worth pinning: production composition
-    // stays on the snapshot the A/B graded, while the tool lane follows the alias
-    // wherever DeepSeek moves it.
-    expect(toolModelId()).toMatch(/-latest$/);
-    expect(sceneComposerModelId()).not.toMatch(/-latest$/);
+  it("does not follow upgrades to the tool default", () => {
+    // The composer keeps its measured snapshot even when the tool model changes.
+    expect(sceneComposerModelId()).not.toBe(toolModelId());
   });
 
   it("differs from the approved refusal fallback, or the retry would be the same model twice", () => {
