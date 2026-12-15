@@ -387,7 +387,7 @@ describe("the hidden empty-reply retry", () => {
   });
 
   it("never retries a non-Fable narrator's empty reply", async () => {
-    for (const modelId of ["aion-labs/aion-3.0", "z-ai/glm-5.2", "~deepseek/deepseek-v4-flash-latest"]) {
+    for (const modelId of ["aion-labs/aion-3.0", "z-ai/glm-5.4", "deepseek/deepseek-v4.1-flash"]) {
       const { calls, completion } = await run({
         model: modelId,
         attempts: [{ deltas: [], finishReason: "stop" }],
@@ -401,17 +401,17 @@ describe("the hidden empty-reply retry", () => {
 
 describe("the proven narrators' requests are unchanged", () => {
   it("asks an OpenRouter narrator with the same temperature and provider options as before", async () => {
-    await run({ model: "z-ai/glm-5.2", attempts: [{ deltas: ["She waits."] }] });
+    await run({ model: "aion-labs/aion-2.0", attempts: [{ deltas: ["She waits."] }] });
     const request = script.requests[0];
     expect(request?.temperature).toBe(0.85);
     expect(request?.providerOptions).toEqual({
-      openrouter: { provider: { ignore: ["deepinfra"] }, reasoning: { effort: "low" } },
+      openrouter: { reasoning: { effort: "low" } },
     });
     expect(request).not.toHaveProperty("maxOutputTokens");
   });
 
-  it("sends no provider options at all for a narrator that has no knobs", async () => {
-    await run({ model: "aion-labs/aion-3.0", attempts: [{ deltas: ["She waits."] }] });
+  it("does not copy the retired GLM model’s provider options to its successor", async () => {
+    await run({ model: "z-ai/glm-5.4", attempts: [{ deltas: ["She waits."] }] });
     expect(script.requests[0]?.providerOptions).toBeUndefined();
   });
 

@@ -254,14 +254,9 @@ export const DEFAULT_CHARACTER_CHAT_MODEL_ID = "aion-labs/aion-3.5";
 
 /** Translate retired narrator selections without keeping them visible in the picker. */
 export function replaceRetiredNarratorId(id: string | null | undefined): string | null | undefined {
-  switch (id) {
-    case "~deepseek/deepseek-v4-flash-latest":
-      return DEEPSEEK_V41_FLASH_ID;
-    case "z-ai/glm-5.2":
-      return "z-ai/glm-5.4";
-    default:
-      return id;
-  }
+  if (id === "~deepseek/deepseek-v4-flash-latest") return DEEPSEEK_V41_FLASH_ID;
+  if (id === "z-ai/glm-5.2") return "z-ai/glm-5.4";
+  return id;
 }
 
 /**
