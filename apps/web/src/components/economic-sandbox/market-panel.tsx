@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { z } from "zod";
+import { placeFor, type Economy, type Intervention, type Place, type PlaceId } from "@vesper/economic-sandbox";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import type { Economy, Intervention } from "@/lib/economic-sandbox/engine";
-import { placeFor, type Place, type PlaceId } from "@/lib/economic-sandbox/places";
 
 export const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 export const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });

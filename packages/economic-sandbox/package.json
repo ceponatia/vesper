@@ -1,0 +1,19 @@
+{
+  "name": "@vesper/economic-sandbox",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "In-memory wheat trade simulation and experiment commands.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "vitest": "^4.1.8"
+  }
+}

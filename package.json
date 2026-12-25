@@ -63,6 +63,7 @@
     "@types/node": "^24.0.0",
     "@types/pg": "^8.20.0",
     "@vesper/contracts": "workspace:*",
+    "@vesper/economic-sandbox": "workspace:*",
     "@vesper/image-sd": "workspace:*",
     "@vesper/image-system": "workspace:*",
     "@vesper/simulation-core": "workspace:*",

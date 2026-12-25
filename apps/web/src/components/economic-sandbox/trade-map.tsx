@@ -1,9 +1,8 @@
 "use client";
 
 import { useId } from "react";
+import type { PlaceId, Route } from "@vesper/economic-sandbox";
 import { cx } from "@/components/ui/cx";
-import type { Route } from "@/lib/economic-sandbox/engine";
-import type { PlaceId } from "@/lib/economic-sandbox/places";
 import land from "./land.json";
 
 interface MarketPin {

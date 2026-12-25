@@ -1,6 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useReducer, useState } from "react";
+import {
+  createSandbox,
+  PLACES,
+  placeFor,
+  runCommand,
+  type Economy,
+  type Intervention,
+  type PlaceId,
+} from "@vesper/economic-sandbox";
 import { useSession } from "@/components/auth/auth-client";
 import { PageContainer } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
@@ -9,8 +18,6 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { SkeletonText } from "@/components/ui/skeleton";
-import { advance, createEconomy, intervene, type Economy, type Intervention } from "@/lib/economic-sandbox/engine";
-import { PLACES, placeFor, type PlaceId } from "@/lib/economic-sandbox/places";
 import { dollars, MarketPanel, number, PriceDelta } from "./market-panel";
 import { TradeMap } from "./trade-map";
 
@@ -20,13 +27,6 @@ const calendar = new Intl.DateTimeFormat("en-GB", {
 
 function date(day: number) {
   return calendar.format(Date.UTC(2026, 0, 1 + day));
-}
-
-// Both branches start at the same immutable checkpoint. Only the experiment
-// receives subsequent interventions, and the clock always moves both together.
-function initialRun() {
-  const run = createEconomy();
-  return { run, reference: run, checkpoint: run };
 }
 
 function Clock({ day, step }: { day: number; step: (days: number) => void }) {
@@ -109,8 +109,7 @@ function MarketComparison({ run, reference, selected, select }: {
 }
 
 function Experiment() {
-  const [state, setState] = useState(initialRun);
-  const { run, reference, checkpoint } = state;
+  const [{ run, reference, checkpoint }, dispatch] = useReducer(runCommand, undefined, createSandbox);
   const [selected, select] = useState<PlaceId>("rouen");
   const [scale, setScale] = useState<"city" | "region" | "country">("city");
   const [confirm, setConfirm] = useState<"reset" | "restore" | null>(null);
@@ -119,19 +118,18 @@ function Experiment() {
   const latest = run.log[0];
 
   function apply(event: Intervention) {
-    const next = intervene(run, event);
-    setState({ ...state, run: next });
+    dispatch({ type: "intervene", event });
     setNotice("Applied in " + place.city + ". Quotes updated. Advance time to settle deliveries.");
   }
 
   function step(days: number) {
-    setState({ checkpoint, run: advance(run, days), reference: advance(reference, days) });
+    dispatch({ type: "advance", days });
     setNotice("");
   }
 
   function rewind() {
     const reset = confirm === "reset";
-    setState(reset ? initialRun() : { run: checkpoint, reference: checkpoint, checkpoint });
+    dispatch({ type: reset ? "reset" : "restore" });
     if (reset) select("rouen");
     setNotice(reset ? "Experiment reset." : "Restored the checkpoint.");
     setConfirm(null);
@@ -192,7 +190,7 @@ function Experiment() {
             </div>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={() => {
-                setState({ run, reference: run, checkpoint: run });
+                dispatch({ type: "setBaseline" });
                 setNotice("New baseline saved for this visit. Both runs now start here.");
               }}>Set baseline</Button>
               <Button size="sm" disabled={run === checkpoint} onClick={() => setConfirm("restore")}>Restore</Button>
