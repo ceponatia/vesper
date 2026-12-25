@@ -14,8 +14,23 @@
 /locations, /locations/:id   Lean library + editor (Details · Image tabs)
 /items, /items/:id           Lean library + editor (Details · Image tabs)
 /gallery                 Tabbed image hub — Scenes · Portraits · Entity art ([../images/pipelines/scene-images.md](../images/pipelines/scene-images.md) §The Gallery hub)
+/admin/economic-sandbox   Admin-only, in-memory wheat trade experiment (below)
 /settings/files          Owner-admin temporary file sharing ([../admin-files.md](../admin-files.md))
 ```
+
+## Economic Sandbox
+
+The page checks the signed session’s admin role before mounting the experiment.
+All sample markets and interventions stay in component state. A reload or change
+of identity discards the run. The sandbox uses neither chat lane, model calls
+nor a storage API.
+
+The map locates six illustrative markets. Country, region and city switch the
+labels on the same markets. Quotes and trade flows show the current day's plan.
+Advancing the clock settles deliveries and milling once per simulated day.
+The baseline advances with the experiment and receives no new interventions.
+Setting a baseline takes a checkpoint of the experiment, including closures
+in progress. Restoring returns both runs to that checkpoint.
 
 ## The character editor
 
@@ -65,9 +80,10 @@ destination, no strip). The nav entry lights for any of them via `NavDest.match`
 
 At the right sits the **account dropdown** (`components/shell/account-menu.tsx`): the signed-in
 name over a menu of **Settings**, then — for admins only — **Files**, **Image generator**, **Image lab**,
-**Image models**, **Narrator prompts** and **Engine Comparison**, then **Sign out**.
+**Image models**, **Narrator prompts**, **Engine Comparison** and **Economic Sandbox**,
+then **Terms of Service** and **Sign out**.
 
-The six admin entries are standalone owner tools rather than account preferences, so they hang
+The admin entries are standalone owner tools rather than account preferences, so they hang
 off this menu instead of the Settings page. **Files** (`/settings/files`) is the intentionally
 isolated temporary sharing utility documented in [../admin-files.md](../admin-files.md); it is
 not a product asset surface. The Settings page itself keeps only the default-persona pick,
