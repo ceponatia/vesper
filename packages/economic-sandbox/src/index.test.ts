@@ -2,6 +2,14 @@
 import { expect, it } from "vitest";
 import { createSandbox, runCommand } from "./index";
 
+it("rejects a misspelled intervention from a script instead of closing the mill", () => {
+  expect(() => runCommand(createSandbox(), {
+    type: "intervene",
+    // @ts-expect-error A JavaScript caller can bypass the intervention union.
+    event: { kind: "prot", place: "rouen", days: 30 },
+  })).toThrow(RangeError);
+});
+
 it("compares a port closure against an uninterrupted week and restores the saved history", () => {
   const start = createSandbox();
   const closed = runCommand(start, {
