@@ -143,7 +143,7 @@ export function intervene(state: Economy, event: Intervention): Economy {
     local.population += event.people;
     local.demand = dailyDemand(local.population);
     record(next, `${name} welcomed ${event.people.toLocaleString("en-US")} residents. Demand is now ${local.demand} t/day.`);
-  } else {
+  } else if (event.kind === "port" || event.kind === "mill") {
     checkQuantity(event.days, 366);
     if (event.kind === "port" && !placeFor(event.place).supplier) {
       throw new RangeError("Only exporting ports can close.");
@@ -151,6 +151,8 @@ export function intervene(state: Economy, event: Intervention): Economy {
     const key = event.kind === "port" ? "portDays" : "millDays";
     local[key] = Math.max(local[key], event.days);
     record(next, `${name} ${event.kind} closed for ${local[key]} more ${local[key] === 1 ? "day" : "days"}.`);
+  } else {
+    throw new RangeError("Unknown sandbox intervention.");
   }
   quote(next);
   traceChanges(next, state.routes);

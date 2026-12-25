@@ -69,6 +69,7 @@ export const VESPER_WORKSPACE_POLICY: WorkspacePolicy = {
   applicationWorkspaces: ["@vesper/web"],
   layers: {
     "@vesper/contracts": 10,
+    "@vesper/economic-sandbox": 10,
     // Image, simulation and text are independent domains above contracts.
     "@vesper/image-system": 20,
     "@vesper/simulation-core": 20,
@@ -79,6 +80,7 @@ export const VESPER_WORKSPACE_POLICY: WorkspacePolicy = {
   applicationLayer: 100,
   runtimes: {
     "@vesper/contracts": "universal",
+    "@vesper/economic-sandbox": "universal",
     "@vesper/simulation-core": "universal",
     "@vesper/text-models": "universal",
     "@vesper/image-sd": "universal",

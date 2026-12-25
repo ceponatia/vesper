@@ -30,6 +30,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./
 # the application actually runs on.
 COPY apps/web/package.json ./apps/web/
 COPY packages/contracts/package.json ./packages/contracts/
+COPY packages/economic-sandbox/package.json ./packages/economic-sandbox/
 COPY packages/image-sd/package.json ./packages/image-sd/
 COPY packages/image-system/package.json ./packages/image-system/
 COPY packages/simulation-core/package.json ./packages/simulation-core/

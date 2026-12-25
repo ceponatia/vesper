@@ -21,7 +21,8 @@
 ## Economic Sandbox
 
 The page checks the signed session’s admin role before mounting the experiment.
-All sample markets and interventions stay in component state. A reload or change
+The controls send commands to the [sandbox package](../../packages/economic-sandbox/README.md)
+and keep its result in component state. A reload or change
 of identity discards the run. The sandbox uses neither chat lane, model calls
 nor a storage API.
 

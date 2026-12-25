@@ -25,6 +25,11 @@ Application code combines those domains. The SD recipes use the browser-safe
 image API. See the [image-system package guide](../packages/image-system/README.md)
 for image imports and host responsibilities.
 
+The [Economic Sandbox](../packages/economic-sandbox/README.md) has no runtime
+dependencies. It owns the sample markets and experiment commands. The web app
+owns the [admin interface](ui/pages.md#economic-sandbox) and holds the returned
+state for the duration of the visit.
+
 The two kinds of boundary are enforced differently, because they promise different things. A folder boundary is a spelling rule: the ESLint `no-restricted-imports` rules in `eslint.config.mjs` reject the import paths that would cross it. A **workspace** boundary is a containment rule, and spelling cannot decide it — `../../foundation/src/x` never mentions `packages/` and still leaves the package. So `pnpm lint:package-boundaries` (`scripts/check-workspace-imports.ts`) resolves every import and answers the questions ESLint cannot:
 
 - does this relative path stay inside the workspace that wrote it — in **either** direction, so the app cannot reach into package internals either;
@@ -46,6 +51,7 @@ vesper/                  # the workspace root: operational scripts + repo toolin
   data/                  # runtime-generated image assets (gitignored)
   packages/              # workspace packages — no app imports (see below)
     contracts/           #   @vesper/contracts: diagnostics, parseOr, determinism primitives
+    economic-sandbox/    #   @vesper/economic-sandbox: in-memory wheat trade experiments
     image-system/        #   @vesper/image-system: portable image contracts and execution
     image-sd/            #   @vesper/image-sd: Stable Diffusion recipes, training and deployment
     text-models/         #   @vesper/text-models: model behavior and provider dialects
