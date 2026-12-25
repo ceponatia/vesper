@@ -5,7 +5,12 @@ import { EconomicSandboxPage } from "./economic-sandbox-page";
 
 const session = vi.hoisted(() => ({ user: { id: "tester", role: "admin" } }));
 vi.mock("@/components/auth/auth-client", () => ({ useSession: () => ({ data: session }) }));
-vi.mock("@/components/shell/app-shell", () => ({ PageContainer: ({ children }: { children: React.ReactNode }) => children }));
+vi.mock("@/components/shell/app-shell", () => {
+  function PageContainer({ children }: { children: React.ReactNode }) {
+    return children;
+  }
+  return { PageContainer };
+});
 
 afterEach(() => {
   cleanup();
