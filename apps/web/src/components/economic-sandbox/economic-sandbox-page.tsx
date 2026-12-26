@@ -1,6 +1,6 @@
 "use client";
 
-import { useReducer, useState } from "react";
+import { useReducer, useRef, useState } from "react";
 import {
   createSandbox,
   PLACES,
@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { SkeletonText } from "@/components/ui/skeleton";
 import { dollars, MarketPanel, number, PriceDelta } from "./market-panel";
+import { MarketFinder, type MapScale } from "./market-finder";
 import { TradeMap } from "./trade-map";
 
 const calendar = new Intl.DateTimeFormat("en-GB", {
@@ -63,17 +64,25 @@ function Clock({ day, step }: { day: number; step: (days: number) => void }) {
   );
 }
 
-function MarketComparison({ run, reference, selected, select }: {
+function MarketComparison({ run, reference, selected, select, browse }: {
+  browse: () => void;
   run: Economy;
   reference: Economy;
   selected: PlaceId;
   select: (id: PlaceId) => void;
 }) {
+  const movement = (id: PlaceId) => Math.abs(run.markets[id].price - reference.markets[id].price);
+  const others = PLACES.filter(({ id }) => id !== selected)
+    .sort((a, b) => movement(b.id) - movement(a.id))
+    .slice(0, 7);
   return (
     <section aria-label="Market comparison" className="min-w-0 rounded-card border border-ink-600 bg-ink-800">
       <div className="p-4">
-        <h2 className="prose-display text-xl">Wheat markets</h2>
-        <p className="mt-1 text-xs text-paper-300">Today’s quote in USD per tonne. Select a market to inspect its trade links.</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="prose-display text-xl">Wheat markets</h2>
+          <Button size="sm" onClick={browse}>All {PLACES.length} markets</Button>
+        </div>
+        <p className="mt-1 text-xs text-paper-300">Selected market first, then the largest changes from baseline in USD per tonne.</p>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full whitespace-nowrap text-right text-sm tabular-nums">
@@ -85,7 +94,7 @@ function MarketComparison({ run, reference, selected, select }: {
             </tr>
           </thead>
           <tbody>
-            {PLACES.map(({ id, city }) => {
+            {[placeFor(selected), ...others].map(({ id, city }) => {
               const market = run.markets[id];
               const original = reference.markets[id];
               return (
@@ -110,12 +119,30 @@ function MarketComparison({ run, reference, selected, select }: {
 
 function Experiment() {
   const [{ run, reference, checkpoint }, dispatch] = useReducer(runCommand, undefined, createSandbox);
-  const [selected, select] = useState<PlaceId>("rouen");
-  const [scale, setScale] = useState<"city" | "region" | "country">("city");
+  const [selection, setSelection] = useState<{ id: PlaceId | null; key: number }>({ id: null, key: 0 });
+  const selected = selection.id ?? "rouen";
+  const [scale, setScale] = useState<MapScale>("city");
+  const [finderOpen, setFinderOpen] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
   const [confirm, setConfirm] = useState<"reset" | "restore" | null>(null);
   const [notice, setNotice] = useState("");
   const place = placeFor(selected);
   const latest = run.log[0];
+
+  function browse() {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setFinderOpen(true);
+  }
+
+  function closeFinder() {
+    setFinderOpen(false);
+    opener.current?.focus();
+  }
+
+  function select(id: PlaceId) {
+    if (finderOpen) closeFinder();
+    setSelection((previous) => ({ id, key: previous.key + 1 }));
+  }
 
   function apply(event: Intervention) {
     dispatch({ type: "intervene", event });
@@ -130,7 +157,7 @@ function Experiment() {
   function rewind() {
     const reset = confirm === "reset";
     dispatch({ type: reset ? "reset" : "restore" });
-    if (reset) select("rouen");
+    if (reset) setSelection((previous) => ({ id: null, key: previous.key + 1 }));
     setNotice(reset ? "Experiment reset." : "Restored the checkpoint.");
     setConfirm(null);
   }
@@ -165,16 +192,15 @@ function Experiment() {
                   </Button>
                 ))}
               </div>
-              <div className="w-44 max-w-full">
-                <Select aria-label="Inspect market" value={selected} onChange={(e) => {
-                  const match = PLACES.find(({ id }) => id === e.target.value);
-                  if (match) select(match.id);
-                }}>
-                  {places.map(({ id, label }) => <option value={id} key={id}>{label}</option>)}
-                </Select>
-              </div>
+              <Button onClick={browse} aria-haspopup="dialog">
+                <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="size-4">
+                  <circle cx="8" cy="8" r="5.75" /><path d="m12.5 12.5 5 5" />
+                </svg>
+                Find a market
+              </Button>
             </div>
-            <TradeMap places={places} flows={run.routes} selected={selected} onSelect={select} />
+            <TradeMap places={places} flows={run.routes} selected={selected}
+              selectionKey={selection.key} showLabel={selection.id !== null} onSelect={select} />
             <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-ink-600 px-4 py-3 text-xs text-paper-300">
               <span><span className="text-accent-300">◆</span> Exporter</span>
               <span>○ Importer</span>
@@ -207,7 +233,7 @@ function Experiment() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
-        <MarketComparison run={run} reference={reference} selected={selected} select={select} />
+        <MarketComparison run={run} reference={reference} selected={selected} select={select} browse={browse} />
         <section className="min-w-0 rounded-card border border-ink-600 bg-ink-800 p-4">
           <h2 className="prose-display text-xl">Event log</h2>
           {run.log.length === 0 && <p className="mt-3 text-sm text-paper-300">Interventions and changes in supply appear here.</p>}
@@ -221,10 +247,12 @@ function Experiment() {
         </section>
       </div>
 
-      <Disclosure title="How the experiment works" description="Illustrative figures · Six markets · Refreshing clears the experiment">
-        <p className="text-sm leading-relaxed">Each map label represents one market. Country and region labels locate it. The figures describe its local catchment. Quotes reflect daily orders, available harvest, freight and reserves.</p>
-        <p className="text-sm leading-relaxed">Each resident needs 250 g of wheat a day. Mills aim to keep four days in stock. Closing an export port redirects foreign buyers to their next available supplier. Its domestic customers can still buy locally.</p>
+      {finderOpen && <MarketFinder run={run} reference={reference} scale={scale} select={select} close={closeFinder} />}
+      <Disclosure title="How the experiment works" description={`Illustrative figures · ${PLACES.length} markets · Refreshing clears the experiment`}>
+        <p className="text-sm leading-relaxed">Select a market to reveal its label and trade routes. Countries, Regions and Cities change the label and search order. The figures describe each city’s local catchment. Quotes reflect daily orders, available harvest, freight and reserves.</p>
+        <p className="text-sm leading-relaxed">Each resident needs 250 g of wheat a day. Mills aim to keep four days in stock. Closing an export port redirects buyers to their next available supplier. The exporting city can still buy locally.</p>
         <p className="text-sm leading-relaxed">Set baseline replaces your checkpoint with the current state, including closures in progress. Restore discards later changes. Runs stay in this page and never change any saved games.</p>
+        <p className="text-xs text-paper-400">City locations and rounded population inputs adapted from <a className="underline" href="https://www.geonames.org/">GeoNames</a> (<a className="underline" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Map data from Natural Earth. Wheat flows are simulated.</p>
       </Disclosure>
       <ConfirmDialog open={confirm !== null} onClose={() => setConfirm(null)} onConfirm={rewind}
         title={confirm === "reset" ? "Reset the experiment?" : "Restore the baseline?"}

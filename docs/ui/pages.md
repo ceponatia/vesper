@@ -26,8 +26,17 @@ and keep its result in component state. A reload or change
 of identity discards the run. The sandbox uses neither chat lane, model calls
 nor a storage API.
 
-The map locates six illustrative markets. Country, region and city switch the
-labels on the same markets. Quotes and trade flows show the current day's plan.
+The atlas opens without city labels. Numbered markers open a list of nearby
+markets. Zoom in to separate them and see borders, then drag the map or use
+the arrow keys to pan. World view returns to the full extent.
+
+Find a market searches by city, region or country. Selecting a result, map
+marker, comparison row or trade partner focuses that market and shows its
+routes. Countries, Regions and Cities change the selected label and directory
+order. The comparison table puts the selected city first, followed by the
+largest price changes against the baseline.
+
+Quotes and trade flows show the current day's plan.
 Advancing the clock settles deliveries and milling once per simulated day.
 The baseline advances with the experiment and receives no new interventions.
 Setting a baseline takes a checkpoint of the experiment, including closures

@@ -32,7 +32,11 @@ it("compares a port closure with an unchanged run and restores the saved experim
   expect(screen.getByText("Day 7")).toBeTruthy();
   expect(screen.getByText(/Port closed · 23 d left/)).toBeTruthy();
   click("Countries");
-  click("Brazil");
+  click("Find a market");
+  const finder = within(screen.getByRole("dialog"));
+  fireEvent.change(finder.getByRole("searchbox"), { target: { value: "Brazil" } });
+  expect(finder.getByRole("button", { name: /São Paulo/ })).toBeTruthy();
+  fireEvent.click(finder.getByRole("button", { name: /Recife/ }));
   const panel = within(screen.getByRole("complementary", { name: "Selected market" }));
   expect(panel.getByRole("heading", { name: "Recife" })).toBeTruthy();
   expect(panel.getByText(/Buyers share the shortfall/)).toBeTruthy();
@@ -47,4 +51,24 @@ it("compares a port closure with an unchanged run and restores the saved experim
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reset" }));
   expect(screen.getByText("Day 0")).toBeTruthy();
   expect(screen.queryByText(/Port closed/)).toBeNull();
+});
+
+it("finds a US state, applies an intervention there and leaves the other cities selectable", () => {
+  render(<EconomicSandboxPage />);
+  const atlas = within(screen.getByRole("region", { name: "Trade atlas" }));
+  const panel = within(screen.getByRole("complementary", { name: "Selected market" }));
+  fireEvent.click(atlas.getByRole("button", { name: "Regions" }));
+  fireEvent.click(atlas.getByRole("button", { name: "Find a market" }));
+  const finder = within(screen.getByRole("dialog"));
+  fireEvent.change(finder.getByRole("searchbox"), { target: { value: "alaska" } });
+  fireEvent.click(finder.getByRole("button", { name: /Anchorage/ }));
+  expect(panel.getByRole("heading", { name: "Anchorage" })).toBeTruthy();
+  fireEvent.click(panel.getByRole("button", { name: "Apply in Anchorage" }));
+  expect(panel.getByText(/Mill closed · 30 d left/)).toBeTruthy();
+  fireEvent.click(atlas.getByRole("button", { name: "Find a market" }));
+  const directory = within(screen.getByRole("dialog"));
+  fireEvent.change(directory.getByRole("searchbox"), { target: { value: "sao paulo" } });
+  fireEvent.click(directory.getByRole("button", { name: /São Paulo/ }));
+  expect(panel.getByRole("heading", { name: "São Paulo" })).toBeTruthy();
+  expect(panel.queryByText(/Mill closed/)).toBeNull();
 });

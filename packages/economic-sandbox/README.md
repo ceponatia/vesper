@@ -1,9 +1,31 @@
 # Economic Sandbox
 
-`@vesper/economic-sandbox` runs a six-market wheat experiment in memory. It
+`@vesper/economic-sandbox` runs a global wheat experiment in memory. It
 exports TypeScript source with no runtime dependencies. A script can use the
 same commands as the [admin page](../../docs/ui/pages.md#economic-sandbox)
 without starting the web app, connecting to a database or signing in.
+
+## Markets and trade
+
+- `PLACES` covers every US state and Washington, DC, the [UN member states](https://research.un.org/en/unmembers/),
+  [observer states](https://research.un.org/en/unmembers/observers), Taiwan and Kosovo.
+  Each market represents one city's catchment. Look up a city with `placeFor(id)`.
+  US IDs use `us-` and the lowercase postal abbreviation, such as `us-ny`.
+- The Rouen, Vancouver and Rosario contracts with Alexandria, Osaka and Recife
+  keep their fixed harvests and supplier preferences. Other importers try the
+  three nearest additional exporters in great-circle distance order, then
+  the nearest original exporter as a fallback. Each buyer orders from one
+  available seller. Distance ranks suppliers without adding transit time.
+- Additional exporters start with production capacity equal to 120% of
+  opening orders, rounded up to whole tonnes. The yield cycle applies to
+  that fixed capacity. New demand and rerouted orders can cause shortfalls.
+- Locations, names and population inputs for the expanded sample are adapted
+  from [GeoNames](https://www.geonames.org/export/) under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Coordinates
+  and populations are rounded, some names are shortened or disambiguated,
+  and the market roles, contracts and wheat figures are illustrative.
+  The web map uses simplified [Natural Earth](https://www.naturalearthdata.com/)
+  land, country lines and US state lines at 1:50m.
 
 ## Run a comparison
 

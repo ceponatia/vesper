@@ -104,16 +104,18 @@ export function MarketPanel({ place, run, reference, select, apply }: {
         {market.millDays > 0 && <p className="text-danger-300">Mill closed · {market.millDays} d left</p>}
         <p className="mb-1 text-xs font-medium text-paper-300">{place.supplier ? "Exports" : "Imports"} · tonnes per day</p>
         {connections.length === 0 && <p>No active shipments</p>}
-        {connections.map(({ from, to, tonnes }) => {
-          const partner = placeFor(from === place.id ? to : from);
-          return (
-            <button key={partner.id} className="touch-target flex w-full cursor-pointer justify-between gap-2 py-1 text-accent-300 hover:underline"
-              onClick={() => select(partner.id)}>
-              <span>{place.supplier ? "To" : "From"} {partner.city}</span>
-              <span className="tabular-nums">{number.format(tonnes)} t</span>
-            </button>
-          );
-        })}
+        <div key={place.id} className="max-h-44 overflow-y-auto">
+          {connections.map(({ from, to, tonnes }) => {
+            const partner = placeFor(from === place.id ? to : from);
+            return (
+              <button key={partner.id} className="touch-target flex w-full cursor-pointer justify-between gap-2 py-1 text-accent-300 hover:underline"
+                onClick={() => select(partner.id)}>
+                <span>{place.supplier ? "To" : "From"} {partner.city}</span>
+                <span className="tabular-nums">{number.format(tonnes)} t</span>
+              </button>
+            );
+          })}
+        </div>
         <p className="mt-2 text-xs leading-relaxed text-paper-300">
           {market.supplyPressure === null ? "No export port is available."
             : "Orders use " + number.format(market.supplyPressure * 100) + "% of the supplier’s daily harvest."}
