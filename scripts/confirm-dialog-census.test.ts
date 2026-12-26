@@ -50,6 +50,8 @@ const ALLOWED_DIALOG_IMPORTERS: readonly string[] = [
   "apps/web/src/components/chat/chat-supporting-cast-panel.tsx",
   "apps/web/src/components/chat/chats-page.tsx",
   "apps/web/src/components/chat/new-chat-dialog.tsx",
+  "apps/web/src/components/economic-sandbox/market-finder.tsx", // Search and select a market.
+  "apps/web/src/components/economic-sandbox/trade-map.tsx", // Choose among overlapping map pins.
   "apps/web/src/components/library/entity-picker.tsx",
   "apps/web/src/components/settings/files-page.tsx",
   "apps/web/src/components/settings/identity-trials-page.tsx",

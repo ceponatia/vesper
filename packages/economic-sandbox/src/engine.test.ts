@@ -1,8 +1,46 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { advance, createEconomy, intervene } from "./engine";
 import { PLACES } from "./places";
 
 describe("Economic Sandbox", () => {
+  it("opens a supplied market for every catalog city across a full yield cycle", () => {
+    const state = createEconomy();
+    const cycle = advance(state, 28);
+    expect(Object.keys(state.markets)).toHaveLength(PLACES.length);
+    for (const { id, population, supplier } of PLACES) {
+      const opening = state.markets[id];
+      expect(opening.population).toBe(population);
+      expect(opening.demand).toBeGreaterThan(0);
+      expect(opening.received).toBe(opening.demand);
+      expect(Number.isFinite(opening.price)).toBe(true);
+      if (!supplier) {
+        expect(state.routes.find(({ to }) => to === id)?.tonnes).toBe(opening.demand);
+      }
+      expect(cycle.markets[id]).toEqual(opening);
+    }
+    expect(cycle.log).toEqual([]);
+  });
+
+  it("finds an alternate wheat supplier for New York when its preferred port closes", () => {
+    const start = createEconomy();
+    const preferred = start.routes.find(({ to }) => to === "us-ny");
+    assert(preferred, "New York should open with a wheat supplier");
+    const disrupted = intervene(start, { kind: "port", place: preferred.from, days: 7 });
+    const alternative = disrupted.routes.find(({ to }) => to === "us-ny");
+    assert(alternative, "New York should reroute to a different exporter");
+    expect(alternative.from).not.toBe(preferred.from);
+    expect(disrupted.routes.some(({ from }) => from === preferred.from)).toBe(false);
+    expect(disrupted.markets["us-ny"].stock).toBe(start.markets["us-ny"].stock);
+    expect(disrupted.markets.rouen).toEqual(start.markets.rouen);
+    expect(advance(disrupted, 7).routes.find(({ to }) => to === "us-ny")?.from).toBe(preferred.from);
+  });
+
+  it("retains the cause of a disruption alongside a large wave of reroutes", () => {
+    const closed = intervene(createEconomy(), { kind: "port", place: "hamburg", days: 7 });
+    expect(closed.log.some(({ message }) => message.includes("Hamburg port closed"))).toBe(true);
+    expect(closed.log.some(({ message }) => message.includes("switched from Hamburg"))).toBe(true);
+  });
+
   it("reroutes a blocked order and raises pressure on a different buyer at the shared exporter", () => {
     const control = createEconomy();
     const disrupted = intervene(control, { kind: "port", place: "rouen", days: 21 });
