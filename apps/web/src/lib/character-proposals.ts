@@ -111,7 +111,7 @@ export function proposalConflicts(current: CharacterDraft, proposal: CharacterPr
 }
 
 /** Explicit conflict choices use three-way merge; the same operation also owns undo. */
-export function applyCharacterProposal(current: CharacterDraft, proposal: CharacterProposal, choices: ProposalChoices = {}): { draft: CharacterDraft; undo: CharacterProposal | null; unresolved: ProposalChange[] } {
+export function applyCharacterProposal(current: CharacterDraft, proposal: CharacterProposal, choices: ProposalChoices = {}, purpose: "generated" | "recovery" = "generated"): { draft: CharacterDraft; undo: CharacterProposal | null; unresolved: ProposalChange[] } {
   const unresolved = proposalConflicts(current, proposal).filter((c) => !choices[c.key]);
   if (unresolved.length) return { draft: current, undo: null, unresolved };
   const draft = structuredClone(current);
@@ -120,7 +120,7 @@ export function applyCharacterProposal(current: CharacterDraft, proposal: Charac
   }
   // The author may have edited age or species since the request. Check the
   // actual merged identity, including any fields kept during conflict review.
-  if (!proposal.undo && !isActivityAdult(draft.profile) && draft.profile.intimatePreference) {
+  if (purpose === "generated" && !proposal.undo && !isActivityAdult(draft.profile) && draft.profile.intimatePreference) {
     if (current.profile.intimatePreference === undefined) delete draft.profile.intimatePreference;
     else draft.profile.intimatePreference = structuredClone(current.profile.intimatePreference);
   }

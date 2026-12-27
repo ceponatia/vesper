@@ -70,7 +70,7 @@ export function authorModelConflict(current: CharacterAuthorSnapshot, recovery: 
 }
 export function rebaseAuthorRecovery(current: CharacterAuthorSnapshot, recovery: CharacterAuthorRecovery, choices: ProposalChoices = {}, modelChoice?: "current" | "proposed"): CharacterAuthorSnapshot | null {
   if (authorModelConflict(current, recovery) && !modelChoice) return null;
-  const applied = applyCharacterProposal(current.draft, authorRecoveryProposal(recovery), choices);
+  const applied = applyCharacterProposal(current.draft, authorRecoveryProposal(recovery), choices, "recovery");
   if (applied.unresolved.length) return null;
   const chatModel = modelChoice === "current" || recovery.authored.chatModel === recovery.base.chatModel ? current.chatModel : recovery.authored.chatModel;
   return { draft: { ...applied.draft, profile: { ...applied.draft.profile, creationBrief: current.draft.profile.creationBrief || recovery.authored.draft.profile.creationBrief } }, chatModel };
