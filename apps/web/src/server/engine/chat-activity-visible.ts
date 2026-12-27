@@ -27,7 +27,7 @@ export function activitySpeechInstruction(receipt: ChatActivityReceipt): string 
 const SMELL = String.raw`(?:smell|sniff|(?:take|have) (?:a|one) (?:quick )?(?:sniff|smell) of)`;
 const CLOSE = String.raw`(?:come|get|lean|move|sit|scoot) (?:(?:a (?:little|bit)|in|up) )?(?:close|closer|nearer|near)`;
 const DISTANCE = String.raw`(?:up close|from close (?:by|range)|at close range|close up)`;
-const NO_TOUCH = String.raw`(?:(?:just )?without (?:touch(?:ing)?(?: (?:them|me|my feet))?|mak(?:e|ing) (?:any )?(?:physical )?contact)|no (?:physical )?(?:contact|touching)|hands off)`;
+const NO_TOUCH = String.raw`(?:(?:just )?without (?:(?:any )?(?:physical )?contact|touch(?:ing)?(?: (?:them|me|my feet))?|mak(?:e|ing) (?:any )?(?:physical )?contact)|no (?:physical )?(?:contact|touching)|hands off)`;
 const SCOPE = String.raw`(?:${CLOSE} (?:and |to )?|${DISTANCE},? )?${SMELL} my bare feet(?: ${DISTANCE})?(?: *, *| *[-–—;] *| +)(?:but |and )?${NO_TOUCH}`;
 const COURTESY = String.raw`(?:(?:well|okay|ok|alright|all right|sure|yes|yeah|of course),? )?`;
 const OFFER = new RegExp(String.raw`^(?:(?:would|do) you (?:like|want) to |want to |how would you like to )${SCOPE}\s*\?$`, "u");
