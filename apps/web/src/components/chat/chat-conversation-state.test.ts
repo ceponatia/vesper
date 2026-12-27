@@ -13,6 +13,7 @@ describe("PER_CHAT_DEFAULTS", () => {
   // would have been submitted to the conversation the player moved to.
   it("opens a conversation with an empty composer and nothing staged", () => {
     expect(PER_CHAT_DEFAULTS.input).toBe("");
+    expect(PER_CHAT_DEFAULTS.activity).toBeUndefined();
     expect(PER_CHAT_DEFAULTS.attachments).toEqual([]);
     expect(PER_CHAT_DEFAULTS.narratorMode).toBe(false);
     expect(PER_CHAT_DEFAULTS.oocActive).toBe(false);

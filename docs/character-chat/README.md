@@ -21,6 +21,38 @@ reaction curve, disposition rendering, narration shape, artifact stripping, the
 generate-timeout race, the draining stream Response — there is **one implementation**, and
 the chat lane must never re-fork it.
 
+## Try activity choices
+
+Use a regular one-on-one conversation with a human character and a human
+persona. Give both an explicit adult age. In the persona profile, set
+**Intimate interest** to **Foot fetish**. Select that persona in the chat
+scenario. This makes the controls available without telling the character
+anything about the player's interest.
+
+For a repeatable invitation example, set the same interest in the character's
+Personality editor. Open **Refine intimate preference** and **Activity and
+role overrides**. Choose **Sniff feet · Recipient**, **Enjoys it** and
+**Volunteers**. Save the character. Equip an outfit that leaves the feet bare
+in the [wardrobe](wardrobe.md). Unknown coverage blocks the start.
+
+1. Open **Activity choices** above the player composer. Choose **Share my
+   interest**, review the draft and send the unchanged line.
+2. Choose **Take a private sofa break** and send it. This establishes a
+   private arrangement in the story. The character can now offer without
+   another request. The character may also wait or decline.
+3. If offered, send **Agree to the offer**, then **Start without touching**
+   separately. For a direct request use **Ask to smell their feet**. If a
+   condition comes up, meet it and ask again.
+4. Send **Withdraw from the activity** to end an offer or interrupt the
+   action. **Stop** beside the composer cancels a streamed reply. **Finish
+   and sit back** records a voluntary ending.
+
+The footjob option opens a discussion only. The activity menu shows the
+observable outcome. It hides for narrator input, OOC notes, staged photos,
+archived chats, additional participants and Worlds. Free text can withdraw
+agreement. New grants require exact player lines. See [turn
+preparation](pipeline.md#activity-decisions-before-narration).
+
 ## Authored scenarios
 
 From an adult character’s **Chat** tab, start a new conversation and optionally

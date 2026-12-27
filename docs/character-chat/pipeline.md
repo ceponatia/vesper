@@ -360,3 +360,12 @@ sensory directions and escalation advice yield on these turns. Even an
 ordinary solo appearance description omits foot scent. Independent static
 prompt previews lack a committed exchange, so use the pipeline fixture in
 `chat-intimate.int.test.ts` to inspect an actual decision.
+
+For resolved activity turns the server retains the normal clock, drift,
+conversation and rollback anchors. It skips reply-side scene and permission
+classification, the pulse and extraction fan-out. Unsupported prose therefore
+cannot add an agreement, completion effects or a new shared-memory fact
+through those paths. The transcript remains readable as prose. Ordinary
+social turns keep their existing settlement. An NPC interruption during
+distress records a private negative assessment. A routine finish creates
+familiarity without automatically assigning a positive rating.

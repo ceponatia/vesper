@@ -7,7 +7,7 @@ export const activityLines = {
   disclose: "I like foot-focused attention.",
   pause: "I settle beside you on the sofa for a quiet break. We’re alone.",
   ask: "May I smell your bare feet without touching them?",
-  footjob: "Would you give me a footjob?",
+  footjob: "Would you talk about giving me a footjob?",
   yes: "Yes, I agree to that offer.",
   start: "I lean close to smell your bare feet without touching them.",
   finish: "I finish and sit back.",
@@ -51,3 +51,14 @@ export function initialActivity(actor: string, npc: string, guard: string): Chat
     footjob: emptyIntimateHistory({ action: "action.footjob", actor: npc, recipient: actor }),
   };
 }
+
+/** Transcript projection. No histories, traits, scores, causes or participant ids. */
+export const chatActivityViewSchema = z.strictObject({
+  status: z.enum(["ready", "shared", "seated", "offered", "agreed", "underway", "conditional",
+    "declined", "stopped", "completed", "discussion", "unanswered"]),
+  focus: chatActivityReceiptSchema.shape.focus,
+  condition: intimateHistorySchema.shape.condition,
+  choices: z.array(z.enum(lineIds)),
+});
+
+export type ChatActivityView = z.infer<typeof chatActivityViewSchema>;

@@ -245,3 +245,12 @@ server-side at create.
 
 The character editor's Chat tab links here rather than embedding any of this
 ([pages.md](pages.md) §The character editor).
+
+## Activity choices
+
+The [adult Chat pilot](../character-chat/README.md#try-activity-choices)
+uses the existing composer at both widths. The newest transcript page
+supplies `chat.activity` when available. Its status and current options come
+from the server. Choosing a line fills an empty draft for normal Send.
+Switching conversations clears the projection. Loading older messages
+cannot restore an earlier invitation. A persona change refreshes eligibility.

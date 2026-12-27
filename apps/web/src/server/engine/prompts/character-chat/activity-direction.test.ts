@@ -66,11 +66,12 @@ describe("solo chat activity direction", () => {
     expect(prefix).toContain("cedar");
     for (const guidance of [
       "Foot contact preference", "Intimate proposition preference", "Character private note", "Player private note",
-      "When the moment turns intimate", "When a scene turns intimate", "Escalation:", "loosening you", "foot scent",
+      "When the moment turns intimate", "When a scene turns intimate", "Escalation:", "loosening you",
     ]) {
       expect(`${legacy.prefix}\n${legacy.tail}`).toContain(guidance);
       expect(`${prefix}\n${tail}`).not.toContain(guidance);
     }
+    expect(legacy.tail).not.toContain("foot scent");
     expect(tail).not.toContain("Sensory focus candidate");
     expect(tail).not.toContain("Sensory allowance this turn");
 

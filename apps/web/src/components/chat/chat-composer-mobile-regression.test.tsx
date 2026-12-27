@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useRef, useState, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { activityLines, type ChatActivityView } from "@/contracts/turns/chat-intimate";
 import { ChatComposer } from "./chat-composer";
 
 const mocks = vi.hoisted(() => ({ upload: vi.fn(), read: vi.fn(), toast: vi.fn() }));
@@ -17,7 +18,7 @@ vi.mock("@/components/ui/entity-image", () => {
 });
 
 type Props = ComponentProps<typeof ChatComposer>;
-type HarnessProps = Partial<Pick<Props, "isMobile" | "archived" | "ready" | "canStop" | "canAttachPhotos" | "sending" | "stopping" | "isCurrent" | "send" | "stopReply" | "openRemember">> & {
+type HarnessProps = Partial<Pick<Props, "isMobile" | "archived" | "ready" | "canStop" | "canAttachPhotos" | "sending" | "stopping" | "isCurrent" | "send" | "stopReply" | "openRemember" | "activity" | "activityBusy" | "attachBusy">> & {
   initialInput?: string;
   initialAttachments?: string[];
 };
@@ -60,6 +61,79 @@ beforeEach(() => {
   mocks.read.mockResolvedValue("data:image/png;base64,photo");
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => window.setTimeout(() => callback(0), 0));
   vi.stubGlobal("cancelAnimationFrame", (id: number) => window.clearTimeout(id));
+});
+
+describe("activity choices in the composer", () => {
+  const activity = {
+    status: "conditional",
+    condition: "privacy",
+    choices: ["pause", "stop"],
+    focus: "sniff",
+  } satisfies ChatActivityView;
+
+  function openChoices() {
+    const summary = screen.getByText("Activity choices").closest("summary");
+    if (!summary) throw new Error("missing activity disclosure summary");
+    fireEvent.click(summary);
+    expect(summary.closest("details")?.open).toBe(true);
+  }
+
+  it.each([true, false])("stages an exact withdrawal line for the normal Send control (mobile=%s)", (isMobile) => {
+    const send = vi.fn(async () => {});
+    const stopReply = vi.fn(async () => {});
+    render(<ComposerHarness activity={activity} isMobile={isMobile} send={send} stopReply={stopReply} />);
+    expect(screen.getByText("Activity choices").closest("details")?.open).toBe(false);
+    expect(screen.getByRole("status").closest("summary")?.textContent).toContain("They want some privacy first.");
+    openChoices();
+    expect(screen.queryByRole("button", { name: "Agree to the offer" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Withdraw from the activity" }));
+    expect(textarea().value).toBe(activityLines.stop);
+    expect(send).not.toHaveBeenCalled();
+    expect(stopReply).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(send).toHaveBeenCalledOnce();
+    expect(stopReply).not.toHaveBeenCalled();
+  });
+
+  it("preserves drafts and blocks staging during reply, projection refresh, and photo upload", () => {
+    const stopReply = vi.fn(async () => {});
+    const view = render(<ComposerHarness activity={activity} initialInput="My unsent draft" stopReply={stopReply} />);
+    openChoices();
+    const withdraw = () => screen.getByRole("button", { name: "Withdraw from the activity" }) as HTMLButtonElement;
+    expect(withdraw().disabled).toBe(true);
+    fireEvent.click(withdraw());
+    expect(textarea().value).toBe("My unsent draft");
+    fireEvent.change(textarea(), { target: { value: "" } });
+    expect(withdraw().disabled).toBe(false);
+
+    view.rerender(<ComposerHarness activity={activity} sending stopReply={stopReply} />);
+    expect(withdraw().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(stopReply).toHaveBeenCalledOnce();
+    view.rerender(<ComposerHarness activity={activity} activityBusy />);
+    expect(withdraw().disabled).toBe(true);
+    view.rerender(<ComposerHarness activity={activity} attachBusy />);
+    expect(withdraw().disabled).toBe(true);
+    expect(textarea().value).toBe("");
+  });
+
+  it("only shows choices for the player outside of OOC, archives, and photo drafts", () => {
+    const view = render(<ComposerHarness activity={activity} isMobile={false} />);
+    expect(screen.getByText("Activity choices")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "You" }));
+    expect(screen.queryByText("Activity choices")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Narrator" }));
+    fireEvent.change(textarea(), { target: { value: "((Aside" } });
+    expect(screen.queryByText("Activity choices")).toBeNull();
+    fireEvent.change(textarea(), { target: { value: "" } });
+    expect(screen.getByText("Activity choices")).toBeTruthy();
+    view.rerender(<ComposerHarness activity={activity} archived />);
+    expect(screen.queryByText("Activity choices")).toBeNull();
+    view.unmount();
+
+    render(<ComposerHarness activity={activity} initialAttachments={["photo-1"]} />);
+    expect(screen.queryByText("Activity choices")).toBeNull();
+  });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 

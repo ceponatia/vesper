@@ -295,7 +295,7 @@ function focusExperienceClause(sense: SensoryFocusHint["sense"], player: string)
  * when the player's beat brings a sense to bear on a specific body region / garment
  * (`detectSensoryFocus`), assemble the character's AUTHORED sensory values for it — the
  * TARGET REGION's own attributes first (`expandBodyTarget` over the hint's `region`,
- * sense-ranked: a taste beat on a foot surfaces `feet.smell`, not just the perfume line),
+ * sense-ranked after the caller removes facts owned by an activity),
  * then the generic grounding (baseline scent + hygiene for smell/taste, outfit + grooming +
  * close hygiene for touch/study, active conditions always). Intimate-region attributes ride
  * the same join, gated by the hint's `intimate` flag and the realized body. The directive

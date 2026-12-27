@@ -1,13 +1,18 @@
 import { and, desc, eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { GET as getChat } from "@/app/api/chats/[chatId]/route";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PATCH as patchCharacter } from "@/app/api/characters/[id]/route";
+import { GET as getChat, POST as postChat } from "@/app/api/chats/[chatId]/route";
 import { DELETE as removeMessage, PATCH as editMessage } from "@/app/api/chats/[chatId]/messages/[messageId]/route";
-import { activityLines } from "@/contracts/turns/chat-intimate";
+import { PATCH as patchPersona } from "@/app/api/personas/[id]/route";
+import { activityLines, chatActivityViewSchema, type ActivityLine, type ChatActivityView } from "@/contracts/turns/chat-intimate";
 import { parseChatMessageMeta } from "@/contracts/turns/chat-message-meta";
+import type { PersonaProfile } from "@/contracts/players/persona-profile";
 import { characterProfileSchema, type CharacterProfile } from "@/contracts/world/profile";
-import { characterChatMessages, characterChats, characters, db, personas } from "@/server/db";
+import { resetRateLimits } from "@/server/api";
+import { characterChatMessages, characterChats, db, personas } from "@/server/db";
 import {
   apiRequest,
+  drainStream,
   dropChatFixture,
   emptyChatFixture,
   expectJson,
@@ -35,9 +40,9 @@ vi.mock("./character-chat", async (importOriginal) => {
     streamCharacterChat: async function* (input: Parameters<typeof actual.streamCharacterChat>[0]) {
       replay.prompts.push([input.system, ...input.history.map(({ content }) => content)].join("\n"));
       if (replay.reply) yield replay.reply;
-      if (replay.reply === "Interrupted response.") {
+      if (replay.reply === "Interrupted response." || replay.reply === "Incomplete response.") {
         input.onCompletion?.({
-          provider: "featherless", modelId: "fixture", finishReason: "error", attempts: 1,
+          provider: "featherless", modelId: "fixture", finishReason: replay.reply === "Interrupted response." ? "error" : "length", attempts: 1,
           rawTextLength: replay.reply.length, visibleTextLength: replay.reply.length, visibleTextChars: 20,
         });
       }
@@ -49,12 +54,28 @@ const ready = await probeIntegrationDb("chat-intimate.int.test", "character_chat
 let fixture = emptyChatFixture();
 let personaId = "";
 
+async function saveCharacterProfile(profile: Partial<CharacterProfile>) {
+  const id = fixture.characterId;
+  const response = await patchCharacter(apiRequest(`/api/characters/${id}`, {
+    method: "PATCH", body: { profile },
+  }), routeCtx({ id }));
+  const { character } = await expectJson<{ character: { profile: unknown } }>(response, 200);
+  return characterProfileSchema.parse(character.profile);
+}
+
+async function savePersonaProfile(profile: Partial<PersonaProfile>) {
+  const response = await patchPersona(apiRequest(`/api/personas/${personaId}`, {
+    method: "PATCH", body: { profile },
+  }), routeCtx({ id: personaId }));
+  const { persona } = await expectJson<{ persona: { profile: PersonaProfile } }>(response, 200);
+  expect(persona.profile).toMatchObject(profile);
+}
+
 beforeAll(async () => {
   if (!ready) return;
   fixture = await seedChatFixture({ slug: "activity-pilot", userName: auth.user.name });
   auth.user.id = fixture.userId;
-  fixture.profile = characterProfileSchema.parse({
-    ...fixture.profile,
+  fixture.profile = await saveCharacterProfile({
     age: "32",
     attributes: [{ id: "feet.smell", value: "musky", source: "manual" }],
     traits: [{ id: "temperament.confidence", value: 70, source: "manual" }],
@@ -66,17 +87,17 @@ beforeAll(async () => {
       ],
     },
   });
-  await db().update(characters).set({ profile: fixture.profile }).where(eq(characters.id, fixture.characterId));
   const [persona] = await db().insert(personas).values({
     ownerId: fixture.userId,
     title: "Morgan",
     name: "Morgan",
-    profile: { age: "30", speciesId: "human", intimatePreference: { interest: "foot-fetish" } },
   }).returning({ id: personas.id });
   if (!persona) throw new Error("Failed to create the activity pilot persona");
   personaId = persona.id;
+  await savePersonaProfile({ age: "30", speciesId: "human", intimatePreference: { interest: "foot-fetish" } });
 });
 
+beforeEach(() => resetRateLimits());
 afterAll(async () => { await dropChatFixture(fixture); });
 
 async function activityChat(): Promise<ChatSeat> {
@@ -98,26 +119,50 @@ async function drive(
   seat: ChatSeat,
   options: Pick<SubmitChatMessageInput, "kind" | "content" | "targetMessageId">,
   reply = `${fixture.characterName} settles back on the sofa.`,
-  profile: CharacterProfile = fixture.profile,
+  profile?: CharacterProfile,
 ) {
   replay.reply = reply;
   const call = replay.prompts.length;
-  const result = await submitChatMessage({
-    chatId: seat.chatId,
-    memoryGroupId: seat.memoryGroupId,
-    character: { id: fixture.characterId, name: fixture.characterName, profile },
-    ...options,
-  });
-  if (!result.ok) throw new Error(`Exchange rejected: ${result.code}`);
   let streamed = "";
-  for await (const chunk of result.stream) streamed += chunk;
+  if (profile) {
+    const result = await submitChatMessage({
+      chatId: seat.chatId,
+      memoryGroupId: seat.memoryGroupId,
+      character: { id: fixture.characterId, name: fixture.characterName, profile },
+      ...options,
+    });
+    if (!result.ok) throw new Error(`Exchange rejected: ${result.code}`);
+    for await (const chunk of result.stream) streamed += chunk;
+  } else {
+    const { targetMessageId, ...body } = options;
+    const response = await postChat(apiRequest(`/api/chats/${seat.chatId}`, {
+      body: { ...body, messageId: targetMessageId },
+    }), routeCtx({ chatId: seat.chatId }));
+    streamed = await drainStream(response);
+    expect(response.status, streamed).toBe(200);
+  }
   expect(replay.prompts).toHaveLength(call + 1);
   if (reply) expect(streamed).toContain(reply);
   return replay.prompts[call] ?? "";
 }
 
-const send = (seat: ChatSeat, line: keyof typeof activityLines, reply?: string) =>
+const send = (seat: ChatSeat, line: ActivityLine, reply?: string) =>
   drive(seat, { kind: "send", content: activityLines[line] }, reply);
+
+async function readChat(seat: ChatSeat) {
+  const response = await getChat(apiRequest(`/api/chats/${seat.chatId}`), routeCtx({ chatId: seat.chatId }));
+  return expectJson<{
+    chat: { activity?: unknown };
+    messages: { id: string; content: string; meta: unknown }[];
+  }>(response, 200);
+}
+
+async function expectChoices(seat: ChatSeat, status: ChatActivityView["status"], ...choices: ActivityLine[]) {
+  const transcript = await readChat(seat);
+  const activity = chatActivityViewSchema.parse(transcript.chat.activity);
+  expect(activity).toMatchObject({ status, focus: "sniff", choices: expect.arrayContaining(choices) });
+  return { ...transcript, activity };
+}
 
 async function latestMessage(seat: ChatSeat, role: "user" | "assistant") {
   const [row] = await db().select({ id: characterChatMessages.id, meta: characterChatMessages.meta })
@@ -136,8 +181,9 @@ async function savedActivity(seat: ChatSeat) {
 }
 
 describe.runIf(ready)("Character Chat activity decisions", () => {
-  it("persists a proposal, authorization, onset and stop, then preserves or recalculates them according to the retake", async () => {
+  it("plays the saved character's offer through the chat choices and preserves or recalculates it on replay", async () => {
     const seat = await activityChat();
+    await expectChoices(seat, "ready", "disclose", "pause");
     const disclosurePrompt = await send(seat, "disclose");
     expect(disclosurePrompt).not.toContain("musky");
     const disclosed = await savedActivity(seat);
@@ -146,6 +192,7 @@ describe.runIf(ready)("Character Chat activity decisions", () => {
       actor: { knowsInterest: false },
       recipient: { knowsInterest: true },
     });
+    await expectChoices(seat, "shared", "pause");
 
     const proposalPrompt = await send(seat, "pause", `${fixture.characterName} says, "You can come closer if you’d like."`);
     expect(proposalPrompt).toContain("Activity decision");
@@ -156,42 +203,44 @@ describe.runIf(ready)("Character Chat activity decisions", () => {
       result: "offer",
       sniff: { phase: "pending", proposer: fixture.characterId, revision: disclosed.receipt.sniff.revision + 1 },
     });
+    const { activity: offerView } = await expectChoices(seat, "offered", "yes", "stop");
 
     // This change in willingness would suppress a fresh offer. Another take
     // of the existing beat preserves the committed proposal.
-    const reservedProfile: CharacterProfile = {
-      ...fixture.profile,
+    await saveCharacterProfile({
       intimatePreference: {
         interest: "foot-fetish",
         overrides: [
           { action: "action.sniff_feet", role: "recipient", disposition: "uncomfortable", initiation: "wait" },
         ],
       },
-    };
-    await db().update(characters).set({ profile: reservedProfile }).where(eq(characters.id, fixture.characterId));
+    });
     try {
-      const retakePrompt = await drive(
-        seat,
-        { kind: "regenerate" },
-        `${fixture.characterName} makes room and says, "Would you like to come closer?"`,
-        reservedProfile,
-      );
+      const retake = `${fixture.characterName} makes room and says, "Would you like to come closer?"`;
+      const retakePrompt = await drive(seat, { kind: "regenerate" }, retake);
       expect(retakePrompt).toContain("Activity decision");
       expect(await savedActivity(seat)).toEqual(proposed);
+      const transcript = await readChat(seat);
+      expect(transcript.chat.activity).toEqual(offerView);
+      expect(transcript.messages.find(({ id }) => id === proposed.id)?.content).toBe(retake);
     } finally {
-      await db().update(characters).set({ profile: fixture.profile }).where(eq(characters.id, fixture.characterId));
+      await saveCharacterProfile({ intimatePreference: fixture.profile.intimatePreference });
     }
 
     const yesPrompt = await send(seat, "yes");
     expect(yesPrompt).not.toContain("musky");
     const agreed = await savedActivity(seat);
     expect(agreed.receipt.sniff).toMatchObject({ phase: "agreed", revision: proposed.receipt.sniff.revision + 1 });
+    await expectChoices(seat, "agreed", "start", "stop");
 
     const onsetPrompt = await send(seat, "start");
     expect(onsetPrompt).toMatch(/Activity decision[^\n]*musky/);
     expect(onsetPrompt).not.toMatch(/intimatePreference|knowsInterest|action\.sniff_feet/);
     const underway = await savedActivity(seat);
     expect(underway.receipt.sniff).toMatchObject({ phase: "underway", revision: agreed.receipt.sniff.revision + 1 });
+    const ongoingTranscript = await expectChoices(seat, "underway", "finish", "stop");
+    expect(ongoingTranscript.messages.find(({ id }) => id === underway.id)).toBeDefined();
+    expect(JSON.stringify(ongoingTranscript)).not.toMatch(/"(?:intimate|intimatePreference|knowsInterest|scent)"|musky/);
 
     const stopPrompt = await send(seat, "stop", `${fixture.characterName} says, "Of course," and gives you space.`);
     expect(stopPrompt).not.toContain("musky");
@@ -199,6 +248,8 @@ describe.runIf(ready)("Character Chat activity decisions", () => {
     expect(stopped.receipt.sniff).toMatchObject({
       phase: "interrupted", revision: underway.receipt.sniff.revision + 1, completions: 0,
     });
+    const { activity: stoppedView } = await expectChoices(seat, "stopped");
+    expect(stoppedView.choices).not.toContain("start");
 
     const { id: messageId } = await latestMessage(seat, "user");
     expect(stopped.receipt.guard).toBe(messageId);
@@ -225,17 +276,54 @@ describe.runIf(ready)("Character Chat activity decisions", () => {
     });
     expect(finished.receipt.sniff.revision).toBeGreaterThan(underway.receipt.sniff.revision);
 
-    const response = await getChat(apiRequest(`/api/chats/${seat.chatId}`), routeCtx({ chatId: seat.chatId }));
-    const transcript = await expectJson<{ messages: { id: string; meta: unknown }[] }>(response, 200);
+    const transcript = await expectChoices(seat, "completed");
     const visibleReply = transcript.messages.find(({ id }) => id === finished.id);
     expect(visibleReply).toBeDefined();
     expect(visibleReply?.meta).not.toHaveProperty("intimate");
   });
 
-  it("does not save a grant after the provider ends a visible prefix with an error", async () => {
+  it("keeps a saved refusal in effect and hides the refused request from the choices", async () => {
+    await saveCharacterProfile({ intimatePreference: { interest: "foot-fetish", disposition: "repulsed" } });
+    try {
+      const seat = await activityChat();
+      await send(seat, "pause");
+      await expectChoices(seat, "seated", "ask");
+      await send(seat, "ask", `${fixture.characterName} says, "No, I’d rather just talk."`);
+      const refusal = await savedActivity(seat);
+      expect(refusal.receipt).toMatchObject({ result: "decline", sniff: { phase: "declined", recipient: { refused: true } } });
+      const { activity: refusalView } = await expectChoices(seat, "declined");
+      expect(refusalView.choices).not.toContain("ask");
+
+      // Changing the sheet after the conversation established a refusal cannot undo that refusal.
+      await saveCharacterProfile({ intimatePreference: fixture.profile.intimatePreference });
+      const repeated = await send(seat, "ask");
+      expect(repeated).not.toContain("musky");
+      expect((await savedActivity(seat)).receipt.sniff).toEqual(refusal.receipt.sniff);
+      expect((await readChat(seat)).chat.activity).toEqual(refusalView);
+    } finally {
+      await saveCharacterProfile({ intimatePreference: fixture.profile.intimatePreference });
+    }
+  });
+
+  it("omits activity choices and admits no action when the saved persona has no age", async () => {
+    const seat = await activityChat();
+    await expectChoices(seat, "ready", "disclose");
+    await savePersonaProfile({ age: "" });
+    try {
+      expect((await readChat(seat)).chat.activity).toBeUndefined();
+      const prompt = await send(seat, "ask");
+      expect(prompt).not.toContain("musky");
+      expect(parseChatMessageMeta((await latestMessage(seat, "assistant")).meta).intimate).toBeUndefined();
+      expect((await readChat(seat)).chat.activity).toBeUndefined();
+    } finally {
+      await savePersonaProfile({ age: "30" });
+    }
+  });
+
+  it.each(["Interrupted response.", "Incomplete response."])("withholds a grant on an incomplete provider reply (%s)", async (partial) => {
     const seat = await activityChat();
     await send(seat, "pause");
-    await send(seat, "ask", "Interrupted response.");
+    await send(seat, "ask", partial);
     expect(parseChatMessageMeta((await latestMessage(seat, "assistant")).meta).intimate).toBeUndefined();
     await send(seat, "start");
     expect((await savedActivity(seat)).receipt.sniff.phase).toBe("idle");
@@ -247,7 +335,8 @@ describe.runIf(ready)("Character Chat activity decisions", () => {
     await send(seat, "pause");
     await send(seat, "yes");
     const { id: messageId } = await latestMessage(seat, "user");
-    await drive(seat, { kind: "send", content: "I take a moment." });
+    await drive(seat, { kind: "send", content: "I have no plans tomorrow." });
+    await expectChoices(seat, "agreed", "start", "stop");
     const path = `/api/chats/${seat.chatId}/messages/${messageId}`;
     const changed = await editMessage(apiRequest(path, {
       method: "PATCH", body: { content: "I look out the window." },
@@ -261,6 +350,17 @@ describe.runIf(ready)("Character Chat activity decisions", () => {
       routeCtx({ chatId: seat.chatId, messageId: closed.id }),
     );
     expect(deletion.status).toBe(409);
+  });
+
+  it("treats a plain-language withdrawal as binding even if the reply claims completion", async () => {
+    const seat = await activityChat();
+    await send(seat, "pause");
+    await send(seat, "ask");
+    await send(seat, "start");
+    await expectChoices(seat, "underway", "stop");
+    await drive(seat, { kind: "send", content: "Please don't!" }, "They continue and finish.");
+    await expectChoices(seat, "stopped");
+    expect((await savedActivity(seat)).receipt.sniff).toMatchObject({ phase: "interrupted", completions: 0 });
   });
 
   it("expires a proposal on a new limit even during regeneration", async () => {

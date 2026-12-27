@@ -441,13 +441,17 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
   // The activity decision already owns sensory direction this turn. Legacy focus
   // would separately instruct the narrator to open the reply with a sensation.
   const focusHint = input.sensoryFocus;
-  const withholdFocus = activityDirected || (minor && focusHint?.intimate === true);
+  // Free text can draw attention to a foot, but only an activity
+  // observation can establish this particular close-range perception.
+  const footScentFocus = focusHint?.sense === "smell" &&
+    /^(?:feet|foot|soles?|toes?|heels?)$/iu.test(focusHint.region ?? focusHint.target);
+  const withholdFocus = activityDirected || footScentFocus || (minor && focusHint?.intimate === true);
   const sensoryFocus = focusHint && !withholdFocus
     ? buildSensoryFocusSection(
         input.player?.name.trim() || "the player",
         input.state,
         focusHint,
-        stableResolved,
+        stableResolved.filter(value => value.id !== FOOT_SCENT_ATTRIBUTE_ID),
         realizedBody,
         displayName,
       )

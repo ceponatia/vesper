@@ -8,7 +8,9 @@ import { cx } from "@/components/ui/cx";
 import { EntityImage } from "@/components/ui/entity-image";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
+import { activityLines, type ActivityLine, type ChatActivityView } from "@/contracts/turns/chat-intimate";
 import { fileToAttachmentDataUrl } from "./attachment-file";
+import { ChatActivityChoices } from "./chat-activity-choices";
 import type { PerChatState } from "./chat-conversation-state";
 
 type Setter<K extends keyof PerChatState> = Dispatch<SetStateAction<PerChatState[K]>>;
@@ -35,6 +37,8 @@ interface ComposerProps {
   stopping: boolean;
   canAttachPhotos: boolean;
   canStop: boolean;
+  activity?: ChatActivityView;
+  activityBusy?: boolean;
   send: () => Promise<void>;
   stopReply: () => Promise<void>;
   openRemember: (prefill: string) => void;
@@ -44,8 +48,16 @@ interface ComposerProps {
 export function ChatComposer({ isMobile, attachInputRef, composerInputRef, chatId, isCurrent, who, ready, archived, input, setInput,
   oocActive, setOocActive, narratorMode, setNarratorMode, attachments, setAttachments,
   attachBusy, setAttachBusy, sending, stopping, canAttachPhotos, canStop,
-  send, stopReply, openRemember }: ComposerProps) {
+  activity, activityBusy, send, stopReply, openRemember }: ComposerProps) {
   const toast = useToast();
+  const showActivity = !archived && !narratorMode && !oocActive && !attachments.length ? activity : undefined;
+  const choicesBusy = !ready || sending || stopping || attachBusy || (activityBusy ?? false);
+
+  const stageActivity = (choice: ActivityLine) => {
+    if (!showActivity?.choices.includes(choice) || choicesBusy || input || !isCurrent()) return;
+    setInput((draft) => draft || activityLines[choice]);
+    if (!isMobile) composerInputRef.current?.focus();
+  };
   /** Downscale + upload picked files, staging the returned ids (cap 4 total). */
   const pickAttachments = async (files: FileList | null) => {
     if (!files?.length || archived) return;
@@ -120,6 +132,15 @@ export function ChatComposer({ isMobile, attachInputRef, composerInputRef, chatI
 
   return (
     <>
+    {showActivity ? (
+      <ChatActivityChoices
+        key={chatId}
+        activity={showActivity}
+        busy={choicesBusy}
+        hasDraft={input.length > 0}
+        onChoose={stageActivity}
+      />
+    ) : null}
     {/* OOC affordance (slice 5): a clear amber signal the caret is inside a
         ((…)) block — a note to the storyteller no one in the scene hears. */}
     {oocActive && !archived ? (

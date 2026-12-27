@@ -4,7 +4,7 @@ import {
   advanceIntimateHistory, canStartIntimateAction, intimateObservation, intimatePerspective,
   type IntimateEvent,
 } from "@vesper/simulation-core/intimate-history";
-import { initialActivity, type ActivityLine, type ChatActivityReceipt } from "@/contracts/turns/chat-intimate";
+import { initialActivity, type ActivityLine, type ChatActivityReceipt, type ChatActivityView } from "@/contracts/turns/chat-intimate";
 import type { ChatIntimateFacts } from "./chat-intimate-facts";
 
 type Receipt = ChatActivityReceipt;
@@ -64,8 +64,8 @@ export function prepareActivity(t: ActivityTurn): Receipt {
   };
   const finish = (result: Receipt["result"], choice?: IntimateChoice): Receipt => {
     r.result = result;
-    if (!activityOpen(r)) r.sources = seated && prior.sources.pause ? { pause: prior.sources.pause } : {};
-    if (line === "pause" && seated) r.sources.pause = guard;
+    if (!activityOpen(r)) r.sources = r.seated && prior.sources.pause ? { pause: prior.sources.pause } : {};
+    if (line === "pause" && r.seated) r.sources.pause = guard;
     if ((result === "accept" || result === "conditional") && (line === "ask" || line === "footjob" || line === "yes")) {
       r.sources[line] = guard;
     }
@@ -95,7 +95,10 @@ export function prepareActivity(t: ActivityTurn): Receipt {
     // Loss of reliable context closes the moment without inventing a personal refusal.
     return expireActivity(r);
   }
-  if (!t.present || t.withdrawal) return finish(line ? "wait" : "idle");
+  if (!t.present || t.withdrawal || facts.occupied) {
+    r.seated = false;
+    return finish(line ? "wait" : "idle");
+  }
   const request = line === "ask" || line === "footjob";
   const renewing = h.phase === "pending" && h.condition && h.proposer === partner && request
     && ((line === "footjob") === (focus === "footjob"));
@@ -118,6 +121,13 @@ export function prepareActivity(t: ActivityTurn): Receipt {
     if (r[focus].phase !== "underway") return finish("stop");
     if (choice.decision === "stop") {
       apply(npc, "withdraw");
+      if (facts.mood === "distressed") {
+        const ended = r[focus];
+        r[focus] = advanceIntimateHistory(ended, {
+          ...ended.scope, by: npc, adults: true, revision: ended.revision,
+          boundary, kind: "reflect", experience: "negative",
+        });
+      }
       return finish("stop");
     }
     if (line === "finish") {
@@ -152,10 +162,10 @@ export function prepareActivity(t: ActivityTurn): Receipt {
   }
   if (request) {
     if (boundary || choice.decision === "decline") {
-      if (!boundary) {
-        apply(partner, "propose");
-        apply(npc, "decline");
-      }
+      if (!boundary) apply(partner, "propose");
+      const ownLimit = resolveIntimatePreference(t.profile, h.scope.action, focus === "sniff" ? "recipient" : "actor")?.boundary;
+      if (boundary && !ownLimit) return finish("wait");
+      apply(npc, "decline");
       return finish("decline", choice);
     }
     if (choice.decision === "accept" || choice.decision === "conditional") {
@@ -204,8 +214,11 @@ export function activityDirection(r: Receipt): string | undefined {
   const history = r[r.focus];
   const topic = r.line === "disclose" ? "sharing an interest"
     : r.focus === "sniff" ? "player smelling your bare feet without contact" : "you giving a footjob (discussion only)";
+  const direction = r.focus === "footjob" && r.result === "accept"
+    ? "Agree only to discuss it. No commitment to perform it or movement."
+    : resultDirection[r.result];
   return [
-    `Activity decision — ${topic}. ${resultDirection[r.result]}`,
+    `Activity decision — ${topic}. ${direction}`,
     `Phase: ${history.phase}. Do not change this outcome, infer permission or add touch.`,
     history.condition && `Unmet: ${history.condition}.`,
     history.completions > 0 && (r.result === "offer" || r.result === "accept") && "Use the ease of a familiar exchange without assuming an answer.",
@@ -213,4 +226,36 @@ export function activityDirection(r: Receipt): string | undefined {
     r.lead && `Direction if taken up: ${r.lead}.`,
     r.scent ? `Only the player perceives this foot scent: ${r.scent.replaceAll("_", " ")}.` : "No scent claim.",
   ].filter(Boolean).join(" ");
+}
+
+/** Present observable actions only. Every submission is resolved again under the exchange lock. */
+export function activityView(receipt?: Receipt): ChatActivityView {
+  if (!receipt) return { status: "ready", focus: "sniff", choices: ["disclose", "pause", "ask", "footjob"] };
+  const { focus, result, seated } = receipt;
+  const h = receipt[focus];
+  if (h.phase === "underway") return { status: "underway", focus, choices: ["finish", "stop"] };
+  if (h.phase === "agreed") {
+    return focus === "sniff" ? { status: "agreed", focus, choices: ["start", "stop"] }
+      : { status: "discussion", focus, choices: ["stop"] };
+  }
+  if (h.phase === "pending") {
+    if (h.condition) {
+      const renew = focus === "sniff" ? "ask" : "footjob";
+      return { status: "conditional", focus, condition: h.condition, choices: ["pause", renew, "stop"] };
+    }
+    return { status: "offered", focus, choices: ["yes", "stop"] };
+  }
+  const choices: ActivityLine[] = [];
+  if (!receipt.disclosure) choices.push("disclose");
+  choices.push("pause");
+  // A participant can reopen their own refusal. Do not prompt them to repeat a refused request.
+  if (!receipt.sniff.recipient.refused) choices.push("ask");
+  if (!receipt.footjob.actor.refused) choices.push("footjob");
+  const status = result === "stop" ? "stopped"
+    : result === "decline" ? "declined"
+    : result === "finish" ? "completed"
+    : receipt.line === "disclose" && receipt.disclosure ? "shared"
+    : result !== "idle" ? "unanswered"
+    : seated ? "seated" : receipt.disclosure ? "shared" : "ready";
+  return { status, focus, choices };
 }
