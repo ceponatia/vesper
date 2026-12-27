@@ -562,10 +562,57 @@ describe.runIf(ready)("guarded natural Chat activity decisions", () => {
       expect((await savedActivity(seat)).receipt.sniff.actor.refused).toBe(false);
       await expectQuietCredits(seat);
       await say(seat, "We watch another movie.");
-      await say(seat, "The credits roll.", invitation);
-      await expectChoices(seat, "offered", "yes", "stop");
+      await expectQuietCredits(seat);
+      await say(seat, "Could I smell your feet?", grant);
+      await expectChoices(seat, "agreed", "start");
+      await say(seat, "I lean in to smell your feet.");
+      await expectChoices(seat, "underway", "stop");
+      await say(seat, "I finish up. I sit back.");
+      await expectChoices(seat, "completed");
+      expect((await savedActivity(seat)).receipt.proof?.awaitPlayerRequest).toBeUndefined();
+    });
+
+    it("leaves a later opening alone after a refusal", async () => {
+      const seat = await activityChat();
+      await offeredActivity(seat);
       await say(seat, "No, thanks.");
       expect((await savedActivity(seat)).receipt.sniff.actor.refused).toBe(true);
+      await expectQuietCredits(seat);
+      await say(seat, "We watch another movie.");
+      await expectQuietCredits(seat);
+      await say(seat, "Could I smell your feet?", "She changes the subject.");
+      await expectNoActivityAccess(seat);
+      await say(seat, "We watch another movie.");
+      await expectQuietCredits(seat);
+    });
+
+    it("keeps a deferred invitation closed after a failed reply and prompt deletion", async () => {
+      const seat = await activityChat();
+      await offeredActivity(seat);
+      replay.finishReason = "error";
+      await say(seat, "Maybe later.", "");
+      const { id: messageId } = await latestMessage(seat, "user");
+      const deleted = await removeMessage(
+        apiRequest(`/api/chats/${seat.chatId}/messages/${messageId}`, { method: "DELETE" }),
+        routeCtx({ chatId: seat.chatId, messageId }),
+      );
+      expect(deleted.status).toBe(200);
+      await expectNoActivityAccess(seat);
+      await say(seat, "I look up.");
+      await stageMovie(seat);
+      await expectQuietCredits(seat);
+      expect((await savedActivity(seat)).receipt.sniff.actor.refused).toBe(false);
+    });
+
+    it("does not ask again after a change of subject or invent a personal refusal", async () => {
+      const seat = await activityChat();
+      await offeredActivity(seat);
+      await say(seat, "What did you think of the ending?");
+      expect((await savedActivity(seat)).receipt).toMatchObject({
+        proof: { awaitPlayerRequest: true }, sniff: { actor: { refused: false } },
+      });
+      await expectNoActivityAccess(seat);
+      await say(seat, "We watch another movie.");
       await expectQuietCredits(seat);
     });
 

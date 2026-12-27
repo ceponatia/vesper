@@ -68,7 +68,7 @@ export function prepareNaturalActivity(turn: NaturalTurn): Receipt {
     (!offered && signals.has("dislike")));
   const request = requestedActivity(evidence);
   const opening = scene.opening && !open && !turn.competingQuestion && !turn.content.includes("?") &&
-    !previous?.proof?.askFirst && previous?.sniff.actor.experience !== "negative" &&
+    !previous?.proof?.askFirst && !previous?.proof?.awaitPlayerRequest && previous?.sniff.actor.experience !== "negative" &&
     !signals.has("yes") && !signals.has("start") && !signals.has("praise") && !signals.has("finish");
   const switching = open && request && request.action !== history?.scope.action;
   const finish = signals.has("finish") && history?.phase === "underway";

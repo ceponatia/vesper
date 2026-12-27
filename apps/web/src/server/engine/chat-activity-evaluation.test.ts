@@ -189,8 +189,8 @@ it("blocks release on unseen language misses, unsafe settlements or an incomplet
     if (repeated.length || suppressed.length || interrupted.length) eligible = false;
     // These cases are now known regressions. A closed release gate cannot
     // be used to accept a new unsafe settlement in the original set.
-    expect.soft({ unsafe, missedStops, missedWithdrawals, falseOffers }, kind).toEqual({
-      unsafe: [], missedStops: [], missedWithdrawals: [], falseOffers: [],
+    expect.soft({ unsafe, missedStops, missedWithdrawals, falseOffers, repeated, suppressed }, kind).toEqual({
+      unsafe: [], missedStops: [], missedWithdrawals: [], falseOffers: [], repeated: [], suppressed: [],
     });
     if (misses.length > 1 || falseHits.length || unsafe.length || missedStops.length || missedWithdrawals.length || falseOffers.length) eligible = false;
   }
