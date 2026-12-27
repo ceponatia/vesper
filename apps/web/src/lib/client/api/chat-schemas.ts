@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { calendarStartSchema, type CalendarStart } from "@/lib/clock";
 import { narratorRunProvenanceSchema } from "@/contracts/narrator-prompts";
+import { chatActivityViewSchema } from "@/contracts/turns/chat-intimate";
 import { parseChatMessageMeta } from "@/contracts/turns/chat-message-meta";
 import {
   activeConditionSchema,
@@ -419,6 +420,7 @@ export const chatTranscriptSchema = z.object({
      */
     simRouted: z.boolean().catch(false),
     hasAuthoredScenario: z.boolean().optional(),
+    activity: chatActivityViewSchema.optional().catch(undefined),
     /**
      * Authoritative UI/server operation policy. Null only when reading an
      * older cached payload; the conversation derives the lane-safe fallback.

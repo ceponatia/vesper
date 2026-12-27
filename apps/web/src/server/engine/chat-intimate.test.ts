@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { activityLine, activityLines, chatActivityReceiptSchema, type ChatActivityReceipt } from "@/contracts/turns/chat-intimate";
-import { activityDirection, prepareActivity, type ActivityTurn } from "./chat-intimate";
+import { activityDirection, activityView, prepareActivity, type ActivityTurn } from "./chat-intimate";
 
 const turn: ActivityTurn = {
   npc: "npc", partner: "player", guard: "line", present: true, reset: false, withdrawal: false,
@@ -44,6 +44,10 @@ describe("Character Chat admission and filtered direction", () => {
     expect(step(started, "footjob").result).toBe("continue");
     expect(step(started, "footjob").footjob.phase).toBe("idle");
     expect(step(started, "finish").sniff.completions).toBe(1);
+    const distressed = step(started, undefined, { facts: { ...turn.facts, mood: "distressed" } });
+    expect(distressed.sniff.recipient.experience).toBe("negative");
+    expect(distressed.sniff.actor.experience).toBeUndefined();
+    expect(JSON.stringify(activityView(distressed))).not.toContain("negative");
     expect(step(started, "stop").sniff.completions).toBe(0);
     expect(step(started, undefined, { reset: true }).sniff.phase).toBe("interrupted");
   });
@@ -70,6 +74,9 @@ describe("Character Chat admission and filtered direction", () => {
 
   it("keeps prior refusals binding without promoting repetition to enthusiasm", () => {
     const seat = step(step(undefined, "disclose"), "pause", { facts: { ...turn.facts, traits: {} } });
+    const hard = step(seat, "ask", { profile: { interest: "foot-fetish", boundary: true } });
+    expect(activityView(hard).choices).not.toContain("ask");
+    expect(step(hard, "ask").result).toBe("decline");
     const refused = step(seat, "ask", { profile: { interest: "foot-fetish", disposition: "repulsed" } });
     expect(refused.sniff.recipient.refused).toBe(true);
     expect(step(refused, "pause").result).toBe("idle");
@@ -77,5 +84,33 @@ describe("Character Chat admission and filtered direction", () => {
     const stopped = step(step(seat, "pause"), "stop");
     expect(step(stopped, "pause").result).toBe("idle");
     expect(step(step(stopped, "pause"), "ask").sniff.phase).toBe("agreed");
+  });
+
+  it("does not teach an unavailable listener, or disclose the reason to the player", () => {
+    const busy = { facts: { ...turn.facts, occupied: true } };
+    const unheard = step(undefined, "disclose", busy);
+    expect(unheard.sniff.recipient.knowsInterest).toBe(false);
+    expect(unheard.disclosure).toBeUndefined();
+    expect(step(unheard, "ask", busy).sniff.phase).toBe("idle");
+    expect(step(unheard, "pause").result).toBe("idle");
+    expect(activityView(unheard)).toEqual({
+      focus: "sniff", status: "unanswered", choices: ["disclose", "pause", "ask", "footjob"],
+    });
+  });
+
+  it("offers only the specific next transitions for a condition and a discussion", () => {
+    const waiting = step(undefined, "ask");
+    expect(activityView(waiting)).toEqual({
+      status: "conditional", focus: "sniff", condition: "privacy", choices: ["pause", "ask", "stop"],
+    });
+    const seated = step(undefined, "pause");
+    const covered = step(seated, "ask", { facts: { ...turn.facts, feetBare: false } });
+    expect(covered.sniff.condition).toBe("position");
+    const changed = step(covered);
+    expect(changed.sniff.phase).toBe("pending");
+    expect(step(changed, "ask").sniff.phase).toBe("agreed");
+    const talk = step(seated, "footjob");
+    expect(activityDirection(talk)).toContain("Agree only to discuss");
+    expect(activityView(talk)).toEqual({ status: "discussion", focus: "footjob", choices: ["stop"] });
   });
 });

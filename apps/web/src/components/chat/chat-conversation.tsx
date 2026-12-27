@@ -271,6 +271,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
     const atRest = PER_CHAT_DEFAULTS;
     const resets: { [K in keyof PerChatState]: () => void } = {
       lines: () => setLines(atRest.lines),
+      activity: () => transcript.setActivity(atRest.activity),
       hasEarlier: () => setHasEarlier(atRest.hasEarlier),
       earlierCursor: () => setEarlierCursor(atRest.earlierCursor),
       loadingEarlier: () => setLoadingEarlier(atRest.loadingEarlier),
@@ -499,6 +500,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
     setMenuOpen(false);
     if (result.ok) {
       setArchived(next);
+      if (!next) void transcript.refreshActivity();
       toast.push({ title: next ? "Conversation archived" : "Conversation restored" });
     } else {
       toast.push({ title: "Update failed", description: result.error.message, tone: "error" });
@@ -934,7 +936,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
               roster={roster}
               fixedRoster={hasAuthoredScenario}
               archived={archived}
-              onChanged={() => bootstrap.reload({ silent: true })}
+              onChanged={() => { bootstrap.reload({ silent: true }); void transcript.refreshActivity(); }}
               onOpenSheet={(member) => {
                 setRosterOpen(false);
                 setSheetMember(member);
@@ -946,7 +948,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
             chatId={chatId}
             cast={chatState?.supportingCast ?? []}
             archived={archived}
-            onSaved={(snapshot) => setChatState(snapshot)}
+            onSaved={(snapshot) => { setChatState(snapshot); void transcript.refreshActivity(); }}
           />
           <ChatPlansPanel
             chatId={chatId}
@@ -1062,7 +1064,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
                 roster={roster}
                 fixedRoster={hasAuthoredScenario}
                 archived={archived}
-                onChanged={() => bootstrap.reload({ silent: true })}
+                onChanged={() => { bootstrap.reload({ silent: true }); void transcript.refreshActivity(); }}
                 onOpenSheet={(member) => setSheetMember(member)}
                 privacyMode={privacyMode}
               />
@@ -1073,7 +1075,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
               chatId={chatId}
               cast={chatState?.supportingCast ?? []}
               archived={archived}
-              onSaved={(snapshot) => setChatState(snapshot)}
+              onSaved={(snapshot) => { setChatState(snapshot); void transcript.refreshActivity(); }}
             />
             {/* Plans & promises: tracked commitments that come
                 due on the story clock — below Supporting Cast. */}
@@ -1180,6 +1182,8 @@ export function ChatConversation({ chatId }: { chatId: string }) {
             <ActionChips busy={actionBusy} disabled={sending} onAction={(a) => void runAction(a)} />
           ) : null}
           <ChatComposer
+            activity={!simRouted && roster.length === 1 && !chatState?.supportingCast?.length ? transcript.activity : undefined}
+            activityBusy={skipBusy || actionBusy !== null}
             isMobile={isMobile} attachInputRef={attachInputRef} composerInputRef={composerInputRef}
             chatId={chatId} isCurrent={isCurrent} who={who} ready={ready} archived={archived}
             input={input} setInput={setInput} oocActive={oocActive} setOocActive={setOocActive}
@@ -1312,6 +1316,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
           who={who}
           snapshot={chatState}
           onSaved={(next) => {
+            if (next.playerState.personaId !== chatState.playerState.personaId) void transcript.refreshActivity();
             setChatState(next);
             stageRef.current = next.regardBand.label;
           }}

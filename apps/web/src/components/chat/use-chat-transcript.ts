@@ -45,6 +45,18 @@ export function useChatTranscript(chatId: string) {
     return () => { currentChat.current = null; };
   }, [stateForChat]);
   const isCurrent = () => currentChat.current === stateForChat;
+  const [activity, setActivity] = useState(PER_CHAT_DEFAULTS.activity);
+  const activityRequest = useRef(0);
+  // Persona and transcript edits can invalidate the latest choice without
+  // changing the page of history the reader has open.
+  const refreshActivity = async () => {
+    const request = ++activityRequest.current;
+    setActivity(undefined);
+    const fresh = await chatsApi.transcript(chatId);
+    if (fresh.ok && isCurrent() && !sendingRef.current && request === activityRequest.current) {
+      setActivity(fresh.data.chat.activity);
+    }
+  };
   const [lines, setLines] = useState(PER_CHAT_DEFAULTS.lines);
   // Transcript pagination: the GET returns the
   // newest page; "Load earlier" keysets older pages via `nextBefore`.
@@ -76,8 +88,11 @@ export function useChatTranscript(chatId: string) {
    * resets to the newest page (paged-in history collapses; Load earlier restores it).
    */
   const reloadTranscript = async () => {
+    const request = ++activityRequest.current;
+    setActivity(undefined);
     const fresh = await chatsApi.transcript(chatId);
     if (fresh.ok && isCurrent() && !sendingRef.current) {
+      if (request === activityRequest.current) setActivity(fresh.data.chat.activity);
       setLines(fresh.data.messages.map(toLine));
       setHasEarlier(fresh.data.hasMore);
       setEarlierCursor(fresh.data.nextBefore);
@@ -90,6 +105,7 @@ export function useChatTranscript(chatId: string) {
     const result = await chatsApi.editMessage(chatId, id, content);
     if (!isCurrent()) return false;
     if (result.ok) {
+      if (activity) void refreshActivity();
       setLines((prev) => prev.map((l) => (l.id === id ? { ...l, content } : l)));
       return true;
     }
@@ -102,6 +118,7 @@ export function useChatTranscript(chatId: string) {
     const result = await chatsApi.deleteMessage(chatId, id);
     if (!isCurrent()) return;
     if (result.ok) {
+      if (activity) void refreshActivity();
       setLines((prev) => prev.filter((l) => l.id !== id));
     } else {
       toast.push({ title: "Delete failed", description: result.error.message, tone: "error" });
@@ -109,11 +126,12 @@ export function useChatTranscript(chatId: string) {
   };
 
   const seedTranscript = (data: ChatTranscript) => {
+    setActivity(data.chat.activity);
     setLines(data.messages.map(toLine));
     setHasEarlier(data.hasMore);
     setEarlierCursor(data.nextBefore);
   };
-  return { bootstrap, stateForChat, setStateForChat, isCurrent, sendingRef, lines, setLines, hasEarlier, setHasEarlier,
+  return { bootstrap, activity, setActivity, refreshActivity, stateForChat, setStateForChat, isCurrent, sendingRef, lines, setLines, hasEarlier, setHasEarlier,
     earlierCursor, setEarlierCursor, loadingEarlier, setLoadingEarlier,
     seedTranscript, loadEarlier, reloadTranscript, editLine, deleteLine };
 }

@@ -1412,7 +1412,7 @@ describe("buildCharacterChatSystemPrompt — sensory focus block (scope guard)",
     expect(parts.tail).not.toContain("touching Mara's eyes");
   });
 
-  it("surfaces the TARGET REGION's own authored values — a foot beat carries feet.smell, sense-ranked first", () => {
+  it("keeps foot structure but cannot obtain a scent from an unrelated taste beat", () => {
     const footed = maraProfile({
       attributes: [
         attr("identity.gender", "female"),
@@ -1427,13 +1427,12 @@ describe("buildCharacterChatSystemPrompt — sensory focus block (scope guard)",
       state: chatState(),
       sensoryFocus: { sense: "taste", target: "foot", intimate: false, region: "foot" },
     });
-    expect(parts.tail).toContain("Mara's foot scent: thick musk");
+    expect(parts.tail).not.toContain("thick musk");
     expect(parts.tail).toContain("Mara's foot arch: high");
-    // The region's own scent leads the generic perfume line.
-    expectOrder(parts.tail, ["foot scent", "cedar and warm skin"]);
+    expect(parts.tail).toContain("cedar and warm skin");
   });
 
-  it("renders the authored narrator gloss beside the value", () => {
+  it("does not grant a foot observation from the focus hint alone", () => {
     const footed = maraProfile({
       attributes: [attr("identity.gender", "female"), attr("feet.smell", "cheesy")],
     });
@@ -1443,32 +1442,34 @@ describe("buildCharacterChatSystemPrompt — sensory focus block (scope guard)",
       state: chatState(),
       sensoryFocus: { sense: "smell", target: "feet", intimate: false, region: "feet" },
     });
-    expect(parts.tail).toContain("Mara's foot scent: cheesy (dense fermented funk, like aged cheese");
+    expect(parts.tail).not.toMatch(/foot scent|cheesy|dense fermented funk|Sensory focus candidate/iu);
   });
 
   it("an authored region scent is the current truth — no contradictory 'clean' default beneath it", () => {
-    const footed = maraProfile({
+    const authored = maraProfile({
+      intimateRegions: ["vulva"],
       attributes: [
         attr("identity.gender", "female"),
         attr("presentation.scent_baseline", "cedar and warm skin"),
-        attr("feet.smell", "cheesy"),
+        attr("vulva.scent", "sweet"),
       ],
     });
     // Unremarkable hygiene (no threshold crossed): the block must NOT assert clean skin.
     const fresh = promptParts({
-      profile: footed,
+      profile: authored,
       player: { name: "Theo" },
       state: { meters: { hygiene: 0.9 }, regard: 0, conditions: [] },
-      sensoryFocus: { sense: "smell", target: "feet", intimate: false, region: "feet" },
+      sensoryFocus: { sense: "smell", target: "vulva", intimate: true, region: "vulva" },
     });
+    expect(fresh.tail).toContain("honeyed note");
     expect(fresh.tail).not.toContain("clean skin, nothing strong");
     expect(fresh.tail).toContain("an overlay riding above the scent named above");
     // Low hygiene deepens the authored scent rather than replacing it.
     const grimy = promptParts({
-      profile: footed,
+      profile: authored,
       player: { name: "Theo" },
       state: { meters: { hygiene: 0.2 }, regard: 0, conditions: [] },
-      sensoryFocus: { sense: "smell", target: "feet", intimate: false, region: "feet" },
+      sensoryFocus: { sense: "smell", target: "vulva", intimate: true, region: "vulva" },
     });
     expect(grimy.tail).toContain("DEEPENS the authored scent above");
     // Without any authored region scent the grounded default remains (no invention vacuum).

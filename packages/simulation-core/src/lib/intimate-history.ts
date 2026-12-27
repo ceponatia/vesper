@@ -63,7 +63,10 @@ export function advanceIntimateHistory(h: IntimateHistory, e: IntimateEvent): In
     next[role] = { ...h[role], refused: true };
     return close(h.phase === "underway" ? "interrupted" : "withdrawn");
   }
-  if (e.kind === "decline" && h.phase === "pending" && h.proposer !== e.by) {
+  // A hard limit can be expressed directly without opening a proposal
+  // that cannot be accepted. Remember the refusal even after a sheet edit.
+  const immediateRefusal = !open && e.adults === true && e.boundary === true && !h[role].refused;
+  if (e.kind === "decline" && (immediateRefusal || (h.phase === "pending" && h.proposer !== e.by))) {
     next[role] = { ...h[role], refused: true };
     return close("declined");
   }

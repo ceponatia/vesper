@@ -1,3 +1,4 @@
+import type { ChatActivityView } from "@/contracts/turns/chat-intimate";
 import { resolveChatModelId } from "@/lib/narrative-models";
 import type { ChatActionId } from "@/contracts";
 import type { ChatRosterMember, ChatStateSnapshot } from "@/lib/client/api";
@@ -39,6 +40,7 @@ import type { ChatLine } from "@/components/characters/chat-message";
 export interface PerChatState {
   // Transcript + keyset pagination.
   lines: ChatLine[];
+  activity: ChatActivityView | undefined;
   hasEarlier: boolean;
   earlierCursor: string | null;
   loadingEarlier: boolean;
@@ -98,6 +100,7 @@ export interface PerChatState {
  */
 export const PER_CHAT_DEFAULTS: PerChatState = {
   lines: [],
+  activity: undefined,
   hasEarlier: false,
   earlierCursor: null,
   loadingEarlier: false,

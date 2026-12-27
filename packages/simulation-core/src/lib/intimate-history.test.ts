@@ -86,6 +86,14 @@ describe("intimate activity history", () => {
     expect(intimatePerspective(reopened, actor)?.refused).toBe(false);
   });
 
+  it("records a direct refusal without opening a forbidden proposal", () => {
+    const idle = emptyIntimateHistory(scope);
+    const blocked = advanceIntimateHistory(idle, { ...event(idle, recipient), kind: "decline", boundary: true });
+    expect(blocked.phase).toBe("declined");
+    expect(propose(blocked)).toBe(blocked);
+    expect(advanceIntimateHistory(blocked, { ...event(blocked, recipient), kind: "decline", boundary: true })).toBe(blocked);
+  });
+
   it("withdraws an agreement before onset", () => {
     const agreed = agree();
     const withdrawn = advanceIntimateHistory(agreed, { ...event(agreed, recipient), kind: "withdraw" });

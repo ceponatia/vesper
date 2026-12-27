@@ -1002,11 +1002,10 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
       const saved = regenerateTarget?.meta.intimate;
       if (ensembleActive || opening || roommateShoot || narratorInput) return saved ? { receipt: expireActivity(saved) } : {};
       const line = activityLine(playerContent);
-      const attempted = !!profile.intimatePreference && (
-        (/\b(?:feet|foot|soles?|toes?)\b/iu.test(playerContent) &&
-          (/\b(?:smell\w*|sniff\w*|scent|inhale\w*)\b/iu.test(playerContent) || primarySensoryFocus?.sense === "smell")) ||
-        /\bfoot[ -]?jobs?\b/iu.test(playerContent)
-      );
+      const attempted = (primarySensoryFocus?.sense === "smell" &&
+        /^(?:feet|foot|soles?|toes?|heels?)$/iu.test(primarySensoryFocus.region ?? primarySensoryFocus.target))
+        || /\b(?:sniff|smell) (?:your|her|his|their) (?:bare )?(?:feet|foot|soles?)\b/iu.test(playerContent)
+        || /\b(?:give me|ask for) (?:a )?foot[ -]?job\b/iu.test(playerContent);
       if (!player.id || !isActivityAdult(player.profile) || !isActivityAdult(profile)) {
         return {
           ...(line || attempted ? { direction: "Keep this scene non-intimate. No agreement or action is established." } : {}),
@@ -1276,6 +1275,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
         traceId: exchangeTrace.traceId,
       });
       if (completedStoryReply && activity.receipt && !isOutOfCharacterOnly(full) &&
+          narratorCompletion?.finishReason !== "length" &&
           narratorCompletion?.finishReason !== "error" && narratorCompletion?.finishReason !== "content-filter" &&
           !narratorCompletion?.providerError) {
         replyMeta.intimate = activity.receipt;
@@ -1373,8 +1373,14 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
       // a failed launch leaves the handle null, which routes the tail to the
       // legacy block — the flag-off path — and never costs the settled reply.
       const npcSceneMode = chatNpcSceneDecisionMode();
+      const resolvedActivity = activity.receipt ?? regenerateTarget?.meta.intimate;
+      // Ordinary conversation during a conditional hold can still change
+      // the outfit. Only a fresh request can advance the held proposal.
+      const holding = resolvedActivity?.result === "wait" && !resolvedActivity.line &&
+        !!resolvedActivity[resolvedActivity.focus].condition;
+      const directedActivity = !!activity.direction && !holding && !!(resolvedActivity || activityLine(playerContent));
       let npcSceneDecision: ChatNpcSceneDecisionHandle | null = null;
-      if (npcSceneMode !== null) {
+      if (npcSceneMode !== null && !directedActivity) {
         const npcBeginStage = exchangeTrace.begin("settle.npc_decision_begin", "settle");
         try {
           npcSceneDecision = await beginChatNpcSceneDecision({
@@ -1423,11 +1429,14 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
           stage: "settle.npc_decision_begin",
           phase: "settle",
           status: "skipped",
-          reason: "policy:npc_scene_decision_off",
+          reason: directedActivity ? "policy:activity_resolved" : "policy:npc_scene_decision_off",
         });
       }
 
-      if (opening && !(shootPlaying && completedStoryReply && !stopped)) {
+      // Directed activity turns already have a scoped result. Save time and
+      // rollback anchors without letting prose reclassify permission, create
+      // a scene completion or add inferred observations to shared memory.
+      if (directedActivity || (opening && !(shootPlaying && completedStoryReply && !stopped))) {
         // Opening beat: fold drift into the state — no fan-out, there was no
         // player act and barely any narrative to archive. Record the surfaced
         // bands so the first real turn doesn't re-announce them, clear the
@@ -1444,7 +1453,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
           await savePreExchangeScenario(chatId, preExchangeScenario);
           await settleConversation(conversationPresence);
         } catch (error) {
-          log.error("engine.chat", "chat-state opening persist failed", { error: describeError(error) });
+          log.error("engine.chat", "chat-state drift persist failed", { error: describeError(error) });
         }
         // An opening beat is a committed exchange with a real prompt, so what the
         // observer noticed on it counts — without this, the first real turn would
@@ -1452,6 +1461,12 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
         // the same reason: an opening beat is a cut the narrator looked at.
         await commitRecognitionMemory();
         await commitVisualStateCues();
+        if (directedActivity) {
+          exchangeTrace.record({ stage: "settle.permission", phase: "settle", status: "skipped", reason: "policy:activity_resolved" });
+          attachDiagnostics();
+          exchangeTrace.flush();
+          return;
+        }
         // The common reply-scene leg runs for opening beats too — the opening
         // branch must call the common leg before returning — AFTER the opening's
         // own state and

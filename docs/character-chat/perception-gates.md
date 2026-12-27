@@ -37,6 +37,15 @@ flips with state, so a prefix block would bust the prompt cache on every flip.
 turns intimate" wording, and `buildDisinhibitionSection` consumes them as its dedupe
 baseline.
 
+## Scoped activity observations
+
+Solo Chat withholds foot scent from appearance, transient descriptions and
+the generic targeted-focus join. A focus detector cannot grant that
+observation. Only a verified [activity receipt](state.md#private-activity-receipt)
+can supply it during the supported action. The physical enum is independent
+of either person's preferred scent. The player can learn a scent through
+narration. The activity menu never exposes the raw source or private rules.
+
 ## Character-chat sensory cues
 
 With no exposure mask, the lane gates the senses through a deterministic per-turn **sensory

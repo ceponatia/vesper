@@ -9,6 +9,7 @@ import {
   emptyCharacterProfile,
   garmentActorForCharacter,
 } from "@/contracts";
+import { isActivityAdult } from "@/contracts/world/life-stage";
 import { resolveChatModelId } from "@/lib/narrative-models";
 import { parseOr } from "@/lib/parse";
 import {
@@ -31,6 +32,7 @@ import {
   deleteChat,
   isSimRoutedAuthority,
   loadChatScenario,
+  readChatActivityView,
   readChatEngineAuthority,
   readSimChatOutfit,
   readSimChatPresence,
@@ -215,6 +217,12 @@ export const GET = withUser<Params>(async (user, req: NextRequest, ctx) => {
   // refuses them). One authority read.
   const simRouted = isSimRoutedAuthority(await readChatEngineAuthority(chatId));
 
+  const activity = !beforeId && !simRouted && !owned.chat.hasAuthoredScenario && !owned.chat.archivedAt &&
+    owned.roster.length === 1 && stateBy.get(owned.character.id)?.presence !== "away" &&
+    !scenario?.supportingCast.length && isActivityAdult(characterProfileSchema.safeParse(owned.character.profile).data)
+    ? await readChatActivityView(chatId, owned.chat.ownerId, owned.character.id)
+    : undefined;
+
   return jsonOk({
     messages: page.reverse(),
     hasMore,
@@ -230,6 +238,7 @@ export const GET = withUser<Params>(async (user, req: NextRequest, ctx) => {
       // Versioned operation contract: clients must not infer supported controls
       // from `simRouted` because each operation can graduate independently.
       capabilities: chatCapabilitiesForLane(simRouted),
+      ...(activity ? { activity } : {}),
       // Why the last exchange produced no reply (null when it replied) — the client's
       // post-exchange refetch turns this into the cause-specific failure popup.
       lastReplyFailure: parseOr(
