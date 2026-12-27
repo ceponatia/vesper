@@ -6,7 +6,8 @@ import {
 import type { ActivitySignal } from "./chat-activity-signal";
 
 const NOW = String.raw`(?: (?:now|here|tonight|for now|again|at last|finally))?`;
-const SOFA = String.raw`(?:on(?:to)?|into) (?:the|this|our|your|my|a) (?:(?:living[- ]room|comfy|soft) )?(?:sofa|couch)`;
+const SURFACE = String.raw`(?:sofa|couch|loveseat|bed|bench|futon|floor|rug|mat)`;
+const SEATING = String.raw`(?:on(?:to)?|into) (?:the|this|our|your|my|a) (?:(?:living[- ]room|comfy|soft) )?${SURFACE}`;
 const BESIDE = String.raw`(?:right )?(?:beside|next to|alongside|close beside) (?:you|her|him|them|each other)`;
 const SEAT = String.raw`(?:sit(?:ting)?(?: down)?|sat(?: down)?|settl(?:e|ed|ing)(?: down| in)?|sank|sink(?:ing)?|curl(?:ed|ing)? up|stretch(?:ed|ing)? out|flop(?:ped|ping)?(?: down)?|plop(?:ped|ping)?(?: down)?|drop(?:ped|ping)? down|eas(?:e|ed|ing) down|tak(?:e|es|ing) a seat|get(?:ting)? comfortable|got comfortable|took a seat|mak(?:e|ing) (?:myself|ourselves) comfortable|made (?:myself|ourselves) comfortable|seated)`;
 const MOVE_CLOSE = String.raw`(?:mov(?:e|ed|ing)|scoot(?:ed|ing)?|slid(?:e|ing)?|step(?:ped|ping)?|shift(?:ed|ing)?|(?:am|are|was|were))`;
@@ -51,10 +52,10 @@ const PRIVACY_LOST = assertion(String.raw`(?:
   )
 )`);
 
-const SOFA_POSITION = String.raw`(?:${PROGRESSIVE}${SEAT}(?: ${BESIDE})? ${SOFA}(?: ${BESIDE})?|${BE} ${SOFA}(?: ${BESIDE})?)`;
-const SUPPORT = assertion(String.raw`${SOFA_POSITION}(?: together)?`);
-const SOFA_CLOSE = assertion(String.raw`(?:${PROGRESSIVE}${SEAT} ${BESIDE} ${SOFA}|${PROGRESSIVE}${SEAT} ${SOFA} ${BESIDE}|${BE} ${SOFA} ${BESIDE})`);
-const TOGETHER = assertion(String.raw`${SOFA_POSITION} together`);
+const SEATING_POSITION = String.raw`(?:${PROGRESSIVE}${SEAT}(?: ${BESIDE})? ${SEATING}(?: ${BESIDE})?|${BE} ${SEATING}(?: ${BESIDE})?)`;
+const SUPPORT = assertion(String.raw`${SEATING_POSITION}(?: together)?`);
+const SEATING_CLOSE = assertion(String.raw`(?:${PROGRESSIVE}${SEAT} ${BESIDE} ${SEATING}|${PROGRESSIVE}${SEAT} ${SEATING} ${BESIDE}|${BE} ${SEATING} ${BESIDE})`);
+const TOGETHER = assertion(String.raw`${SEATING_POSITION} together`);
 const CLOSE = assertion(String.raw`(?:${PROGRESSIVE}(?:${SEAT}|${MOVE_CLOSE}) ${BESIDE}|(?:${BE}|(?:get|got|move|moved)) (?:right )?close to (?:you|her|him|them|each other)|(?:sit|sat|(?:are|were) sitting) side by side)`);
 
 const AWAY = assertion(String.raw`${PROGRESSIVE}(?:
@@ -65,8 +66,8 @@ const AWAY = assertion(String.raw`${PROGRESSIVE}(?:
 )`);
 
 const DRAW_BACK = assertion(String.raw`${PROGRESSIVE}(?:
-  (?:get(?:ting)?|got|stand(?:ing)?|stood|ris(?:e|ing)|rose) up(?: from (?:the|our|your|my) (?:sofa|couch|seat))?
-  |(?:stand(?:ing)?|stood|ris(?:e|ing)|rose) from (?:the|our|your|my) (?:sofa|couch|seat)
+  (?:get(?:ting)?|got|stand(?:ing)?|stood|ris(?:e|ing)|rose) up(?: from (?:the|our|your|my) (?:${SURFACE}|seat))?
+  |(?:stand(?:ing)?|stood|ris(?:e|ing)|rose) from (?:the|our|your|my) (?:${SURFACE}|seat)
   |(?:draw(?:ing)?|drew|pull(?:ed|ing)?|lean(?:ed|ing)?|sit(?:ting)?|sat|step(?:ped|ping)?) back(?: (?:from|away from) (?:you|her|him|them|each other))?
   |(?:scoot(?:ed|ing)?|mov(?:e|ed|ing)|shift(?:ed|ing)?) (?:back|away)(?: from (?:you|her|him|them|each other))?
 )`);
@@ -143,7 +144,7 @@ function sceneClause(clause: string): ActivitySignal[] {
 
   const signals: ActivitySignal[] = [];
   if (SUPPORT.test(position)) signals.push("support");
-  if (SOFA_CLOSE.test(position) || CLOSE.test(position) || (participant.actor !== "i" && TOGETHER.test(position))) {
+  if (SEATING_CLOSE.test(position) || CLOSE.test(position) || (participant.actor !== "i" && TOGETHER.test(position))) {
     signals.push("close");
   }
   if (signals.length > 0 && position !== predicate) signals.push("pause");

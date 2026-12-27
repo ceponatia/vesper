@@ -1,7 +1,38 @@
 # Initiative & memory callbacks
 
-The two ways the character moves without being asked: reaching out first when the
-player reopens the conversation, and surfacing an old shared moment unprompted.
+A character can reach out when the player reopens a conversation or
+bring up a shared moment unprompted. The gated activity pilot also
+checks for a natural pause during an ordinary exchange.
+
+## During an ordinary solo exchange
+
+The [activity pilot](state.md#versioned-evidence-for-natural-conversation)
+uses the same narrator request as any other turn. The release gate stays
+closed while independent language coverage is evaluated. There is no
+timer, background message, or separate inference call.
+
+- The NPC can learn a disclosed interest only from the present speaker.
+  A private thought, the persona editor and shared history cannot
+  establish it. A correction removes that knowledge. An explicit request
+  to be asked first suppresses unsolicited proposals until the speaker
+  revises it. A direct request still needs its own answer.
+- At a fresh break, such as the credits rolling after a film, the host
+  checks presence, privacy, position, access and conflicts. It leaves an
+  existing question or decision alone. A pause is neither a position nor
+  evidence of bare feet. Returning attention to the film and reaching a
+  later break can create another opportunity. Repeating the pause cannot.
+- The role-specific choice considers motive, preferences, temperament,
+  relationship and the participant's own experience. Attraction stays
+  unknown. Continuing the film is a valid outcome. A refusal survives a
+  new opportunity. The person who declined may reopen the subject.
+- An immediately attributable reaction to the completed event belongs to
+  its speaker. Completion alone records familiarity. No reaction is
+  assigned to the listener. An intervening topic or competing question
+  leaves an ambiguous “I liked that” unbound.
+- An invitation needs visible scope and a separate answer and start.
+  Ordinary scene observations keep the normal dialogue, pulse, memory
+  and wardrobe path. Touch remains subject to its own contact checks.
+  Continue and the pickup strip do not create new opportunities.
 
 ## Initiative (the character reaches out first)
 

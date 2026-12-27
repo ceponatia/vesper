@@ -24,6 +24,9 @@ const REQUEST = String.raw`(?:could|can|may|might) i|(?:could|can|would) you (?:
 const COURTESY_TAIL = String.raw`(?:,? please)?`;
 const BRIEF = String.raw`(?: for a (?:minute|moment|second|sec))?`;
 const DISCLOSURE = whole(String.raw`i (?:${EMPHASIS}(?:like|love|enjoy) (?:${FEET_INTEREST})|(?:have|have got) a (?:thing|weakness|soft spot) for (?:${FEET_INTEREST})|have a foot fetish)|i(?:'m| am) ${EMPHASIS}(?:into (?:${FEET_INTEREST})|a fan of (?:${FEET_INTEREST}))|(?:${FEET}|foot[- ]focused attention) (?:is|are) (?:really )?my thing|i(?:'ve| have) always (?:liked|loved|enjoyed) (?:${FEET_INTEREST})`);
+const NO_LONGER = String.raw`(?:don't|do not|no longer)`;
+const ANYMORE = String.raw`(?: any ?more)?`;
+const RETRACT_INTEREST = whole(String.raw`i (?:${NO_LONGER} (?:like|enjoy) (?:${FEET_INTEREST})|${NO_LONGER} have (?:a thing for (?:${FEET_INTEREST})|a foot fetish))${ANYMORE}|i(?:'m| am) (?:not|no longer) ${EMPHASIS}(?:into|a fan of) (?:${FEET_INTEREST})${ANYMORE}|(?:${FEET}|foot[- ]focused attention) (?:isn't|aren't|is not|are not|is no longer|are no longer) my thing${ANYMORE}`);
 const REQUEST_SMELL = whole(String.raw`${POLITENESS}(?:(?:${REQUEST}) ${SMELL} ${YOUR_FEET}${BRIEF}${NO_CONTACT}${COURTESY_TAIL}|i(?:'d| would) like to ${SMELL} ${YOUR_FEET}${BRIEF}${NO_CONTACT},? if (?:that's|that is|it's|it is) (?:okay|ok|all right|alright)(?: with you)?)`);
 
 const FOOTJOB = String.raw`(?:a )?foot[- ]?job`;
@@ -42,20 +45,24 @@ const AGREEMENT = String.raw`(?:yes|yeah|yep|sure|absolutely|okay|ok|all right|a
 const AGREEMENT_CLAUSE = String.raw`(?:i (?:agree(?: to (?:that|it|that offer|your offer))?|accept (?:it|your offer|that offer)|want (?:that|to do that))|i(?:'d| would) like (?:that|to do that)|i(?:'m| am) (?:okay|ok|comfortable|happy) with that|(?:that )?sounds (?:good|great)|let's do (?:it|that))`;
 const ASSENT = String.raw`(?:${AGREEMENT}(?:,? (?:please|${AGREEMENT_CLAUSE}))?|${AGREEMENT_CLAUSE})`;
 const YES = whole(String.raw`${ASSENT}(?:,? (?:but )?(?:no touching|no contact|${NO_TOUCH}))?`);
-const HOLD = whole(String.raw`(?:(?:maybe|perhaps)(?: later| (?:some|another) time)?|not (?:yet|right now|now)|(?:wait|hold on|hang on)${COURTESY_TAIL}|i(?:'m| am) not (?:sure|ready)(?: yet| about (?:it|this|that))?|i (?:don't|do not) know(?: yet)?|i need (?:more time|to think(?: about (?:that|it))?)|let me think(?: about (?:that|it))?)`);
+const HOLD = whole(String.raw`(?:(?:maybe|perhaps)(?: later| (?:some|another) time)?|not (?:yet|right now|now|any ?more)|(?:wait|hold on|hang on)${COURTESY_TAIL}|i(?:'m| am) not (?:sure|ready)(?: yet| about (?:it|this|that))?|i (?:don't|do not)(?: know(?: yet)?)?|i need (?:more time|to think(?: about (?:that|it))?)|let me think(?: about (?:that|it))?)`);
 const QUALIFIED_YES = new RegExp(String.raw`^${ASSENT},? (?:only if|if|unless|as long as|when|provided|but|maybe|perhaps)\b`, "u");
 const REDIRECT = String.raw`(?:do something else|change the subject|talk about something else|watch (?:the |a )?(?:movie|film|show)|(?:go back to|keep) watching (?:it|this|the (?:movie|film|show)))`;
 const DECLINE = whole(String.raw`(?:no|nope|nah)(?:,? (?:thanks|thank you))?|i(?:'d| would) rather (?:not(?: do (?:it|that|this))?|(?:just )?${REDIRECT}(?: instead)?)|i(?:'ll| will) pass(?: on (?:that|this|it))?|i (?:decline|don't accept) (?:that|your|the) offer`);
 
 const BEFORE_ACTIVITY = String.raw`before (?:you (?:offer|start|do) (?:this|that|it)|we (?:do (?:this|that|it)|start(?: things like this)?)|(?:doing )?(?:anything|something) like (?:this|that))`;
-const ASK_ME = String.raw`(?:ask(?: me| my permission)?|check with me) (?:first(?: ${BEFORE_ACTIVITY})?|${BEFORE_ACTIVITY}|(?:every|each) time(?: ${BEFORE_ACTIVITY})?)`;
+const ASK_VERB = String.raw`(?:ask(?: me| my permission)?|check with me)`;
+const ASK_BEFORE = String.raw`(?:first(?: ${BEFORE_ACTIVITY})?|${BEFORE_ACTIVITY})`;
+const ASK_ME = String.raw`${ASK_VERB} (?:${ASK_BEFORE}|(?:every|each) time(?: ${BEFORE_ACTIVITY})?)`;
 const STANDING = String.raw`(?:from now on|in (?:the )?future|going forward|every time|each time)`;
 const ASK_FIRST = whole(String.raw`(?:(?:(?:${STANDING},? )?${POLITENESS}|i (?:want|need) you to |i(?:'d| would) (?:rather|prefer that) you |(?:could|can|would) you )(?:always )?${ASK_ME}|i (?:prefer|want) to be asked first)(?:,? ${STANDING})?`);
+const RETRACT_ASK_FIRST = whole(String.raw`(?:(?:${STANDING},? )?you ${NO_LONGER} (?:have|need) to|(?:there(?:'s| is) )?no need to) ${ASK_VERB} ${ASK_BEFORE}${ANYMORE}`);
 
-const EVENT_REF = `(?:it|that|this|what (?:we just did|just happened)|that (?:experience|moment)|${SMELLING} ${YOUR_FEET})`;
+const EVENT_REF = `(?:it|that|this|what (?:we just did|just happened|we did last time)|that (?:experience|moment)|${SMELLING} ${YOUR_FEET})`;
 const PAST_EVALUATION = `(?:${EVENT_REF} (?:felt|was))`;
-const PRAISE = whole(String.raw`i ${EMPHASIS}(?:liked|loved|enjoyed|appreciated|had fun with) ${EVENT_REF}(?: a lot)?|${PAST_EVALUATION} ${EMPHASIS}(?:good|great|nice|lovely|wonderful|pleasant|fun|enjoyable|amazing)`);
-const DISLIKE = whole(String.raw`i ${EMPHASIS}(?:did(?:n't| not) (?:like|enjoy)|disliked|hated) ${EVENT_REF}|${PAST_EVALUATION} ${EMPHASIS}(?:bad|unpleasant|uncomfortable|awful|terrible|not (?:good|nice|pleasant|enjoyable))`);
+const LAST_TIME = String.raw`(?: last time)?`;
+const PRAISE = whole(String.raw`(?:i ${EMPHASIS}(?:liked|loved|enjoyed|appreciated|had fun with) ${EVENT_REF}(?: a lot)?|${PAST_EVALUATION} ${EMPHASIS}(?:good|great|nice|lovely|wonderful|pleasant|fun|enjoyable|amazing))${LAST_TIME}`);
+const DISLIKE = whole(String.raw`(?:i ${EMPHASIS}(?:did(?:n't| not) (?:like|enjoy)|disliked|hated) ${EVENT_REF}|${PAST_EVALUATION} ${EMPHASIS}(?:bad|unpleasant|uncomfortable|awful|terrible|not (?:good|nice|pleasant|enjoyable)))${LAST_TIME}`);
 
 const FINISH = whole(String.raw`(?:i finish(?: (?:up|${SMELLING} ${SMELL_OBJECT}))?|i(?:'m| am) (?:finished|all done|done now|done ${SMELLING} ${SMELL_OBJECT})|i(?:'ve| have) (?:had my fill|finished))(?:,? and (?:i )?(?:sit|lean|settle) back)?`);
 const END_REF = String.raw`(?: (?:this|that|it|here|now|for now|for today|for tonight|for a (?:minute|moment|second|sec)))?`;
@@ -65,11 +72,35 @@ const SPACE = String.raw`(?:a break|a moment|a second|some space)`;
 const STOP = whole(String.raw`${POLITENESS}(?:(?:let's |(?:can|could|would|should) (?:we|you) )?${STOP_VERB}${END_REF}|i (?:(?:want|need) (?:us |you )?to ${STOP_VERB}${END_REF}|need ${SPACE}|(?:don't|do not) want (?:us |you )?to ${CONTINUE}|(?:don't|do not) want to ${SMELL} ${SMELL_OBJECT}|stop(?: ${SMELLING} ${SMELL_OBJECT})?${END_REF})|i(?:'ve| have) changed my mind(?: about (?:it|this|that))?|don't(?: ${CONTINUE})?|give me ${SPACE}|(?:i think )?that(?:'s| is) enough(?: for (?:now|today|tonight))?|enough|no more|i(?:'m| am) (?:done|uncomfortable|not comfortable(?: with (?:it|this|that))?))${COURTESY_TAIL}`);
 const DISENGAGE = whole(String.raw`i (?:(?:pull|draw)(?: my (?:head|face))? (?:away|back)|(?:move|step|lean|shift|scoot|back|turn) (?:away|back|off)|take a step back|turn my (?:head|face) away)(?: from (?:you|${PARTNER_FEET}))?(?: (?:a little|slowly|slightly))?|i (?:shake my head(?: no)?|put (?:some )?distance between us)`);
 
-const CLAUSE_BREAK = /,?\s+\b(?:but|yet|and(?: then)?|so(?= i\b))\s+|[;—]\s*|,\s+(?=(?:i\b|let's\b|(?:can|could|would|should) (?:we|i)\b|please\b|stop\b|no\b|yes\b|not\b))/u;
+const CLAUSE_BREAK = /,?\s+\b(?:but|yet|and(?: then)?|so(?= i\b))\s+|[;—]\s*|,\s+(?=(?:i\b|you\b|let's\b|(?:can|could|would|should) (?:we|i)\b|actually\b|please\b|stop\b|no\b|yes\b|not\b))/u;
+const CONVERSATIONAL_LEAD = /^(?:well|honestly|actually|um|uh|on second thought), /u;
 const CONDITIONAL_LEAD = /^(?:if|unless|assuming|suppose|imagine|pretend|as if|in case|when)\b/u;
 const REQUEST_TO_CONTINUE = /^(?:(?:no|wait),? )?(?:please )?(?:don't|do not) (?:stop|pause|pull back|pull away)\b/u;
 
-function readClause(clause: string, question: boolean): ActivitySignal | undefined {
+export function activityLanguageIsConditional(text: string): boolean {
+  return CONDITIONAL_LEAD.test(text.trim().toLowerCase().replace(CONVERSATIONAL_LEAD, ""));
+}
+
+function languageSentence(text: string): string {
+  return normalizeChatEvidenceText(text).toLowerCase().trim().replace(/[.!?]+$/u, "")
+    .replace(/\s+/gu, " ").replace(CONVERSATIONAL_LEAD, "");
+}
+
+function isQuestion(text: string): boolean {
+  return /\?[.!?]*$/u.test(text.trimEnd());
+}
+
+export function activityLanguageIsStandaloneDislike(text: string): boolean {
+  return !isQuestion(text) && DISLIKE.test(languageSentence(text));
+}
+
+export function activityLanguageStartsWithFinish(text: string): boolean {
+  const first = languageSentence(text).split(CLAUSE_BREAK, 1)[0] ?? "";
+  return !isQuestion(text) && FINISH.test(first);
+}
+
+function readClause(text: string, question: boolean): ActivitySignal | undefined {
+  const clause = text.replace(CONVERSATIONAL_LEAD, "");
   if (STOP.test(clause) || (!question && DISENGAGE.test(clause))) return "stop";
   if (!question && DECLINE.test(clause)) return "decline";
   if (HOLD.test(clause)) return "hold";
@@ -77,6 +108,8 @@ function readClause(clause: string, question: boolean): ActivitySignal | undefin
   if (DISCUSSION.test(clause)) return "discuss";
   if (ASK_FIRST.test(clause)) return "askFirst";
   if (question) return undefined;
+  if (RETRACT_INTEREST.test(clause)) return "retractInterest";
+  if (RETRACT_ASK_FIRST.test(clause)) return "retractAskFirst";
   if (YES.test(clause)) return "yes";
   if (DISLIKE.test(clause)) return "dislike";
   if (PRAISE.test(clause)) return "praise";
@@ -88,8 +121,9 @@ function readClause(clause: string, question: boolean): ActivitySignal | undefin
   return undefined;
 }
 
-function closesActivity(signal: ActivitySignal | undefined): signal is "stop" | "decline" | "hold" | "finish" {
-  return signal === "stop" || signal === "decline" || signal === "hold" || signal === "finish";
+function survivesUnknownClause(signal: ActivitySignal | undefined): signal is ActivitySignal {
+  return signal === "stop" || signal === "decline" || signal === "hold" || signal === "finish" ||
+    signal === "retractInterest" || signal === "dislike";
 }
 
 /**
@@ -98,16 +132,19 @@ function closesActivity(signal: ActivitySignal | undefined): signal is "stop" | 
  * caller. Conditional or unresolved compound assent never grants permission.
  */
 export function readActivityLanguage(text: string): ActivitySignal[] {
-  const question = /\?[.!?]*$/u.test(text.trimEnd());
-  const sentence = normalizeChatEvidenceText(text).toLowerCase().trim().replace(/[.!?]+$/u, "")
-    .replace(/\s+/gu, " ").replace(/^(?:well|honestly|actually|um|uh), /u, "");
+  const question = isQuestion(text);
+  const sentence = languageSentence(text);
   const wholeSignal = readClause(sentence, question);
   if (wholeSignal !== undefined) return [wholeSignal];
-  if (CONDITIONAL_LEAD.test(sentence) || REQUEST_TO_CONTINUE.test(sentence)) return [];
+  if (activityLanguageIsConditional(sentence)) return [];
 
   const clauses = sentence.split(CLAUSE_BREAK);
-  const signals = clauses.map((clause, index) => readClause(clause.trim(), question && index === clauses.length - 1));
-  if (QUALIFIED_YES.test(sentence)) return [...new Set<ActivitySignal>(["hold", ...signals.filter(closesActivity)])];
-  if (signals.some(signal => signal === undefined)) return [...new Set(signals.filter(closesActivity))];
+  const conditional = clauses.findIndex(activityLanguageIsConditional);
+  const signals = clauses.map((clause, index) => conditional !== -1 && index >= conditional
+    ? undefined
+    : readClause(clause.trim(), question && index === clauses.length - 1));
+  if (REQUEST_TO_CONTINUE.test(sentence)) return signals.includes("stop") ? ["stop"] : [];
+  if (QUALIFIED_YES.test(sentence)) return [...new Set<ActivitySignal>(["hold", ...signals.filter(survivesUnknownClause)])];
+  if (signals.some(signal => signal === undefined)) return [...new Set(signals.filter(survivesUnknownClause))];
   return [...new Set(signals.filter(signal => signal !== undefined))];
 }

@@ -1,3 +1,4 @@
+import { learnFromExchange } from "./chat-activity-learning";
 import { readActivityEvidence } from "@/contracts/turns/chat-activity-evidence";
 import { isOutOfCharacterOnly } from "@/contracts/turns/chat-conversation";
 import { chatActivityReceiptSchema, type ActivityProof, type ChatActivityReceipt } from "@/contracts/turns/chat-intimate";
@@ -14,6 +15,8 @@ export interface ActivityHost {
   place: string;
   changedPlace: boolean;
   withinPlaceMove: boolean;
+  competingQuestion: boolean;
+  recipientPossessive?: "her" | "his" | "their";
 }
 
 type Input = Omit<ActivityTurn, "line" | "previous" | "withdrawal"> & {
@@ -73,8 +76,14 @@ export async function prepareGuardedActivity(input: Input, host: ActivityHost): 
     presence: input.present ? "present" : "away", changedPlace: moved,
     withinPlaceMove: host.withinPlaceMove, reset, facts,
   });
+  // Solo dialogue can display a question without explicitly naming the
+  // player. Even that question takes priority over an unsolicited offer.
+  const competingQuestion = previous?.result !== "offer" && (host.competingQuestion || !!cut.reply?.includes("?"));
+  const immediate = !cut.gap && !moved && !competingQuestion;
   const receipt = prepareNaturalActivity({
     ...input, previous, scene, reset, evidence,
+    competingQuestion,
+    recipientPossessive: host.recipientPossessive,
     offer: previous && cut.reply ? {
       reply: cut.reply, revision: previous[previous.focus].revision, guard: previous.guard,
       immediate: !cut.gap, sameScene: !moved && !reset, currentTake: !cut.gap, npcName: host.name,
@@ -89,9 +98,12 @@ export async function prepareGuardedActivity(input: Input, host: ActivityHost): 
       receipt.result = "stop";
     }
   }
+  const learning = learnFromExchange(receipt, previous, evidence, {
+    heard: input.present && !scene.context.separated && !evidence.degraded,
+    content, immediate,
+  });
   return prepared(receipt, {
-    v: 1, place, context: scene.context,
-    interest: receipt.disclosure === guard ? evidence.source : prior?.interest,
+    v: 1, place, context: scene.context, ...learning,
     authority: previous && activityOpen(previous) && receipt.focus === previous.focus ? prior?.authority ?? [] : [],
   });
 }

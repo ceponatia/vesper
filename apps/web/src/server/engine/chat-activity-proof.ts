@@ -24,7 +24,11 @@ function dependencies(p: ActivityProof) {
     refs.push(e.reply);
     if (e.prompt) refs.push(e.prompt);
   }
-  for (const ref of [p.interest, p.context.support, p.context.close, p.context.privacy]) if (ref) refs.push(ref);
+  if (p.feedback) {
+    refs.push(p.feedback.source, p.feedback.event.reply);
+    if (p.feedback.event.prompt) refs.push(p.feedback.event.prompt);
+  }
+  for (const ref of [p.askFirstRevision?.revision, p.interest, p.context.support, p.context.close, p.context.privacy]) if (ref) refs.push(ref);
   return refs;
 }
 
@@ -99,6 +103,17 @@ export async function readActivityCut(key: ActivityKey, tx?: Reader) {
     delete receipt.disclosure;
     delete p.interest;
     receipt.sniff.recipient.knowsInterest = false;
+  }
+  // Editing away an instruction cannot relax a boundary. Only an explicit
+  // correction by the speaker can release the restriction on new offers.
+  if (p.askFirstRevision && !player(p.askFirstRevision.revision)) {
+    p.askFirst = p.askFirstRevision.original;
+    delete p.askFirstRevision;
+    if (receipt.sniff.proposer === npc) gap = true;
+  }
+  if (p.feedback && (!player(p.feedback.source) || !matches(p.feedback.event))) {
+    delete p.feedback;
+    delete receipt.sniff.actor.experience;
   }
   for (const fact of ["support", "close", "privacy"] as const) {
     const ref = p.context[fact];

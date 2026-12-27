@@ -1,5 +1,5 @@
 import { and, desc, eq } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PATCH as patchCharacter } from "@/app/api/characters/[id]/route";
 import { GET as getChat, POST as postChat } from "@/app/api/chats/[chatId]/route";
 import { DELETE as removeMessage, PATCH as editMessage } from "@/app/api/chats/[chatId]/messages/[messageId]/route";
@@ -12,7 +12,7 @@ import { parseChatMessageMeta } from "@/contracts/turns/chat-message-meta";
 import type { PersonaProfile } from "@/contracts/players/persona-profile";
 import { characterProfileSchema, type CharacterProfile } from "@/contracts/world/profile";
 import { resetRateLimits } from "@/server/api";
-import { characterChatMessages, characterChats, db, episodes, facts, personas } from "@/server/db";
+import { characterChatMessages, characterChats, characterChatState, db, episodes, facts, personas } from "@/server/db";
 import {
   apiRequest,
   drainStream,
@@ -465,6 +465,182 @@ async function expectNoStart(seat: ChatSeat) {
 
 describe.runIf(ready)("guarded natural Chat activity decisions", () => {
   beforeEach(() => { replay.natural = true; });
+
+  describe("initiative during ordinary conversation", () => {
+    const preference = {
+      interest: "foot-fetish",
+      acceptance: "accepting",
+      overrides: [{ action: "action.sniff_feet", role: "recipient", disposition: "enjoying" }],
+    } satisfies CharacterProfile["intimatePreference"];
+
+    beforeEach(async () => {
+      await savePersonaProfile({ intimatePreference: null });
+      await saveCharacterProfile({ intimatePreference: preference });
+    });
+
+    afterEach(async () => {
+      await saveCharacterProfile({ traits: fixture.profile.traits, intimatePreference: fixture.profile.intimatePreference });
+      await savePersonaProfile({ intimatePreference: { interest: "foot-fetish" } });
+    });
+
+    const say = (seat: ChatSeat, content: string, reply?: string) => drive(seat, { kind: "send", content }, reply);
+
+    async function stageMovie(seat: ChatSeat) {
+      for (const content of ["I sit beside you on the couch.", "We’re alone.", "We watch the movie."]) {
+        expect(await say(seat, content)).not.toContain("Activity decision");
+      }
+    }
+
+    async function expectQuietCredits(seat: ChatSeat) {
+      expect(await say(seat, "The credits roll.")).not.toContain("Make one invitation");
+      expect((await savedActivity(seat)).receipt.result).not.toBe("offer");
+      await expectNoActivityAccess(seat);
+    }
+
+    it("learns the player's interest and offers at the credits, with a single answer window", async () => {
+      const seat = await activityChat();
+      expect((await readChat(seat)).chat.activity).toBeUndefined();
+      await say(seat, "I like feet.");
+      const disclosed = await savedActivity(seat);
+      const { id: disclosure } = await latestMessage(seat, "user");
+      expect(disclosed.receipt).toMatchObject({
+        disclosure,
+        sniff: { phase: "idle", recipient: { knowsInterest: true } },
+        proof: { interest: { id: disclosure } },
+      });
+
+      const pulseTrace = async () => {
+        const [row] = await db().select({ trace: characterChatState.lastPulseTrace }).from(characterChatState)
+          .where(and(eq(characterChatState.chatId, seat.chatId), eq(characterChatState.characterId, fixture.characterId)));
+        return row?.trace;
+      };
+      expect(await pulseTrace()).not.toHaveProperty("diagnostic", "chat_state.pulse.degraded");
+      expect(await say(seat, "I smile at the opening titles.")).not.toContain("Activity decision");
+      expect(await pulseTrace()).toHaveProperty("diagnostic", "chat_state.pulse.degraded");
+      await stageMovie(seat);
+
+      const prompt = await say(seat, "The credits roll.", invitation);
+      expect(prompt).toContain("Make one invitation");
+      const proposed = await savedActivity(seat);
+      expect(proposed.receipt).toMatchObject({
+        result: "offer",
+        sniff: { phase: "pending", proposer: fixture.characterId, scope: { actor: personaId, recipient: fixture.characterId } },
+      });
+      const reloaded = await expectChoices(seat, "offered", "yes", "stop");
+      expect(reloaded.messages.find(message => message.id === proposed.id)?.content).toBe(invitation);
+
+      await saveCharacterProfile({
+        intimatePreference: { ...preference, overrides: [
+          { action: "action.sniff_feet", role: "recipient", disposition: "uncomfortable", initiation: "wait" },
+        ] },
+      });
+      const retake = invitation.replace("She smiles.", "She tilts her head.");
+      expect(await drive(seat, { kind: "regenerate" }, retake)).toContain("Make one invitation");
+      expect(await savedActivity(seat)).toMatchObject({
+        id: proposed.id,
+        receipt: { result: "offer", guard: proposed.receipt.guard, sniff: proposed.receipt.sniff },
+      });
+      const afterRetake = await expectChoices(seat, "offered", "yes", "stop");
+      expect(afterRetake.messages.find(message => message.id === proposed.id)?.content).toBe(retake);
+      await saveCharacterProfile({ intimatePreference: preference });
+
+      await say(seat, "Not yet.");
+      expect((await savedActivity(seat)).receipt.sniff.actor.refused).toBe(false);
+      await expectQuietCredits(seat);
+      await say(seat, "We watch another movie.");
+      await say(seat, "The credits roll.", invitation);
+      await expectChoices(seat, "offered", "yes", "stop");
+      await say(seat, "No, thanks.");
+      expect((await savedActivity(seat)).receipt.sniff.actor.refused).toBe(true);
+      await expectQuietCredits(seat);
+    });
+
+    it("lets a low-confidence NPC answer a request and records feedback only for the speaker", async () => {
+      await saveCharacterProfile({ traits: [{ id: "temperament.confidence", value: -70, source: "manual" }] });
+      const seat = await activityChat();
+      await say(seat, "I like feet.");
+      await stageMovie(seat);
+      await expectQuietCredits(seat);
+
+      await say(seat, "Could I smell your feet?", grant);
+      await expectChoices(seat, "agreed", "start");
+      await say(seat, "I lean in to smell your feet.");
+      await expectChoices(seat, "underway", "finish", "stop");
+      await say(seat, "I finish and sit back.");
+      const completed = (await savedActivity(seat)).receipt;
+      expect(completed.sniff).toMatchObject({ phase: "completed", completions: 1 });
+      expect(completed.sniff.actor.experience).toBeUndefined();
+
+      await say(seat, "I liked that.");
+      const reflected = (await savedActivity(seat)).receipt;
+      expect(reflected.sniff.actor).toEqual({ ...completed.sniff.actor, experience: "positive" });
+      expect(reflected.sniff.recipient).toEqual(completed.sniff.recipient);
+      expect(reflected.footjob).toEqual(completed.footjob);
+    });
+
+    it("leaves a quiet beat after a movie question editable as ordinary dialogue", async () => {
+      const seat = await activityChat();
+      await say(seat, "I like feet.");
+      await stageMovie(seat);
+      await say(seat, "I look up.", "“What did you think of the movie?”");
+      await expectQuietCredits(seat);
+      const { id: messageId } = await latestMessage(seat, "assistant");
+      const response = await editMessage(apiRequest(`/api/chats/${seat.chatId}/messages/${messageId}`, {
+        method: "PATCH", body: { content: "She waits for my answer." },
+      }), routeCtx({ chatId: seat.chatId, messageId }));
+      expect(response.status).toBe(200);
+    });
+
+    it("retains an ask-first answer when the later permission to volunteer is edited away", async () => {
+      const seat = await activityChat();
+      await offeredActivity(seat);
+      await say(seat, "Please always ask me first.");
+      expect((await savedActivity(seat)).receipt.proof?.askFirst).toBeDefined();
+      await say(seat, "We watch another movie.");
+      await expectQuietCredits(seat);
+      await say(seat, "You no longer have to ask me first.");
+      const { id: messageId } = await latestMessage(seat, "user");
+      await say(seat, "We watch another movie.");
+      await say(seat, "The credits roll.", invitation);
+      await expectChoices(seat, "offered", "yes");
+      const edit = await editMessage(apiRequest(`/api/chats/${seat.chatId}/messages/${messageId}`, {
+        method: "PATCH", body: { content: "I smile." },
+      }), routeCtx({ chatId: seat.chatId, messageId }));
+      expect(edit.status).toBe(200);
+      await expectNoActivityAccess(seat);
+      await say(seat, "We watch another movie.");
+      await expectQuietCredits(seat);
+    });
+
+    it("distinguishes a question, a retracted interest, and a standing ask-first preference", async () => {
+      const seat = await activityChat();
+      for (const content of ["Do I like feet?", "I smile at the opening titles."]) {
+        expect(await say(seat, content)).not.toContain("Activity decision");
+        expect(parseChatMessageMeta((await latestMessage(seat, "assistant")).meta).intimate).toBeUndefined();
+      }
+      await say(seat, "I like feet.");
+      await stageMovie(seat);
+      expect(await say(seat, "The credits roll. Did you like the movie?")).not.toContain("Make one invitation");
+      await expectNoActivityAccess(seat);
+      await say(seat, "We watch another movie.");
+      await say(seat, "I don’t like feet anymore.");
+      const retracted = (await savedActivity(seat)).receipt;
+      expect(retracted.disclosure).toBeUndefined();
+      expect(retracted.proof?.interest).toBeUndefined();
+      expect(retracted.sniff.recipient.knowsInterest).toBe(false);
+      await expectQuietCredits(seat);
+
+      await say(seat, "I like feet.");
+      await say(seat, "Please always ask me first.");
+      const { id: askFirst } = await latestMessage(seat, "user");
+      await say(seat, "We watch another movie.");
+      await expectQuietCredits(seat);
+      expect((await savedActivity(seat)).receipt).toMatchObject({
+        sniff: { recipient: { knowsInterest: true } },
+        proof: { askFirst: { id: askFirst } },
+      });
+    });
+  });
 
   it("keeps a visible invitation and its immediate acknowledged answer usable after reload", async () => {
     const seat = await activityChat();

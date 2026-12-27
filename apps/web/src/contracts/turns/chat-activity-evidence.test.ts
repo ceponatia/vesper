@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readActivityEvidence, requestedActivity, type ActivitySignal } from "./chat-activity-evidence";
+import { readActivityEvidence, requestedActivity, vetoesAdvance, type ActivitySignal } from "./chat-activity-evidence";
 import { activityLines } from "./chat-intimate";
 
 function read(content: string) {
@@ -32,6 +32,9 @@ describe("attributed activity evidence", () => {
     'She said, “I like feet.”', '“Yes,” Mara replies.', 'I imagine saying “I like feet.”',
     '“I like feet,” I think to myself.', 'Earlier, he asked, "May I smell your feet?"',
     'I think, “Yes.”', 'Mara answers, “Yes.”', 'I say “Yes” to your question about the popcorn.',
+    'She said, “I don’t like feet anymore.”', 'I think, “I’m not into feet.”',
+    'I wrote, “You no longer have to ask me first.”', '*You no longer have to ask me first.*',
+    '“I liked that last time,” I remember saying.', 'If I were joking, I might say “I liked that last time.”',
   ])("excludes non-player or private evidence from %s", (content) => {
     expect(read(content).signals.size).toBe(0);
   });
@@ -59,5 +62,57 @@ describe("attributed activity evidence", () => {
     expect(read("Yes. I’m not comfortable doing that.").signals.has("yes")).toBe(false);
     expect(read("I remember that offer, but I need you to stop.").signals.has("stop")).toBe(true);
     expect(read("I pick up the flowers. I smell them.").signals.has("start")).toBe(false);
+  });
+
+  it.each([
+    ["I like feet, but actually, I’m not into feet.", "retractInterest"],
+    ["I like feet. Actually, I don't.", "hold"],
+    ["You no longer have to ask me first. Please ask me first.", "askFirst"],
+    ["I liked that last time. I disliked that last time.", "dislike"],
+    ["I liked that last time. Actually, I take it back.", "hold"],
+  ] satisfies [string, ActivitySignal][])("keeps the restrictive interpretation of %s", (content, signal) => {
+    expect(read(content).signals).toEqual(new Set([signal]));
+  });
+
+  it("attributes direct event feedback, including its reference to the last time", () => {
+    const content = '“I liked that last time,” I say.';
+    const { signals, observations } = read(content);
+    expect(signals).toEqual(new Set(["praise"]));
+    expect(observations.map(({ channel, start, end }) => [channel, content.slice(start, end)])).toEqual([
+      ["speech", "I liked that last time,"],
+    ]);
+  });
+
+  it.each([
+    ["Could I smell your feet?", "ask"],
+    ["Can we discuss a footjob?", "discuss"],
+    ["Yes.", "yes"],
+    ["I sniff your feet.", "start"],
+    ["I finish.", "finish"],
+  ] satisfies [string, ActivitySignal][])("preserves a stop and vetoes competing claims from %s", (content, advance) => {
+    const { observations, signals } = read(`${content} Stop now.`);
+    expect(observations.map(o => o.kind)).toContain(advance);
+    expect(signals).toEqual(new Set(["stop"]));
+    expect(vetoesAdvance(signals)).toBe(true);
+  });
+
+  it.each([
+    ["You no longer have to ask me first.", "retractAskFirst"],
+    ["Please ask me first.", "askFirst"],
+    ["I don't like feet anymore.", "retractInterest"],
+    ["I didn’t like that last time.", "dislike"],
+  ] satisfies [string, ActivitySignal][])("vetoes a new decision on the same turn as %s", (content, restriction) => {
+    const { signals } = read(`${content} Could I smell your feet?`);
+    expect(signals).toEqual(new Set([restriction]));
+    expect(vetoesAdvance(signals)).toBe(true);
+  });
+
+  it("allows a finish before the player resumes another activity", () => {
+    const finished = read("I finish and I resume the movie.");
+    expect(finished.signals).toEqual(new Set(["finish", "busy"]));
+    expect(vetoesAdvance(finished.signals)).toBe(false);
+    const interrupted = read("I resume the movie and I finish.");
+    expect(interrupted.signals).toEqual(new Set(["busy", "hold"]));
+    expect(vetoesAdvance(interrupted.signals)).toBe(true);
   });
 });
