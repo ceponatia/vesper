@@ -317,7 +317,7 @@ describe.skipIf(!ready)("server-authoritative character authoring runs", () => {
     const [briefed] = await db().insert(characters).values({
       ownerId: authState.user.id,
       name: "Briefed blank",
-      profile: { ...blank.profile, creationBrief: "Original harbor concept" },
+      profile: { ...blank.profile, creationBrief: "Original harbor concept", intimatePreference: null },
       tags: blank.tags,
     }).returning();
     const regenerated = await expectJson<{ run: CreateRun }>(await startCreate(briefed!, "A different typed concept"), 202);
@@ -325,7 +325,8 @@ describe.skipIf(!ready)("server-authoritative character authoring runs", () => {
     await waitForJob(reviewed.run.id);
     await waitForJob(regenerated.run.id);
     const listed = await expectJson<{ runs: CreateRun[] }>(await list("character", briefed!.id));
-    expect(listed.runs.find((run) => run.id === regenerated.run.id)?.result?.proposed.profile.creationBrief).toBe("Original harbor concept");
+    expect(listed.runs.find((run) => run.id === regenerated.run.id)?.result?.proposed.profile)
+      .toMatchObject({ creationBrief: "Original harbor concept", intimatePreference: null });
   });
 
   it("uses the explicit modal brief for a full Forge without changing the original brief", async () => {
@@ -334,7 +335,8 @@ describe.skipIf(!ready)("server-authoritative character authoring runs", () => {
     const [row] = await db().insert(characters).values({
       ownerId: authState.user.id,
       name: "An authored character",
-      profile: { ...emptyCharacterProfile(), creationBrief: originalBrief, bio: "Written by the author" },
+      profile: { ...emptyCharacterProfile(), creationBrief: originalBrief, bio: "Written by the author",
+        age: "34", intimatePreference: { interest: "foot-fetish", boundary: true } },
     }).returning();
     if (!row) throw new Error("failed to create authored character fixture");
     const makeRequest = (prompt: string, requestId: string, explicit: boolean) => {
@@ -355,7 +357,9 @@ describe.skipIf(!ready)("server-authoritative character authoring runs", () => {
     const listed = await expectJson<{ runs: CreateRun[] }>(await list("character", row.id));
     const completed = listed.runs.find((run) => run.id === started.run.id);
     expect(completed).toMatchObject({ status: "completed", proposal: { status: "unresolved" } });
-    expect(completed?.result?.proposed.profile.creationBrief).toBe(newBrief);
+    expect(completed?.result?.proposed.profile).toMatchObject({
+      creationBrief: newBrief, intimatePreference: { interest: "foot-fetish", boundary: true },
+    });
     const [before] = await db().select().from(characters).where(eq(characters.id, row.id));
     expect(before?.profile).toMatchObject({ creationBrief: originalBrief, bio: "Written by the author" });
 

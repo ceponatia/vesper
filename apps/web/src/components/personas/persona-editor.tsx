@@ -16,6 +16,7 @@ import { Tabs, type TabDef } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { AttributePicker } from "@/components/characters/attribute-picker";
 import { heritageChangePatch, speciesChangePatch } from "@/components/characters/attribute-helpers";
+import { IntimatePreferencesEditor } from "@/components/characters/intimate-preferences-editor";
 import { OutfitEditor } from "@/components/characters/outfit-editor";
 
 /**
@@ -157,6 +158,16 @@ export function PersonaEditor({ draft, onChange, titleError }: PersonaEditorProp
               )}
             </Field>
           ) : null}
+          <Field label="Age" hint="Your persona’s actual age in years, such as 30.">
+            {(id, help) => (
+              <Input
+                id={id}
+                {...help}
+                value={draft.profile.age ?? ""}
+                onChange={(e) => patchProfile({ age: e.target.value })}
+              />
+            )}
+          </Field>
           <Field label="About you" className="sm:col-span-2" hint="A couple of sentences on who you are. Characters read this.">
             {(id) => (
               <Textarea
@@ -198,6 +209,10 @@ export function PersonaEditor({ draft, onChange, titleError }: PersonaEditorProp
               />
             )}
           </Field>
+          <IntimatePreferencesEditor
+            profile={draft.profile}
+            onChange={(intimatePreference) => patchProfile({ intimatePreference })}
+          />
         </div>
       ) : null}
 

@@ -34,6 +34,7 @@ import {
 } from "./character-forge";
 import type { LibraryLookup } from "./library";
 import { attr, noCandidates, noLibrary } from "@/server/test-support";
+import { groundIntimatePreference } from "./character-forge/profile";
 
 // A species' default body features, sourced from the catalog (the single source of
 // truth) rather than re-hardcoded here — so a catalog change doesn't break these
@@ -43,6 +44,55 @@ const speciesFeatures = (id: string) => [...(speciesById(id)?.defaultFeatureGrou
 // The anatomy-split size pair as stored: exactly one owner may survive a forge.
 const storedSizes = (values: readonly AttributeValue[]) =>
   values.filter((v) => v.id === "chest.size" || v.id === "breasts.size").map((v) => `${v.id}=${String(v.value)}`);
+
+describe("Forge structured intimate preferences", () => {
+  const brief = "A 32-year-old human who is uncomfortable kissing feet.";
+  const preference = {
+    interest: "foot-fetish",
+    overrides: [{ action: "action.kiss_feet", role: "actor", disposition: "uncomfortable" }],
+  };
+  const context = { prompt: brief, userId: "user_1" };
+
+  it("grounds an explicit adult creation brief or an age-verified Personality draft", () => {
+    expect(groundIntimatePreference(preference, "32", context)).toEqual(preference);
+    const draft = characterDraftSchema.parse({ profile: { age: "32", creationBrief: brief } });
+    expect(groundIntimatePreference(preference, "", { ...context, scope: "disposition", draft })).toEqual(preference);
+  });
+
+  it.each([
+    ["generic concept", "A 32-year-old human cobbler interested in footwear."],
+    ["age omitted", "A human who is uncomfortable kissing feet."],
+    ["apparent age", "A human, apparent age: 32, uncomfortable kissing feet."],
+    ["looks adult", "A human who looks 32 years old and dislikes kissing feet."],
+    ["ambiguous range", "A 16 to 32-year-old human uncomfortable kissing feet."],
+    ["borrowed interest", "A 32-year-old human whose roommate has a foot fetish."],
+    ["another person", "Her roommate is a 32-year-old human uncomfortable kissing feet."],
+    ["apparently adult", "A human who looks adult and is uncomfortable kissing feet."],
+    ["underage", "A 16-year-old human who is uncomfortable kissing feet."],
+    ["nonhuman", "A 32-year-old elf who is uncomfortable kissing feet."],
+  ])("drops a model suggestion for %s even if the model supplies an adult age", (_case, prompt) => {
+    expect(groundIntimatePreference(preference, "32", { ...context, prompt })).toBeUndefined();
+  });
+
+  it("ignores the rendered sheet as evidence and honors saved age and clear state", () => {
+    const withoutBrief = characterDraftSchema.parse({ profile: { age: "32", tags: ["foot-fetish"] } });
+    const minor = characterDraftSchema.parse({ profile: { age: "17", creationBrief: brief } });
+    const cleared = characterDraftSchema.parse({ profile: { age: "32", creationBrief: brief, intimatePreference: null } });
+    for (const draft of [withoutBrief, minor, cleared]) {
+      expect(groundIntimatePreference(preference, "", { ...context, scope: "disposition", draft })).toBeUndefined();
+    }
+  });
+
+  it("drops invalid profiles and invented action overrides with their own diagnostics", () => {
+    const sink = new DiagnosticCollector();
+    expect(groundIntimatePreference({ ...preference, actionAuthorized: true }, "32", { ...context, sink })).toBeUndefined();
+    expect(groundIntimatePreference(preference, "32", { ...context, sink, prompt: "A 32-year-old human with a foot fetish." })).toBeUndefined();
+    expect(sink.items.map((item) => item.code)).toEqual([
+      "forge.character.profile.invalid_intimate_preference",
+      "forge.character.profile.ungrounded_intimate_preference",
+    ]);
+  });
+});
 
 describe("registry-derived attribute section schema", () => {
   it("accepts registered attribute ids", () => {
@@ -1039,5 +1089,14 @@ describe("demo-mode forge (AI_FAKE=1 in test setup)", () => {
     const sink = new DiagnosticCollector();
     await forgeCharacterSection("profile", { prompt: "x", userId: "user_1", sink, findItems: noLibrary });
     expect(sink.items.some((d) => d.code === "forge.character.profile.degraded")).toBe(true);
+  });
+
+  it("does not invent a structured preference in the demo fallback even for an eligible brief", async () => {
+    const profile = await forgeCharacterSection("profile", {
+      prompt: "A 32-year-old human who is uncomfortable kissing feet.",
+      userId: "user_1",
+    });
+    expect(profile.profile?.bio).toBeTruthy();
+    expect(profile.profile?.intimatePreference).toBeUndefined();
   });
 });

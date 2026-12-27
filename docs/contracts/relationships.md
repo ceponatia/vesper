@@ -103,7 +103,11 @@ A character's bespoke likes and dislikes:
 
 ### Traits (`traits/`)
 
-A parallel registry on the shared spine ([attributes.md](attributes.md)), kept deliberately separate from attributes so it can **never** reach an image prompt. Categories are `temperament` / `social` / `intimate` (one starter set, ~11 traits). Each trait definition has:
+Playfulness and directness are independent social traits. A direct answer can
+be playful or serious. Neither axis sets confidence, willingness or who leads.
+Both use the same graded bands and provenance as other social traits.
+
+A parallel registry on the shared spine ([attributes.md](attributes.md)), kept deliberately separate from attributes so it can **never** reach an image prompt. Categories are `temperament` / `social` / `intimate` (one shared set). Each trait definition has:
 
 | Part         | Detail                                                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------ |

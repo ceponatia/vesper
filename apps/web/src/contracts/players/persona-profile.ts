@@ -1,3 +1,4 @@
+import { intimateProfileSchema } from "@vesper/simulation-core/contracts/intimate";
 import { z } from "zod";
 import { seedRegistryDefaultValues } from "../attributes";
 import { attributeValueSchema } from "../attributes/value";
@@ -26,6 +27,8 @@ import { characterProfileSchema, outfitPresetSchema, type CharacterProfile } fro
  *   lover"; on a persona it is "what the player responds to" — guidance for how an NPC
  *   should treat them. Same intimate-tier gate, different framing, so it needs its own
  *   block builder rather than reusing `buildIntimateDispositionBlock`.
+ * - `age` — chronological age, separate from the apparent-age attribute.
+ * - `intimatePreference` — the player's authored activity preference.
  * - `attributes` + `speciesId`/`heritageId`/`bodyPlanId`/`intimateRegions`/`bodyFeatures`
  *   — the body. `intimateRegions` is where anatomy lives; it is already *data*, so a
  *   male persona needs no new vocabulary (it is the same switch a character uses).
@@ -43,6 +46,10 @@ export const personaProfileSchema = z.object({
   voice: z.string().optional(),
   /** What the player responds to — intimate-tier gated. NOT the character semantics. */
   intimacy: z.string().optional(),
+  /** Chronological age, separate from the visual identity.apparent_age attribute. */
+  age: z.string().optional(),
+  /** Authored activity preference. An explicit null clears it on a profile PATCH. */
+  intimatePreference: intimateProfileSchema.nullish(),
   speciesId: z.string().default("human"),
   heritageId: z.string().optional(),
   bodyPlanId: z.string().default(DEFAULT_BODY_PLAN_ID),
@@ -132,9 +139,8 @@ export function seedNewPersonaProfile(profile: PersonaProfile): PersonaProfile {
  * Implemented by **parsing through `characterProfileSchema` itself** rather than
  * spreading over a hand-written defaults object: zod fills every unlisted field with
  * its own default, so a new field on the character profile can never silently leave
- * this adapter behind. The persona's fields are the only ones that survive; the
- * character-only ones come back empty by construction, which is the invariant the
- * unit tests pin.
+ * this adapter behind. Only the selected persona fields survive. Chronological age
+ * and the private activity preference belong to the persona profile itself.
  *
  * The optional fields are **conditionally spread**, not passed as `undefined`: zod
  * keeps a key that is explicitly present-but-undefined, which would make the output

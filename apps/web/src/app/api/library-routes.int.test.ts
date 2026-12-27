@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { pinnedImageModelVersion, CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
 import { createReplicateClient } from "@vesper/image-system/server/replicate";
+import type { IntimateProfile } from "@vesper/simulation-core/contracts/intimate";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { characterChats, characterReferenceViews, characters, db, imageGeneratorRuns, imageReferenceViewDefaults, images, items, jobs, locations } from "@/server/db";
@@ -147,6 +148,7 @@ let characterId = "";
 let locationId = "";
 let clothingItemId = "";
 let personaId = "";
+const activityPreference: IntimateProfile = { interest: "foot-fetish", privateOnly: true };
 
 describe.skipIf(!ready)("characters CRUD + search", () => {
   it("creates a character and lists it via ?q and ?tag", async () => {
@@ -422,7 +424,7 @@ describe.skipIf(!ready)("entity visibility", () => {
       await expectJson<{ character: { id: string } }>(
         await createCharacterRoute(
           apiRequest("/api/characters", {
-            body: { name: "Shared Muse", tags: ["origin"] },
+            body: { name: "Shared Muse", tags: ["origin"], profile: { age: "34", intimatePreference: activityPreference } },
           }),
           noParams,
         ),
@@ -438,6 +440,13 @@ describe.skipIf(!ready)("entity visibility", () => {
     let cloneId = "";
     try {
       await withAuthUser(authState, asOther, async () => {
+        const preview = await expectJson<{ character: { profile: Record<string, unknown> }; mine: boolean }>(
+          await getCharacterRoute(apiRequest(`/api/characters/${srcId}`), routeCtx({ id: srcId })),
+          200,
+        );
+        expect(preview).toMatchObject({ mine: false, character: { profile: { age: "34" } } });
+        expect(preview.character.profile).not.toHaveProperty("intimatePreference");
+
         cloneId = (
           await expectJson<{ id: string }>(
             await cloneCharacterRoute(
@@ -449,13 +458,21 @@ describe.skipIf(!ready)("entity visibility", () => {
         ).id;
 
         const copy = (
-          await expectJson<{ character: { visibility: string; tags: string[]; clonedFromId: string | null } }>(
+          await expectJson<{
+            character: {
+              visibility: string;
+              tags: string[];
+              clonedFromId: string | null;
+              profile: { intimatePreference?: IntimateProfile | null };
+            };
+          }>(
             await getCharacterRoute(apiRequest(`/api/characters/${cloneId}`), routeCtx({ id: cloneId })),
           )
         ).character;
         expect(copy.visibility).toBe("private");
         expect(copy.tags).toContain("origin");
         expect(copy.clonedFromId).toBe(srcId);
+        expect(copy.profile.intimatePreference).toEqual(activityPreference);
 
         // Owner deletes the source; the cross-owner clone must survive intact.
         await withAuthUser(authState, owner, async () => {
@@ -1304,6 +1321,53 @@ describe.skipIf(!ready)("dev identity", () => {
     } finally {
       (process.env as Record<string, string | undefined>).NODE_ENV = prev;
     }
+  });
+});
+
+describe.skipIf(!ready)("activity preference persistence", () => {
+  it.each([
+    {
+      kind: "character", collection: "/api/characters",
+      create: createCharacterRoute, patch: patchCharacterRoute, get: getCharacterRoute,
+    },
+    {
+      kind: "persona", collection: "/api/personas",
+      create: createPersonaRoute, patch: patchPersonaRoute, get: getPersonaRoute,
+    },
+  ] as const)("saves and clears a $kind preference without losing unrelated fields", async ({ kind, collection, create, patch, get }) => {
+    type EntityResponse = Record<typeof kind, {
+      id: string;
+      profile: { age?: string; bio: string; intimatePreference?: IntimateProfile | null };
+    }>;
+    const name = "Preference tester";
+    const age = "34";
+    const identity = kind === "persona" ? { name, title: name } : { name };
+    const created = await expectJson<EntityResponse>(
+      await create(apiRequest(collection, { body: { ...identity, profile: { age } } }), noParams),
+      201,
+    );
+    expect(created[kind].profile).not.toHaveProperty("intimatePreference");
+    const id = created[kind].id;
+    const url = `${collection}/${id}`;
+    const ctx = routeCtx({ id });
+    const save = async (profile: Partial<EntityResponse[typeof kind]["profile"]>) => {
+      const response = await patch(apiRequest(url, { method: "PATCH", body: { profile } }), ctx);
+      expect(response.status).toBe(200);
+    };
+    const reload = async () => {
+      const response = await expectJson<EntityResponse>(await get(apiRequest(url), ctx), 200);
+      return response[kind].profile;
+    };
+
+    await save({ intimatePreference: activityPreference });
+    expect((await reload()).intimatePreference).toEqual(activityPreference);
+
+    const bio = "Restores clocks.";
+    await save({ bio });
+    expect(await reload()).toMatchObject({ age, bio, intimatePreference: activityPreference });
+
+    await save({ intimatePreference: null });
+    expect(await reload()).toMatchObject({ age, bio, intimatePreference: null });
   });
 });
 

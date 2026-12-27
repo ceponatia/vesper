@@ -8,6 +8,17 @@ import { proposalConflicts } from "./character-proposals";
 const snapshot = (bio: string, chatModel = "model-a"): CharacterAuthorSnapshot => ({ draft: characterDraftSchema.parse({ name: "Iris", profile: { bio, creationBrief: "Original human concept" } }), chatModel });
 
 describe("saved author recovery", () => {
+  it("retains a recovered manual limit when age changed in another editor", () => {
+    const base = snapshot("Before");
+    base.draft.profile.age = "34";
+    const authored = structuredClone(base);
+    authored.draft.profile.intimatePreference = { interest: "foot-fetish", boundary: true };
+    const server = structuredClone(base);
+    server.draft.profile.age = "";
+    const restored = rebaseAuthorRecovery(server, { base, authored, serverUpdatedAt: "v1" });
+    expect(restored?.draft.profile).toMatchObject({ age: "", intimatePreference: { boundary: true } });
+  });
+
   it("keeps the saved row and conflict version across the client boundary", () => {
     const character = { id: "iris", name: "Iris", updatedAt: "2026-09-01T12:00:00.123Z", authoringRevision: 7, chatModel: "model-b", profile: { bio: "Saved" } };
     const saved = characterSaveSchema.parse({ character, diagnostics: [] }).character;

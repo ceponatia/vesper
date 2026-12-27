@@ -50,6 +50,14 @@ describe("personaProfileSchema", () => {
     expect(parsed.intimateRegions).toEqual(["penis"]);
   });
 
+  it("carries optional chronological age and a nullable structured activity preference", () => {
+    const intimatePreference = { interest: "foot-fetish", acceptance: "accepting", boundary: true };
+    expect(personaProfileSchema.parse({ age: "34", intimatePreference })).toMatchObject({ age: "34", intimatePreference });
+    expect(personaProfileSchema.parse({ intimatePreference: null }).intimatePreference).toBeNull();
+    expect(personaProfileSchema.safeParse({ intimatePreference: { interest: "unknown" } }).success).toBe(false);
+    expect(emptyPersonaProfile()).not.toHaveProperty("age");
+    expect(emptyPersonaProfile()).not.toHaveProperty("intimatePreference");
+  });
 });
 
 describe("seedNewPersonaProfile (create-time body seeding)", () => {
@@ -121,6 +129,8 @@ describe("personaToCharacterProfile (the one adapter)", () => {
     bio: "A quiet man who fixes things.",
     voice: "low, a little gravelled",
     intimacy: "responds to being taken care of",
+    age: "34",
+    intimatePreference: { interest: "foot-fetish", boundary: true },
     speciesId: "human",
     bodyPlanId: "humanoid",
     intimateRegions: ["penis"],
@@ -128,7 +138,7 @@ describe("personaToCharacterProfile (the one adapter)", () => {
     outfits: [{ id: "everyday", name: "Everyday", items: ["shirt", "jeans"] }],
   });
 
-  it("carries every persona field through to the character shape", () => {
+  it("carries the shared fields through to the character shape", () => {
     const profile = personaToCharacterProfile(persona);
     expect(profile.bio).toBe("A quiet man who fixes things.");
     expect(profile.voice).toBe("low, a little gravelled");
@@ -138,6 +148,12 @@ describe("personaToCharacterProfile (the one adapter)", () => {
     expect(profile.intimateRegions).toEqual(["penis"]);
     expect(profile.attributes).toHaveLength(1);
     expect(profile.outfits[0]?.items).toEqual(["shirt", "jeans"]);
+  });
+
+  it("keeps chronological age and private activity preference on the persona itself", () => {
+    const profile = personaToCharacterProfile(persona);
+    expect(profile.age).toBe(emptyCharacterProfile().age);
+    expect(profile).not.toHaveProperty("intimatePreference");
   });
 
   it("leaves every character-only field at its default — a persona has no inner life to leak", () => {

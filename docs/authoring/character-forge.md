@@ -47,7 +47,10 @@ Manual form placement, autosave and proposal acceptance belong to
   also false when the completed result is degraded — any forge leg failed or fell back to
   placeholder content — so a degraded first Forge arrives as an ordinary proposal for review
   instead of applying automatically.
-- When a completed run's `initialPreview` is true, its proposal is unresolved, and the browser is
+- A structured activity preference always goes to manual review. The author
+  checks the suggested interest, roles and limits before accepting the proposal.
+- When a completed run has no structured activity preference and its
+  `initialPreview` is true, its proposal is unresolved, and the browser is
   receiving it for the first time, the character page accepts it immediately, with no review step,
   and refreshes the saved character and its editor. The accept carries the run's source authoring
   revision, so any edit made meanwhile — including one made while the run was still in flight —

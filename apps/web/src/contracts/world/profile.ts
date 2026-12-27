@@ -1,3 +1,4 @@
+import { intimateProfileSchema } from "@vesper/simulation-core/contracts/intimate";
 import { z } from "zod";
 import { attributeValueSchema, type AttributeValue } from "../attributes/value";
 import { socialReactionCardSchema } from "../personality/cards";
@@ -236,6 +237,8 @@ export const characterProfileObjectSchema = z.object({
    * save path round-trip unchanged; absent/blank ⇒ no per-character contribution.
    */
   intimacy: z.string().optional(),
+  /** Authored activity preference. An explicit null clears it on a profile PATCH. */
+  intimatePreference: intimateProfileSchema.nullish(),
   /**
    * Worked dialogue exemplars: 2–3 forge/redraft-drafted
    * examples of how the character answers a charged moment (a deflection, a boundary,

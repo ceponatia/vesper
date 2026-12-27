@@ -149,6 +149,16 @@ describe("scheduleEntrySchema kind (#320, owner ruling 2026-09-27)", () => {
   });
 });
 
+describe("character activity preference", () => {
+  it("accepts an authored preference and distinguishes clearing from omission", () => {
+    const intimatePreference = { interest: "foot-fetish", disposition: "curious", privateOnly: true };
+    expect(characterProfileSchema.parse({ intimatePreference }).intimatePreference).toEqual(intimatePreference);
+    expect(characterProfileSchema.parse({ intimatePreference: null }).intimatePreference).toBeNull();
+    expect(emptyCharacterProfile()).not.toHaveProperty("intimatePreference");
+    expect(characterProfileSchema.safeParse({ intimatePreference: { interest: "unknown" } }).success).toBe(false);
+  });
+});
+
 describe("toPublicCharacterProfile", () => {
   /** A profile with something authored in EVERY section, so an exclusion is a real one. */
   const authored = characterProfileSchema.parse({
@@ -156,6 +166,7 @@ describe("toPublicCharacterProfile", () => {
     personality: "Dry, watchful, slow to warm.",
     voice: "low, unhurried, a little amused",
     intimacy: "takes her time; hates being rushed",
+    intimatePreference: { interest: "foot-fetish", privateOnly: true },
     microExemplars: [{ situation: "pushed about her past", line: "That's a long story and you're not that patient." }],
     voiceAnchors: { petPhrases: ["no promises"], cadence: "clipped and dry", neverSays: ["babe"] },
     age: "34",
@@ -203,6 +214,7 @@ describe("toPublicCharacterProfile", () => {
     for (const key of [
       "voice",
       "intimacy",
+      "intimatePreference",
       "microExemplars",
       "voiceAnchors",
       "drives",
@@ -223,6 +235,7 @@ describe("toPublicCharacterProfile", () => {
     }
     // The source profile really did carry them — the exclusions are doing work.
     expect(authored.drives[0]?.secrecy).toBe("secret");
+    expect(authored.intimatePreference?.privateOnly).toBe(true);
     expect(authored.voiceAnchors.petPhrases).toEqual(["no promises"]);
     expect(authored.playerRelationship.note).toBe("You owe her money.");
   });

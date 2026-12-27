@@ -70,6 +70,21 @@ blank one takes the generated one. It reaches the narrator only above the chat i
 ([../character-chat/perception-gates.md](../character-chat/perception-gates.md) §The chat intimate
 gate).
 
+### Structured activity preference
+
+Forge can draft `intimatePreference` for an eligible adult when the creation
+brief explicitly describes a supported interest or action. For a new profile,
+start with “A 34-year-old human” or “Age: 34” and state the interest. Other
+numbers in the brief leave the age ambiguous for this optional suggestion. A
+personality tag or a reference to clothing supplies no such evidence. The
+[shared preference schema](../contracts/state.md#authored-interests-on-both-sheets)
+validates this optional part independently of the social preferences.
+
+An invalid selection drops with `forge.character.profile.invalid_intimate_preference`.
+An override for an unmentioned action drops the selection with
+`forge.character.profile.ungrounded_intimate_preference`. Filling blanks and
+rewriting Personality preserve manual choices and explicit clears.
+
 ## Drives
 
 Owner rulings 2026-07-12. Up to 3 `{want, why, secrecy: open|guarded|secret, revealBand?}` entries

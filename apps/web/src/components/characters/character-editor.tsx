@@ -32,6 +32,7 @@ import { heritageChangePatch, speciesChangePatch } from "./attribute-helpers";
 import { CharacterChat } from "./character-chat";
 import { DispositionEditor } from "./disposition-editor";
 import { DrivesEditor } from "./drives-editor";
+import { IntimatePreferencesEditor } from "./intimate-preferences-editor";
 import { MicroExemplarsEditor } from "./micro-exemplars-editor";
 import { VoiceAnchorsEditor } from "./voice-anchors-editor";
 import { OutfitEditor } from "./outfit-editor";
@@ -416,6 +417,10 @@ export function CharacterEditor({
               )}
             </Field>
           </Disclosure>
+          <IntimatePreferencesEditor
+            profile={draft.profile}
+            onChange={(intimatePreference) => patchProfile({ intimatePreference })}
+          />
           <PreferencesEditor
             preferences={draft.profile.preferences}
             onChange={(preferences) => patchProfile({ preferences })}

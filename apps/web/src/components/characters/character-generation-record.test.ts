@@ -166,6 +166,13 @@ describe("server character generation records", () => {
     expect(isFirstForgeAutoAccept(forged, true, changes)).toBe(true);
   });
 
+  it("routes a structured interest suggestion to review even on the first Forge", () => {
+    const forged = createFixture();
+    if (!forged.result) throw new Error("missing proposal fixture");
+    forged.result.proposed.profile.intimatePreference = { interest: "foot-fetish" };
+    expect(isFirstForgeAutoAccept(forged, true, changesFor(forged))).toBe(false);
+  });
+
   it("never auto-accepts a later Forge, a non-Forge run, an empty-change result, or a receipt already seen (#517)", () => {
     const forged = createFixture();
     const changes = changesFor(forged);

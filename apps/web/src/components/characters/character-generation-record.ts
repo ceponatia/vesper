@@ -61,6 +61,7 @@ export function isFirstForgeAutoAccept(
     && record.proposal.status === "unresolved"
     && firstReceipt
     && record.source !== null
+    && !record.result?.proposed.profile.intimatePreference
     && changes.length > 0;
 }
 
