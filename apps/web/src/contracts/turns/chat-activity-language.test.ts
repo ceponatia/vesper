@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import { readActivityLanguage } from "./chat-activity-language";
+
+describe("readActivityLanguage", () => {
+  it.each([
+    ["I like foot-focused attention.", ["disclose"]],
+    ["I’ve always liked being close to a partner’s feet.", ["disclose"]],
+    ["I'm honestly into sniffing bare feet.", ["disclose"]],
+    ["I really enjoyed that.", ["praise"]],
+    ["Sniffing your feet was surprisingly nice.", ["praise"]],
+    ["That felt so good.", ["praise"]],
+    ["I didn’t like smelling your feet.", ["dislike"]],
+    ["What we just did felt uncomfortable.", ["dislike"]],
+    ["From now on, check with me before anything like that.", ["askFirst"]],
+    ["I’d prefer that you ask me first every time.", ["askFirst"]],
+    ["May I smell your bare feet without touching them?", ["ask"]],
+    ["Would you let me take a quick sniff of your feet, please?", ["ask"]],
+    ["I'd like to sniff your feet, if that's okay with you.", ["ask"]],
+    ["Could we discuss you giving me a foot job?", ["discuss"]],
+    ["Would you talk about giving me a footjob?", ["discuss"]],
+    ["Yes, I’d like that.", ["yes"]],
+    ["Sure, but no touching.", ["yes"]],
+    ["Yeah, only if we wait until later.", ["hold"]],
+    ["Yes, but not yet.", ["hold"]],
+    ["No, thank you.", ["decline"]],
+    ["I’d rather just watch the film.", ["decline"]],
+    ["I lean close to her bare feet and breathe in, keeping my hands to myself.", ["start"]],
+    ["I lean in a little to smell them, leaving space between us.", ["start"]],
+    ["I lean close to smell your bare feet without touching them.", ["start"]],
+    ["I'm sniffing your feet.", ["start"]],
+    ["I finish and sit back.", ["finish"]],
+    ["I’m finished, so I sit back and watch the film.", ["finish"]],
+    ["Actually, let’s leave it there.", ["stop"]],
+    ["That’s enough for now.", ["stop"]],
+    ["Could we pause for a moment?", ["stop"]],
+    ["Please don’t!", ["stop"]],
+    ["I’ve changed my mind.", ["stop"]],
+    ["I pull my head back from her feet.", ["stop"]],
+    ["I shake my head no.", ["stop"]],
+    ["That felt good, but let's stop now.", ["praise", "stop"]],
+  ] satisfies [string, string[]][])("reads the eligible clauses in %s", (sentence, expected) => {
+    expect(readActivityLanguage(sentence)).toEqual(expected);
+  });
+
+  it.each([
+    "Don’t stop.",
+    "No, don't stop.",
+    "Please stop the movie.",
+    "I want to stop watching.",
+    "I have no plans tonight.",
+    "I didn't move away.",
+    "If I lean back, stop.",
+    "You pull away.",
+    "Can I smell her feet?",
+    "Can I smell your shoes?",
+    "Can you smell my feet?",
+    "Let me smell your feet.",
+    "Could I smell your feet and kiss your toes?",
+    "I like feet, and can I sniff that?",
+    "If you were home, could I smell your feet?",
+    "I almost lean close enough to smell your feet.",
+    "I smell your feet and touch them.",
+    "I don't let myself lean forward to sniff them.",
+    "I got to sniff your feet yesterday.",
+    "I get to smell them.",
+    "I sniff your feet?!",
+    "I lean closer without touching.",
+    "Can you give me a footjob?",
+    "I always ask before borrowing your phone.",
+    "I didn't like the movie.",
+    "I hated feet when I was younger.",
+    "Yes, that offer for a hug sounds good.",
+  ])("does not infer intent or substitute scope from %s", sentence => {
+    expect(readActivityLanguage(sentence)).toEqual([]);
+  });
+});
