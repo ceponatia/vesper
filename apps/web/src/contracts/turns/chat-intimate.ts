@@ -41,6 +41,7 @@ export const activityProofSchema = z.strictObject({
   current: exchange,
   authority: z.array(exchange).max(32),
   closed: z.boolean().optional(),
+  withdrawn: z.boolean().optional(),
 });
 export type ActivityProof = z.infer<typeof activityProofSchema>;
 

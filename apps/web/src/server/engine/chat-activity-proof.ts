@@ -76,7 +76,7 @@ export async function readActivityCut(key: ActivityKey, tx?: Reader) {
   const stamp = versionOf(JSON.stringify([chat, row?.id, row?.meta, tail?.id, rows]));
   const prompt = promptId ? indexed.get(promptId) : undefined;
   const base = {
-    stamp, key, rowId: row?.id, reply: row && indexed.get(row.id)?.content,
+    stamp, key, wasOpen: !!receipt && activityOpen(receipt), rowId: row?.id, reply: row && indexed.get(row.id)?.content,
     invalid: chat?.partner !== partner || (!!promptId && (prompt?.role !== "user" || prompt.mode === "narrator")),
     prompt: prompt?.content, place: chat?.place ?? "",
   };
@@ -108,21 +108,32 @@ export async function readActivityCut(key: ActivityKey, tx?: Reader) {
     }
   }
   if (gap) p.context = p.context.separated ? { separated: true } : {};
-  return { ...base, receipt: gap ? expireActivity(receipt) : receipt, gap };
+  const verified = gap ? expireActivity(receipt) : receipt;
+  if (p.withdrawn) {
+    const playerRole = verified.focus === "sniff" ? "actor" : "recipient";
+    verified[verified.focus][playerRole].refused = true;
+  }
+  return { ...base, receipt: verified, gap };
 }
 
 export type ActivityCut = Awaited<ReturnType<typeof readActivityCut>>;
 
 /** A stop is effective before any provider call. Rerunning or deleting a
  * failed prompt cannot uncover the grant that preceded it. */
-export async function closeActivityCut(cut: ActivityCut) {
+export async function closeActivityCut(cut: ActivityCut, withdrawn: boolean) {
   if (!cut.rowId || !cut.receipt?.proof) return cut;
   const id = cut.rowId;
   return db().transaction(async tx => {
     const live = await readActivityCut(cut.key, tx);
-    if (live.stamp !== cut.stamp) return { ...live, invalid: true };
+    // A take switch can veto a grant, never the same player's withdrawal
+    // from that exchange. Rebase only this negative marker under the lock.
+    const sameStop = withdrawn && !live.invalid && live.prompt === cut.prompt &&
+      live.rowId === id && live.receipt?.proof && live.wasOpen;
+    if (live.stamp !== cut.stamp && !sameStop) return { ...live, invalid: true };
+    const marker = JSON.stringify(withdrawn ? { closed: true, withdrawn: true } : { closed: true });
     await tx.update(messages).set({
-      meta: sql`jsonb_set(${messages.meta}, '{intimate,proof,closed}', 'true'::jsonb)`,
+      meta: sql`jsonb_set(${messages.meta}, '{intimate,proof}',
+        (${messages.meta} #> '{intimate,proof}') || ${marker}::jsonb)`,
     }).where(and(eq(messages.chatId, cut.key.chatId), eq(messages.id, id)));
     return readActivityCut(cut.key, tx);
   });

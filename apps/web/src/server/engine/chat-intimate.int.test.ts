@@ -646,6 +646,34 @@ describe.runIf(ready)("guarded natural Chat activity decisions", () => {
     expect(await savedActivity(seat)).toEqual(committed);
   });
 
+  it("keeps a stop binding even when it came while browsing a different take", async () => {
+    const seat = await activityChat();
+    await askForActivity(seat);
+    await drive(seat, { kind: "regenerate" }, anotherGrant);
+    const previous = await latestMessage(seat, "assistant");
+    const ring = replyTakesSchema.parse(previous.takes);
+    const old = ring.takes.find(t => t.content === grant);
+    if (!old) throw new Error("Expected the first grant");
+    const display = async (takeId: string) => {
+      const messageId = previous.id;
+      const result = await selectTake(apiRequest(`/api/chats/${seat.chatId}/messages/${messageId}/take`, {
+        method: "PATCH", body: { takeId },
+      }), routeCtx({ chatId: seat.chatId, messageId }));
+      expect(result.status).toBe(200);
+    };
+    await display(old.id);
+    await send(seat, "stop", "");
+    const { id: messageId } = await latestMessage(seat, "user");
+    const deleted = await removeMessage(
+      apiRequest(`/api/chats/${seat.chatId}/messages/${messageId}`, { method: "DELETE" }),
+      routeCtx({ chatId: seat.chatId, messageId }),
+    );
+    expect(deleted.status).toBe(200);
+    await display(ring.activeId);
+    await expectNoActivityAccess(seat);
+    await expectNoStart(seat);
+  });
+
   it("does not revive a withdrawn agreement after a stop turn yields no reply", async () => {
     const seat = await activityChat();
     await askForActivity(seat);

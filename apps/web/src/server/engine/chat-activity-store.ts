@@ -80,8 +80,14 @@ export async function prepareGuardedActivity(input: Input, host: ActivityHost): 
       immediate: !cut.gap, sameScene: !moved && !reset, currentTake: !cut.gap, npcName: host.name,
     } : undefined,
   });
-  if (receipt.result === "stop" && previous && activityOpen(previous)) {
-    cut = await closeActivityCut(cut);
+  const withdrawn = evidence.signals.has("stop") || receipt.line === "stop";
+  if (cut.wasOpen && (receipt.result === "stop" || withdrawn)) {
+    cut = await closeActivityCut(cut, withdrawn);
+    if (withdrawn && cut.gap && previous && !activityOpen(previous)) {
+      const role = previous.focus === "sniff" ? "actor" : "recipient";
+      receipt[previous.focus][role].refused = true;
+      receipt.result = "stop";
+    }
   }
   return prepared(receipt, {
     v: 1, place, context: scene.context,

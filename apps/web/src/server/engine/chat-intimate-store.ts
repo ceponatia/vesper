@@ -31,7 +31,11 @@ const withdraws = (content: string) => activityLine(content) === "stop"
 // A later quiet exchange must not replace the actual evidence of assent.
 // Recheck only the bounded set of lines that established this open activity.
 async function sourcesMatch(chatId: string, r: ChatActivityReceipt) {
-  if (r.proof) return false;
+  if (r.proof) {
+    delete r.disclosure;
+    r.sniff.recipient.knowsInterest = false;
+    return false;
+  }
   const entries = Object.entries(r.sources);
   const ids = [r.guard, ...entries.map(([, id]) => id)];
   if (r.disclosure) ids.push(r.disclosure);
