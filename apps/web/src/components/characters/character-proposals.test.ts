@@ -7,6 +7,17 @@ import { withCreationBrief } from "./character-brief";
 const proposal = (base: CharacterProposal["base"], proposed: CharacterProposal["proposed"]): CharacterProposal => ({ id: "generation", label: "Profile rewrite", base, proposed, undo: false });
 
 describe("character proposal review", () => {
+  it("rechecks eligibility when a suggestion arrives after an age edit", () => {
+    const base = characterDraftSchema.parse({ profile: { age: "34" } });
+    const incoming = characterDraftSchema.parse({ profile: {
+      age: "34", bio: "New biography", intimatePreference: { interest: "foot-fetish" },
+    } });
+    const current = { ...base, profile: { ...base.profile, age: "17" } };
+    const result = applyCharacterProposal(current, proposal(base, incoming));
+    expect(result.draft.profile).toMatchObject({ age: "17", bio: "New biography" });
+    expect(result.draft.profile.intimatePreference).toBeUndefined();
+  });
+
   it("applies only proposed differences and preserves edits made during generation", () => {
     const base = characterDraftSchema.parse({ name: "Iris", profile: { bio: "Original", attributes: [{ id: "hair.color", value: "auburn", source: "manual" }] } });
     const incoming = characterDraftSchema.parse({ ...base, profile: { ...base.profile, bio: "Suggested", attributes: [...base.profile.attributes, { id: "eyes.color", value: "green", source: "creation" }] } });

@@ -177,6 +177,8 @@ function intimatePreferenceSource(context: CharacterForgeContext) {
   // original author brief can supply evidence for this separate preference.
   const brief = profile ? profile.creationBrief : context.prompt;
   if (!brief || !(explicitIntimateInterest.test(brief) || Object.values(explicitIntimateAction).some((pattern) => pattern.test(brief)))) return;
+  // Omit ambiguous third-person attributions instead of borrowing an interest.
+  if (/\b(?:whose|someone else|roommate|partner|friend|player)\b[^.!?\n]*\b(?:feet|foot)\b/i.test(brief)) return;
   const speciesId = speciesForForgeContext(context)?.id ?? profile?.speciesId ?? DEFAULT_SPECIES_ID;
   const authoredAge = profile?.age.trim();
   const age = authoredAge || (context.scope ? undefined : explicitBriefAge(brief));

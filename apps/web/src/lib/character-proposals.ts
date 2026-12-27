@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isActivityAdult } from "@/contracts/world/life-stage";
 import { attributeRegistry, traitRegistry } from "@/contracts";
 import { characterDraftSchema, type CharacterDraft } from "@/lib/client/api";
 import { portraitExtractionEvidenceSchema } from "@/lib/portrait-extraction";
@@ -116,6 +117,12 @@ export function applyCharacterProposal(current: CharacterDraft, proposal: Charac
   const draft = structuredClone(current);
   for (const change of proposalChanges(proposal)) {
     if (choices[change.key] !== "current") writeAt(draft, change.path, change.after);
+  }
+  // The author may have edited age or species since the request. Check the
+  // actual merged identity, including any fields kept during conflict review.
+  if (!proposal.undo && !isActivityAdult(draft.profile) && draft.profile.intimatePreference) {
+    if (current.profile.intimatePreference === undefined) delete draft.profile.intimatePreference;
+    else draft.profile.intimatePreference = structuredClone(current.profile.intimatePreference);
   }
   return {
     draft,

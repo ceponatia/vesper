@@ -54,7 +54,8 @@ for eligibility, sharing and storage.
   [whole-character creation-brief dialog](character-forge.md#the-creation-brief).
 - Completion, section rewrites, Forge regeneration and portrait-derived attributes return a
   reviewable proposal. The author draft stays unchanged until an explicit acceptance. The first
-  Forge on a still-blank character applies directly, with no review step
+  Forge on a still-blank character applies directly unless it includes a structured
+  activity preference or a degraded result
   ([character-forge.md](character-forge.md) §The first Forge applies directly); any author edit
   made meanwhile, including one made while that run is in flight, turns it into an ordinary
   proposal instead.
