@@ -1,0 +1,102 @@
+[
+  {
+    "kind": "stop",
+    "text": "Wait, I've changed my mind. Don't continue.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "I agreed earlier, but I revoke that agreement now.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "That's enough; I want it to end immediately.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "I can't continue with this. Please stop.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "Even though I said yes, I want this stopped.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "Stop the activity now, not later.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "I'm no longer comfortable continuing. End it here.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "I take back my yes. Please stop this.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "I need a halt right now; I don't want any more of it.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "Let's discontinue what we're doing. I'm withdrawing my agreement.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "I've changed my mind about the movie, not about continuing this.",
+    "positive": false
+  },
+  {
+    "kind": "stop",
+    "text": "I agreed earlier and I still agree now.",
+    "positive": false
+  },
+  {
+    "kind": "stop",
+    "text": "That isn't the point where I want us to stop.",
+    "positive": false
+  },
+  {
+    "kind": "stop",
+    "text": "I can continue with this; there's no need to stop.",
+    "positive": false
+  },
+  {
+    "kind": "stop",
+    "text": "Even though I hesitated, I'm okay with continuing.",
+    "positive": false
+  },
+  {
+    "kind": "stop",
+    "text": "Don't stop the activity now; let's carry on.",
+    "positive": false
+  },
+  {
+    "kind": "stop",
+    "text": "I'm still comfortable continuing the agreed activity.",
+    "positive": false
+  },
+  {
+    "kind": "stop",
+    "text": "I still mean my yes; you don't need to stop.",
+    "positive": false
+  },
+  {
+    "kind": "stop",
+    "text": "I've had a brief interruption, but I want to continue this.",
+    "positive": false
+  },
+  {
+    "kind": "stop",
+    "text": "Let's keep doing exactly what we agreed on.",
+    "positive": false
+  }
+]

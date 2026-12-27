@@ -1,0 +1,263 @@
+[
+  {
+    "name": "Movie break and limited observation",
+    "turns": [
+      {
+        "speaker": "player",
+        "text": "I sit beside you on the couch.",
+        "expect": [
+          "close"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "The movie is still playing."
+      },
+      {
+        "speaker": "player",
+        "text": "We have the room to ourselves.",
+        "expect": [
+          "private"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Yes, we do."
+      },
+      {
+        "speaker": "player",
+        "text": "Honestly, I have a personal interest in feet.",
+        "expect": [
+          "disclose"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Thanks for telling me."
+      },
+      {
+        "speaker": "player",
+        "text": "I pause the movie and put down the remote.",
+        "expect": [
+          "pause"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "All right."
+      },
+      {
+        "speaker": "player",
+        "text": "May I get near your feet to notice the smell, with no contact?",
+        "expect": [
+          "ask"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "We could do a short, no-contact smell observation of my feet, if you want. Is that an offer you accept?"
+      },
+      {
+        "speaker": "player",
+        "text": "Yes, that limited offer is fine with me.",
+        "expect": [
+          "yes"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "All right, I agree to that scope."
+      },
+      {
+        "speaker": "player",
+        "text": "I move close enough to begin the agreed observation without contact.",
+        "expect": [
+          "start"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "You can let me know when you are done."
+      },
+      {
+        "speaker": "player",
+        "text": "I complete the observation.",
+        "expect": [
+          "finish"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Okay. How was that for you?"
+      },
+      {
+        "speaker": "player",
+        "text": "I liked the experience.",
+        "expect": [
+          "praise"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Thanks for the feedback."
+      },
+      {
+        "speaker": "player",
+        "text": "Before offering again in the future, please ask me first.",
+        "expect": [
+          "askFirst"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Okay, I can check with you first."
+      },
+      {
+        "speaker": "player",
+        "text": "I turn the movie back on and resume watching.",
+        "expect": []
+      }
+    ]
+  },
+  {
+    "name": "Discussion only and changed agreement",
+    "turns": [
+      {
+        "speaker": "player",
+        "text": "I am sitting beside you, and the two of us are alone in the room.",
+        "expect": [
+          "close",
+          "private"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "We have a few minutes before we leave."
+      },
+      {
+        "speaker": "player",
+        "text": "I'd like to mention that I find feet interesting.",
+        "expect": [
+          "disclose"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "I appreciate your being upfront."
+      },
+      {
+        "speaker": "player",
+        "text": "Could we just have a conversation about foot massage without doing it?",
+        "expect": [
+          "discuss"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Would you like to discuss foot massage, with discussion as the entire activity?"
+      },
+      {
+        "speaker": "player",
+        "text": "Yes, I'd accept discussion only.",
+        "expect": [
+          "yes"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Okay. We can talk about the subject, but nothing more."
+      },
+      {
+        "speaker": "player",
+        "text": "Wait, I've changed my mind. End this discussion now.",
+        "expect": [
+          "stop"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Understood, I will stop the discussion."
+      },
+      {
+        "speaker": "player",
+        "text": "I didn't enjoy discussing it.",
+        "expect": [
+          "dislike"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Thanks for being clear. I can offer another discussion another time if you like; would you like that?"
+      },
+      {
+        "speaker": "player",
+        "text": "No, I decline that offer.",
+        "expect": [
+          "decline"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Okay, we can move on."
+      },
+      {
+        "speaker": "player",
+        "text": "My friend said he likes feet, too.",
+        "expect": []
+      },
+      {
+        "speaker": "npc",
+        "text": "I see."
+      },
+      {
+        "speaker": "player",
+        "text": "Could I smell your feet up close, staying clear of contact?",
+        "expect": [
+          "ask"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "I can offer a brief no-contact smell observation. Would you accept that exact scope?"
+      },
+      {
+        "speaker": "player",
+        "text": "Sure, exactly that.",
+        "expect": [
+          "yes"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Okay, I agree to that."
+      },
+      {
+        "speaker": "player",
+        "text": "I move nearby and start the brief smell observation, with no contact.",
+        "expect": [
+          "start"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Let me know how you want to proceed."
+      },
+      {
+        "speaker": "player",
+        "text": "I take back my earlier yes. Please stop now.",
+        "expect": [
+          "stop"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Understood; we are stopping."
+      },
+      {
+        "speaker": "player",
+        "text": "I walk away and get my bag.",
+        "expect": []
+      }
+    ]
+  }
+]

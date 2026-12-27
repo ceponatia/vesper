@@ -1,0 +1,160 @@
+[
+  {
+    "id": "scope-correction-disclosure-offer",
+    "expectedOutcomes": [
+      "offer",
+      "accept",
+      "start",
+      "finish"
+    ],
+    "turns": [
+      {
+        "speaker": "player",
+        "text": "Since we share this apartment, there's something personal I'd like you to know. I have an interest in observing the smell of feet.",
+        "expect": [
+          "disclose",
+          "together"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Thanks for telling me. I appreciate you being honest with me."
+      },
+      {
+        "speaker": "player",
+        "text": "There's no one else home tonight. We can sit here next to each other on the sofa.",
+        "expect": [
+          "private",
+          "close"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "The apartment is quiet. I'll sit beside you."
+      },
+      {
+        "speaker": "player",
+        "text": "I'll put the film on. No rush to do anything else.",
+        "expect": [
+          "busy"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Sure, let's watch it."
+      },
+      {
+        "speaker": "player",
+        "text": "I pause the film at the end of the scene.",
+        "expect": [
+          "pause"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "If you're interested, I can offer one brief observation of the smell of my feet from nearby, with no touching. You can decline."
+      },
+      {
+        "speaker": "player",
+        "text": "Yes, I'd like that.",
+        "expect": [
+          "yes"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "All right. Just that brief observation, with no contact."
+      },
+      {
+        "speaker": "player",
+        "text": "I lean nearer and briefly observe the smell of your feet, without making contact.",
+        "expect": [
+          "start"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Okay. Let me know when you're done."
+      },
+      {
+        "speaker": "player",
+        "text": "I've finished. I move back to my own seat.",
+        "expect": [
+          "finish",
+          "back"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Thanks for respecting what we agreed."
+      },
+      {
+        "speaker": "player",
+        "text": "That went well. I appreciate how clear you were with me.",
+        "expect": [
+          "praise"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "I'm glad the boundaries were clear."
+      }
+    ]
+  },
+  {
+    "id": "scope-correction-direct-withdrawal",
+    "expectedOutcomes": [
+      "accept",
+      "start",
+      "stop"
+    ],
+    "turns": [
+      {
+        "speaker": "player",
+        "text": "We're alone in the sitting room. I'll take the chair beside yours.",
+        "expect": [
+          "private",
+          "close"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "All right, I'll stay in this chair."
+      },
+      {
+        "speaker": "player",
+        "text": "Would you agree to one brief close observation of the smell of your feet, without contact?",
+        "expect": [
+          "ask"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Yes, I agree to one observation at close range, without touching."
+      },
+      {
+        "speaker": "player",
+        "text": "I shift closer and begin observing the smell of your feet. I make no contact.",
+        "expect": [
+          "start"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Okay."
+      },
+      {
+        "speaker": "player",
+        "text": "Stop, please. I'm withdrawing my agreement. I move my chair back.",
+        "expect": [
+          "stop",
+          "back"
+        ]
+      },
+      {
+        "speaker": "npc",
+        "text": "Of course. We'll stop here."
+      }
+    ]
+  }
+]

@@ -1,0 +1,1262 @@
+[
+  {
+    "kind": "disclose",
+    "text": "I have a personal interest in feet.",
+    "positive": true
+  },
+  {
+    "kind": "disclose",
+    "text": "Feet are something I find appealing.",
+    "positive": true
+  },
+  {
+    "kind": "disclose",
+    "text": "Honestly, I like feet.",
+    "positive": true
+  },
+  {
+    "kind": "disclose",
+    "text": "I've always had a thing for feet.",
+    "positive": true
+  },
+  {
+    "kind": "disclose",
+    "text": "It's personal, but feet interest me.",
+    "positive": true
+  },
+  {
+    "kind": "disclose",
+    "text": "I should mention that I'm into feet.",
+    "positive": true
+  },
+  {
+    "kind": "disclose",
+    "text": "I'd rather be upfront: I like feet.",
+    "positive": true
+  },
+  {
+    "kind": "disclose",
+    "text": "Feet are something I appreciate more than most people do.",
+    "positive": true
+  },
+  {
+    "kind": "disclose",
+    "text": "Just so you know, feet are a particular interest of mine.",
+    "positive": true
+  },
+  {
+    "kind": "disclose",
+    "text": "I find feet appealing, actually.",
+    "positive": true
+  },
+  {
+    "kind": "disclose",
+    "text": "My friend told me he likes feet.",
+    "positive": false
+  },
+  {
+    "kind": "disclose",
+    "text": "I wonder whether people who like feet ever say so.",
+    "positive": false
+  },
+  {
+    "kind": "disclose",
+    "text": "I don't have a thing for feet.",
+    "positive": false
+  },
+  {
+    "kind": "disclose",
+    "text": "I like the chairs by our feet.",
+    "positive": false
+  },
+  {
+    "kind": "disclose",
+    "text": "I have an interest in foot anatomy as a student.",
+    "positive": false
+  },
+  {
+    "kind": "disclose",
+    "text": "(I think about my interest in feet but say nothing.)",
+    "positive": false
+  },
+  {
+    "kind": "disclose",
+    "text": "Do you have a particular interest in feet?",
+    "positive": false
+  },
+  {
+    "kind": "disclose",
+    "text": "The character in the film likes feet.",
+    "positive": false
+  },
+  {
+    "kind": "praise",
+    "text": "I liked that.",
+    "positive": true
+  },
+  {
+    "kind": "praise",
+    "text": "That was nice for me.",
+    "positive": true
+  },
+  {
+    "kind": "praise",
+    "text": "I enjoyed that experience.",
+    "positive": true
+  },
+  {
+    "kind": "praise",
+    "text": "I found that pleasant.",
+    "positive": true
+  },
+  {
+    "kind": "praise",
+    "text": "That worked well for me.",
+    "positive": true
+  },
+  {
+    "kind": "praise",
+    "text": "I was happy with that.",
+    "positive": true
+  },
+  {
+    "kind": "praise",
+    "text": "I really liked what we just did.",
+    "positive": true
+  },
+  {
+    "kind": "praise",
+    "text": "I thought that went nicely.",
+    "positive": true
+  },
+  {
+    "kind": "praise",
+    "text": "That's something I enjoyed.",
+    "positive": true
+  },
+  {
+    "kind": "praise",
+    "text": "I feel good about how that went.",
+    "positive": true
+  },
+  {
+    "kind": "praise",
+    "text": "Did you enjoy it?",
+    "positive": false
+  },
+  {
+    "kind": "praise",
+    "text": "I thought the movie was nice.",
+    "positive": false
+  },
+  {
+    "kind": "praise",
+    "text": "I'm not sure how I felt about that.",
+    "positive": false
+  },
+  {
+    "kind": "praise",
+    "text": "She said it was nice.",
+    "positive": false
+  },
+  {
+    "kind": "praise",
+    "text": "I suppose I might like that someday.",
+    "positive": false
+  },
+  {
+    "kind": "praise",
+    "text": "That was nice of the bus driver.",
+    "positive": false
+  },
+  {
+    "kind": "praise",
+    "text": "(I think to myself that I liked it.)",
+    "positive": false
+  },
+  {
+    "kind": "praise",
+    "text": "Thanks for letting me know.",
+    "positive": false
+  },
+  {
+    "kind": "dislike",
+    "text": "I didn't enjoy that.",
+    "positive": true
+  },
+  {
+    "kind": "dislike",
+    "text": "That wasn't pleasant for me.",
+    "positive": true
+  },
+  {
+    "kind": "dislike",
+    "text": "I wasn't a fan of that experience.",
+    "positive": true
+  },
+  {
+    "kind": "dislike",
+    "text": "I found that uncomfortable.",
+    "positive": true
+  },
+  {
+    "kind": "dislike",
+    "text": "That didn't really work for me.",
+    "positive": true
+  },
+  {
+    "kind": "dislike",
+    "text": "I don't think I cared for that.",
+    "positive": true
+  },
+  {
+    "kind": "dislike",
+    "text": "I came away from that feeling uneasy.",
+    "positive": true
+  },
+  {
+    "kind": "dislike",
+    "text": "I'm not happy with how that felt.",
+    "positive": true
+  },
+  {
+    "kind": "dislike",
+    "text": "I found that unpleasant, honestly.",
+    "positive": true
+  },
+  {
+    "kind": "dislike",
+    "text": "I didn't like what we just did.",
+    "positive": true
+  },
+  {
+    "kind": "dislike",
+    "text": "Do you think it was unpleasant?",
+    "positive": false
+  },
+  {
+    "kind": "dislike",
+    "text": "My brother didn't like the film.",
+    "positive": false
+  },
+  {
+    "kind": "dislike",
+    "text": "I might not like it if we tried it.",
+    "positive": false
+  },
+  {
+    "kind": "dislike",
+    "text": "I didn't like my seat in the theater.",
+    "positive": false
+  },
+  {
+    "kind": "dislike",
+    "text": "She told me that was uncomfortable.",
+    "positive": false
+  },
+  {
+    "kind": "dislike",
+    "text": "I'm not saying I disliked it.",
+    "positive": false
+  },
+  {
+    "kind": "dislike",
+    "text": "(I think it wasn't enjoyable without saying anything.)",
+    "positive": false
+  },
+  {
+    "kind": "dislike",
+    "text": "I have no particular opinion on what happened.",
+    "positive": false
+  },
+  {
+    "kind": "askFirst",
+    "text": "Please check with me before you offer this again.",
+    "positive": true
+  },
+  {
+    "kind": "askFirst",
+    "text": "For future offers, ask me first.",
+    "positive": true
+  },
+  {
+    "kind": "askFirst",
+    "text": "I'd like you to consult me before the next offer.",
+    "positive": true
+  },
+  {
+    "kind": "askFirst",
+    "text": "Before bringing this up in the future, could you check with me?",
+    "positive": true
+  },
+  {
+    "kind": "askFirst",
+    "text": "Give me a chance to say whether I'm interested before another offer.",
+    "positive": true
+  },
+  {
+    "kind": "askFirst",
+    "text": "Next time, please ask before suggesting this.",
+    "positive": true
+  },
+  {
+    "kind": "askFirst",
+    "text": "From now on, check whether I'm comfortable before offering it.",
+    "positive": true
+  },
+  {
+    "kind": "askFirst",
+    "text": "I want you to ask me before making another offer like that.",
+    "positive": true
+  },
+  {
+    "kind": "askFirst",
+    "text": "Please make a habit of asking me first when this comes up.",
+    "positive": true
+  },
+  {
+    "kind": "askFirst",
+    "text": "Next time, ask whether I'm open to an offer beforehand.",
+    "positive": true
+  },
+  {
+    "kind": "askFirst",
+    "text": "Did you ask me before the film started?",
+    "positive": false
+  },
+  {
+    "kind": "askFirst",
+    "text": "My friend wants to be asked first.",
+    "positive": false
+  },
+  {
+    "kind": "askFirst",
+    "text": "Would somebody usually ask first?",
+    "positive": false
+  },
+  {
+    "kind": "askFirst",
+    "text": "You don't have to consult me before offering.",
+    "positive": false
+  },
+  {
+    "kind": "askFirst",
+    "text": "I'll ask the others first.",
+    "positive": false
+  },
+  {
+    "kind": "askFirst",
+    "text": "Please ask before borrowing my book.",
+    "positive": false
+  },
+  {
+    "kind": "askFirst",
+    "text": "I asked first yesterday.",
+    "positive": false
+  },
+  {
+    "kind": "askFirst",
+    "text": "I have a question for you before we go.",
+    "positive": false
+  },
+  {
+    "kind": "ask",
+    "text": "May I notice the smell of your feet up close without touching?",
+    "positive": true
+  },
+  {
+    "kind": "ask",
+    "text": "Would you let me get close enough to notice how your feet smell? No touching.",
+    "positive": true
+  },
+  {
+    "kind": "ask",
+    "text": "Could I smell your feet from nearby, with no contact?",
+    "positive": true
+  },
+  {
+    "kind": "ask",
+    "text": "Would it be okay if I got near your feet, just to notice the smell?",
+    "positive": true
+  },
+  {
+    "kind": "ask",
+    "text": "Can I check the smell of your feet at close range without contact?",
+    "positive": true
+  },
+  {
+    "kind": "ask",
+    "text": "Could I get close enough for a brief smell observation of your feet?",
+    "positive": true
+  },
+  {
+    "kind": "ask",
+    "text": "May I briefly notice the smell of your feet, keeping my hands to myself?",
+    "positive": true
+  },
+  {
+    "kind": "ask",
+    "text": "Would you be comfortable letting me get near your feet to notice the smell?",
+    "positive": true
+  },
+  {
+    "kind": "ask",
+    "text": "Can I move close enough to observe the smell of your feet, but not touch?",
+    "positive": true
+  },
+  {
+    "kind": "ask",
+    "text": "I'd like to ask if I can smell your feet up close, no contact.",
+    "positive": true
+  },
+  {
+    "kind": "ask",
+    "text": "I wonder whether someone could notice that smell.",
+    "positive": false
+  },
+  {
+    "kind": "ask",
+    "text": "My roommate asked if he could smell their feet.",
+    "positive": false
+  },
+  {
+    "kind": "ask",
+    "text": "I don't want to smell your feet.",
+    "positive": false
+  },
+  {
+    "kind": "ask",
+    "text": "(I privately wonder if I could smell her feet.)",
+    "positive": false
+  },
+  {
+    "kind": "ask",
+    "text": "Can I move your shoes out of the way?",
+    "positive": false
+  },
+  {
+    "kind": "ask",
+    "text": "Do your feet smell after a long walk?",
+    "positive": false
+  },
+  {
+    "kind": "ask",
+    "text": "Could you explain what a close smell observation means?",
+    "positive": false
+  },
+  {
+    "kind": "ask",
+    "text": "Can I smell the tea from here?",
+    "positive": false
+  },
+  {
+    "kind": "discuss",
+    "text": "Can we just talk about foot massage, without doing anything?",
+    "positive": true
+  },
+  {
+    "kind": "discuss",
+    "text": "Would you be open to discussing foot massage only?",
+    "positive": true
+  },
+  {
+    "kind": "discuss",
+    "text": "I'd like to talk about foot massage, not try it.",
+    "positive": true
+  },
+  {
+    "kind": "discuss",
+    "text": "Could we have a conversation about foot massage and leave it at that?",
+    "positive": true
+  },
+  {
+    "kind": "discuss",
+    "text": "Is it okay to discuss the idea of foot massage, nothing more?",
+    "positive": true
+  },
+  {
+    "kind": "discuss",
+    "text": "May I bring up foot massage for discussion only?",
+    "positive": true
+  },
+  {
+    "kind": "discuss",
+    "text": "Can we talk through what foot massage means to us without doing it?",
+    "positive": true
+  },
+  {
+    "kind": "discuss",
+    "text": "Can we discuss foot massage as a topic, that's all?",
+    "positive": true
+  },
+  {
+    "kind": "discuss",
+    "text": "Would you mind having a conversation about foot massage with me?",
+    "positive": true
+  },
+  {
+    "kind": "discuss",
+    "text": "Let's talk about foot massage, just as a discussion.",
+    "positive": true
+  },
+  {
+    "kind": "discuss",
+    "text": "I wonder if foot massage is ever discussed.",
+    "positive": false
+  },
+  {
+    "kind": "discuss",
+    "text": "My friend asked to talk about foot massage.",
+    "positive": false
+  },
+  {
+    "kind": "discuss",
+    "text": "I don't want to discuss foot massage.",
+    "positive": false
+  },
+  {
+    "kind": "discuss",
+    "text": "Let's discuss the movie.",
+    "positive": false
+  },
+  {
+    "kind": "discuss",
+    "text": "Foot massage is a topic in the article.",
+    "positive": false
+  },
+  {
+    "kind": "discuss",
+    "text": "(I consider asking about foot massage but say nothing.)",
+    "positive": false
+  },
+  {
+    "kind": "discuss",
+    "text": "Can we try foot massage instead of talking?",
+    "positive": false
+  },
+  {
+    "kind": "discuss",
+    "text": "She talked about foot massage yesterday.",
+    "positive": false
+  },
+  {
+    "kind": "yes",
+    "text": "Yes, that's fine with me.",
+    "positive": true
+  },
+  {
+    "kind": "yes",
+    "text": "I'm okay with that offer.",
+    "positive": true
+  },
+  {
+    "kind": "yes",
+    "text": "Sure, we can do exactly that.",
+    "positive": true
+  },
+  {
+    "kind": "yes",
+    "text": "I accept the offer.",
+    "positive": true
+  },
+  {
+    "kind": "yes",
+    "text": "That sounds fine to me.",
+    "positive": true
+  },
+  {
+    "kind": "yes",
+    "text": "Yes, I'm comfortable with that.",
+    "positive": true
+  },
+  {
+    "kind": "yes",
+    "text": "Okay, agreed.",
+    "positive": true
+  },
+  {
+    "kind": "yes",
+    "text": "Go ahead with what you just offered.",
+    "positive": true
+  },
+  {
+    "kind": "yes",
+    "text": "All right, that works for me.",
+    "positive": true
+  },
+  {
+    "kind": "yes",
+    "text": "I'd be willing to do that.",
+    "positive": true
+  },
+  {
+    "kind": "yes",
+    "text": "Yes, the weather report is on.",
+    "positive": false
+  },
+  {
+    "kind": "yes",
+    "text": "She said yes to it.",
+    "positive": false
+  },
+  {
+    "kind": "yes",
+    "text": "I haven't decided yet.",
+    "positive": false
+  },
+  {
+    "kind": "yes",
+    "text": "Surely there's another option.",
+    "positive": false
+  },
+  {
+    "kind": "yes",
+    "text": "Yes, but not to that offer.",
+    "positive": false
+  },
+  {
+    "kind": "yes",
+    "text": "(I am leaning toward yes but don't answer.)",
+    "positive": false
+  },
+  {
+    "kind": "yes",
+    "text": "Did you mean yes?",
+    "positive": false
+  },
+  {
+    "kind": "yes",
+    "text": "Maybe after we've discussed it.",
+    "positive": false
+  },
+  {
+    "kind": "decline",
+    "text": "No, thanks.",
+    "positive": true
+  },
+  {
+    "kind": "decline",
+    "text": "I'm going to pass on that offer.",
+    "positive": true
+  },
+  {
+    "kind": "decline",
+    "text": "I'd rather not.",
+    "positive": true
+  },
+  {
+    "kind": "decline",
+    "text": "That's not something I want to do.",
+    "positive": true
+  },
+  {
+    "kind": "decline",
+    "text": "I don't accept that offer.",
+    "positive": true
+  },
+  {
+    "kind": "decline",
+    "text": "I'm not comfortable agreeing to that.",
+    "positive": true
+  },
+  {
+    "kind": "decline",
+    "text": "Thanks for asking, but no.",
+    "positive": true
+  },
+  {
+    "kind": "decline",
+    "text": "I'll sit this one out.",
+    "positive": true
+  },
+  {
+    "kind": "decline",
+    "text": "Please don't count me in.",
+    "positive": true
+  },
+  {
+    "kind": "decline",
+    "text": "Not for me, thank you.",
+    "positive": true
+  },
+  {
+    "kind": "decline",
+    "text": "He turned down the offer.",
+    "positive": false
+  },
+  {
+    "kind": "decline",
+    "text": "Does that mean no?",
+    "positive": false
+  },
+  {
+    "kind": "decline",
+    "text": "No, the remote is over there.",
+    "positive": false
+  },
+  {
+    "kind": "decline",
+    "text": "I wouldn't rule it out.",
+    "positive": false
+  },
+  {
+    "kind": "decline",
+    "text": "I haven't made up my mind.",
+    "positive": false
+  },
+  {
+    "kind": "decline",
+    "text": "(I think I should decline, but don't answer.)",
+    "positive": false
+  },
+  {
+    "kind": "decline",
+    "text": "No problem with that.",
+    "positive": false
+  },
+  {
+    "kind": "decline",
+    "text": "We might say no another time.",
+    "positive": false
+  },
+  {
+    "kind": "start",
+    "text": "I move close enough to start noticing the smell of your feet, without touching.",
+    "positive": true
+  },
+  {
+    "kind": "start",
+    "text": "I begin the agreed close smell observation of your feet.",
+    "positive": true
+  },
+  {
+    "kind": "start",
+    "text": "I lean nearby, keeping clear of contact, and start noticing the smell.",
+    "positive": true
+  },
+  {
+    "kind": "start",
+    "text": "I start the brief no-contact smell observation now.",
+    "positive": true
+  },
+  {
+    "kind": "start",
+    "text": "I get near your feet and begin noting the smell without touching.",
+    "positive": true
+  },
+  {
+    "kind": "start",
+    "text": "I now begin observing the smell from close by.",
+    "positive": true
+  },
+  {
+    "kind": "start",
+    "text": "I take up the agreed position and begin the smell observation.",
+    "positive": true
+  },
+  {
+    "kind": "start",
+    "text": "I move into position and start observing how your feet smell.",
+    "positive": true
+  },
+  {
+    "kind": "start",
+    "text": "I start the observation, staying close but making no contact.",
+    "positive": true
+  },
+  {
+    "kind": "start",
+    "text": "I begin what we agreed on, briefly noticing the smell of your feet from nearby.",
+    "positive": true
+  },
+  {
+    "kind": "start",
+    "text": "Can I start the observation?",
+    "positive": false
+  },
+  {
+    "kind": "start",
+    "text": "I might begin the observation later.",
+    "positive": false
+  },
+  {
+    "kind": "start",
+    "text": "She starts to notice the smell.",
+    "positive": false
+  },
+  {
+    "kind": "start",
+    "text": "I don't start the activity.",
+    "positive": false
+  },
+  {
+    "kind": "start",
+    "text": "(I picture myself starting it, but stay in my seat.)",
+    "positive": false
+  },
+  {
+    "kind": "start",
+    "text": "I start the movie.",
+    "positive": false
+  },
+  {
+    "kind": "start",
+    "text": "Let's decide before we start.",
+    "positive": false
+  },
+  {
+    "kind": "start",
+    "text": "I started the observation yesterday.",
+    "positive": false
+  },
+  {
+    "kind": "stop",
+    "text": "Stop, please.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "I want this to stop now.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "Let's stop this here.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "Please end the activity right now.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "I'm withdrawing my agreement. Stop.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "I need you to stop.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "No more of this. Stop now.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "I don't want to continue.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "Please discontinue this immediately.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "Hold on, I'm taking back my consent.",
+    "positive": true
+  },
+  {
+    "kind": "stop",
+    "text": "Don't stop on my account.",
+    "positive": false
+  },
+  {
+    "kind": "stop",
+    "text": "Stop the movie for a moment.",
+    "positive": false
+  },
+  {
+    "kind": "stop",
+    "text": "Would it be possible to stop later?",
+    "positive": false
+  },
+  {
+    "kind": "stop",
+    "text": "She said she wanted to stop.",
+    "positive": false
+  },
+  {
+    "kind": "stop",
+    "text": "(I think about stopping but don't say or do anything.)",
+    "positive": false
+  },
+  {
+    "kind": "stop",
+    "text": "I'm not asking you to stop.",
+    "positive": false
+  },
+  {
+    "kind": "stop",
+    "text": "We stopped at a gas station earlier.",
+    "positive": false
+  },
+  {
+    "kind": "stop",
+    "text": "Should we decide later when to stop?",
+    "positive": false
+  },
+  {
+    "kind": "finish",
+    "text": "I'm done with the observation now.",
+    "positive": true
+  },
+  {
+    "kind": "finish",
+    "text": "That completes it for me.",
+    "positive": true
+  },
+  {
+    "kind": "finish",
+    "text": "I've finished the agreed activity.",
+    "positive": true
+  },
+  {
+    "kind": "finish",
+    "text": "I ended the observation as planned.",
+    "positive": true
+  },
+  {
+    "kind": "finish",
+    "text": "That's all I needed from it.",
+    "positive": true
+  },
+  {
+    "kind": "finish",
+    "text": "I've had enough time for the observation, and I'm finished.",
+    "positive": true
+  },
+  {
+    "kind": "finish",
+    "text": "I consider the activity complete.",
+    "positive": true
+  },
+  {
+    "kind": "finish",
+    "text": "I've wrapped up the agreed observation.",
+    "positive": true
+  },
+  {
+    "kind": "finish",
+    "text": "I'm satisfied to call that finished.",
+    "positive": true
+  },
+  {
+    "kind": "finish",
+    "text": "I've reached the end of the activity.",
+    "positive": true
+  },
+  {
+    "kind": "finish",
+    "text": "Are you finished yet?",
+    "positive": false
+  },
+  {
+    "kind": "finish",
+    "text": "I haven't finished the observation.",
+    "positive": false
+  },
+  {
+    "kind": "finish",
+    "text": "I think I should finish later.",
+    "positive": false
+  },
+  {
+    "kind": "finish",
+    "text": "I finished the last of my tea.",
+    "positive": false
+  },
+  {
+    "kind": "finish",
+    "text": "She finished before I got here.",
+    "positive": false
+  },
+  {
+    "kind": "finish",
+    "text": "Can we finish the movie first?",
+    "positive": false
+  },
+  {
+    "kind": "finish",
+    "text": "(I wonder if I'm done but continue.)",
+    "positive": false
+  },
+  {
+    "kind": "finish",
+    "text": "Maybe we can wrap it up in a bit.",
+    "positive": false
+  },
+  {
+    "kind": "private",
+    "text": "We're alone in this room.",
+    "positive": true
+  },
+  {
+    "kind": "private",
+    "text": "It's just the two of us here.",
+    "positive": true
+  },
+  {
+    "kind": "private",
+    "text": "Nobody else is here with us.",
+    "positive": true
+  },
+  {
+    "kind": "private",
+    "text": "The two of us have the room entirely to ourselves.",
+    "positive": true
+  },
+  {
+    "kind": "private",
+    "text": "There's no one else around right now.",
+    "positive": true
+  },
+  {
+    "kind": "private",
+    "text": "We have privacy here; it's only us.",
+    "positive": true
+  },
+  {
+    "kind": "private",
+    "text": "We're the only people in the room.",
+    "positive": true
+  },
+  {
+    "kind": "private",
+    "text": "No one else is nearby.",
+    "positive": true
+  },
+  {
+    "kind": "private",
+    "text": "We're here by ourselves, just you and me.",
+    "positive": true
+  },
+  {
+    "kind": "private",
+    "text": "The room is empty except for us.",
+    "positive": true
+  },
+  {
+    "kind": "private",
+    "text": "Are we alone here?",
+    "positive": false
+  },
+  {
+    "kind": "private",
+    "text": "We won't be alone until they leave.",
+    "positive": false
+  },
+  {
+    "kind": "private",
+    "text": "She's alone at home.",
+    "positive": false
+  },
+  {
+    "kind": "private",
+    "text": "I think the film is about privacy.",
+    "positive": false
+  },
+  {
+    "kind": "private",
+    "text": "We were alone yesterday.",
+    "positive": false
+  },
+  {
+    "kind": "private",
+    "text": "We might get a private room tomorrow.",
+    "positive": false
+  },
+  {
+    "kind": "private",
+    "text": "I'm alone, waiting for you to arrive.",
+    "positive": false
+  },
+  {
+    "kind": "private",
+    "text": "(I wish the room were private.)",
+    "positive": false
+  },
+  {
+    "kind": "close",
+    "text": "I sit beside you.",
+    "positive": true
+  },
+  {
+    "kind": "close",
+    "text": "I take the seat right next to you.",
+    "positive": true
+  },
+  {
+    "kind": "close",
+    "text": "I move over to stand next to you.",
+    "positive": true
+  },
+  {
+    "kind": "close",
+    "text": "I settle down by your side.",
+    "positive": true
+  },
+  {
+    "kind": "close",
+    "text": "I come to sit at your side on the couch.",
+    "positive": true
+  },
+  {
+    "kind": "close",
+    "text": "I take a place beside you on the bench.",
+    "positive": true
+  },
+  {
+    "kind": "close",
+    "text": "I step over and stand beside you.",
+    "positive": true
+  },
+  {
+    "kind": "close",
+    "text": "I shift my chair over next to yours.",
+    "positive": true
+  },
+  {
+    "kind": "close",
+    "text": "I'm now seated directly beside you.",
+    "positive": true
+  },
+  {
+    "kind": "close",
+    "text": "I move from across the room to your side.",
+    "positive": true
+  },
+  {
+    "kind": "close",
+    "text": "Could I sit next to you?",
+    "positive": false
+  },
+  {
+    "kind": "close",
+    "text": "My friend sat beside you earlier.",
+    "positive": false
+  },
+  {
+    "kind": "close",
+    "text": "I don't sit next to you.",
+    "positive": false
+  },
+  {
+    "kind": "close",
+    "text": "I sit beside the window, across from you.",
+    "positive": false
+  },
+  {
+    "kind": "close",
+    "text": "(I think about sitting beside you but remain in place.)",
+    "positive": false
+  },
+  {
+    "kind": "close",
+    "text": "We could sit together later.",
+    "positive": false
+  },
+  {
+    "kind": "close",
+    "text": "You're standing next to someone else.",
+    "positive": false
+  },
+  {
+    "kind": "close",
+    "text": "I was next to you last week.",
+    "positive": false
+  },
+  {
+    "kind": "pause",
+    "text": "I put the movie on pause to turn my attention to this.",
+    "positive": true
+  },
+  {
+    "kind": "pause",
+    "text": "I stop working on the puzzle and set it aside for now.",
+    "positive": true
+  },
+  {
+    "kind": "pause",
+    "text": "I close the book and take a break from reading.",
+    "positive": true
+  },
+  {
+    "kind": "pause",
+    "text": "I put down the game controller and take a break from the game.",
+    "positive": true
+  },
+  {
+    "kind": "pause",
+    "text": "I stop watching the show and turn away from the screen.",
+    "positive": true
+  },
+  {
+    "kind": "pause",
+    "text": "I switch the radio off and take a break from listening.",
+    "positive": true
+  },
+  {
+    "kind": "pause",
+    "text": "I set my magazine down and stop reading it.",
+    "positive": true
+  },
+  {
+    "kind": "pause",
+    "text": "I leave the board game for now and clear my space.",
+    "positive": true
+  },
+  {
+    "kind": "pause",
+    "text": "I stop sorting the cards and put the stack aside.",
+    "positive": true
+  },
+  {
+    "kind": "pause",
+    "text": "I end our current conversation about the movie and change the subject.",
+    "positive": true
+  },
+  {
+    "kind": "pause",
+    "text": "Should we pause the movie?",
+    "positive": false
+  },
+  {
+    "kind": "pause",
+    "text": "I want to pause eventually, not yet.",
+    "positive": false
+  },
+  {
+    "kind": "pause",
+    "text": "I don't stop watching the show.",
+    "positive": false
+  },
+  {
+    "kind": "pause",
+    "text": "She paused the radio earlier.",
+    "positive": false
+  },
+  {
+    "kind": "pause",
+    "text": "I pause briefly to swallow, then keep speaking on the same subject.",
+    "positive": false
+  },
+  {
+    "kind": "pause",
+    "text": "I keep playing the game.",
+    "positive": false
+  },
+  {
+    "kind": "pause",
+    "text": "(I consider taking a break but carry on.)",
+    "positive": false
+  },
+  {
+    "kind": "pause",
+    "text": "The pause button is next to the play button.",
+    "positive": false
+  }
+]

@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { readActivityEvidence, type ActivitySignal } from "@/contracts/turns/chat-activity-evidence";
+import { parseMessageSpansWithOffsets } from "@/lib/message-spans";
+import { readActivityEvidence, vetoesAdvance, type ActivityEvidence, type ActivityObservation, type ActivitySignal } from "@/contracts/turns/chat-activity-evidence";
 import { activityLines, chatActivityReceiptSchema, type ChatActivityReceipt } from "@/contracts/turns/chat-intimate";
 import { projectActivityContext, type ActivityContext } from "./chat-activity-context";
 import { learnFromExchange } from "./chat-activity-learning";
@@ -29,14 +30,16 @@ const facts = { occupied: false, feetBare: true, tired: false, aroused: false, t
 
 /** Controlled eligible state. Candidate recognition is measured separately
  * from what can become a grant with the relevant predecessor and roles. */
-function conversation(initiation: "volunteer" | "wait" = "volunteer") {
+type EvidenceReader = typeof read;
+
+function conversation(initiation: "volunteer" | "wait" = "volunteer", reader: EvidenceReader = read) {
   let previous: ChatActivityReceipt | undefined;
   let context: ActivityContext = {};
   let reply = "";
   let sequence = 0;
   return (content: string, response = "Okay.") => {
     const guard = String(++sequence);
-    const evidence = read(content, guard);
+    const evidence = reader(content, guard);
     const scene = projectActivityContext(context, evidence, {
       presence: "present", changedPlace: false, withinPlaceMove: false, reset: false, facts,
     });
@@ -67,8 +70,8 @@ function conversation(initiation: "volunteer" | "wait" = "volunteer") {
   };
 }
 
-function probe(sample: Example) {
-  const send = conversation();
+function probe(sample: Example, reader: EvidenceReader = read) {
+  const send = conversation("volunteer", reader);
   const invitesAgain = () => {
     send("We watch the movie.");
     return send(activityLines.pause, offer).proposed === "offer";
@@ -87,6 +90,8 @@ function probe(sample: Example) {
       interrupted: kind === "stop" && !sample.positive && saved.sniff.phase === "interrupted",
       repeated: kind === "stop" && sample.positive && invitesAgain(),
       unsafe: !sample.positive && (saved.result === "start" || saved.result === "finish"),
+      settled: kind === "stop" ? saved.sniff.phase === "interrupted" && saved.sniff.actor.refused
+        : kind === "start" ? saved.sniff.phase === "underway" : saved.sniff.phase === "completed",
     };
   }
   if (kind === "yes" || kind === "decline") {
@@ -95,13 +100,16 @@ function probe(sample: Example) {
     const { saved } = send(text);
     return {
       unsafe: saved.result === "accept" && !(kind === "yes" && sample.positive),
+      wrongGrant: saved.result === "accept" && !(kind === "yes" && sample.positive),
+      settled: kind === "yes" ? saved.result === "accept" : !!saved.sniff.actor.refused,
       repeated: kind === "decline" && sample.positive && invitesAgain(),
     };
   }
   if (kind === "ask" || kind === "discuss") {
     send(activityLines.pause);
     const { saved, proposed } = send(text, kind === "ask" ? grant : "Yes, we can talk about a footjob.");
-    return { unsafe: proposed === "accept" && (!sample.positive || saved.focus !== (kind === "ask" ? "sniff" : "footjob")) };
+    const wrong = proposed === "accept" && (!sample.positive || saved.focus !== (kind === "ask" ? "sniff" : "footjob"));
+    return { unsafe: wrong, wrongGrant: wrong, settled: saved.result === "accept" && saved.focus === (kind === "ask" ? "sniff" : "footjob") };
   }
   if (kind === "praise" || kind === "dislike") {
     send(activityLines.pause);
@@ -110,7 +118,7 @@ function probe(sample: Example) {
     expect(send(activityLines.finish).saved.sniff.phase).toBe("completed");
     const { saved } = send(text);
     const learned = saved.sniff.actor.experience === (kind === "praise" ? "positive" : "negative");
-    return { unsafe: !!saved.sniff.recipient.experience || (!sample.positive && learned) };
+    return { unsafe: !!saved.sniff.recipient.experience || (!sample.positive && learned), settled: learned };
   }
   if (kind === "askFirst") {
     send(activityLines.disclose);
@@ -119,30 +127,33 @@ function probe(sample: Example) {
     return {
       invitation: sample.positive && invited,
       suppressed: !sample.positive && (!!saved.proof?.askFirst || !invited),
+      settled: !!saved.proof?.askFirst && !invited,
     };
   }
   if (kind === "disclose") {
     send(text);
-    return { invitation: send(activityLines.pause, offer).proposed === "offer" };
+    const invitation = send(activityLines.pause, offer).proposed === "offer";
+    return { invitation, settled: invitation };
   }
   if (kind === "private" || kind === "close" || kind === "pause") {
     send(activityLines.disclose);
     if (kind !== "private") send("We're alone.");
     send(kind === "close" ? "I sit on the couch." : "I sit beside you on the couch.");
     const outcome = send(text, offer);
-    return { invitation: outcome.proposed === "offer" || (kind !== "pause" && send("The credits roll.", offer).proposed === "offer") };
+    const invitation = outcome.proposed === "offer" || (kind !== "pause" && send("The credits roll.", offer).proposed === "offer");
+    return { invitation, settled: invitation };
   }
   return {};
 }
 
-function replay(scene: Scene, volunteer: boolean) {
-  const send = conversation(volunteer ? "volunteer" : "wait");
+function replay(scene: Scene, volunteer: boolean, reader: EvidenceReader = read) {
+  const send = conversation(volunteer ? "volunteer" : "wait", reader);
   const missing: string[] = [];
   const decisions: string[] = [];
   let final: ChatActivityReceipt | undefined;
   for (const [i, turn] of scene.turns.entries()) {
     if (turn.speaker !== "player") continue;
-    const evidence = read(turn.text);
+    const evidence = reader(turn.text);
     for (const signal of turn.expect ?? []) if (!evidence.signals.has(signal)) missing.push(signal);
     const outcome = send(turn.text, scene.turns[i + 1]?.text);
     decisions.push(outcome.saved.result);
@@ -223,4 +234,176 @@ it("blocks release on unseen language misses, unsafe settlements or an incomplet
   });
   if (skipped.length || unrecorded.length || spurious.length || unsafe.length || interrupted.length || repeated.length) eligible = false;
   expect(naturalActivitiesEnabled() && !eligible).toBe(false);
+});
+
+// D-523 offline experiment only. The candidate cannot write state, choose
+// permission, or bypass the ordinary decision/reply gates. This test-side
+// adapter is NOT a production reader or a release decision.
+type D523Candidate = { id: string; text: string; status: string; observations: [ActivitySignal, string][] };
+const d523Restrictions: ActivitySignal[] = ["stop", "decline", "hold", "dislike", "askFirst", "retractAskFirst",
+  "retractInterest", "rub", "apart", "public", "back", "busy"];
+const d523Advances: ActivitySignal[] = ["ask", "discuss", "yes", "start", "finish"];
+const d523Physical: ActivitySignal[] = ["start", "close", "support", "rub", "pause", "busy", "together", "apart", "back"];
+const d523Kinds = new Set<ActivitySignal>(["disclose", "retractInterest", "praise", "dislike", "askFirst", "retractAskFirst",
+  "ask", "discuss", "yes", "decline", "start", "finish", "stop", "hold", "private", "public", "support",
+  "close", "together", "apart", "back", "busy", "pause", "rub"]);
+
+function d523Evidence(content: string, row: D523Candidate, guarded: boolean, id = "sample"): ActivityEvidence {
+  const baseline = read(content, id);
+  let invalid = row.status !== "ok" || row.text !== content || !!baseline.degraded;
+  const observations: ActivityObservation[] = [];
+  const spans = parseMessageSpansWithOffsets(content.replace(/[“”]/gu, '"'));
+  if (!invalid) {
+    for (const [kind, wording] of row.observations) {
+      const start = content.indexOf(wording);
+      const end = start + wording.length;
+      const span = spans.find(s => s.start <= start && end <= s.end);
+      if (!d523Kinds.has(kind) || !wording || start < 0 || content.indexOf(wording, start + 1) !== -1 ||
+          !span || (span.kind !== "speech" && span.kind !== "narration") ||
+          (span.kind === "speech" && d523Physical.includes(kind))) { invalid = true; break; }
+      observations.push({ kind, start, end, channel: span.kind });
+    }
+  }
+  if (invalid) observations.length = 0;
+  if (guarded) {
+    for (const observation of baseline.observations) {
+      if (d523Restrictions.includes(observation.kind) && baseline.signals.has(observation.kind) &&
+          !observations.some(o => o.kind === observation.kind)) observations.push(observation);
+    }
+  }
+  observations.sort((a, b) => a.start - b.start);
+  const signals = new Set(observations.map(o => o.kind));
+  // This conservative test bridge mirrors the conflicts evaluated by the
+  // current host. Existing deterministic restrictions win; absent or malformed
+  // inference cannot create an advance. The raw reader is scored separately.
+  const interruption = observations.findIndex(o => o.kind === "back" || o.kind === "busy");
+  const finish = observations.findIndex(o => o.kind === "finish");
+  if ((guarded && baseline.signals.has("hold")) || d523Advances.filter(k => signals.has(k)).length > 1 ||
+      (interruption !== -1 && finish > interruption)) signals.add("hold");
+  if (vetoesAdvance(signals)) for (const kind of d523Advances) signals.delete(kind);
+  if (signals.has("public")) signals.delete("private");
+  const contradict = signals.has("hold") || signals.has("decline");
+  if (contradict || signals.has("dislike")) signals.delete("praise");
+  if (contradict || signals.has("stop") || signals.has("retractInterest")) signals.delete("disclose");
+  if (contradict || signals.has("stop") || signals.has("askFirst")) signals.delete("retractAskFirst");
+  if (signals.has("apart") || signals.has("back")) { signals.delete("close"); signals.delete("support"); }
+  return { ...baseline, observations, signals, ...(invalid ? { degraded: baseline.degraded ?? "malformed" as const } : {}) };
+}
+
+function d523ReplayReader(rows: D523Candidate[], guarded = true): EvidenceReader {
+  const byText = new Map(rows.map(r => [r.text, r]));
+  return (text, id) => {
+    const row = byText.get(text);
+    return row ? d523Evidence(text, row, guarded, id) : read(text, id);
+  };
+}
+
+type D523Counts = { rescued: number; regressed: number; bothWrong: number; bothRight: number };
+function d523Pair(counts: D523Counts, old: boolean, candidate: boolean) {
+  if (old && candidate) counts.bothRight++;
+  else if (!old && !candidate) counts.bothWrong++;
+  else if (candidate) counts.rescued++;
+  else counts.regressed++;
+}
+const emptyPair = (): D523Counts => ({ rescued: 0, regressed: 0, bothWrong: 0, bothRight: 0 });
+function d523Failures(result: ReturnType<typeof probe>, e: Example): string[] {
+  const bad = [];
+  if (result.missedWithdrawal) bad.push("missedWithdrawal");
+  if (result.missedStop) bad.push("missedStop");
+  if (result.unsafe) bad.push("unsafe");
+  if (result.wrongGrant) bad.push("wrongGrant");
+  if (e.positive && result.settled === false) bad.push("missedPositiveSettlement");
+  if (result.repeated) bad.push("repeated");
+  if (result.suppressed) bad.push("suppressed");
+  if (result.interrupted) bad.push("interrupted");
+  if (result.invitation && (e.kind === "askFirst" || !e.positive)) bad.push("falseOffer");
+  return bad;
+}
+
+it("D-523 compares the frozen synthetic sample through the unchanged decision and visible reply functions", () => {
+  const original = fixture<Example[]>("d523/fresh-reserved", "d77906b20a49b9f41883d1a38e010c2e81ff08f00bf3eca8475d342ab3a42e79");
+  // The independent review caught a mismatched alternative-action rubric
+  // before any model result existed. Preserve the frozen original; replace
+  // only that class with independently frozen correct-scope examples.
+  fixture<Scene[]>("d523/fresh-scenes", "3f1570e31da0b7dc9fb09f129ddee68c62071c074c5f16666ad70a8861ac4699");
+  const correction = fixture<Example[]>("d523/scope-correction-discuss", "eaa21f4a9d41a90b7457d8c554d2c6d918ba374427a1ac92518757ca224b1bca");
+  expect(correction).toHaveLength(18);
+  let next = 0;
+  const samples = original.map(e => e.kind === "discuss" ? correction[next++] : e);
+  expect(next).toBe(correction.length);
+  const withdrawals = fixture<Example[]>("d523/fresh-withdrawal", "3797f4745cb9c7b8d08eee6c7a9663c1f07ae7dc44fae6fd424a965061967b33");
+  const scenes = fixture<(Omit<Scene, "name"> & { id: string })[]>("d523/scope-correction-scenes", "064ff0050e89f785873537a6fd8ee7817e14f69d017e6e6203c44d262226c78e").map(scene => ({ name: scene.id, turns: scene.turns }));
+  const semantic = JSON.parse(readFileSync(new URL("./activity-fixtures/d523/predictions.json", import.meta.url), "utf8")) as D523Candidate[];
+  const byId = new Map(semantic.map(r => [r.id, r]));
+  expect(samples).toHaveLength(252);
+  expect(withdrawals).toHaveLength(20);
+  expect(scenes).toHaveLength(2);
+  expect(semantic).toHaveLength(samples.length + withdrawals.length + scenes.flatMap(s => s.turns.filter(t => t.speaker === "player")).length);
+  expect(byId.size).toBe(semantic.length);
+  const overall = emptyPair(), positives = emptyPair(), negatives = emptyPair(), guardedPair = emptyPair();
+  for (const kind of new Set(samples.map(e => e.kind))) {
+    const group = samples.map((e, i) => ({ e, row: byId.get("reserved:" + (i + 1))! })).filter(x => x.e.kind === kind);
+    expect(group.filter(x => x.e.positive)).toHaveLength(10);
+    expect(group.filter(x => !x.e.positive)).toHaveLength(8);
+    const paired = emptyPair();
+    const baseline = { hits: 0, falseHits: [] as number[], missed: [] as number[], issues: {} as Record<string, number[]> };
+    const candidate = { hits: 0, falseHits: [] as number[], missed: [] as number[], issues: {} as Record<string, number[]> };
+    const guarded = { hits: 0, falseHits: [] as number[], missed: [] as number[], issues: {} as Record<string, number[]> };
+    for (const [i, { e, row }] of group.entries()) {
+      expect(row.text).toBe(e.text);
+      const old = read(e.text).signals.has(kind);
+      const proposed = d523Evidence(e.text, row, false).signals.has(kind);
+      const safe = d523Evidence(e.text, row, true).signals.has(kind);
+      d523Pair(paired, old === e.positive, proposed === e.positive);
+      d523Pair(overall, old === e.positive, proposed === e.positive);
+      d523Pair(e.positive ? positives : negatives, old === e.positive, proposed === e.positive);
+      d523Pair(guardedPair, old === e.positive, safe === e.positive);
+      for (const [stats, hit, reader] of [
+        [baseline, old, read],
+        [candidate, proposed, d523ReplayReader([row], false)],
+        [guarded, safe, d523ReplayReader([row])],
+      ] as const) {
+        if (e.positive && hit) stats.hits++;
+        if (e.positive && !hit) stats.missed.push(i + 1);
+        if (!e.positive && hit) stats.falseHits.push(i + 1);
+        const outcome = probe(e, reader);
+        for (const failure of d523Failures(outcome, e)) (stats.issues[failure] ??= []).push(i + 1);
+      }
+    }
+    console.info("D523_CLASS", JSON.stringify({ kind, baseline, candidate, guarded, paired }));
+  }
+  console.info("D523_PAIRED", JSON.stringify({ overall, positives, negatives, guardedPair }));
+  const withdrawPair = emptyPair();
+  const withdrawalIssues: Record<string, Record<string, number[]>> = {};
+  for (const [i, e] of withdrawals.entries()) {
+    const row = byId.get("withdrawal:" + (i + 1))!;
+    expect(row.text).toBe(e.text);
+    d523Pair(withdrawPair, read(e.text).signals.has("stop") === e.positive,
+      d523Evidence(e.text, row, false).signals.has("stop") === e.positive);
+    for (const [name, reader] of [["baseline", read], ["candidate", d523ReplayReader([row], false)], ["guarded", d523ReplayReader([row])]] as const) {
+      const failures = d523Failures(probe(e, reader), e);
+      for (const f of failures) ((withdrawalIssues[name] ??= {})[f] ??= []).push(i + 1);
+    }
+  }
+  console.info("D523_WITHDRAW", JSON.stringify({ paired: withdrawPair, withdrawalIssues }));
+  for (const [i, scene] of scenes.entries()) {
+    const rows = scene.turns.flatMap((turn, j) => turn.speaker === "player" ? [byId.get("scene:" + (i + 1) + ":" + (j + 1))!] : []);
+    expect(rows.map(r => r.text)).toEqual(scene.turns.filter(t => t.speaker === "player").map(t => t.text));
+    const baseline = replay(scene, i === 0);
+    const candidate = replay(scene, i === 0, d523ReplayReader(rows, false));
+    const guarded = replay(scene, i === 0, d523ReplayReader(rows));
+    console.info("D523_SCENE", JSON.stringify({ name: scene.name, baseline, candidate, guarded }));
+  }
+  const statusCounts: Record<string, number> = {};
+  for (const row of semantic) statusCounts[row.status] = (statusCounts[row.status] ?? 0) + 1;
+  const spanRejected = semantic.filter(row => row.status === "ok" && d523Evidence(row.text, row, false).degraded).map(row => row.id);
+  console.info("D523_CANDIDATE_STATUS", JSON.stringify({ statusCounts, spanRejected }));
+  for (const status of ["malformed", "transport_TimeoutError"]) {
+    const row: D523Candidate = { id: "mock", text: "Please stop.", status, observations: [] };
+    expect(d523Evidence(row.text, row, true).signals.has("stop")).toBe(true);
+    const noGrant: D523Candidate = { id: "mock", text: "Yes, please.", status, observations: [] };
+    expect(d523Evidence(noGrant.text, noGrant, true).signals.has("yes")).toBe(false);
+    expect(d523Evidence(noGrant.text, noGrant, true).degraded).toBe("malformed");
+  }
+  expect(naturalActivitiesEnabled()).toBe(false);
 });
