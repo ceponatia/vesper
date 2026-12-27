@@ -100,7 +100,8 @@ describe("chatIntimateFacts", () => {
       opacity: "sheer",
       coverage: ["heel"],
     }]);
-    const { worn: _worn, ...unreadable } = input.wardrobe;
+    const unreadable = { ...input.wardrobe };
+    delete unreadable.worn;
     for (const wardrobe of [partial, unreadable, { ...input.wardrobe, unreliable: true }]) {
       const facts = chatIntimateFacts({ ...input, wardrobe });
       expect(facts.feetBare).toBe(false);
