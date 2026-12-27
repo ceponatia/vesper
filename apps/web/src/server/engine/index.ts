@@ -69,6 +69,7 @@ export * from "./chat-physical-guidance-render";
 export * from "./chat-physical-guidance-preview";
 export * from "./chat-recognition-adapter";
 export * from "./chat-contact-events";
+export { isActivityReply } from "./chat-intimate-store";
 export * from "./chat-permission-events";
 // Two chat-contact identity values with callers outside the pipeline: the lane's
 // player subject id (the permission override route,

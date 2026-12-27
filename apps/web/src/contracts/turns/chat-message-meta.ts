@@ -1,3 +1,4 @@
+import { chatActivityReceiptSchema, type ChatActivityReceipt } from "./chat-intimate";
 import { z } from "zod";
 
 import { diag, type DiagnosticSink } from "../diagnostics";
@@ -122,6 +123,7 @@ const FIELD_SCHEMAS = {
 
   // --- assistant replies, legacy lane -------------------------------------
   /** The tapped action chip, so a regenerate reproduces the cue and its effect. */
+  intimate: chatActivityReceiptSchema,
   actionBeat: chatActionIdSchema,
   /** The player cut the stream short; whatever streamed persisted. */
   stopped: z.boolean(),
@@ -208,6 +210,7 @@ export interface ChatMessageMeta {
   v?: number;
   attachments?: ChatMessageAttachments;
   inputMode?: ChatMessageInputMode;
+  intimate?: ChatActivityReceipt;
   actionBeat?: ChatActionId;
   stopped?: boolean;
   scenarioOpening?: true;

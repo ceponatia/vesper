@@ -15,11 +15,11 @@ import { renderNarratorPrompt, type NarratorPromptGroup, type NarratorPromptNode
 import { DEFAULT_NARRATION_SHAPE, NARRATION_SHAPE_PROFILES, type NarrationShapeId } from "../constants";
 import { fenceUntrusted } from "../untrusted";
 import { attributionTagNode, cameraViewpointNode, contentFramingNode, intimateCraftNode, lifeStageNode, messageNotationNode, narratorBehaviorSlot, narratorCameraNode, narratorRenderMode, naturalDialogueNode, noRefusalNode, physicalStateLawNode, promptUnit, proportionalityNode, readingPlayerMessageNode, shapingNode, topicDisciplineNode, untrustedDataNoticeNode } from "../charter";
-import { buildBioSection, buildMicroExemplarsSection, buildPreferencesSection, buildVoiceAnchorsSection } from "../profile-sections";
+import { buildBioSection, buildMicroExemplarsSection, buildPreferencesSection, buildVoiceAnchorsSection, isIntimatePreference } from "../profile-sections";
 import type { CharacterChatPromptInput, CharacterChatPromptNodes, CharacterChatPromptParts } from "./types";
 import { buildAttachmentsSection, buildResponseShapeLine, buildTurnNotes, chatCallbackLine, chatSelfieLine, narratorInputNote } from "./turn-notes";
 import { buildChatIntimateSection, buildDisinhibitionSection, buildDrivesSection, buildMemorySection, buildPlansSection, buildPlayerSections, buildPlayerStateLine, buildRelationshipSection, buildSceneSection, buildSlipCorrectionLine, buildSocialFramingSection, buildStateSection, buildSupportingCastSection, buildTransientAppearanceSection, buildVoiceReanchorLine, buildVoiceRingSection, characterIntimateNote } from "./state-sections";
-import { attributePhrase, buildSensoryFocusSection, buildSensorySection, chatSensoryAllowanceLine, hairOcclusionConstraint, sensoryCues, withholdHairAttributes } from "./sensory-sections";
+import { FOOT_SCENT_ATTRIBUTE_ID, attributePhrase, buildSensoryFocusSection, buildSensorySection, chatSensoryAllowanceLine, hairOcclusionConstraint, sensoryCues, withholdHairAttributes } from "./sensory-sections";
 import { context, sectionGroup } from "./composition";
 import { renderChatAppearance } from "./appearance";
 import { renderConversationDirective } from "./conversation";
@@ -61,7 +61,7 @@ const chatRulesNodes = (
   shape: NarrationShapeId,
   playerName?: string,
   minor = false,
-  opts: { dominance?: number } = {},
+  opts: { dominance?: number; activityDirected?: boolean } = {},
 ): NarratorPromptGroup => {
   const player = playerName ?? "the user";
   return {
@@ -132,12 +132,14 @@ const chatRulesNodes = (
           promptUnit(
             "sensory_allowance_binding",
             "runtime_invariant",
-            `Sensory and appearance detail is gated per turn: when a "Sensory allowance" line is present below, it states exactly what may land this turn — follow it. When it grants a cue, weave AT MOST ONE into a gesture or action, written as it arrives in ${player}'s senses (the scent that reaches them, the warmth they feel) — never listed, and never forced into ordinary, distant conversation. When no allowance line is present, default to none.`,
+            opts.activityDirected
+              ? "The current activity direction governs what may be perceived about the activity this turn."
+              : `Sensory and appearance detail is gated per turn: when a "Sensory allowance" line is present below, it states exactly what may land this turn — follow it. When it grants a cue, weave AT MOST ONE into a gesture or action, written as it arrives in ${player}'s senses (the scent that reaches them, the warmth they feel) — never listed, and never forced into ordinary, distant conversation. When no allowance line is present, default to none.`,
           ),
           promptUnit(
             "show_dont_inventory",
             "behavior",
-            `Show, don't inventory: when your own movement this turn — entering, standing, adjusting your clothes — draws the eye, one concrete visual detail from ${player}'s eye is welcome (drawn from your Attributes and outfit, e.g. sleeves pushed up off flour-dusted forearms). Everything beyond that follows the Sensory allowance line. Never a head-to-toe description, never a detail repeated for an unchanged look.`,
+            `Show, don't inventory: when your own movement this turn — entering, standing, adjusting your clothes — draws the eye, one concrete visual detail from ${player}'s eye is welcome (drawn from your Attributes and outfit, e.g. sleeves pushed up off flour-dusted forearms). ${opts.activityDirected ? "" : "Everything beyond that follows the Sensory allowance line. "}Never a head-to-toe description, never a detail repeated for an unchanged look.`,
           ),
           physicalStateLawNode(),
           noRefusalNode({ characterName: name }),
@@ -160,7 +162,7 @@ const chatRulesNodes = (
       shapingNode({ characterName: name, player, shape, dominance: opts.dominance ?? 0 }),
       readingPlayerMessageNode({ characterName: name, player }),
       messageNotationNode({ characterName: name, player, playerName }),
-      intimateCraftNode({ characterName: name, player }, minor),
+      intimateCraftNode({ characterName: name, player }, minor || opts.activityDirected === true),
     ],
   };
 };
@@ -216,9 +218,8 @@ function openingBeatDirective(modelId: string | undefined, name: string, player:
  *
  * Rendering is `input.instructionSource`'s call: absent or `production` ⇒ today's
  * prompt to the byte; a `test` source swaps the behavior layer for the owner's body.
- * The prefix/tail SPLIT is untouched either way — an override changes the prefix
- * (a different template is a different cache key), but the prefix stays byte-stable
- * across turns for a fixed source, which is what prefix caching actually needs.
+ * The instruction source controls the behavior layer. A resolved activity keeps its
+ * decision in the tail and withholds standing guidance that could compete with it.
  */
 export function buildCharacterChatPromptParts(input: CharacterChatPromptInput): CharacterChatPromptParts {
   const nodes = buildCharacterChatPromptNodes(input);
@@ -262,6 +263,9 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
   // no life-stage material in the prompt at all.
   const lifeStage = lifeStageForAge(profile.age);
   const minor = lifeStage?.minor ?? false;
+  const activityDirection = input.activityDirection?.trim() ?? "";
+  const activityDirected = activityDirection.length > 0;
+  const useLegacyIntimateGuidance = !minor && !activityDirected;
   const species = speciesLorePhrase(profile.speciesId, profile.heritageId);
 
   // The chat lane's intimate gate (contracts/turns/chat-intimacy.ts) — the lane's answer
@@ -295,9 +299,9 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
   const evolvedTraits = resolveTraits(profile.traits, input.state?.traitOverlays ?? []);
   const baseTraits = resolveTraits(evolvedTraits, regardDispositionOverlays(bandId, evolvedTraits));
   const everydayDisposition = dispositionBands(traitRegistry, baseTraits, { intimateOnly: false });
-  // Minor fence: a minor's intimate trait bands never
-  // reach the prompt, whatever an imported/forged sheet carries.
-  const intimateDisposition = minor ? [] : dispositionBands(traitRegistry, baseTraits, { intimateOnly: true });
+  // Covered turns already have a decision. The standing intimate bands would
+  // offer a second interpretation of the player's cue.
+  const intimateDisposition = useLegacyIntimateGuidance ? dispositionBands(traitRegistry, baseTraits, { intimateOnly: true }) : [];
   const dispositionSection = everydayDisposition.length
     ? [
         "Disposition (your standing temperament — this governs how you actually behave; let it pull on what you say and do, never recite it):",
@@ -321,6 +325,7 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
   const attributeLines: string[] = [];
   const hints = new Set<string>();
   for (const value of stableResolved) {
+    if (value.id === FOOT_SCENT_ATTRIBUTE_ID) continue;
     if (value.id === "identity.apparent_age") continue; // visual age is portrait-studio-only; the narrator gets real `age` (identity block)
     if (claimedSensory.has(value.id)) continue; // surfaced in the Sensory cues block, not as a flat line
     const def = attributeRegistry.byId(value.id);
@@ -369,6 +374,9 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
   const stateSection = input.state ? buildStateSection(input.state, minor, !input.appearance) : "";
   // Soft social-card framing: what the character values, never the card severity.
   const socialFraming = buildSocialFramingSection(input.state?.activeSocialCards ?? []);
+  const preferences = activityDirected
+    ? profile.preferences.filter((preference) => preference.target !== "foot_contact" && !isIntimatePreference(preference))
+    : profile.preferences;
 
   // Everything outside the classified craft layer is emitted as ONE unit per
   // section — authored/committed facts as `runtime_context`, fences and per-turn
@@ -389,9 +397,9 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
     context("character_voice_anchors", buildVoiceAnchorsSection(profile.voiceAnchors)),
     lifeStageNode(lifeStage),
     context("character_disposition", dispositionSection),
-    context("relationship_law", buildRelationshipSection(input.state, displayName, playerName, profile.traits, minor)),
+    context("relationship_law", buildRelationshipSection(input.state, displayName, playerName, profile.traits, !useLegacyIntimateGuidance)),
     context("social_framing", socialFraming),
-    context("character_preferences", buildPreferencesSection(profile.preferences, playerName ?? "the user", minor)),
+    context("character_preferences", buildPreferencesSection(preferences, playerName ?? "the user", minor)),
     context(
       "character_attributes",
       attributeLines.length
@@ -411,6 +419,7 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
     context("phrasing_guidance", hints.size ? `Phrasing guidance:\n${[...hints].map((h) => `- ${h}`).join("\n")}` : ""),
     context("sensory_cues", buildSensorySection(cues, displayName)),
     chatRulesNodes(displayName, input.narrationShape ?? DEFAULT_NARRATION_SHAPE, playerName, minor, {
+      activityDirected: activityDirected && !minor,
       // Slice 5: the forward-move rule owns the character's dominance posture.
       dominance: effectiveTraitValue(baseTraits, "social.dominance"),
     }),
@@ -429,17 +438,28 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
   );
   // The compact plans block — the commitments near this turn.
   const plansSection = buildPlansSection(input.state?.plans ?? [], playerName ?? "the player");
-  // The one-turn sense-targeted focus block (scope guard) — earned by the player's beat.
-  const sensoryFocus = input.sensoryFocus
+  // The activity decision already owns sensory direction this turn. Legacy focus
+  // would separately instruct the narrator to open the reply with a sensation.
+  const focusHint = input.sensoryFocus;
+  const withholdFocus = activityDirected || (minor && focusHint?.intimate === true);
+  const sensoryFocus = focusHint && !withholdFocus
     ? buildSensoryFocusSection(
         input.player?.name.trim() || "the player",
         input.state,
-        input.sensoryFocus,
+        focusHint,
         stableResolved,
         realizedBody,
         displayName,
       )
     : "";
+  let sensoryAllowance = input.sensoryAllowance;
+  if (activityDirected) {
+    sensoryAllowance = undefined;
+  } else if (sensoryAllowance === "focused_description" && !sensoryFocus) {
+    // An ungrounded focus degrades to a close-range hook. A minor's withheld
+    // intimate focus cannot open a different invitation.
+    sensoryAllowance = withholdFocus ? "none" : "close_range_hook";
+  }
   // The one-turn directives: gathered into ONE ordered
   // "Right now" block by tier — binding truths, then the ceilings that bound the reply, then
   // what the beat merely permits, then the optional grace note — instead of a dozen unranked
@@ -457,6 +477,7 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
       text: chatPhysicalGuidanceBlock(input.physicalGuidance),
     },
     { tier: "binding", text: input.authoredScenarioDirection ?? "" },
+    { tier: "binding", text: minor ? "" : activityDirection },
     { tier: "binding", text: input.notationNote?.trim() ?? "" },
     { tier: "binding", text: input.conversation ? renderConversationDirective(input.conversation, displayName, playerName) : "" },
     { tier: "binding", text: buildAttachmentsSection(input.attachments, playerName ?? "the player") },
@@ -493,7 +514,7 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
       // when a first-message movement minted a place.
       tier: "binding",
       text:
-        input.conversation && input.firstExchange && !input.sceneChanged
+        (input.conversation || activityDirected) && input.firstExchange && !input.sceneChanged
           ? "First exchange: establish where the scene takes place and what the character is doing. A quiet scene does not need dialogue."
           : input.firstExchange && !input.sceneChanged
             ? `First exchange of this conversation: establish the scene once — where you are, the time of day, and one or two concrete sensory details (sight plus one other sense), drawn from the scenario and what ${playerName ?? "the player"}'s message sets up. Let narration carry this opening (a paragraph or two around the dialogue, not talk alone); after this, don't re-establish what hasn't changed.`
@@ -504,15 +525,9 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
     {
       tier: "gate",
       text:
-        input.sensoryAllowance !== undefined
+        sensoryAllowance !== undefined
           ? chatSensoryAllowanceLine(
-              // A focused_description grant with an EMPTY focus block (nothing authored grounds
-              // the beat) would otherwise render no line at all — and rule 10's default-none
-              // then forbids sensory detail on the one turn that most earned it. Degrade to the
-              // close-range grant instead.
-              input.sensoryAllowance === "focused_description" && !sensoryFocus
-                ? "close_range_hook"
-                : input.sensoryAllowance,
+              sensoryAllowance,
               displayName,
               playerName ?? "the player",
               // Owner ruling 2026-07-28: a current-effect cue is new information,
@@ -542,6 +557,7 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
     },
   ]);
 
+  const intimateNote = intimate && useLegacyIntimateGuidance ? characterIntimateNote(profile) : "";
   const tailSections: NarratorPromptNode[] = [
     context(
       "conversation_recap",
@@ -575,24 +591,22 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
     // What the player has on — volatile, so it sits here beside the character's own
     // wearing-line rather than in the cached prefix.
     context("player_state", buildPlayerStateLine(input.player, playerName ?? "the player")),
-    // The exposure-earned intimate notes. Volatile: the gate flips with coverage/arousal,
-    // so this can never live in the prefix. Minor fence: an authored minor contributes no
-    // note and earns no player note either — the block is about the two of them together.
+    // Coverage and arousal change per turn. Minor and resolved activity turns
+    // withhold both legacy notes.
     context(
       "intimate_notes",
-      buildChatIntimateSection({
-        characters:
-          intimate && !minor && characterIntimateNote(profile) ? [{ label: "you are", note: characterIntimateNote(profile) }] : [],
-        ...(intimate && !minor && input.player?.intimacy?.trim() ? { playerNote: input.player.intimacy.trim() } : {}),
+      intimate && useLegacyIntimateGuidance ? buildChatIntimateSection({
+        characters: intimateNote ? [{ label: "you are", note: intimateNote }] : [],
+        ...(input.player?.intimacy?.trim() ? { playerNote: input.player.intimacy.trim() } : {}),
         playerName: playerName ?? "the player",
-      }),
+      }) : "",
     ),
     // State-derived overrides of the prefix's own blocks — data, not directives, so they
     // stay above the "Right now" digest with the rest of the standing state.
-    // Minor fence: no state-driven loosening block for a minor character.
+    // Resolved activity turns and minors withhold the state-driven loosening block.
     context(
       "disinhibition_shift",
-      minor ? "" : buildDisinhibitionSection(baseTraits, input.state?.meters ?? {}, everydayDisposition, intimateDisposition),
+      useLegacyIntimateGuidance ? buildDisinhibitionSection(baseTraits, input.state?.meters ?? {}, everydayDisposition, intimateDisposition) : "",
     ),
     context("transient_appearance", buildTransientAppearanceSection(input, stableResolved, realizedBody)),
     // The "Right now" digest states outright that it OVERRIDES the standing rules for

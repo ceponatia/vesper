@@ -345,3 +345,33 @@ an optional `revealBand`), seeded into `character_chat_state.drives` (migration
   picker on secrets). Forge-the-rest fills drives **additively up to the 3-cap**
   (ruled — authored drives never change); a Disposition re-draft re-derives them
   wholesale ([authoring/in-sheet-forge.md](../authoring/in-sheet-forge.md)).
+
+## Private activity receipt
+
+The ordinary single-character Chat pipeline admits one identified adult
+human persona and one adult human character. A present, private arrangement
+requires explicit player staging. The first pass conservatively excludes
+supporting casts, authored shoots, other roster members and uncertain
+presence. A missing wardrobe read cannot establish bare feet. A live contact,
+incapacity or intoxication in the drunk band blocks onset. The wardrobe and
+the saved, applicable `feet.smell` enum supply physical evidence. Changing
+preferences cannot change that evidence. Narrative overlays are excluded.
+
+The [activity history](../engine/activities.md#two-participant-activity-history)
+belongs to the conversation, persona and character. Each action has an
+ordered pair of roles. Within the exchange lock, the server prepares a
+decision before streaming and commits its receipt in the successful guarded
+assistant insert. The existing JSONB metadata accepts this optional field
+without a migration or backfill. The transcript strips it in SQL. An
+unreadable receipt blocks new grants. API edit and delete guards protect
+decision replies, including endings. The server checks the original player
+lines supporting a grant even after a later quiet turn. Gaps, moves and
+changed or missing evidence close the open activity. A failed or partial
+reply supplies no new grant.
+
+Another take uses the same receipt and re-renders its direction. A new safety
+veto can expire authority. Editing and rerunning the player input discards
+the old reply and starts from the preceding committed receipt. Browsing
+other takes cannot change the decision. The pulse, archivist and permission
+extractor have no write access to these outcomes. No state is projected
+into shared memory groups or Worlds by this mechanism.

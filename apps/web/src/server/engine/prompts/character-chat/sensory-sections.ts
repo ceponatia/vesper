@@ -52,6 +52,9 @@ export function chatVisualStateCueCarveOut(name: string): string {
 
 const humanize = (value: string): string => value.replaceAll("_", " ").trim();
 
+// A focused read can carry this value. General solo attribute sections cannot.
+export const FOOT_SCENT_ATTRIBUTE_ID = "feet.smell";
+
 /**
  * The resolved attributes the narrator may be handed, after the wardrobe's hair-occlusion
  * band (`state.hairOcclusion`, docs/contracts/items/README.md §Hair occlusion; absent ⇒

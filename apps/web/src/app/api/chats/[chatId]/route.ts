@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { and, desc, eq, lt, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, lt, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import {
   chatActionIdSchema,
@@ -162,7 +162,9 @@ export const GET = withUser<Params>(async (user, req: NextRequest, ctx) => {
       role: characterChatMessages.role,
       content: characterChatMessages.content,
       takes: characterChatMessages.takes,
-      meta: characterChatMessages.meta,
+      // Never serialize either participant's private activity history, even if malformed.
+      meta: sql<unknown>`case when jsonb_typeof(${characterChatMessages.meta}) = 'object'
+        then ${characterChatMessages.meta} - 'intimate' else '{}'::jsonb end`,
       createdAt: characterChatMessages.createdAt,
     })
     .from(characterChatMessages)

@@ -48,6 +48,8 @@ export interface CharacterChatPromptInput {
   name: string;
   /** Trusted, scenario-local authorial guidance, narrator only. */
   authoredScenarioDirection?: string;
+  /** Trusted activity decision for this exchange, already rendered by the caller. */
+  activityDirection?: string;
   profile: CharacterProfile;
   /** Live solo-chat appearance selected once for the whole exchange. */
   appearance?: ChatAppearanceContext;

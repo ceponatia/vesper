@@ -334,3 +334,29 @@ place a key is defined.
   (`chat.delete_sim_branch_missing` warn, chat still deletes); the leaked world is
   reclaimed by the admin orphan sweeper. Character deletion inherits this through
   the same traversal.
+
+## Activity decisions before narration
+
+The [receipt](state.md#private-activity-receipt) follows the solo Chat
+exchange. `chat-intimate-facts.ts` reads the evolved trait values, wardrobe,
+conditions and derived meters. Hypotheses for tuning use the existing
+hostile regard band as a veto and require at least close regard and familiar
+knowledge for closeness. The tired and exhausted energy bands suggest rest.
+High stress or low mood can stop participation. Attraction is unknown here.
+
+The explicit lines in [the composer registry](../../apps/web/src/contracts/turns/chat-intimate.ts)
+identify player requests, disclosure, staging, answers and action changes.
+A private break beside the character on a sofa supplies support and proximity.
+The character can volunteer on that pause after hearing about the interest.
+The alternate footjob proposal supports discussion and an answer only.
+A broad interest alone cannot select a specific positive response. There
+is no general free-text interpreter for new grants. Withdrawal is conservative
+and also recognizes ordinary negative language.
+
+The server selects one result with the [shared resolver](../engine/mind.md#private-activity-choices).
+Only observable status, expressive direction and an earned observation reach
+the binding turn instructions. Standing intimate preferences, competing
+sensory directions and escalation advice yield on these turns. Even an
+ordinary solo appearance description omits foot scent. Independent static
+prompt previews lack a committed exchange, so use the pipeline fixture in
+`chat-intimate.int.test.ts` to inspect an actual decision.
