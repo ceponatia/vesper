@@ -243,3 +243,36 @@ never implicitly reruns the simulation to produce a different outcome.
 - [@vesper/simulation-core](../../packages/simulation-core/README.md) — the command and
   event envelopes actors use to start, join, and end activities and
   engagements.
+
+## Two-participant activity history
+
+The portable `@vesper/simulation-core/contracts/intimate-history` record
+belongs to one action and one ordered pair of participants. The
+`@vesper/simulation-core/intimate-history` reducer consumes attributed events.
+It has no database, clock or narrative input. Its host owns authorization,
+revision checks at commit, and the [NPC decision](mind.md#private-activity-choices).
+
+- Supply the same action, actor and recipient on every event. A bystander,
+  swapped assignment or stale revision leaves the record unchanged. An
+  accepted event advances the revision. Retrying that event against the
+  updated record has no effect.
+- A proposal records the proposer's choice. Only the other participant can
+  answer. A condition needs a fresh request and answer. Agreement alone
+  produces no onset or sensory observation.
+- Either person can withdraw. Before onset this closes the proposal or
+  agreement. After onset it interrupts the activity. Only a voluntary finish
+  while underway advances the completion count. A refusal suppresses new
+  proposals from the other participant until the person who refused reopens
+  the topic explicitly. Both views suppress automatic offers during a refusal.
+- Starting requires positive adult eligibility, clear boundaries and fresh
+  physical evidence. The supported arrangement uses a stable surface and
+  close range to bare feet without contact. Either participant's incompatible
+  resource claim blocks onset. A recheck with lost or unknown support,
+  coverage or range interrupts the action. Releasing a claim never restarts
+  it. Compatible activities keep their own records.
+- A disclosure updates only the listener's knowledge. An evaluation belongs
+  to the person making it. Completion adds familiarity without assigning a
+  positive evaluation. A later positive rating cannot erase a negative one. A shared cue requires a separate attested event.
+- Only the actor can receive an attested scent during this action. A missing
+  source gives no scent claim. This read has no preference input and supplies
+  no evidence of taste or touch. See [sensory presentation](../contracts/sensory.md).
