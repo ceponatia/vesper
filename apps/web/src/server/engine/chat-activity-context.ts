@@ -29,6 +29,10 @@ export function projectActivityContext(previous: ActivityContext, evidence: Acti
   const context: ActivityContext = invalid ? {} : { ...previous };
   if (absent) context.separated = true;
   const moved = now.withinPlaceMove || signals.has("back");
+  const finish = evidence.observations.find(o => o.kind === "finish");
+  const departure = evidence.observations.find(o => o.kind === "back");
+  const ending = signals.has("finish") && finish && departure && finish.start <= departure.start &&
+    !invalid && !signals.has("public") && !signals.has("rub");
   if (moved) {
     delete context.close;
     delete context.support;
@@ -51,5 +55,5 @@ export function projectActivityContext(previous: ActivityContext, evidence: Acti
   // something else first, not by repeating the same gesture or waiting.
   const opening = ready && context.attention === "paused" && previous.attention !== "paused" &&
     signals.has("pause") && !vetoesAdvance(signals);
-  return { context, positioned, available, ready, opening };
+  return { context, positioned, available, ready, opening, ending: ending ? previous : undefined };
 }
