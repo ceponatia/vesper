@@ -64,6 +64,8 @@ describe("Forge structured intimate preferences", () => {
     ["age omitted", "A human who is uncomfortable kissing feet."],
     ["apparent age", "A human, apparent age: 32, uncomfortable kissing feet."],
     ["looks adult", "A human who looks 32 years old and dislikes kissing feet."],
+    ["ambiguous range", "A 16 to 32-year-old human uncomfortable kissing feet."],
+    ["another person", "Her roommate is a 32-year-old human uncomfortable kissing feet."],
     ["apparently adult", "A human who looks adult and is uncomfortable kissing feet."],
     ["underage", "A 16-year-old human who is uncomfortable kissing feet."],
     ["nonhuman", "A 32-year-old elf who is uncomfortable kissing feet."],

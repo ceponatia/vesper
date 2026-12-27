@@ -161,13 +161,12 @@ const explicitIntimateAction: Record<IntimateAction, RegExp> = {
 const explicitIntimateInterest = /\b(?:foot|feet)[ -]fetish(?:es)?\b/i;
 
 function explicitBriefAge(brief: string): string | undefined {
-  // A visual age or mixed-age brief cannot establish a chronological age.
-  if (/\b(?:looks?|appears?|apparent|seems?|passes for|underage|minor|teen(?:ager)?|child)\b/i.test(brief)) return;
-  const ages = new Set([
-    ...brief.matchAll(/(?<![\w.-])(\d+)\s*(?:-\s*)?years?\s*(?:-\s*)?old\b/gi),
-    ...brief.matchAll(/\b(?:age\s*[:=]\s*|aged\s+)(\d+)\b(?![.,-]\d)/gi),
-  ].map((match) => match[1]));
-  return ages.size === 1 ? [...ages][0] : undefined;
+  // Accept one leading identity declaration. A number buried in prose can
+  // describe appearance, a range or someone else in the scene.
+  if (/\b(?:underage|minor|teen(?:ager)?|child)\b/i.test(brief)) return;
+  const declaration = /^\s*(?:(?:an?\s+)?(\d+)\s*-?\s*years?\s*-?\s*old\b|age\s*[:=]\s*(\d+)\b)/i.exec(brief);
+  if (!declaration || /\d/.test(brief.slice(declaration[0].length))) return;
+  return declaration[1] ?? declaration[2];
 }
 
 function intimatePreferenceSource(context: CharacterForgeContext) {

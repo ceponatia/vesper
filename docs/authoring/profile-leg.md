@@ -73,8 +73,9 @@ gate).
 ### Structured activity preference
 
 Forge can draft `intimatePreference` for an eligible adult when the creation
-brief explicitly describes a supported interest or action. For example,
-include the age as “34 years old” and state the interest in the brief. A
+brief explicitly describes a supported interest or action. For a new profile,
+start with “A 34-year-old human” or “Age: 34” and state the interest. Other
+numbers in the brief leave the age ambiguous for this optional suggestion. A
 personality tag or a reference to clothing supplies no such evidence. The
 [shared preference schema](../contracts/state.md#authored-interests-on-both-sheets)
 validates this optional part independently of the social preferences.
