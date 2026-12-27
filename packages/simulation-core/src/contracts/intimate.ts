@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 const intimateInterestSchema = z.enum(["foot-fetish"]);
-const intimateRoleSchema = z.enum(["actor", "recipient"]);
+export const intimateRoleSchema = z.enum(["actor", "recipient"]);
 
 export type IntimateRole = z.infer<typeof intimateRoleSchema>;
 
@@ -40,7 +40,7 @@ export const intimateActivities = {
 
 export type IntimateAction = keyof typeof intimateActivities;
 
-const intimateActionSchema = z.enum(Object.keys(intimateActivities) as IntimateAction[]);
+export const intimateActionSchema = z.enum(Object.keys(intimateActivities) as IntimateAction[]);
 const intimateDispositionSchema = z.enum([
   "repulsed",
   "uncomfortable",
