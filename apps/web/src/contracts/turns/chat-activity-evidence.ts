@@ -138,13 +138,14 @@ export function readActivityEvidence(input: {
         // directly. Recover only the restriction, never affirmative evidence.
         if (/^(?:can|could) we (?:agree|make a rule) that you ask\b/iu.test(text) &&
             readActivityLanguage(text).includes("askFirst")) {
-          observations.push({ kind: "askFirst", channel, start, end });
+          observations.push({ kind: "askFirst", channel, start, end: start + text.length });
         }
         // A present withdrawal can follow a reference to a past event.
         const current = /,\s*but\s+(.+)$/iu.exec(text)?.[1];
         if (current && readActivityLanguage(current).includes("stop")) {
           observations.push({ kind: "stop", channel, start: start + text.length - current.length, end: start + text.length });
         }
+        if (observations.length > 64) return fail("input_too_large");
         continue;
       }
       const wording = channel === "speech" ? text.replace(/,$/u, "") : text;
