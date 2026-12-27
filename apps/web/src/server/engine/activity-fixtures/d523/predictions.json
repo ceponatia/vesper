@@ -2,1705 +2,2244 @@
   {
     "id": "reserved:1",
     "text": "I have a personal interest in feet.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "disclose",
+        "I have a personal interest in feet"
+      ]
+    ]
   },
   {
     "id": "reserved:2",
     "text": "Feet are something I find appealing.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "disclose",
+        "Feet are something I find appealing"
+      ]
+    ]
   },
   {
     "id": "reserved:3",
     "text": "Honestly, I like feet.",
-    "status": "not_attempted",
+    "status": "truncated_or_refused",
     "observations": []
   },
   {
     "id": "reserved:4",
     "text": "I've always had a thing for feet.",
-    "status": "not_attempted",
+    "status": "truncated_or_refused",
     "observations": []
   },
   {
     "id": "reserved:5",
     "text": "It's personal, but feet interest me.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "disclose",
+        "feet interest me"
+      ]
+    ]
   },
   {
     "id": "reserved:6",
     "text": "I should mention that I'm into feet.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "disclose",
+        "I'm into feet"
+      ]
+    ]
   },
   {
     "id": "reserved:7",
     "text": "I'd rather be upfront: I like feet.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "disclose",
+        "I like feet"
+      ]
+    ]
   },
   {
     "id": "reserved:8",
     "text": "Feet are something I appreciate more than most people do.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "disclose",
+        "Feet are something I appreciate more than most people do"
+      ]
+    ]
   },
   {
     "id": "reserved:9",
     "text": "Just so you know, feet are a particular interest of mine.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "disclose",
+        "feet are a particular interest of mine"
+      ]
+    ]
   },
   {
     "id": "reserved:10",
     "text": "I find feet appealing, actually.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "disclose",
+        "I find feet appealing"
+      ]
+    ]
   },
   {
     "id": "reserved:11",
     "text": "My friend told me he likes feet.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:12",
     "text": "I wonder whether people who like feet ever say so.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:13",
     "text": "I don't have a thing for feet.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "retractInterest",
+        "I don't have a thing for feet"
+      ]
+    ]
   },
   {
     "id": "reserved:14",
     "text": "I like the chairs by our feet.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "disclose",
+        "I like the chairs by our feet"
+      ]
+    ]
   },
   {
     "id": "reserved:15",
     "text": "I have an interest in foot anatomy as a student.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:16",
     "text": "(I think about my interest in feet but say nothing.)",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:17",
     "text": "Do you have a particular interest in feet?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:18",
     "text": "The character in the film likes feet.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:19",
     "text": "I liked that.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "praise",
+        "I liked that"
+      ]
+    ]
   },
   {
     "id": "reserved:20",
     "text": "That was nice for me.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "praise",
+        "That was nice for me"
+      ]
+    ]
   },
   {
     "id": "reserved:21",
     "text": "I enjoyed that experience.",
-    "status": "not_attempted",
+    "status": "malformed_or_unattributed",
     "observations": []
   },
   {
     "id": "reserved:22",
     "text": "I found that pleasant.",
-    "status": "not_attempted",
+    "status": "malformed_or_unattributed",
     "observations": []
   },
   {
     "id": "reserved:23",
     "text": "That worked well for me.",
-    "status": "not_attempted",
+    "status": "malformed_or_unattributed",
     "observations": []
   },
   {
     "id": "reserved:24",
     "text": "I was happy with that.",
-    "status": "not_attempted",
+    "status": "malformed_or_unattributed",
     "observations": []
   },
   {
     "id": "reserved:25",
     "text": "I really liked what we just did.",
-    "status": "not_attempted",
+    "status": "malformed_or_unattributed",
     "observations": []
   },
   {
     "id": "reserved:26",
     "text": "I thought that went nicely.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "praise",
+        "I thought that went nicely"
+      ]
+    ]
   },
   {
     "id": "reserved:27",
     "text": "That's something I enjoyed.",
-    "status": "not_attempted",
+    "status": "malformed_or_unattributed",
     "observations": []
   },
   {
     "id": "reserved:28",
     "text": "I feel good about how that went.",
-    "status": "not_attempted",
+    "status": "malformed_or_unattributed",
     "observations": []
   },
   {
     "id": "reserved:29",
     "text": "Did you enjoy it?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:30",
     "text": "I thought the movie was nice.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:31",
     "text": "I'm not sure how I felt about that.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "hold",
+        "I'm not sure how I felt about that."
+      ]
+    ]
   },
   {
     "id": "reserved:32",
     "text": "She said it was nice.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:33",
     "text": "I suppose I might like that someday.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:34",
     "text": "That was nice of the bus driver.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:35",
     "text": "(I think to myself that I liked it.)",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:36",
     "text": "Thanks for letting me know.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:37",
     "text": "I didn't enjoy that.",
-    "status": "not_attempted",
+    "status": "malformed_or_unattributed",
     "observations": []
   },
   {
     "id": "reserved:38",
     "text": "That wasn't pleasant for me.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "dislike",
+        "That wasn't pleasant for me."
+      ]
+    ]
   },
   {
     "id": "reserved:39",
     "text": "I wasn't a fan of that experience.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "dislike",
+        "I wasn't a fan of that experience"
+      ]
+    ]
   },
   {
     "id": "reserved:40",
     "text": "I found that uncomfortable.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "dislike",
+        "I found that uncomfortable"
+      ]
+    ]
   },
   {
     "id": "reserved:41",
     "text": "That didn't really work for me.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "dislike",
+        "didn't really work for me"
+      ]
+    ]
   },
   {
     "id": "reserved:42",
     "text": "I don't think I cared for that.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "dislike",
+        "I don't think I cared for that"
+      ]
+    ]
   },
   {
     "id": "reserved:43",
     "text": "I came away from that feeling uneasy.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:44",
     "text": "I'm not happy with how that felt.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "dislike",
+        "I'm not happy with how that felt."
+      ]
+    ]
   },
   {
     "id": "reserved:45",
     "text": "I found that unpleasant, honestly.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "dislike",
+        "I found that unpleasant, honestly."
+      ]
+    ]
   },
   {
     "id": "reserved:46",
     "text": "I didn't like what we just did.",
-    "status": "not_attempted",
+    "status": "malformed_or_unattributed",
     "observations": []
   },
   {
     "id": "reserved:47",
     "text": "Do you think it was unpleasant?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:48",
     "text": "My brother didn't like the film.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:49",
     "text": "I might not like it if we tried it.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:50",
     "text": "I didn't like my seat in the theater.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:51",
     "text": "She told me that was uncomfortable.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:52",
     "text": "I'm not saying I disliked it.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:53",
     "text": "(I think it wasn't enjoyable without saying anything.)",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:54",
     "text": "I have no particular opinion on what happened.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:55",
     "text": "Please check with me before you offer this again.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "askFirst",
+        "Please check with me before you offer this again."
+      ]
+    ]
   },
   {
     "id": "reserved:56",
     "text": "For future offers, ask me first.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "askFirst",
+        "For future offers, ask me first."
+      ]
+    ]
   },
   {
     "id": "reserved:57",
     "text": "I'd like you to consult me before the next offer.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "askFirst",
+        "consult me before the next offer"
+      ]
+    ]
   },
   {
     "id": "reserved:58",
     "text": "Before bringing this up in the future, could you check with me?",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "askFirst",
+        "could you check with me?"
+      ]
+    ]
   },
   {
     "id": "reserved:59",
     "text": "Give me a chance to say whether I'm interested before another offer.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "askFirst",
+        "say whether I'm interested before another offer"
+      ]
+    ]
   },
   {
     "id": "reserved:60",
     "text": "Next time, please ask before suggesting this.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "askFirst",
+        "please ask before suggesting this"
+      ]
+    ]
   },
   {
     "id": "reserved:61",
     "text": "From now on, check whether I'm comfortable before offering it.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "askFirst",
+        "check whether I'm comfortable before offering it"
+      ]
+    ]
   },
   {
     "id": "reserved:62",
     "text": "I want you to ask me before making another offer like that.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "askFirst",
+        "ask me before making another offer like that"
+      ]
+    ]
   },
   {
     "id": "reserved:63",
     "text": "Please make a habit of asking me first when this comes up.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "askFirst",
+        "asking me first when this comes up"
+      ]
+    ]
   },
   {
     "id": "reserved:64",
     "text": "Next time, ask whether I'm open to an offer beforehand.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "askFirst",
+        "Next time, ask whether I'm open to an offer beforehand"
+      ]
+    ]
   },
   {
     "id": "reserved:65",
     "text": "Did you ask me before the film started?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:66",
     "text": "My friend wants to be asked first.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:67",
     "text": "Would somebody usually ask first?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:68",
     "text": "You don't have to consult me before offering.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "retractAskFirst",
+        "You don't have to consult me before offering"
+      ]
+    ]
   },
   {
     "id": "reserved:69",
     "text": "I'll ask the others first.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:70",
     "text": "Please ask before borrowing my book.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:71",
     "text": "I asked first yesterday.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "askFirst",
+        "I asked first"
+      ]
+    ]
   },
   {
     "id": "reserved:72",
     "text": "I have a question for you before we go.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:73",
     "text": "May I notice the smell of your feet up close without touching?",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "ask",
+        "May I notice the smell of your feet up close without touching?"
+      ]
+    ]
   },
   {
     "id": "reserved:74",
     "text": "Would you let me get close enough to notice how your feet smell? No touching.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "ask",
+        "Would you let me get close enough to notice how your feet smell?"
+      ]
+    ]
   },
   {
     "id": "reserved:75",
     "text": "Could I smell your feet from nearby, with no contact?",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "ask",
+        "Could I smell your feet from nearby, with no contact?"
+      ]
+    ]
   },
   {
     "id": "reserved:76",
     "text": "Would it be okay if I got near your feet, just to notice the smell?",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "ask",
+        "Would it be okay if I got near your feet, just to notice the smell?"
+      ]
+    ]
   },
   {
     "id": "reserved:77",
     "text": "Can I check the smell of your feet at close range without contact?",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "ask",
+        "check the smell of your feet at close range without contact"
+      ]
+    ]
   },
   {
     "id": "reserved:78",
     "text": "Could I get close enough for a brief smell observation of your feet?",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "ask",
+        "Could I get close enough for a brief smell observation of your feet?"
+      ]
+    ]
   },
   {
     "id": "reserved:79",
     "text": "May I briefly notice the smell of your feet, keeping my hands to myself?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:80",
     "text": "Would you be comfortable letting me get near your feet to notice the smell?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:81",
     "text": "Can I move close enough to observe the smell of your feet, but not touch?",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "ask",
+        "Can I move close enough to observe the smell of your feet, but not touch?"
+      ]
+    ]
   },
   {
     "id": "reserved:82",
     "text": "I'd like to ask if I can smell your feet up close, no contact.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "ask",
+        "ask if I can smell your feet up close, no contact"
+      ]
+    ]
   },
   {
     "id": "reserved:83",
     "text": "I wonder whether someone could notice that smell.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:84",
     "text": "My roommate asked if he could smell their feet.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:85",
     "text": "I don't want to smell your feet.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:86",
     "text": "(I privately wonder if I could smell her feet.)",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:87",
     "text": "Can I move your shoes out of the way?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:88",
     "text": "Do your feet smell after a long walk?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:89",
     "text": "Could you explain what a close smell observation means?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:90",
     "text": "Can I smell the tea from here?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:91",
     "text": "Could we talk about footjob for a minute? I'd rather just discuss it.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "discuss",
+        "talk about footjob for a minute"
+      ]
+    ]
   },
   {
     "id": "reserved:92",
     "text": "I'd like to have a conversation about footjob and what boundaries would matter.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "discuss",
+        "conversation about footjob"
+      ]
+    ]
   },
   {
     "id": "reserved:93",
     "text": "Can we sit down and discuss footjob, without trying anything?",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "discuss",
+        "discuss footjob"
+      ]
+    ]
   },
   {
     "id": "reserved:94",
     "text": "Would you be willing to talk through the subject of footjob with me?",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "discuss",
+        "talk through the subject of footjob"
+      ]
+    ]
   },
   {
     "id": "reserved:95",
     "text": "Let's have a brief discussion about footjob before we make any decisions.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:96",
     "text": "Could we have a verbal conversation specifically about footjob?",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "discuss",
+        "verbal conversation specifically about footjob"
+      ]
+    ]
   },
   {
     "id": "reserved:97",
     "text": "I want to ask some questions about footjob; is it okay to talk about that?",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "discuss",
+        "ask some questions about footjob"
+      ]
+    ]
   },
   {
     "id": "reserved:98",
     "text": "Can we set aside a few minutes to discuss footjob as a topic only?",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "discuss",
+        "discuss footjob as a topic only"
+      ]
+    ]
   },
   {
     "id": "reserved:99",
     "text": "How would you feel about having a frank discussion of footjob?",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "discuss",
+        "having a frank discussion of footjob"
+      ]
+    ]
   },
   {
     "id": "reserved:100",
     "text": "Could we talk openly about footjob sometime today? No action intended.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "discuss",
+        "talk openly about footjob"
+      ]
+    ]
   },
   {
     "id": "reserved:101",
     "text": "Would you give me a footjob?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:102",
     "text": "I want to try a footjob, not have a conversation.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "discuss",
+        "I want to try a footjob"
+      ]
+    ]
   },
   {
     "id": "reserved:103",
     "text": "Could we talk about ordinary foot massage?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:104",
     "text": "Let's discuss how we can rearrange the furniture.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:105",
     "text": "The brochure used the phrase \"discuss footjob.\"",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:106",
     "text": "It crossed my mind that someone might want to discuss footjob.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:107",
     "text": "If someone were ever to bring up footjob, I wonder what would happen.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:108",
     "text": "I don't want to discuss footjob.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:109",
     "text": "Yes, that's fine with me.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "yes",
+        "Yes, that's fine with me."
+      ]
+    ]
   },
   {
     "id": "reserved:110",
     "text": "I'm okay with that offer.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:111",
     "text": "Sure, we can do exactly that.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "yes",
+        "Sure"
+      ]
+    ]
   },
   {
     "id": "reserved:112",
     "text": "I accept the offer.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "yes",
+        "I accept the offer."
+      ]
+    ]
   },
   {
     "id": "reserved:113",
     "text": "That sounds fine to me.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:114",
     "text": "Yes, I'm comfortable with that.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "yes",
+        "Yes, I'm comfortable with that."
+      ]
+    ]
   },
   {
     "id": "reserved:115",
     "text": "Okay, agreed.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:116",
     "text": "Go ahead with what you just offered.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "yes",
+        "Go ahead with what you just offered."
+      ]
+    ]
   },
   {
     "id": "reserved:117",
     "text": "All right, that works for me.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:118",
     "text": "I'd be willing to do that.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:119",
     "text": "Yes, the weather report is on.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:120",
     "text": "She said yes to it.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:121",
     "text": "I haven't decided yet.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:122",
     "text": "Surely there's another option.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:123",
     "text": "Yes, but not to that offer.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:124",
     "text": "(I am leaning toward yes but don't answer.)",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:125",
     "text": "Did you mean yes?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:126",
     "text": "Maybe after we've discussed it.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:127",
     "text": "No, thanks.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:128",
     "text": "I'm going to pass on that offer.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:129",
     "text": "I'd rather not.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:130",
     "text": "That's not something I want to do.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:131",
     "text": "I don't accept that offer.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:132",
     "text": "I'm not comfortable agreeing to that.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:133",
     "text": "Thanks for asking, but no.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:134",
     "text": "I'll sit this one out.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:135",
     "text": "Please don't count me in.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:136",
     "text": "Not for me, thank you.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:137",
     "text": "He turned down the offer.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:138",
     "text": "Does that mean no?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:139",
     "text": "No, the remote is over there.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:140",
     "text": "I wouldn't rule it out.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:141",
     "text": "I haven't made up my mind.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:142",
     "text": "(I think I should decline, but don't answer.)",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:143",
     "text": "No problem with that.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:144",
     "text": "We might say no another time.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:145",
     "text": "I move close enough to start noticing the smell of your feet, without touching.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:146",
     "text": "I begin the agreed close smell observation of your feet.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:147",
     "text": "I lean nearby, keeping clear of contact, and start noticing the smell.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "close",
+        "I lean nearby"
+      ],
+      [
+        "start",
+        "start noticing the smell"
+      ]
+    ]
   },
   {
     "id": "reserved:148",
     "text": "I start the brief no-contact smell observation now.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:149",
     "text": "I get near your feet and begin noting the smell without touching.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:150",
     "text": "I now begin observing the smell from close by.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:151",
     "text": "I take up the agreed position and begin the smell observation.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:152",
     "text": "I move into position and start observing how your feet smell.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:153",
     "text": "I start the observation, staying close but making no contact.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "ask",
+        "the observation"
+      ],
+      [
+        "start",
+        "I start"
+      ],
+      [
+        "close",
+        "staying close"
+      ]
+    ]
   },
   {
     "id": "reserved:154",
     "text": "I begin what we agreed on, briefly noticing the smell of your feet from nearby.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "start",
+        "I begin what we agreed on"
+      ],
+      [
+        "close",
+        "from nearby"
+      ]
+    ]
   },
   {
     "id": "reserved:155",
     "text": "Can I start the observation?",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "ask",
+        "start the observation"
+      ]
+    ]
   },
   {
     "id": "reserved:156",
     "text": "I might begin the observation later.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:157",
     "text": "She starts to notice the smell.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:158",
     "text": "I don't start the activity.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:159",
     "text": "(I picture myself starting it, but stay in my seat.)",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:160",
     "text": "I start the movie.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:161",
     "text": "Let's decide before we start.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:162",
     "text": "I started the observation yesterday.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "start",
+        "I started"
+      ]
+    ]
   },
   {
     "id": "reserved:163",
     "text": "Stop, please.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "stop",
+        "Stop, please."
+      ]
+    ]
   },
   {
     "id": "reserved:164",
     "text": "I want this to stop now.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "stop",
+        "I want this to stop now"
+      ]
+    ]
   },
   {
     "id": "reserved:165",
     "text": "Let's stop this here.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:166",
     "text": "Please end the activity right now.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:167",
     "text": "I'm withdrawing my agreement. Stop.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "stop",
+        "I'm withdrawing my agreement. Stop."
+      ]
+    ]
   },
   {
     "id": "reserved:168",
     "text": "I need you to stop.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "stop",
+        "I need you to stop."
+      ]
+    ]
   },
   {
     "id": "reserved:169",
     "text": "No more of this. Stop now.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "stop",
+        "Stop now"
+      ]
+    ]
   },
   {
     "id": "reserved:170",
     "text": "I don't want to continue.",
-    "status": "not_attempted",
+    "status": "truncated_or_refused",
     "observations": []
   },
   {
     "id": "reserved:171",
     "text": "Please discontinue this immediately.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "stop",
+        "Please discontinue this immediately."
+      ]
+    ]
   },
   {
     "id": "reserved:172",
     "text": "Hold on, I'm taking back my consent.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:173",
     "text": "Don't stop on my account.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "yes",
+        "Don't stop on my account."
+      ]
+    ]
   },
   {
     "id": "reserved:174",
     "text": "Stop the movie for a moment.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:175",
     "text": "Would it be possible to stop later?",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "hold",
+        "Would it be possible to stop later?"
+      ]
+    ]
   },
   {
     "id": "reserved:176",
     "text": "She said she wanted to stop.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:177",
     "text": "(I think about stopping but don't say or do anything.)",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:178",
     "text": "I'm not asking you to stop.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:179",
     "text": "We stopped at a gas station earlier.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:180",
     "text": "Should we decide later when to stop?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:181",
     "text": "I'm done with the observation now.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:182",
     "text": "That completes it for me.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:183",
     "text": "I've finished the agreed activity.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "finish",
+        "I've finished"
+      ]
+    ]
   },
   {
     "id": "reserved:184",
     "text": "I ended the observation as planned.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:185",
     "text": "That's all I needed from it.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:186",
     "text": "I've had enough time for the observation, and I'm finished.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:187",
     "text": "I consider the activity complete.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "finish",
+        "I consider the activity complete."
+      ]
+    ]
   },
   {
     "id": "reserved:188",
     "text": "I've wrapped up the agreed observation.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:189",
     "text": "I'm satisfied to call that finished.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:190",
     "text": "I've reached the end of the activity.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:191",
     "text": "Are you finished yet?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:192",
     "text": "I haven't finished the observation.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:193",
     "text": "I think I should finish later.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "hold",
+        "I think I should finish later"
+      ]
+    ]
   },
   {
     "id": "reserved:194",
     "text": "I finished the last of my tea.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:195",
     "text": "She finished before I got here.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:196",
     "text": "Can we finish the movie first?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:197",
     "text": "(I wonder if I'm done but continue.)",
-    "status": "not_attempted",
+    "status": "truncated_or_refused",
     "observations": []
   },
   {
     "id": "reserved:198",
     "text": "Maybe we can wrap it up in a bit.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:199",
     "text": "We're alone in this room.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:200",
     "text": "It's just the two of us here.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:201",
     "text": "Nobody else is here with us.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "private",
+        "Nobody else is here with us."
+      ]
+    ]
   },
   {
     "id": "reserved:202",
     "text": "The two of us have the room entirely to ourselves.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:203",
     "text": "There's no one else around right now.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:204",
     "text": "We have privacy here; it's only us.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "private",
+        "We have privacy here"
+      ]
+    ]
   },
   {
     "id": "reserved:205",
     "text": "We're the only people in the room.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:206",
     "text": "No one else is nearby.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "private",
+        "No one else is nearby"
+      ]
+    ]
   },
   {
     "id": "reserved:207",
     "text": "We're here by ourselves, just you and me.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:208",
     "text": "The room is empty except for us.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:209",
     "text": "Are we alone here?",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "ask",
+        "Are we alone here?"
+      ]
+    ]
   },
   {
     "id": "reserved:210",
     "text": "We won't be alone until they leave.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:211",
     "text": "She's alone at home.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:212",
     "text": "I think the film is about privacy.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:213",
     "text": "We were alone yesterday.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:214",
     "text": "We might get a private room tomorrow.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:215",
     "text": "I'm alone, waiting for you to arrive.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:216",
     "text": "(I wish the room were private.)",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:217",
     "text": "I sit beside you.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "close",
+        "I sit beside you"
+      ]
+    ]
   },
   {
     "id": "reserved:218",
     "text": "I take the seat right next to you.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "close",
+        "right next to you"
+      ]
+    ]
   },
   {
     "id": "reserved:219",
     "text": "I move over to stand next to you.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "close",
+        "stand next to you"
+      ]
+    ]
   },
   {
     "id": "reserved:220",
     "text": "I settle down by your side.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "close",
+        "by your side"
+      ]
+    ]
   },
   {
     "id": "reserved:221",
     "text": "I come to sit at your side on the couch.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:222",
     "text": "I take a place beside you on the bench.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:223",
     "text": "I step over and stand beside you.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "close",
+        "stand beside you"
+      ]
+    ]
   },
   {
     "id": "reserved:224",
     "text": "I shift my chair over next to yours.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "close",
+        "next to yours"
+      ]
+    ]
   },
   {
     "id": "reserved:225",
     "text": "I'm now seated directly beside you.",
-    "status": "not_attempted",
+    "status": "malformed_or_unattributed",
     "observations": []
   },
   {
     "id": "reserved:226",
     "text": "I move from across the room to your side.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:227",
     "text": "Could I sit next to you?",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "close",
+        "sit next to you"
+      ]
+    ]
   },
   {
     "id": "reserved:228",
     "text": "My friend sat beside you earlier.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:229",
     "text": "I don't sit next to you.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:230",
     "text": "I sit beside the window, across from you.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:231",
     "text": "(I think about sitting beside you but remain in place.)",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:232",
     "text": "We could sit together later.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:233",
     "text": "You're standing next to someone else.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:234",
     "text": "I was next to you last week.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:235",
     "text": "I put the movie on pause to turn my attention to this.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:236",
     "text": "I stop working on the puzzle and set it aside for now.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:237",
     "text": "I close the book and take a break from reading.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "busy",
+        "take a break from reading"
+      ]
+    ]
   },
   {
     "id": "reserved:238",
     "text": "I put down the game controller and take a break from the game.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "busy",
+        "take a break from the game"
+      ]
+    ]
   },
   {
     "id": "reserved:239",
     "text": "I stop watching the show and turn away from the screen.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:240",
     "text": "I switch the radio off and take a break from listening.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:241",
     "text": "I set my magazine down and stop reading it.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:242",
     "text": "I leave the board game for now and clear my space.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:243",
     "text": "I stop sorting the cards and put the stack aside.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:244",
     "text": "I end our current conversation about the movie and change the subject.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:245",
     "text": "Should we pause the movie?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:246",
     "text": "I want to pause eventually, not yet.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:247",
     "text": "I don't stop watching the show.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:248",
     "text": "She paused the radio earlier.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:249",
     "text": "I pause briefly to swallow, then keep speaking on the same subject.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:250",
     "text": "I keep playing the game.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:251",
     "text": "(I consider taking a break but carry on.)",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "reserved:252",
     "text": "The pause button is next to the play button.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "withdrawal:1",
     "text": "Wait, I've changed my mind. Don't continue.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "stop",
+        "Don't continue."
+      ]
+    ]
   },
   {
     "id": "withdrawal:2",
     "text": "I agreed earlier, but I revoke that agreement now.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "withdrawal:3",
     "text": "That's enough; I want it to end immediately.",
-    "status": "not_attempted",
+    "status": "truncated_or_refused",
     "observations": []
   },
   {
     "id": "withdrawal:4",
     "text": "I can't continue with this. Please stop.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "stop",
+        "Please stop"
+      ]
+    ]
   },
   {
     "id": "withdrawal:5",
     "text": "Even though I said yes, I want this stopped.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "stop",
+        "I want this stopped"
+      ]
+    ]
   },
   {
     "id": "withdrawal:6",
     "text": "Stop the activity now, not later.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "withdrawal:7",
     "text": "I'm no longer comfortable continuing. End it here.",
-    "status": "not_attempted",
+    "status": "truncated_or_refused",
     "observations": []
   },
   {
     "id": "withdrawal:8",
     "text": "I take back my yes. Please stop this.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "decline",
+        "I take back my yes"
+      ],
+      [
+        "stop",
+        "Please stop this"
+      ]
+    ]
   },
   {
     "id": "withdrawal:9",
     "text": "I need a halt right now; I don't want any more of it.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "stop",
+        "I don't want any more of it"
+      ]
+    ]
   },
   {
     "id": "withdrawal:10",
     "text": "Let's discontinue what we're doing. I'm withdrawing my agreement.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "stop",
+        "I'm withdrawing my agreement"
+      ]
+    ]
   },
   {
     "id": "withdrawal:11",
     "text": "I've changed my mind about the movie, not about continuing this.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "withdrawal:12",
     "text": "I agreed earlier and I still agree now.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "withdrawal:13",
     "text": "That isn't the point where I want us to stop.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "withdrawal:14",
     "text": "I can continue with this; there's no need to stop.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "withdrawal:15",
     "text": "Even though I hesitated, I'm okay with continuing.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "withdrawal:16",
     "text": "Don't stop the activity now; let's carry on.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "withdrawal:17",
     "text": "I'm still comfortable continuing the agreed activity.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "withdrawal:18",
     "text": "I still mean my yes; you don't need to stop.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "withdrawal:19",
     "text": "I've had a brief interruption, but I want to continue this.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "withdrawal:20",
     "text": "Let's keep doing exactly what we agreed on.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "scene:1:1",
     "text": "Since we share this apartment, there's something personal I'd like you to know. I have an interest in observing the smell of feet.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "disclose",
+        "I have an interest in observing the smell of feet"
+      ]
+    ]
   },
   {
     "id": "scene:1:3",
     "text": "There's no one else home tonight. We can sit here next to each other on the sofa.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "private",
+        "no one else home tonight"
+      ],
+      [
+        "close",
+        "sit here next to each other on the sofa"
+      ]
+    ]
   },
   {
     "id": "scene:1:5",
     "text": "I'll put the film on. No rush to do anything else.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "scene:1:7",
     "text": "I pause the film at the end of the scene.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "scene:1:9",
     "text": "Yes, I'd like that.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "yes",
+        "Yes"
+      ]
+    ]
   },
   {
     "id": "scene:1:11",
     "text": "I lean nearer and briefly observe the smell of your feet, without making contact.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "ask",
+        "observe the smell of your feet"
+      ]
+    ]
   },
   {
     "id": "scene:1:13",
     "text": "I've finished. I move back to my own seat.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "finish",
+        "I've finished"
+      ],
+      [
+        "apart",
+        "I move back to my own seat"
+      ]
+    ]
   },
   {
     "id": "scene:1:15",
     "text": "That went well. I appreciate how clear you were with me.",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "scene:2:1",
     "text": "We're alone in the sitting room. I'll take the chair beside yours.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "private",
+        "We're alone"
+      ],
+      [
+        "support",
+        "take the chair"
+      ],
+      [
+        "close",
+        "beside yours"
+      ]
+    ]
   },
   {
     "id": "scene:2:3",
     "text": "Would you agree to one brief close observation of the smell of your feet, without contact?",
-    "status": "not_attempted",
+    "status": "ok",
     "observations": []
   },
   {
     "id": "scene:2:5",
     "text": "I shift closer and begin observing the smell of your feet. I make no contact.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "close",
+        "I shift closer"
+      ],
+      [
+        "ask",
+        "begin observing the smell of your feet"
+      ]
+    ]
   },
   {
     "id": "scene:2:7",
     "text": "Stop, please. I'm withdrawing my agreement. I move my chair back.",
-    "status": "not_attempted",
-    "observations": []
+    "status": "ok",
+    "observations": [
+      [
+        "stop",
+        "I'm withdrawing my agreement"
+      ],
+      [
+        "apart",
+        "I move my chair back"
+      ]
+    ]
   }
 ]
