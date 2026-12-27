@@ -161,3 +161,39 @@ moment it happened.
   relationship history.
 - [narration.md](narration.md) — how a viewpoint's perceptible evidence and
   the mind layer's decisions compile into the cut the narrator writes from.
+
+## Private activity choices
+
+The portable `@vesper/simulation-core/contracts/intimate` registry and
+`@vesper/simulation-core/intimate` resolver define a decision for one candidate
+action, role and partner. These pure functions have no authority to start an
+activity, grant permission, read the other participant's private profile or
+change physical state. [Activities](activities.md) describes Worlds admission.
+[Social reactions](../contracts/relationships.md) can apply to a witnessed act
+without saying anything about a participant's willingness.
+
+- The caller supplies positive adult evidence for both participants. Missing
+  evidence yields no decision. A host must withhold participation in that case.
+- A broad selection supplies curiosity. An action rule refines the broad rule
+  and an action plus role refines both. An explicit boundary survives every
+  refinement. Acceptance of a disclosure is independent of liking the action.
+- A request gets an answer even when the NPC waits to be invited. A pause or
+  learned cue permits one offer about a known interest. A pending answer,
+  competing demand or previous refusal suppresses a repeat. Continuing leaves
+  the existing scene alone. Neither initiating nor inviting supplies an answer
+  for the other person.
+- Withdrawal, refusal and limits take precedence over a wish. Loss of support
+  stops the affected activity. A conditional answer leaves onset open. An
+  unrelated activity can continue independently.
+- The caller supplies only evidence the character has for this partner and
+  role. A familiar cue can make it easier to speak up. Experience never edits
+  the authored disposition. Who proposes and who guides are separate.
+- Only the selected response, expressive cue and applicable condition or
+  direction of guidance leave the resolver. A host scopes these to their
+  observable audience. Physical and sensory evidence have separate owners.
+
+The trait cutoffs below −33 and above +33 on the −100 to +100 scale are tuning
+hypotheses. Each trait resolves a particular choice. For example, confidence
+can favor an unsolicited invitation, dominance can select who guides it,
+and directness can affect how it sounds. There is no cumulative permission
+score. Unknown attraction stays unknown.
