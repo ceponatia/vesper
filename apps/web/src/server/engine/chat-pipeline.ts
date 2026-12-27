@@ -1016,6 +1016,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
       }
       const facts = chatIntimateFacts({ profile, state: driftedState, scenario, wardrobe });
       if (activeContactsOf(scenario.scene.contacts).length) facts.occupied = true;
+      const presentation = profile.attributes.find(a => a.id === "identity.gender")?.value;
       const prepared = await prepareChatActivity({
         chatId, npc: characterId, partner: player.id, guard: exchangeGuardMessageId,
         content: playerContent, storyteller: narratorInput, facts,
@@ -1025,6 +1026,9 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
         host: {
           name: characterName, replyId: assistantMessageId, place: nextSceneMemory.current ?? "",
           changedPlace: sceneChanged, withinPlaceMove: !!withinPlaceMove,
+          competingQuestion: !conversationCut || !!conversation?.priorQuestion,
+          recipientPossessive: presentation === "female" ? "her" : presentation === "male" ? "his" :
+            typeof presentation === "string" && presentation.startsWith("nonbinary_") ? "their" : undefined,
         },
         reset: naturalActivitiesEnabled() ? !!actionBeatId :
           Boolean(sceneChanged || (line !== "pause" && (withinPlaceMove || movedTo)) || actionBeatId),

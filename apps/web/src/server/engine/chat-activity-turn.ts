@@ -11,6 +11,7 @@ type NaturalTurn = Omit<ActivityTurn, "context" | "line" | "withdrawal"> & {
   evidence: ActivityEvidence;
   scene: ReturnType<typeof projectActivityContext>;
   offer?: VisibleOffer;
+  competingQuestion?: boolean;
   recipientPossessive?: "her" | "his" | "their";
 };
 
@@ -29,6 +30,9 @@ function namesRecipient(turn: NaturalTurn) {
 }
 
 export function naturalActivityDirection(receipt: Receipt) {
+  if (receipt.result === "acknowledge" && !receipt.line) {
+    return "Acknowledge what the player just said in character. Do not propose, infer agreement or start anything.";
+  }
   const direction = activityDirection(receipt);
   if (!direction) return undefined;
   return [direction, activitySpeechInstruction(receipt)].filter(Boolean).join(" ");
@@ -63,6 +67,9 @@ export function prepareNaturalActivity(turn: NaturalTurn): Receipt {
   const withdrawal = !!open && (signals.has("stop") || answer === "decline" ||
     (!offered && signals.has("dislike")));
   const request = requestedActivity(evidence);
+  const opening = scene.opening && !open && !turn.competingQuestion && !turn.content.includes("?") &&
+    !previous?.proof?.askFirst && previous?.sniff.actor.experience !== "negative" &&
+    !signals.has("yes") && !signals.has("start") && !signals.has("praise") && !signals.has("finish");
   const switching = open && request && request.action !== history?.scope.action;
   const finish = signals.has("finish") && history?.phase === "underway";
   // A voluntary ending may describe the subsequent step back in the same
@@ -73,12 +80,12 @@ export function prepareNaturalActivity(turn: NaturalTurn): Receipt {
     : request ? request.action === "action.footjob" ? "footjob" : "ask"
     : signals.has("start") && namesRecipient(turn) ? "start"
     : signals.has("disclose") && !open ? "disclose"
-    : scene.opening && !open && !signals.has("yes") ? "pause" : undefined;
+    : opening ? "pause" : undefined;
   const context = finish && scene.ending ? scene.ending : scene.context;
   const invalidated = !scene.available || !!evidence.degraded ||
     (!!open && !history?.condition && (
       !context.privacy || (previous?.focus === "sniff" && (!context.close || !context.support || !turn.facts.feetBare)) ||
-      (!offered && (signals.has("hold") || signals.has("decline"))) || signals.has("askFirst")
+      (!offered && (signals.has("hold") || signals.has("decline"))) || signals.has("askFirst") || signals.has("retractInterest")
     ));
   const receipt = prepareActivity({
     ...turn, line, withdrawal, context, previous: switching && previous ? expireActivity(previous) : previous,

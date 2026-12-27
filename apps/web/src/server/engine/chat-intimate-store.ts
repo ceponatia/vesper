@@ -120,7 +120,11 @@ export async function isActivityReply(chatId: string, id: string) {
   const [row] = await db().select({ id: messages.id }).from(messages)
     .where(and(eq(messages.chatId, chatId), eq(messages.id, id), eq(messages.role, "assistant"),
       sql`${messages.meta} ? 'intimate'`,
-      sql`(${messages.meta} #>> '{intimate,result}' <> 'idle' or ${messages.meta} #>> '{intimate,line}' is not null)`))
+      sql`case when ${messages.meta} #>> '{intimate,proof,v}' = '1'
+        then ${messages.meta} #>> '{intimate,result}' <> 'idle' and
+          (${messages.meta} #>> '{intimate,result}' <> 'wait' or ${messages.meta} #>> '{intimate,line}' is not null)
+        else ${messages.meta} #>> '{intimate,result}' <> 'idle' or ${messages.meta} #>> '{intimate,line}' is not null
+      end`))
     .limit(1);
   return !!row;
 }
@@ -132,7 +136,7 @@ export async function readChatActivityView(chatId: string, ownerId: string, npc:
   if (naturalActivitiesEnabled()) {
     const cut = await readActivityCut({ chatId, npc, partner: player.id });
     const r = cut.receipt;
-    if (cut.invalid || (!player.profile?.intimatePreference && !r?.disclosure && !r?.line && !r?.sniff.revision && !r?.footjob.revision)) return undefined;
+    if (cut.invalid || (!player.profile?.intimatePreference && !r?.disclosure && (!r?.line || r.line === "pause") && !r?.sniff.revision && !r?.footjob.revision)) return undefined;
     return activityView(r?.proof && r.proof.place !== versionOf(cut.place) ? expireActivity(r) : r);
   }
   const prior = await readPrevious({ chatId, npc, partner: player.id });

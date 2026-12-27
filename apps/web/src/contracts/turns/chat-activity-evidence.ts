@@ -1,6 +1,8 @@
 import { normalizeChatEvidenceText } from "@/lib/chat-input-evidence";
 import { parseMessageSpansWithOffsets } from "@/lib/message-spans";
-import { readActivityLanguage } from "./chat-activity-language";
+import {
+  activityLanguageIsConditional, activityLanguageIsStandaloneDislike, activityLanguageStartsWithFinish, readActivityLanguage,
+} from "./chat-activity-language";
 import { readActivityScene } from "./chat-activity-scene";
 import { activityLine, type ActivityLine } from "./chat-intimate";
 import type { IntimateScope } from "@vesper/simulation-core/contracts/intimate-history";
@@ -58,34 +60,34 @@ const indirectQuote = /\b(?:i (?:think|thought|muse|wonder)|(?:she|he|they|you) 
 const contradiction = /\b(?:not (?:comfortable|ready|willing|sure)|haven't|have not|didn't|did not|i refuse|not anymore|i take it back)\b/iu;
 const compoundVeto = /\b(?:not yet|not now|not (?:that|this)|on second thought|never mind|only if|unless|but wait|maybe later|i changed my mind|just kidding|joking|kidding|(?:don't|do not|didn't|did not|won't|wouldn't|can't|cannot|never) (?:agree|want|consent|accept|mean|say|ask|let|start|do))\b/iu;
 const quotedAttribution = /\b(?:say|said|ask|asked|tell|told|whisper|whispered|shout|shouted|answer|answered|reply|replied)\b/iu;
+const writtenLead = /\b(?:writes?|wrote|written|writing|reads?|reading)\b[^.!?\n]*$/iu;
+const writtenFollow = /^\s*(?:is|was) (?:written|printed)\b/iu;
 const spokenPhysical = ["start", "close", "support", "rub", "pause", "busy"] as const;
+const advances = ["ask", "discuss", "yes", "start", "finish"] as const;
 
 export function vetoesAdvance(signals: ReadonlySet<ActivitySignal>): boolean {
   return signals.has("stop") || signals.has("decline") || signals.has("dislike") ||
-    signals.has("rub") || signals.has("apart") || signals.has("public") || signals.has("hold");
+    signals.has("rub") || signals.has("apart") || signals.has("public") ||
+    signals.has("hold") || signals.has("askFirst") || signals.has("retractAskFirst") || signals.has("retractInterest") ||
+    ((signals.has("back") || signals.has("busy")) && !signals.has("finish"));
 }
 
 function candidates(observations: ActivityObservation[], uncertain: boolean): Set<ActivitySignal> {
   const signals = new Set(observations.map(o => o.kind));
-  if (uncertain) signals.add("hold");
-  if (vetoesAdvance(signals)) {
-    signals.delete("yes");
-    signals.delete("start");
-    signals.delete("ask");
-    signals.delete("discuss");
-    signals.delete("finish");
-  }
+  const actions = advances.filter(kind => signals.has(kind));
+  const interruption = observations.findIndex(o => o.kind === "back" || o.kind === "busy");
+  const finish = observations.findIndex(o => o.kind === "finish");
+  if (uncertain || actions.length > 1 || (interruption !== -1 && finish > interruption)) signals.add("hold");
+  if (vetoesAdvance(signals)) for (const kind of advances) signals.delete(kind);
+
   if (signals.has("public")) signals.delete("private");
-  if (signals.has("dislike")) signals.delete("praise");
+  const contradictory = signals.has("hold") || signals.has("decline");
+  if (contradictory || signals.has("dislike")) signals.delete("praise");
+  if (contradictory || signals.has("stop") || signals.has("retractInterest")) signals.delete("disclose");
+  if (contradictory || signals.has("stop") || signals.has("askFirst")) signals.delete("retractAskFirst");
   if (signals.has("apart") || signals.has("back")) {
     signals.delete("close");
     signals.delete("support");
-    signals.delete("start");
-  }
-  const actions = (["ask", "discuss", "yes", "start", "finish"] as const).filter(k => signals.has(k));
-  if (actions.length > 1) {
-    for (const kind of actions) signals.delete(kind);
-    signals.add("hold");
   }
   return signals;
 }
@@ -122,6 +124,7 @@ export function readActivityEvidence(input: {
       const after = spans[index + 1];
       const context = [before, after].filter(s => s?.kind === "narration").map(s => s?.text).join(" ");
       if (reported.test(context) || otherSpeaker.test(context) || unreal.test(context) || indirectQuote.test(context) ||
+        (before?.kind === "narration" && writtenLead.test(before.text)) || (after?.kind === "narration" && writtenFollow.test(after.text)) ||
         (quotedAttribution.test(context) && /\b(?:if|would|might|could|not|never|didn't|don't|won't)\b/iu.test(normalizeChatEvidenceText(context)))) continue;
     }
     for (const m of span.text.matchAll(/[^\n.!?]+[.!?]*/gu)) {
@@ -129,7 +132,7 @@ export function readActivityEvidence(input: {
       if (!text) continue;
       if (text.length > 640) return fail("input_too_large");
       const start = span.start + m.index + m[0].length - m[0].trimStart().length;
-      if (otherSpeaker.test(text) || unreal.test(text)) continue;
+      if (otherSpeaker.test(text) || unreal.test(text) || activityLanguageIsConditional(text)) continue;
       if (reported.test(text)) {
         // A present withdrawal can follow a reference to a past event.
         const current = /,\s*but\s+(.+)$/iu.exec(text)?.[1];
@@ -140,14 +143,15 @@ export function readActivityEvidence(input: {
       }
       const wording = channel === "speech" ? text.replace(/,$/u, "") : text;
       const kinds = [...readActivityLanguage(wording), ...readActivityScene(text)];
-      // Both actions can share a sentence. A subsequent "I finish"
-      // cannot complete an action after the player already moved back.
-      if (kinds.includes("finish") && kinds.includes("back") && /\bback\b.+\bi (?:finish|am finished)\b/iu.test(text)) {
+      // Same-sentence observations share coordinates. Require the finish to
+      // lead when the sentence also describes a change in attention or position.
+      if (kinds.includes("finish") && (kinds.includes("back") || kinds.includes("busy")) &&
+        !activityLanguageStartsWithFinish(wording)) {
         uncertain = true;
       }
       // Quoted predictions or declarations of an action cannot perform it.
       if (kinds.includes("close") && channel === "narration" && /\b(?:you|we|each other|the two of us)\b/iu.test(text)) kinds.push("together");
-      if (compoundVeto.test(text) || contradiction.test(text)) uncertain = true;
+      if (compoundVeto.test(text) || (contradiction.test(text) && !activityLanguageIsStandaloneDislike(wording))) uncertain = true;
       if (kinds.includes("start") && /\bthem\b/iu.test(text) && !/\b(?:feet|foot)\b/iu.test(text) &&
         (start > 0 || !/\b(?:lean|bend|move|kneel|shift|scoot|come|get)\b/iu.test(text))) uncertain = true;
       for (const kind of kinds) {
