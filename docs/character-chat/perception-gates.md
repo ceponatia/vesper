@@ -189,3 +189,22 @@ is an adult"; a **minor primary** flips the 1-on-1 frame to romance-strictly-out
 (handled in character — confusion, a subject change — never a meta refusal); an **ensemble
 containing a minor** keeps the adult frame for its adult members and appends the cast fence
 line. All of it is authored-age-keyed, so the prefix stays byte-stable across turns.
+
+## Reading a possible activity
+
+The [activity evidence reader](../../apps/web/src/contracts/turns/chat-activity-evidence.ts)
+accepts a player message with a source version and an identified listener.
+It returns candidate signals with half-open UTF-16 ranges in the original
+message. Speech, narrated action and reported speech have different effects.
+Private thoughts, remote messages and out-of-character instructions supply no
+local activity evidence. Unreadable input returns a reason and no candidates.
+A negative answer or withdrawal takes precedence over a conflicting advance.
+
+The [scene projection](../../apps/web/src/server/engine/chat-activity-context.ts)
+keeps privacy, proximity, support and attention separate. Moving alone leaves
+the other person's location uncertain across turns. A fresh shared position
+can establish proximity again. Coverage and competing claims come from the
+existing wardrobe and state readers. A pause can open one opportunity.
+Repeating the pause cannot open another. These pure readers make no model
+calls, write no state and confer no permission. The [turn pipeline](pipeline.md#activity-decisions-before-narration)
+owns which inputs can advance play.
