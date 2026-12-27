@@ -1,0 +1,53 @@
+import { z } from "zod";
+import { emptyIntimateHistory, intimateHistorySchema } from "@vesper/simulation-core/contracts/intimate-history";
+import { feetGroup } from "../attributes/categories/feet";
+
+/** Exact player-authored lines. No substring can supply positive consent. */
+export const activityLines = {
+  disclose: "I like foot-focused attention.",
+  pause: "I settle beside you on the sofa for a quiet break. We’re alone.",
+  ask: "May I smell your bare feet without touching them?",
+  footjob: "Would you give me a footjob?",
+  yes: "Yes, I agree to that offer.",
+  start: "I lean close to smell your bare feet without touching them.",
+  finish: "I finish and sit back.",
+  stop: "I want to stop now.",
+} as const;
+export type ActivityLine = keyof typeof activityLines;
+const lineIds = Object.keys(activityLines) as ActivityLine[];
+
+export function activityLine(content: string): ActivityLine | undefined {
+  const normalized = content.trim().replaceAll("'", "’").toLowerCase();
+  return lineIds.find(id => activityLines[id].toLowerCase() === normalized);
+}
+
+const scents = feetGroup.definitions.find(d => d.id === "feet.smell")?.allowedValues;
+export const chatActivityReceiptSchema = z.strictObject({
+  guard: z.string().min(1),
+  disclosure: z.string().min(1).optional(),
+  line: z.enum(lineIds).optional(),
+  seated: z.boolean(),
+  sources: z.partialRecord(z.enum(["pause", "ask", "footjob", "yes", "start"]), z.string().min(1)),
+  sniff: intimateHistorySchema,
+  footjob: intimateHistorySchema,
+  focus: z.enum(["sniff", "footjob"]),
+  result: z.enum(["acknowledge", "redirect", "ask", "hesitate", "offer", "accept", "conditional",
+    "decline", "alternative", "start", "continue", "stop", "finish", "wait", "idle"]),
+  cue: z.enum(["clear", "quiet", "playful", "teasing", "warm", "plain"]).optional(),
+  lead: z.enum(["lead", "follow", "share"]).optional(),
+  scent: z.string().refine(s => scents?.includes(s) === true).optional(),
+}).refine(r => r.sniff.scope.action === "action.sniff_feet" && r.footjob.scope.action === "action.footjob"
+  && r.sniff.scope.actor === r.footjob.scope.recipient && r.sniff.scope.recipient === r.footjob.scope.actor
+  && (!r.scent || (r.focus === "sniff" && r.sniff.phase === "underway"))
+  && (!["pending", "agreed", "underway"].includes(r.sniff.phase) || r.focus === "sniff")
+  && (!["pending", "agreed"].includes(r.footjob.phase) || r.focus === "footjob"));
+
+export type ChatActivityReceipt = z.infer<typeof chatActivityReceiptSchema>;
+
+export function initialActivity(actor: string, npc: string, guard: string): ChatActivityReceipt {
+  return {
+    guard, seated: false, sources: {}, focus: "sniff", result: "idle",
+    sniff: emptyIntimateHistory({ action: "action.sniff_feet", actor, recipient: npc }),
+    footjob: emptyIntimateHistory({ action: "action.footjob", actor: npc, recipient: actor }),
+  };
+}

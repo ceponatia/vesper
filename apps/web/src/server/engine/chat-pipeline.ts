@@ -1,4 +1,8 @@
-import { lifeStageForAge } from "@/contracts/world/life-stage";
+import { expireActivity } from "./chat-intimate";
+import { prepareChatActivity } from "./chat-intimate-store";
+import { chatIntimateFacts } from "./chat-intimate-facts";
+import { activityLine } from "@/contracts/turns/chat-intimate";
+import { isActivityAdult, lifeStageForAge } from "@/contracts/world/life-stage";
 import { roommateShootActive } from "@/contracts/turns/roommate-shoot";
 import { roommateShootPrompt } from "./roommate-shoot";
 import { DEFAULT_ENGINE_AUTHORITY } from "@vesper/simulation-core/contracts/authority";
@@ -19,6 +23,7 @@ import {
 import { noopExchangeTrace, startExchangeTrace, type ExchangeTrace } from "./chat-exchange-trace";
 import { and, eq, or } from "drizzle-orm";
 import {
+  activeContactsOf,
   affordanceSubjectId,
   characterProfileSchema,
   contactMarkProposals,
@@ -991,7 +996,41 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
     }
     if (conversation && opening) syntheticCue = SOLO_OPENING_CUE;
 
+    // Resolve before narration. The reply guard commits only the prepared
+    // receipt, never a transition inferred by the pulse or the archivist.
+    const activity = await (async (): ReturnType<typeof prepareChatActivity> => {
+      const saved = regenerateTarget?.meta.intimate;
+      if (ensembleActive || opening || roommateShoot || narratorInput) return saved ? { receipt: expireActivity(saved) } : {};
+      const line = activityLine(playerContent);
+      const attempted = !!profile.intimatePreference && (
+        (/\b(?:feet|foot|soles?|toes?)\b/iu.test(playerContent) &&
+          (/\b(?:smell\w*|sniff\w*|scent|inhale\w*)\b/iu.test(playerContent) || primarySensoryFocus?.sense === "smell")) ||
+        /\bfoot[ -]?jobs?\b/iu.test(playerContent)
+      );
+      if (!player.id || !isActivityAdult(player.profile) || !isActivityAdult(profile)) {
+        return {
+          ...(line || attempted ? { direction: "Keep this scene non-intimate. No agreement or action is established." } : {}),
+          ...(saved ? { receipt: expireActivity(saved) } : {}),
+        };
+      }
+      const facts = chatIntimateFacts({ profile, state: driftedState, scenario, wardrobe });
+      if (activeContactsOf(scenario.scene.contacts).length) facts.occupied = true;
+      const prepared = await prepareChatActivity({
+        chatId, npc: characterId, partner: player.id, guard: exchangeGuardMessageId,
+        content: playerContent, storyteller: narratorInput, facts,
+        profile: profile.intimatePreference ?? undefined,
+        partnerProfile: player.profile?.intimatePreference ?? undefined,
+        present: conversationPresence === "present" && !actorStateDegraded && !scenario.supportingCast.length,
+        reset: Boolean(sceneChanged || (line !== "pause" && (withinPlaceMove || movedTo)) || actionBeatId),
+        retake: regenerateTarget?.meta, sink,
+      });
+      if (attempted && !prepared.direction) {
+        prepared.direction = "No new agreement or physical action. Do not infer contact or a foot scent from the wording.";
+      }
+      return prepared;
+    })();
     const promptInput: CharacterChatPromptInput = {
+      ...(activity.direction ? { activityDirection: activity.direction } : {}),
       // The exchange's frozen narrator instructions.
       // This object reaches ONLY the three prose-narrator builds below —
       // every helper agent (pulse, extractors, notes, classifiers, scene composer,
@@ -1067,7 +1106,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
       // Reply-discipline gates (deliverable D): hook-cadence + intimate check-in over the last
       // 1–2 assistant replies. Only for real player turns (a beat has no cadence to steer).
       gateNotes: playerContent
-        ? buildChatReplyGates({ recentReplies, intimate: intimateBeat, name: characterName })
+        ? buildChatReplyGates({ recentReplies, intimate: intimateBeat && !activity.direction, name: characterName })
         : undefined,
       // Derived-fact tail note: the shared span
       // parser reads the current message's markup and renders a comms/OOC one-liner. The
@@ -1236,6 +1275,11 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
         ...(stopped ? { stopped: true } : {}),
         traceId: exchangeTrace.traceId,
       });
+      if (completedStoryReply && activity.receipt && !isOutOfCharacterOnly(full) &&
+          narratorCompletion?.finishReason !== "error" && narratorCompletion?.finishReason !== "content-filter" &&
+          !narratorCompletion?.providerError) {
+        replyMeta.intimate = activity.receipt;
+      }
       const replyPersistStage = exchangeTrace.begin("reply.persist", "settle");
       if (regenerateTarget) {
         // Update the row in place: the old take stays browsable, the new one is
@@ -1267,6 +1311,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
             // put on the same row.
             meta: serializeChatMessageMeta(
               mergeChatMessageMeta(regenerateTarget.meta, {
+                ...(activity.receipt ? { intimate: activity.receipt } : {}),
                 actionBeat: replyMeta.actionBeat,
                 narratorRun: replyMeta.narratorRun,
                 stopped: replyMeta.stopped,

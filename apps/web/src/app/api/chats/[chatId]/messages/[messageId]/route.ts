@@ -9,6 +9,7 @@ import {
   CHAT_PERMISSION_SOURCE_MESSAGE_IMMUTABLE,
   chatExchangeLockKey,
   chatMessageHasNpcPermissionAuthority,
+  isActivityReply,
   isSimRoutedAuthority,
   readChatEngineAuthority,
   repairChatContinuityAfterEdit,
@@ -109,7 +110,7 @@ export const PATCH = withOwnedChat<Params, OwnedChat>(ownedChat, async (user, _o
       409,
     );
   }
-  if (await chatMessageHasNpcPermissionAuthority(chatId, messageId)) {
+  if (await chatMessageHasNpcPermissionAuthority(chatId, messageId) || await isActivityReply(chatId, messageId)) {
     return jsonError(
       CHAT_PERMISSION_SOURCE_MESSAGE_IMMUTABLE,
       "This reply contains an NPC permission decision. Transcript edits cannot rewrite NPC agency; use a state-aware retake instead.",
@@ -183,7 +184,7 @@ export const DELETE = withOwnedChat<Params, OwnedChat>(ownedChat, async (user, _
       409,
     );
   }
-  if (await chatMessageHasNpcPermissionAuthority(chatId, messageId)) {
+  if (await chatMessageHasNpcPermissionAuthority(chatId, messageId) || await isActivityReply(chatId, messageId)) {
     return jsonError(
       CHAT_PERMISSION_SOURCE_MESSAGE_IMMUTABLE,
       "This reply contains an NPC permission decision. Transcript deletion cannot rewrite NPC agency; use a state-aware retake instead.",

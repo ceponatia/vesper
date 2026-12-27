@@ -20,7 +20,7 @@ import type { VoiceExemplar } from "../../chat-voice";
 import type { ChatFeelingState } from "../../chat-feeling";
 import { fenceUntrusted } from "../untrusted";
 import type { CharacterChatPromptInput } from "./types";
-import { AFFORDANCE_CUE_BLOCK_HEADING, VISUAL_STATE_CONSTRAINT_BLOCK_HEADING, VISUAL_STATE_CUE_BLOCK_HEADING, attributePhrase, withholdHairAttributes } from "./sensory-sections";
+import { AFFORDANCE_CUE_BLOCK_HEADING, FOOT_SCENT_ATTRIBUTE_ID, VISUAL_STATE_CONSTRAINT_BLOCK_HEADING, VISUAL_STATE_CUE_BLOCK_HEADING, attributePhrase, withholdHairAttributes } from "./sensory-sections";
 
 /**
  * The composed "Relationship" block: `composeRelationshipLaw` renders the two
@@ -35,7 +35,7 @@ export function buildRelationshipSection(
   characterName: string,
   playerName: string | undefined,
   traits: readonly TraitValue[],
-  minor = false,
+  omitEscalation = false,
 ): string {
   const target = playerName ?? "the user";
   const law = composeRelationshipLaw({
@@ -46,9 +46,9 @@ export function buildRelationshipSection(
     kind: state?.relationship?.kind,
     history: state?.relationship?.history,
     presented: state?.relationship?.presented,
-    // Minor fence: no escalation-floor line — the
-    // content framing already rules the territory wholly out of scope.
-    omitEscalation: minor,
+    // The minor fence and a resolved activity decision both take precedence
+    // over the legacy regard-based escalation advice.
+    omitEscalation,
   });
   const warmth = effectiveTraitValue(traits, "temperament.warmth");
   const regard = state?.regard ?? 0;
@@ -637,6 +637,7 @@ export function buildTransientAppearanceSection(
   const lines: string[] = [];
   for (const value of fullResolved) {
     if (glanceIds.has(value.id)) continue;
+    if (value.id === FOOT_SCENT_ATTRIBUTE_ID) continue;
     if (value.id === "identity.apparent_age") continue;
     const def = attributeRegistry.byId(value.id);
     if (!def) continue;

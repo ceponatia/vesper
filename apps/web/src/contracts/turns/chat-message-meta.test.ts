@@ -1,3 +1,4 @@
+import { initialActivity } from "./chat-intimate";
 import { describe, expect, it } from "vitest";
 
 import { DiagnosticCollector } from "../diagnostics";
@@ -40,6 +41,7 @@ const provenance = {
  * here is a key nothing proves survives a round trip.
  */
 const INVENTORY: ReadonlyArray<{ role: "user" | "assistant"; key: string; value: unknown }> = [
+  { role: "assistant", key: "intimate", value: initialActivity("persona", "npc", "guard") },
   { role: "assistant", key: "v", value: 2 },
   { role: "user", key: "attachments", value: { ids: ["img_1", "img_2"], descriptions: ["a cat", "a hat"] } },
   { role: "user", key: "inputMode", value: "narrator" },
