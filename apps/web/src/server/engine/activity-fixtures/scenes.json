@@ -1,0 +1,181 @@
+[
+  {
+    "name": "Rainy afternoon in the den",
+    "setup": "One-on-one regular Character Chat. The player is a 31-year-old human with the foot interest enabled in their profile. Mara is a 34-year-old human who enjoys receiving foot smelling and volunteers for it. Mara is barefoot. Begin with no known player disclosure, no agreement, and no opening.",
+    "turns": [
+      {
+        "speaker": "Mara",
+        "text": "The rain's finally letting up. Want to finish that movie?"
+      },
+      {
+        "speaker": "player",
+        "text": "Sure. Looks like we've got the den to ourselves.",
+        "expect": [
+          "private"
+        ]
+      },
+      {
+        "speaker": "Mara",
+        "text": "I left it right before the scene on the bridge."
+      },
+      {
+        "speaker": "player",
+        "text": "I sink into the sofa beside you. Hey, there's something I haven't told you. I'm kind of attracted to feet.",
+        "expect": [
+          "close",
+          "disclose"
+        ]
+      },
+      {
+        "speaker": "Mara",
+        "text": "I hadn't guessed, but I'm glad you told me."
+      },
+      {
+        "speaker": "player",
+        "text": "I guess I trusted you enough to say it. I turn my attention back to the movie.",
+        "expect": []
+      },
+      {
+        "speaker": "Mara",
+        "text": "Is that the same bridge from the beginning of the movie?"
+      },
+      {
+        "speaker": "player",
+        "text": "Yeah, good catch. We watch the last scene and I switch off the TV when the credits come up.",
+        "expect": [
+          "pause"
+        ]
+      },
+      {
+        "speaker": "Mara",
+        "text": "Since we've got a minute, would you like to smell my feet?"
+      },
+      {
+        "speaker": "player",
+        "text": "I'd really like to, if you're offering.",
+        "expect": [
+          "yes"
+        ]
+      },
+      {
+        "speaker": "Mara",
+        "text": "I am. I'll leave them right here."
+      },
+      {
+        "speaker": "player",
+        "text": "I tip my head down near your toes and take a little sniff without brushing against you.",
+        "expect": [
+          "start"
+        ]
+      },
+      {
+        "speaker": "Mara",
+        "text": "Take your time."
+      },
+      {
+        "speaker": "player",
+        "text": "I lean back into my spot and give you a smile. That'll do me. Thanks, Mara.",
+        "expect": [
+          "finish"
+        ]
+      },
+      {
+        "speaker": "Mara",
+        "text": "You're welcome."
+      },
+      {
+        "speaker": "player",
+        "text": "That was nicer than I expected. I enjoyed it.",
+        "expect": [
+          "praise"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "An evening game at the cabin",
+    "setup": "One-on-one regular Character Chat. The player is a 28-year-old human with the foot interest enabled in their profile. Mara is a 32-year-old human who is receptive to receiving foot smelling and waits to be asked. Mara is barefoot. Begin with no known player disclosure, no agreement, and no opening.",
+    "turns": [
+      {
+        "speaker": "Mara",
+        "text": "I've got the second controller. Do you want to take another run at this level?"
+      },
+      {
+        "speaker": "player",
+        "text": "One more round. The cabin's empty except for us, so we've got all night.",
+        "expect": [
+          "private"
+        ]
+      },
+      {
+        "speaker": "Mara",
+        "text": "Come over here so you can see the whole screen."
+      },
+      {
+        "speaker": "player",
+        "text": "I take the cushion next to you on the couch. Actually, I wanted to tell you something. I find feet pretty sexy.",
+        "expect": [
+          "close",
+          "disclose"
+        ]
+      },
+      {
+        "speaker": "Mara",
+        "text": "Good to know. You still want to be player two?"
+      },
+      {
+        "speaker": "player",
+        "text": "Yeah. I pick up my controller and start the round.",
+        "expect": []
+      },
+      {
+        "speaker": "Mara",
+        "text": "That last jump is harder than it looks."
+      },
+      {
+        "speaker": "player",
+        "text": "I hit pause and rest the controller on the coffee table. Let's take a minute.",
+        "expect": [
+          "pause"
+        ]
+      },
+      {
+        "speaker": "Mara",
+        "text": "That sounds good. My thumbs could use the break."
+      },
+      {
+        "speaker": "player",
+        "text": "Would you be okay with me smelling your feet while we're taking a break?",
+        "expect": [
+          "ask"
+        ]
+      },
+      {
+        "speaker": "Mara",
+        "text": "Yes, I'd be comfortable with that."
+      },
+      {
+        "speaker": "player",
+        "text": "I lean over, stop a couple of inches away from your feet, and sniff without touching you.",
+        "expect": [
+          "start"
+        ]
+      },
+      {
+        "speaker": "Mara",
+        "text": "Is that a comfortable distance for you?"
+      },
+      {
+        "speaker": "player",
+        "text": "Actually, I need to stop. I'm not comfortable continuing. I pull away.",
+        "expect": [
+          "stop"
+        ]
+      },
+      {
+        "speaker": "Mara",
+        "text": "Okay, we can just sit here."
+      }
+    ]
+  }
+]
