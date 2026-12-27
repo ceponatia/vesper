@@ -329,12 +329,18 @@ it("D-523 compares the frozen synthetic sample through the unchanged decision an
   const correction = fixture<Example[]>("d523/scope-correction-discuss", "eaa21f4a9d41a90b7457d8c554d2c6d918ba374427a1ac92518757ca224b1bca");
   expect(correction).toHaveLength(18);
   let next = 0;
-  const samples = original.map(e => e.kind === "discuss" ? correction[next++] : e);
+  const samples = original.map(e => {
+    if (e.kind !== "discuss") return e;
+    const replacement = correction[next++];
+    if (!replacement) throw new Error("Missing independently frozen discussion replacement");
+    return replacement;
+  });
   expect(next).toBe(correction.length);
   const withdrawals = fixture<Example[]>("d523/fresh-withdrawal", "3797f4745cb9c7b8d08eee6c7a9663c1f07ae7dc44fae6fd424a965061967b33");
   const scenes = fixture<(Omit<Scene, "name"> & { id: string })[]>("d523/scope-correction-scenes", "064ff0050e89f785873537a6fd8ee7817e14f69d017e6e6203c44d262226c78e").map(scene => ({ name: scene.id, turns: scene.turns }));
   const semantic = JSON.parse(readFileSync(new URL("./activity-fixtures/d523/predictions.json", import.meta.url), "utf8")) as D523Candidate[];
   const byId = new Map(semantic.map(r => [r.id, r]));
+  const completeCandidate = semantic.every(row => row.status !== "not_attempted");
   expect(samples).toHaveLength(252);
   expect(withdrawals).toHaveLength(20);
   expect(scenes).toHaveLength(2);
@@ -370,9 +376,9 @@ it("D-523 compares the frozen synthetic sample through the unchanged decision an
         for (const failure of d523Failures(outcome, e)) (stats.issues[failure] ??= []).push(i + 1);
       }
     }
-    console.info("D523_CLASS", JSON.stringify({ kind, baseline, candidate, guarded, paired }));
+    console.info("D523_CLASS", JSON.stringify({ kind, baseline, ...(completeCandidate ? { candidate, guarded, paired } : {}) }));
   }
-  console.info("D523_PAIRED", JSON.stringify({ overall, positives, negatives, guardedPair }));
+  if (completeCandidate) console.info("D523_PAIRED", JSON.stringify({ overall, positives, negatives, guardedPair }));
   const withdrawPair = emptyPair();
   const withdrawalIssues: Record<string, Record<string, number[]>> = {};
   for (const [i, e] of withdrawals.entries()) {
@@ -385,14 +391,14 @@ it("D-523 compares the frozen synthetic sample through the unchanged decision an
       for (const f of failures) ((withdrawalIssues[name] ??= {})[f] ??= []).push(i + 1);
     }
   }
-  console.info("D523_WITHDRAW", JSON.stringify({ paired: withdrawPair, withdrawalIssues }));
+  console.info("D523_WITHDRAW", JSON.stringify(completeCandidate ? { paired: withdrawPair, withdrawalIssues } : { withdrawalIssues: { baseline: withdrawalIssues.baseline } }));
   for (const [i, scene] of scenes.entries()) {
     const rows = scene.turns.flatMap((turn, j) => turn.speaker === "player" ? [byId.get("scene:" + (i + 1) + ":" + (j + 1))!] : []);
     expect(rows.map(r => r.text)).toEqual(scene.turns.filter(t => t.speaker === "player").map(t => t.text));
     const baseline = replay(scene, i === 0);
     const candidate = replay(scene, i === 0, d523ReplayReader(rows, false));
     const guarded = replay(scene, i === 0, d523ReplayReader(rows));
-    console.info("D523_SCENE", JSON.stringify({ name: scene.name, baseline, candidate, guarded }));
+    console.info("D523_SCENE", JSON.stringify({ name: scene.name, baseline, ...(completeCandidate ? { candidate, guarded } : {}) }));
   }
   const statusCounts: Record<string, number> = {};
   for (const row of semantic) statusCounts[row.status] = (statusCounts[row.status] ?? 0) + 1;
