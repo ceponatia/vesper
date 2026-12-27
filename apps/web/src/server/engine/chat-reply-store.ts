@@ -25,7 +25,7 @@ import {
 import { fnv1aHex } from "@/lib/hash";
 import { newId } from "@/lib/ids";
 import { parseOr } from "@/lib/parse";
-import { characterChats, characterChatMessages, db } from "../db";
+import { characterChats, characterChatMessages, db, type DbWriter } from "../db";
 import { log } from "../log";
 import { CHAT_REPLY_TAKES_CAP } from "./constants";
 
@@ -217,14 +217,18 @@ export async function switchReplyTake(
   // the stop marker, the successor cut/model, and anything a newer deploy wrote —
   // is carried through untouched.
   const meta = mergeChatMessageMeta(parseChatMessageMeta(row.meta, sink), { narratorRun: target.provenance });
-  await db()
+  const [updated] = await db()
     .update(characterChatMessages)
     .set({
       content: target.content,
       takes: { ...takes, activeId: target.id },
       meta: serializeChatMessageMeta(meta),
     })
-    .where(and(eq(characterChatMessages.id, messageId), eq(characterChatMessages.chatId, chatId)));
+    // A concurrent retake or withdrawal may have replaced the bag we read.
+    .where(and(eq(characterChatMessages.id, messageId), eq(characterChatMessages.chatId, chatId),
+      eq(characterChatMessages.meta, row.meta), eq(characterChatMessages.takes, row.takes)))
+    .returning({ id: characterChatMessages.id });
+  if (!updated) return null;
   return target.content;
 }
 
@@ -470,12 +474,12 @@ export async function persistAssistantReply(args: {
   promptMessageId: string | null;
   content: string;
   meta?: ChatMessageMeta;
-}): Promise<void> {
+}, client: Pick<DbWriter, "execute"> = db()): Promise<void> {
   const meta = JSON.stringify(args.meta === undefined ? {} : serializeChatMessageMeta(args.meta));
   const guard = args.promptMessageId
-    ? sql`exists (select 1 from ${characterChatMessages} where id = ${args.promptMessageId})`
+    ? sql`exists (select 1 from ${characterChatMessages} where id = ${args.promptMessageId} and chat_id = ${args.chatId} and role = 'user')`
     : sql`true`;
-  await db().execute(sql`
+  await client.execute(sql`
     insert into ${characterChatMessages} (id, chat_id, speaker_character_id, role, content, meta)
     select ${args.id}, ${args.chatId}, ${args.speakerCharacterId}, 'assistant', ${args.content}, ${meta}::jsonb
     where ${guard}

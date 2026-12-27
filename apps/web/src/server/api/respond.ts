@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { ZodType } from "zod";
 import { log } from "@/server/log";
+import { safeErrorText } from "@/server/safe-error-text";
 import { getCurrentUser, Unauthenticated, type CurrentUser } from "@/server/auth";
 import { csrfRejection, type RouteCsrfOptions } from "./csrf";
 import { ipRateLimitRejection, userRateLimitRejection } from "./route-limits";
@@ -59,7 +60,7 @@ export function withUser<P = Record<string, never>>(
       if (err instanceof Unauthenticated) {
         return jsonError("unauthenticated", "sign in to continue", 401);
       }
-      log.error("api", "auth resolution failed", { error: errorText(err) });
+      log.error("api", "auth resolution failed", { error: safeErrorText(err) });
       return jsonError("auth_unavailable", "could not resolve the current user", 500);
     }
     if (options.limit !== undefined) {
@@ -91,7 +92,7 @@ export function withRoute<P = Record<string, never>>(
       return await handler(req, ctx);
     } catch (err) {
       log.error("api", `unhandled route error: ${req.method} ${req.nextUrl?.pathname ?? ""}`, {
-        error: errorText(err),
+        error: safeErrorText(err),
       });
       return jsonError("internal", "internal server error", 500);
     }

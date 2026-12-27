@@ -1,6 +1,8 @@
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import { describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { z } from "zod";
+import { log } from "@/server/log";
 import {
   DEFAULT_MAX_BODY_BYTES,
   isForeignKeyViolation,
@@ -181,15 +183,30 @@ describe("withUser / withRoute", () => {
     expect(body.error.code).toBe("auth_unavailable");
   });
 
-  it("never leaks handler exceptions — enveloped 500 instead", async () => {
-    const handler = withRoute(async () => {
-      throw new Error("secret stack detail");
-    });
-    const res = await handler(new NextRequest("http://test.local/api/x"), emptyCtx);
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error.code).toBe("internal");
-    expect(body.error.message).not.toContain("secret");
+  it("preserves ordinary handler error logs and redacts private database write details", async () => {
+    const writeError = new DrizzleQueryError(
+      "update character_chat_messages set meta = $1",
+      ["private-activity-receipt"],
+      new Error("invalid input: private-activity-receipt"),
+    );
+    const logError = vi.spyOn(log, "error").mockImplementation(() => undefined);
+    try {
+      for (const error of [
+        new Error("ordinary handler failure"),
+        new Error(`retake failed: ${writeError.message}`, { cause: writeError }),
+      ]) {
+        const handler = withRoute(async () => { throw error; });
+        const res = await handler(new NextRequest("http://test.local/api/x"), emptyCtx);
+        expect(res.status).toBe(500);
+        expect(await res.json()).toEqual({ error: { code: "internal", message: "internal server error" } });
+      }
+      expect(logError.mock.calls).toEqual([
+        ["api", "unhandled route error: GET /api/x", { error: "ordinary handler failure" }],
+        ["api", "unhandled route error: GET /api/x", { error: "database query failed" }],
+      ]);
+    } finally {
+      logError.mockRestore();
+    }
   });
 });
 

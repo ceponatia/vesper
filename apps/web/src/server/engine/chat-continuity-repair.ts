@@ -3,6 +3,8 @@ import { diag, DiagnosticCollector, teeSink, type DiagnosticSink } from "@/contr
 import { parseOr } from "@/lib/parse";
 import { characterChatState, db } from "../db";
 import { log } from "../log";
+import { safeErrorText } from "../safe-error-text";
+import { isActivityReply } from "./chat-intimate-store";
 import { reconcileMessageMemory } from "./chat-memory";
 import { reextractExchangeMemory } from "./chat-message-edits";
 import { messageAfter } from "./chat-reply-store";
@@ -100,7 +102,7 @@ export interface ChatContinuityRepairInput {
 export type MemoryRepairPlan =
   /** Re-file the exchange anchored on this reply from the current transcript. */
   | { action: "reextract"; anchorId: string }
-  /** Retract only — the anchor line itself is gone, so there is nothing to re-file. */
+  /** Retract only — the anchor was deleted or its protected decision is outside shared memory. */
   | { action: "reconcile"; anchorId: string }
   /** No exchange used this line as either half; nothing was ever extracted from it. */
   | { action: "none" };
@@ -120,7 +122,7 @@ export function planMemoryRepair(input: {
   message: { id: string; role: "user" | "assistant" };
   operation: "edit" | "delete";
   /** The next line on the `(createdAt, id)` tuple, read AFTER the write. */
-  following: { id: string; role: "user" | "assistant" } | null;
+  following: { id: string; role: "user" | "assistant"; protectedActivityReply: boolean } | null;
 }): MemoryRepairPlan {
   const { message, operation, following } = input;
   if (message.role === "assistant") {
@@ -130,10 +132,10 @@ export function planMemoryRepair(input: {
       ? { action: "reextract", anchorId: message.id }
       : { action: "reconcile", anchorId: message.id };
   }
-  // A player line: the reply that answered it holds its derivative. The reply is
-  // untouched by this write, so it is re-filed (never retracted-only) — from the
-  // edited player text, or with no player half at all after a delete.
-  return following?.role === "assistant" ? { action: "reextract", anchorId: following.id } : { action: "none" };
+  if (following?.role !== "assistant") return { action: "none" };
+  // The reply anchors the player's derivative. Protected activity skips ordinary
+  // extraction during settlement, so transcript repair may only retract it.
+  return { action: following.protectedActivityReply ? "reconcile" : "reextract", anchorId: following.id };
 }
 
 /**
@@ -157,11 +159,18 @@ export async function repairChatContinuityAfterEdit(input: ChatContinuityRepairI
 
   let memory: ChatContinuityMemoryOutcome = "unaffected";
   try {
-    // ONE extra query, and only for a player line — an assistant line anchors its
-    // own exchange and never has to look forward. The tuple comparison answers
-    // even though the row is already gone on a delete.
+    // An assistant line anchors its own exchange. For a player line, the tuple
+    // comparison finds the following reply even after the player row is deleted.
     const following = message.role === "user" ? await messageAfter(chatId, message) : null;
-    const plan = planMemoryRepair({ message, operation, following });
+    const plan = planMemoryRepair({
+      message,
+      operation,
+      following: following && {
+        id: following.id,
+        role: following.role,
+        protectedActivityReply: following.role === "assistant" && await isActivityReply(chatId, following.id),
+      },
+    });
     if (plan.action === "reextract") {
       const reply =
         plan.anchorId === message.id
@@ -211,7 +220,7 @@ export async function repairChatContinuityAfterEdit(input: ChatContinuityRepairI
   } catch (err) {
     memory = "failed";
     sink.push(
-      diag("error", "chat_continuity.memory.failed", `memory reconciliation failed: ${errorText(err)}`, {
+      diag("error", "chat_continuity.memory.failed", `memory reconciliation failed: ${safeErrorText(err)}`, {
         path: "chat_memory",
         context: { chatId, messageId: message.id, operation },
       }),
@@ -235,7 +244,7 @@ export async function repairChatContinuityAfterEdit(input: ChatContinuityRepairI
   } catch (err) {
     summary = "failed";
     sink.push(
-      diag("error", "chat_continuity.summary.failed", `summary rebuild failed: ${errorText(err)}`, {
+      diag("error", "chat_continuity.summary.failed", `summary rebuild failed: ${safeErrorText(err)}`, {
         path: "chat_summary",
         context: { chatId, messageId: message.id },
       }),
@@ -260,7 +269,7 @@ export async function repairChatContinuityAfterEdit(input: ChatContinuityRepairI
     } catch (err) {
       voice = "failed";
       sink.push(
-        diag("error", "chat_continuity.voice.failed", `voice-exemplar scrub failed: ${errorText(err)}`, {
+        diag("error", "chat_continuity.voice.failed", `voice-exemplar scrub failed: ${safeErrorText(err)}`, {
           path: "character_chat_state.voice_exemplars",
           context: { chatId, messageId: message.id },
         }),
@@ -349,8 +358,4 @@ async function scrubVoiceExemplars(
 /** The stored snapshot as a plain object, or null for the `{}`/absent/array cases. */
 function snapshotObject(raw: unknown): Record<string, unknown> | null {
   return typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
-}
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
