@@ -161,6 +161,8 @@ const explicitIntimateAction: Record<IntimateAction, RegExp> = {
 const explicitIntimateInterest = /\b(?:foot|feet)[ -]fetish(?:es)?\b/i;
 
 function explicitBriefAge(brief: string): string | undefined {
+  // A visual age or mixed-age brief cannot establish a chronological age.
+  if (/\b(?:looks?|appears?|apparent|seems?|passes for|underage|minor|teen(?:ager)?|child)\b/i.test(brief)) return;
   const ages = new Set([
     ...brief.matchAll(/(?<![\w.-])(\d+)\s*(?:-\s*)?years?\s*(?:-\s*)?old\b/gi),
     ...brief.matchAll(/\b(?:age\s*[:=]\s*|aged\s+)(\d+)\b(?![.,-]\d)/gi),

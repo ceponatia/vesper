@@ -482,7 +482,10 @@ async function executeRun(ownerId: string, intent: StoredIntent): Promise<Pick<S
     const forged = await forgeCharacter({ prompt: brief, userId: ownerId, sink });
     // A forge that names no one keeps the saved name; a saved character is never
     // proposed a blank one.
-    proposed = { ...forged, name: forged.name.trim() ? forged.name : base.name, profile: { ...forged.profile, creationBrief: brief } };
+    const profile = { ...forged.profile, creationBrief: brief };
+    // A replacement draft must preserve the author's limits and deliberate clear.
+    if (base.profile.intimatePreference !== undefined) profile.intimatePreference = base.profile.intimatePreference;
+    proposed = { ...forged, name: forged.name.trim() ? forged.name : base.name, profile };
   }
   const result = { proposed, diagnostics: sink.items, ...(portrait ? { portrait } : {}) };
   return { result };

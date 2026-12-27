@@ -12,12 +12,10 @@ import type { ClothingCandidateLookup, LibraryLookup } from "./library";
 /** Scoped rewrite requests only the registry-owned fields; merge enforces the boundary. */
 function rewriteDirective(scope: CharacterSheetScope): string {
   const section = characterSections[scope];
-  // The profile leg requests a structured intimate preference only after
-  // checking the original brief and the character's age.
-  const fields = section.fields.filter((field) => field !== "intimatePreference");
   return [
     `Rewrite the ${section.label} section from the character sheet and original creation brief above.`,
-    `Return only this section's fields when requested by the output schema: ${fields.join(", ")}${"attributes" in section ? ", " + section.attributes + " attributes" : ""}.`,
+    scope === "disposition" ? "Return only the fields requested by the Personality output schema." :
+      `Return only this section's fields: ${section.fields.join(", ")}${"attributes" in section ? ", " + section.attributes + " attributes" : ""}.`,
     "Preserve the character's core facts, species, body, name, age and authored identity; do not invent a new character.",
     "Existing values in this section may be revised. Unrelated sections must remain unchanged.",
   ].join(" ");
