@@ -3,7 +3,7 @@ import {
   hasChatEvidenceNegation,
   normalizeChatEvidenceText,
 } from "@/lib/chat-input-evidence";
-import type { ActivitySignal } from "./chat-activity-evidence";
+import type { ActivitySignal } from "./chat-activity-signal";
 
 const NOW = String.raw`(?: (?:now|here|tonight|for now|again|at last|finally))?`;
 const SOFA = String.raw`(?:on(?:to)?|into) (?:the|this|our|your|my|a) (?:(?:living[- ]room|comfy|soft) )?(?:sofa|couch)`;
@@ -17,7 +17,7 @@ const ACTIVITY = String.raw`(?:movie|film|show|episode|game|match|video|music|(?
 const THE_ACTIVITY = String.raw`(?:the|our|this|that|a|another) ${ACTIVITY}`;
 const WORK = String.raw`(?:work|dinner|my book|my phone|my homework|the book|the screen)`;
 const LOCATION = String.raw`(?:the (?:room|house|apartment|living room|place)|here)`;
-const PERSON = String.raw`(?:some(?:one|body)|(?:my|your|our|the) (?:roommate|friend|neighbor|neighbour|guest)|(?:other )?people)`;
+const PERSON = String.raw`(?:some(?:one|body)|(?:a|my|your|our|the) (?:roommate|friend|neighbor|neighbour|guest)|(?:other )?people)`;
 
 function assertion(pattern: string): RegExp {
   return new RegExp(String.raw`^${pattern.replace(/\n */gu, "")}${NOW}$`, "u");
@@ -108,7 +108,11 @@ const RUB = assertion(String.raw`${PROGRESSIVE}(?:${RUB_ADVERB} )?(?:
 const ATTEMPT_TO_RUB = /\btr(?:y|ied|ying) to /u;
 
 const PARTICIPANT_CLAUSE = new RegExp(String.raw`^(?<actor>${PARTICIPANT}) (?<predicate>.+)$`, "u");
+const SCENE_SUBJECT = new RegExp(String.raw`^(?<actor>${PARTICIPANT}|${PERSON}) (?<predicate>.+)$`, "u");
 const JOIN = /(,? +(?:and then|and|but|then|while|though) +|[,;] *)/u;
+const CONTINUATION = /\b(?:and|then|but)\b/u;
+const DIRECT_LEAD_IN = /^(?:[\p{L}]+|(?:opens?|opened|pushes?|pushed) (?:open )?the door(?: open)?)$/u;
+const SCENE_INTERRUPTION = new Set<ActivitySignal>(["public", "apart", "back", "busy", "rub"]);
 const BREAK_SUFFIX = new RegExp(String.raw` for ${BREAK}${NOW}$`, "u");
 const CONDITIONAL = /\b(?:if|unless|until|assuming|provided that)\b/u;
 const OTHER_TIME = /\b(?:yesterday|tomorrow|last (?:night|week|month|year|time)|next (?:week|month|year|time)|used to|back then|earlier|before that|hours? ago|minutes? ago|will|'ll|in the past)\b/u;
@@ -167,6 +171,7 @@ export function readActivityScene(text: string): ActivitySignal[] {
   const parts = sentence.split(JOIN);
   const signals: ActivitySignal[] = [];
   let actor: string | undefined;
+  let uninterrupted = true;
   for (let index = 0; index < parts.length; index += 2) {
     let clause = parts[index] ?? "";
     let explicit = sceneClause(clause);
@@ -180,9 +185,19 @@ export function readActivityScene(text: string): ActivitySignal[] {
       }
     }
     const found = explicit.length > 0 || !actor ? explicit : sceneClause(`${actor} ${clause}`);
-    if (found.length === 0) break;
-    signals.push(...found);
-    actor = PARTICIPANT_CLAUSE.exec(clause)?.groups?.actor ?? (explicit.length > 0 ? undefined : actor);
+    if (found.length === 0) {
+      if (hasChatEvidenceIrrealis(clause)) break;
+      uninterrupted = false;
+      // A concrete lead-in can share its subject with an interruption, as in
+      // "someone opens the door and walks in". Never inherit from an open-ended predicate.
+      const subject = SCENE_SUBJECT.exec(clause)?.groups;
+      actor = subject && DIRECT_LEAD_IN.test(subject.predicate ?? "") && CONTINUATION.test(parts[index + 1] ?? "")
+        ? subject.actor
+        : undefined;
+      continue;
+    }
+    signals.push(...(uninterrupted ? found : found.filter(signal => SCENE_INTERRUPTION.has(signal))));
+    actor = SCENE_SUBJECT.exec(clause)?.groups?.actor ?? (explicit.length > 0 ? undefined : actor);
   }
   return signals;
 }

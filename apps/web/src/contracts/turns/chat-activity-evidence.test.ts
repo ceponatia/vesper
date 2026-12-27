@@ -31,6 +31,7 @@ describe("attributed activity evidence", () => {
     '*I like feet.*', '((Yes, I agree to that offer.))', '*to Mara: I like feet.*',
     'She said, “I like feet.”', '“Yes,” Mara replies.', 'I imagine saying “I like feet.”',
     '“I like feet,” I think to myself.', 'Earlier, he asked, "May I smell your feet?"',
+    'I think, “Yes.”', 'Mara answers, “Yes.”', 'I say “Yes” to your question about the popcorn.',
   ])("excludes non-player or private evidence from %s", (content) => {
     expect(read(content).signals.size).toBe(0);
   });
@@ -55,5 +56,8 @@ describe("attributed activity evidence", () => {
     expect(read('“Yes. Not yet.”').signals.has("yes")).toBe(false);
     expect(read("“Yes.” I don’t agree.").signals.has("yes")).toBe(false);
     expect(read("I didn’t say “Yes.”").signals.has("yes")).toBe(false);
+    expect(read("Yes. I’m not comfortable doing that.").signals.has("yes")).toBe(false);
+    expect(read("I remember that offer, but I need you to stop.").signals.has("stop")).toBe(true);
+    expect(read("I pick up the flowers. I smell them.").signals.has("start")).toBe(false);
   });
 });

@@ -42,4 +42,7 @@ it("cannot open from quoted stage directions or over a refusal", () => {
   expect(step({}, setup).opening).toBe(true);
   expect(step({}, '“' + setup + '”').opening).toBe(false);
   expect(step({}, "No. " + setup).opening).toBe(false);
+  const scene = step({}, "I sit beside you on the couch. We're alone.").context;
+  expect(step(scene, "A guest joins us. The credits roll.").opening).toBe(false);
+  expect(step(scene, "I press play and then pause the movie and then press play.").opening).toBe(false);
 });

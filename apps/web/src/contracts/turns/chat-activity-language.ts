@@ -3,7 +3,7 @@ import {
   hasChatEvidenceNegation,
   normalizeChatEvidenceText,
 } from "@/lib/chat-input-evidence";
-import type { ActivitySignal } from "./chat-activity-evidence";
+import type { ActivitySignal } from "./chat-activity-signal";
 
 function whole(shape: string): RegExp {
   return new RegExp(`^(?:${shape})$`, "u");
