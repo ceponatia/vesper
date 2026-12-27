@@ -48,7 +48,7 @@ export function requestedActivity(evidence: ActivityEvidence): IntimateScope | u
 const drafts: Record<ActivityLine, ActivitySignal[]> = {
   disclose: ["disclose"], pause: ["support", "close", "together", "private", "pause"],
   ask: ["ask"], footjob: ["discuss"], yes: ["yes"], start: ["start"],
-  finish: ["finish"], stop: ["stop"],
+  finish: ["finish", "back"], stop: ["stop"],
 };
 
 const reported = /\b(?:remember(?:s|ed)?|recall(?:s|ed)?|quot(?:e|es|ed|ing)|repeats?|read(?:s|ing)? aloud|yesterday|last (?:night|week)|used to (?:say|ask)|once said|in my head|to myself|(?:she|he|they|you) (?:said|says?|asks?|asked|whisper\w*|repl\w*|murmur\w*))\b/iu;
@@ -138,7 +138,13 @@ export function readActivityEvidence(input: {
         }
         continue;
       }
-      const kinds = [...readActivityLanguage(text), ...readActivityScene(text)];
+      const wording = channel === "speech" ? text.replace(/,$/u, "") : text;
+      const kinds = [...readActivityLanguage(wording), ...readActivityScene(text)];
+      // Both actions can share a sentence. A subsequent "I finish"
+      // cannot complete an action after the player already moved back.
+      if (kinds.includes("finish") && kinds.includes("back") && /\bback\b.+\bi (?:finish|am finished)\b/iu.test(text)) {
+        uncertain = true;
+      }
       // Quoted predictions or declarations of an action cannot perform it.
       if (kinds.includes("close") && channel === "narration" && /\b(?:you|we|each other|the two of us)\b/iu.test(text)) kinds.push("together");
       if (compoundVeto.test(text) || contradiction.test(text)) uncertain = true;

@@ -6,6 +6,7 @@ import {
 } from "@vesper/simulation-core/intimate-history";
 import { initialActivity, type ActivityLine, type ChatActivityReceipt, type ChatActivityView } from "@/contracts/turns/chat-intimate";
 import type { ChatIntimateFacts } from "./chat-intimate-facts";
+import type { ActivityContext } from "./chat-activity-context";
 
 type Receipt = ChatActivityReceipt;
 type Focus = Receipt["focus"];
@@ -23,6 +24,8 @@ export interface ActivityTurn {
   present: boolean;
   withdrawal: boolean;
   previous?: Receipt;
+  /** When supplied, a pause only marks the timing of the decision. */
+  context?: ActivityContext;
 }
 
 export function activityBoundary(t: ActivityTurn, focus: Focus) {
@@ -55,8 +58,11 @@ export function prepareActivity(t: ActivityTurn): Receipt {
   const open = activityOpen(prior);
   const focus = open ? prior.focus : line === "footjob" ? "footjob" : "sniff";
   const h = prior[focus];
-  const seated = t.present && (line === "pause" || (!t.reset && prior.seated));
-  const access = { supported: seated, withinReach: seated, feetBare: facts.feetBare, conflict: facts.occupied, scent: facts.scent };
+  const seated = t.present && (t.context ? !!t.context.support && !!t.context.close : line === "pause" || (!t.reset && prior.seated));
+  const access = {
+    supported: t.context ? !!t.context.support : seated, withinReach: t.context ? !!t.context.close : seated,
+    feetBare: facts.feetBare, conflict: facts.occupied, scent: facts.scent,
+  };
   const boundary = activityBoundary(t, focus);
   const r: Receipt = {
     guard, line, focus, sniff: prior.sniff, footjob: prior.footjob, seated, disclosure: prior.disclosure,
@@ -111,9 +117,9 @@ export function prepareActivity(t: ActivityTurn): Receipt {
     profile: t.profile, role: focus === "sniff" ? "recipient" : "actor", action: h.scope.action,
     npcAdult: true, partnerAdult: true, boundary,
     trigger: check || request ? "request" : line === "disclose" ? "disclosure" : line === "pause" ? "pause" : "change",
-    privacy: seated,
+    privacy: t.context ? !!t.context.privacy : seated,
     // The second activity is a discussion only. There is no transition to physical onset.
-    feasible: !facts.occupied && (focus === "footjob" ? seated : canStartIntimateAction(h.scope.action, access)),
+    feasible: !facts.occupied && (focus === "footjob" ? !!t.context || seated : canStartIntimateAction(h.scope.action, access)),
   });
   if (!choice) return finish("wait");
   if (h.phase === "underway") {

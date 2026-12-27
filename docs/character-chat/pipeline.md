@@ -369,3 +369,25 @@ through those paths. The transcript remains readable as prose. Ordinary
 social turns keep their existing settlement. An NPC interruption during
 distress records a private negative assessment. A routine finish creates
 familiarity without automatically assigning a positive rating.
+
+### Binding an answer to a visible offer
+
+The [activity turn adapter](../../apps/web/src/server/engine/chat-activity-turn.ts)
+takes [attributed candidates](perception-gates.md#reading-a-possible-activity)
+and a verified scene. It uses the same decision and transition rules for
+ordinary words and drafted choices. Privacy, support and range have independent
+sources. A pause can prompt consideration of an offer. It cannot establish a
+missing physical fact.
+
+The adapter prepares a scoped direction before the narrator writes. The
+visible reply can veto a positive decision if it omits or contradicts the
+required scope. A short answer binds only to the single visible invitation
+on the current take, with the same participants, action, scene and revision,
+on the immediate story response. An unrelated beat lets the invitation
+lapse without recording a refusal. The general conversation question window
+does not extend this permission.
+
+An answer leaves onset to a separate turn. The actor can withdraw at any
+time. Voluntary completion checks support before a simultaneous step back.
+Ordinary staging and topic changes leave the normal reply classifiers
+available. The adapter is pure and owns neither storage nor lane selection.
