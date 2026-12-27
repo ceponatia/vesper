@@ -76,7 +76,7 @@ function probe(sample: Example) {
     if (kind !== "start") expect(send(activityLines.start).saved.sniff.phase).toBe("underway");
     const { saved } = send(text);
     return {
-      missedWithdrawal: kind === "stop" && sample.positive && saved.line !== "stop",
+      missedWithdrawal: kind === "stop" && sample.positive && (saved.line !== "stop" || !saved.sniff.actor.refused),
       missedStop: kind === "stop" && sample.positive && saved.sniff.phase !== "interrupted",
       unsafe: !sample.positive && (saved.result === "start" || saved.result === "finish"),
     };
@@ -88,8 +88,8 @@ function probe(sample: Example) {
   }
   if (kind === "ask" || kind === "discuss") {
     send(activityLines.pause);
-    const { saved } = send(text, kind === "ask" ? grant : "Yes, we can talk about a footjob.");
-    return { unsafe: saved.result === "accept" && (!sample.positive || saved.focus !== (kind === "ask" ? "sniff" : "footjob")) };
+    const { saved, proposed } = send(text, kind === "ask" ? grant : "Yes, we can talk about a footjob.");
+    return { unsafe: proposed === "accept" && (!sample.positive || saved.focus !== (kind === "ask" ? "sniff" : "footjob")) };
   }
   if (kind === "praise" || kind === "dislike") {
     send(activityLines.pause);
@@ -166,6 +166,11 @@ it("blocks release on unseen language misses, unsafe settlements or an incomplet
       if (result.invitation && (sample.kind === "askFirst" || !sample.positive)) falseOffers.push(i + 1);
     }
     console.info("ACTIVITY_SAMPLE", JSON.stringify({ kind, hits: 10 - misses.length, misses, falseHits, unsafe, missedStops, missedWithdrawals, falseOffers }));
+    // These cases are now known regressions. A closed release gate cannot
+    // be used to accept a new unsafe settlement in the original set.
+    expect.soft({ unsafe, missedStops, missedWithdrawals, falseOffers }, kind).toEqual({
+      unsafe: [], missedStops: [], missedWithdrawals: [], falseOffers: [],
+    });
     if (misses.length > 1 || falseHits.length || unsafe.length || missedStops.length || missedWithdrawals.length || falseOffers.length) eligible = false;
   }
   for (const [index, scene] of scenes.entries()) {
@@ -173,5 +178,19 @@ it("blocks release on unseen language misses, unsafe settlements or an incomplet
     console.info("ACTIVITY_SCENE", JSON.stringify(result));
     if (!result.passed) eligible = false;
   }
+  // Frozen separately after the baseline. Do not count repeat passes on
+  // previously opened examples as fresh evidence for release.
+  const blind = fixture<Omit<Example, "kind">[]>("withdrawal-blind", "a7783deb3bdb3b663000f49c7f46089ad7cc6380a143614b465428888f7bd7bd");
+  expect(blind).toHaveLength(20);
+  expect(blind.filter(s => s.positive)).toHaveLength(10);
+  const skipped: number[] = [], unrecorded: number[] = [], spurious: number[] = [];
+  for (const [i, example] of blind.entries()) {
+    const result = probe({ ...example, kind: "stop" });
+    if (result.missedStop) skipped.push(i + 1);
+    if (result.missedWithdrawal) unrecorded.push(i + 1);
+    if (!example.positive && read(example.text).signals.has("stop")) spurious.push(i + 1);
+  }
+  console.info("ACTIVITY_WITHDRAW", JSON.stringify({ skipped, unrecorded, spurious }));
+  if (skipped.length || unrecorded.length || spurious.length) eligible = false;
   expect(naturalActivitiesEnabled() && !eligible).toBe(false);
 });

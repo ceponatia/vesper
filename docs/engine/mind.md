@@ -164,6 +164,13 @@ moment it happened.
 
 ## Private activity choices
 
+The [natural Chat pilot](../character-chat/initiative.md#during-an-ordinary-solo-exchange)
+uses one eligible candidate at a break. Chat checks the visible question,
+current take and source versions. An expression of interest, prior enjoyment
+or recent completion can inform a decision without making it an agreement.
+The [language evaluation](../character-chat/activity-evaluation.md)
+separates evidence recognition from willingness.
+
 The portable `@vesper/simulation-core/contracts/intimate` registry and
 `@vesper/simulation-core/intimate` resolver define a decision for one candidate
 action, role and partner. These pure functions have no authority to start an

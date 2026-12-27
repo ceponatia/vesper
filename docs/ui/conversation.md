@@ -248,6 +248,14 @@ The character editor's Chat tab links here rather than embedding any of this
 
 ## Activity choices
 
+The [natural conversation pilot](../character-chat/README.md#natural-conversation-pilot)
+uses the ordinary player draft. Desktop Enter and mobile Send deliver the
+same text whether the controls are available, closed or absent. Staging a
+choice never sends automatically. The player may edit it before sending.
+Only the final wording reaches the reader. Selecting **Stop** during a
+stream cancels generation. Withdrawing from an activity is a player
+message. Natural decisions are still gated on the server.
+
 The [adult Chat pilot](../character-chat/README.md#try-activity-choices)
 uses the existing composer at both widths. The newest transcript page
 supplies `chat.activity` when available. Its status and current options come

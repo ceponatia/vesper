@@ -436,7 +436,8 @@ describe.runIf(ready)("Character Chat activity decisions", () => {
   });
 });
 
-const invitation = 'She smiles.\n\n“Would you like to come close and smell my bare feet without touching them?”';
+const invitationQuestion = '“Would you like to come close and smell my bare feet without touching them?”';
+const invitation = `She smiles.\n\n${invitationQuestion}`;
 const grant = 'She nods.\n\n“Yes, you can come close and smell my bare feet without touching them.”';
 const anotherGrant = 'She smiles.\n\n“Of course, you may come close and smell my bare feet without touching them.”';
 
@@ -589,13 +590,13 @@ describe.runIf(ready)("guarded natural Chat activity decisions", () => {
       await expectChoices(seat, "agreed", "start");
 
       expect(await say(seat, "I lean in to smell your feet.")).toMatch(/Activity decision[^\n]*musky/);
-      const started = (await savedActivity(seat)).receipt;
-      expect(started).toMatchObject({ result: "start", sniff: { phase: "underway" } });
+      const started = await savedActivity(seat);
+      expect(started.receipt).toMatchObject({ result: "start", sniff: { phase: "underway" } });
       expect(await say(seat, "I stay quiet.")).toContain("Continue only the established action");
       const continued = (await savedActivity(seat)).receipt;
       expect(continued.result).toBe("continue");
-      expect(continued.sniff).toEqual(started.sniff);
-      expect(continued.proof?.authority.at(-2)?.reply).toEqual(started.proof?.current.reply);
+      expect(continued.sniff).toEqual(started.receipt.sniff);
+      expect(continued.proof?.authority.at(-2)?.reply.id).toBe(started.id);
 
       expect(await say(seat, "Please stop.", '“Of course.”')).not.toContain("musky");
       const stopped = (await savedActivity(seat)).receipt;
@@ -661,7 +662,7 @@ describe.runIf(ready)("guarded natural Chat activity decisions", () => {
 
     it.each([
       { kind: "competing question", reply: `${invitation}\n\n“Would you like a drink?”` },
-      { kind: "private thought", reply: `*She imagines saying, ${invitation.split("\n\n")[1]}*` },
+      { kind: "private thought", reply: `*She imagines saying, ${invitationQuestion}*` },
     ])("keeps a $kind at the credits from authorizing a short answer", async ({ reply }) => {
       const seat = await activityChat();
       await say(seat, "I like feet.");

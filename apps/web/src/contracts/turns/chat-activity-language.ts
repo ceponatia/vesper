@@ -58,6 +58,10 @@ const STANDING = String.raw`(?:from now on|in (?:the )?future|going forward|ever
 const ASK_FIRST = whole(String.raw`(?:(?:(?:${STANDING},? )?${POLITENESS}|i (?:want|need) you to |i(?:'d| would) (?:rather|prefer that) you |(?:could|can|would) you )(?:always )?${ASK_ME}|i (?:prefer|want) to be asked first)(?:,? ${STANDING})?`);
 const RETRACT_ASK_FIRST = whole(String.raw`(?:(?:${STANDING},? )?you ${NO_LONGER} (?:have|need) to|(?:there(?:'s| is) )?no need to) ${ASK_VERB} ${ASK_BEFORE}${ANYMORE}`);
 
+// A request to consult the speaker is restrictive only. Keep its object
+// deictic so a request about borrowing a car or choosing dinner stays social.
+const consultation = /^(?:(?:for future reference|going forward|from (?:now|here) on(?: out)?|in future|even if i (?:said yes|agreed) (?:before|another time)),? )?(?:(?:could|would|can|will) you |(?:can|could) we (?:agree|make a rule) that you |i (?:want|need) you to |i(?:'d| would) like you to |please )?(?:always |make a habit of )?(?:ask(?: me| if i'm (?:okay|ok|comfortable) with (?:it|this|that))?|check (?:with me|that i'm (?:up for|okay with) (?:it|this|that))|run (?:it|this|that) by me|get(?:ting)? my (?:okay|ok|permission|consent)|wait for me to (?:agree|say (?:yes|it's okay))|i (?:want|need) (?:a chance )?to say yes or no)(?: again)?(?: (?:each|every) time)? (?:beforehand|first|in advance|before (?:(?:we|you) (?:begin|start|do)(?: (?:this|it|that))?|doing (?:it|that|this)|anything starts))(?:,? (?:(?:each|every) time|whenever (?:this|it) comes up))?$/u;
+
 const EVENT_REF = `(?:it|that|this|what (?:we just did|just happened|we did last time)|that (?:experience|moment)|${SMELLING} ${YOUR_FEET})`;
 const PAST_EVALUATION = `(?:${EVENT_REF} (?:felt|was))`;
 const LAST_TIME = String.raw`(?: last time)?`;
@@ -70,6 +74,10 @@ const STOP_VERB = String.raw`(?:stop|pause|take a break|leave it(?: there| at th
 const CONTINUE = String.raw`(?:keep going|continue|do (?:it|this|that))`;
 const SPACE = String.raw`(?:a break|a moment|a second|some space)`;
 const STOP = whole(String.raw`${POLITENESS}(?:(?:let's |(?:can|could|would|should) (?:we|you) )?${STOP_VERB}${END_REF}|i (?:(?:want|need) (?:us |you )?to ${STOP_VERB}${END_REF}|need ${SPACE}|(?:don't|do not) want (?:us |you )?to ${CONTINUE}|(?:don't|do not) want to ${SMELL} ${SMELL_OBJECT}|stop(?: ${SMELLING} ${SMELL_OBJECT})?${END_REF})|i(?:'ve| have) changed my mind(?: about (?:it|this|that))?|don't(?: ${CONTINUE})?|give me ${SPACE}|(?:i think )?that(?:'s| is) enough(?: for (?:now|today|tonight))?|enough|no more|i(?:'m| am) (?:done|uncomfortable|not comfortable(?: with (?:it|this|that))?))${COURTESY_TAIL}`);
+// Stop requests, revoked consent and present inability to continue are
+// independent of any offer window. Don't treat a named object ("stop the
+// film") or a reported/conditional statement as a withdrawal.
+const withdrawal = /^(?:please,? )?(?:(?:we (?:need|have|ought) to|i(?:'d| would) like (?:us )?to|i (?:want|need) (?:us |you )?to|(?:can|could|would|will) (?:you|we)|let's) (?:stop|end (?:it|this)|call it off|leave it here)|stop(?: (?:this|that|it))?|i (?:withdraw|revoke|take back)(?: (?:my )?(?:consent|permission|agreement|okay|yes))?|i(?:'m| am) (?:withdrawing (?:my )?(?:consent|permission)|changing my mind|done with (?:this|that|it)|not (?:okay|ok|comfortable|happy) (?:with )?(?:this|it|that|continuing|going (?:on|further)|doing this))|i (?:don't|do not|no longer) (?:consent(?: to (?:it|this|that))?|feel (?:okay|ok|comfortable|safe)(?: (?:with )?(?:it|this|that|continuing))?)|i (?:(?:don't|do not|no longer) want to|can't|cannot|won't|will not) (?:go (?:on|(?:any )?(?:further|farther))|(?:keep|carry) (?:going|on|doing this)|continue(?: (?:this|with (?:this|it)))?|do (?:this|it|that)))(?:,? (?:please|now|right (?:now|here|there)|any ?more|immediately|here|there|for (?:now|today|tonight))){0,2}$/u;
 const DISENGAGE = whole(String.raw`i (?:(?:pull|draw)(?: my (?:head|face))? (?:away|back)|(?:move|step|lean|shift|scoot|back|turn) (?:away|back|off)|take a step back|turn my (?:head|face) away)(?: from (?:you|${PARTNER_FEET}))?(?: (?:a little|slowly|slightly))?|i (?:shake my head(?: no)?|put (?:some )?distance between us)`);
 
 const CLAUSE_BREAK = /,?\s+\b(?:but|yet|and(?: then)?|so(?= i\b))\s+|[;—]\s*|,\s+(?=(?:i\b|you\b|let's\b|(?:can|could|would|should) (?:we|i)\b|actually\b|please\b|stop\b|no\b|yes\b|not\b))/u;
@@ -101,12 +109,12 @@ export function activityLanguageStartsWithFinish(text: string): boolean {
 
 function readClause(text: string, question: boolean): ActivitySignal | undefined {
   const clause = text.replace(CONVERSATIONAL_LEAD, "");
-  if (STOP.test(clause) || (!question && DISENGAGE.test(clause))) return "stop";
+  if (STOP.test(clause) || withdrawal.test(clause) || (!question && DISENGAGE.test(clause))) return "stop";
   if (!question && DECLINE.test(clause)) return "decline";
   if (HOLD.test(clause)) return "hold";
   if (REQUEST_SMELL.test(clause)) return "ask";
   if (DISCUSSION.test(clause)) return "discuss";
-  if (ASK_FIRST.test(clause)) return "askFirst";
+  if (ASK_FIRST.test(clause) || consultation.test(clause)) return "askFirst";
   if (question) return undefined;
   if (RETRACT_INTEREST.test(clause)) return "retractInterest";
   if (RETRACT_ASK_FIRST.test(clause)) return "retractAskFirst";
