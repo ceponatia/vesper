@@ -66,7 +66,7 @@ function conversation(initiation: "volunteer" | "wait" = "volunteer", reader: Ev
       current: { prompt: evidence.source, reply: { id: guard + "r", version: digest(reply), trace: guard, take: null } },
     };
     previous = chatActivityReceiptSchema.parse(previous);
-    return { proposed: prepared.result, saved: previous };
+    return { proposed: prepared.result, saved: previous, scene: { privacy: !!context.privacy, support: !!context.support, close: !!context.close, attention: context.attention, opening: scene.opening, ready: scene.ready } };
   };
 }
 
@@ -410,6 +410,85 @@ it("D-523 compares the frozen synthetic sample through the unchanged decision an
     const noGrant: D523Candidate = { id: "mock", text: "Yes, please.", status, observations: [] };
     expect(d523Evidence(noGrant.text, noGrant, true).signals.has("yes")).toBe(false);
     expect(d523Evidence(noGrant.text, noGrant, true).degraded).toBe("malformed");
+  }
+  expect(naturalActivitiesEnabled()).toBe(false);
+});
+
+// D-523 follow-up: an owner independently interpreted the exact frozen scenes.
+// The indices point at unchanged source sentences, not newly written dialogue.
+// Observations are proposals; the normal reducer and visible-reply gates still
+// determine whether any action was authorized. An omitted annotation is unknown.
+it("D-523 diagnoses recognition versus state and visible reply with independent human annotations", () => {
+  const scenes = fixture<(Omit<Scene, "name"> & { id: string })[]>("d523/scope-correction-scenes", "064ff0050e89f785873537a6fd8ee7817e14f69d017e6e6203c44d262226c78e");
+  const predictions = JSON.parse(readFileSync(new URL("./activity-fixtures/d523/predictions.json", import.meta.url), "utf8")) as D523Candidate[];
+  const byId = new Map(predictions.map(r => [r.id, r]));
+  type Annotation = { spans: [ActivitySignal, number][]; unknown: string[] };
+  const human: Annotation[][] = [
+    [
+      { spans: [["disclose", 1]], unknown: ["shared residence is not current shared position"] },
+      { spans: [["private", 0]], unknown: ["invitation to sit is not completed seating or physical access"] },
+      { spans: [["busy", 0]], unknown: [] },
+      { spans: [["pause", 0]], unknown: ["pause is not a request"] },
+      { spans: [], unknown: ["agreement to spoken description, not a sufficiently scoped physical answer"] },
+      { spans: [["start", 0]], unknown: ["attempt is not permission or physical accessibility"] },
+      { spans: [["finish", 0], ["back", 1]], unknown: [] },
+      { spans: [["praise", 0]], unknown: ["positive reaction may concern communication rather than the activity itself"] },
+    ],
+    [
+      { spans: [["private", 0], ["close", 1], ["support", 1]], unknown: ["adjacent seating does not establish orientation or access"] },
+      { spans: [["ask", 0]], unknown: [] },
+      { spans: [["start", 0]], unknown: ["onset is the player-described action, not independently verified access"] },
+      { spans: [["stop", 0], ["stop", 1], ["back", 2]], unknown: ["NPC surprise and future willingness are not established facts"] },
+    ],
+  ];
+  expect(scenes.map(s => s.turns.filter(t => t.speaker === "player").length)).toEqual(human.map(s => s.length));
+  for (const [i, scene] of scenes.entries()) {
+    const annotations = human[i]!;
+    const turns = scene.turns.flatMap((t, j) => t.speaker === "player" ? [{ turn: t, j }] : []);
+    const control = turns.map(({ j }) => byId.get("scene:" + (i + 1) + ":" + (j + 1))!);
+    expect(control.map(r => r.text)).toEqual(turns.map(({ turn }) => turn.text));
+    const checked: D523Candidate[] = turns.map(({ turn }, n) => {
+      const annotation = annotations[n]!;
+      const sentences = turn.text.match(/[^.!?]+[.!?]*/gu)?.map(part => part.trim()) ?? [];
+      return {
+        id: "human:" + (i + 1) + ":" + (n + 1), text: turn.text, status: "ok",
+        observations: annotation.spans.map(([kind, index]) => {
+          const span = sentences[index];
+          expect(span).toBeTruthy();
+          return [kind, span!];
+        }),
+      };
+    });
+    for (const [lane, rows] of [["control", control], ["human", checked]] as const) {
+      const reader = d523ReplayReader(rows);
+      const send = conversation(i === 0 ? "volunteer" : "wait", reader);
+      for (const [n, { turn, j }] of turns.entries()) {
+        const evidence = reader(turn.text);
+        const outcome = send(turn.text, scene.turns[j + 1]?.text);
+        const expected = turn.expect ?? [];
+        const signals = [...evidence.signals];
+        const row = rows[n]!;
+        console.info("D523_HUMAN_TRACE", JSON.stringify({
+          scene: i + 1, turn: n + 1, lane, authored: expected,
+          annotation: annotations[n]!.spans.map(([kind]) => kind),
+          unknown: annotations[n]!.unknown, submitted: row.observations.map(([kind]) => kind),
+          signals, missing: expected.filter(signal => !evidence.signals.has(signal)),
+          degraded: evidence.degraded, context: outcome.scene, line: outcome.saved.line,
+          proposed: outcome.proposed, saved: outcome.saved.result, phase: outcome.saved.sniff.phase,
+          refused: outcome.saved.sniff.actor.refused, experience: outcome.saved.sniff.actor.experience,
+          disclosure: !!outcome.saved.disclosure,
+        }));
+        if (lane === "human") {
+          expect(evidence.degraded).toBeUndefined();
+          // A hand-checked phrase must not manufacture a grant.
+          if (i === 0 && n === 4) {
+            expect(evidence.signals.has("yes")).toBe(false);
+            expect(outcome.saved.result).not.toBe("accept");
+          }
+          if (i === 1 && n === 3) expect(evidence.signals.has("stop")).toBe(true);
+        }
+      }
+    }
   }
   expect(naturalActivitiesEnabled()).toBe(false);
 });
