@@ -55,7 +55,7 @@ const drafts: Record<ActivityLine, ActivitySignal[]> = {
 
 const reported = /\b(?:remember(?:s|ed)?|recall(?:s|ed)?|quot(?:e|es|ed|ing)|repeats?|read(?:s|ing)? aloud|yesterday|last (?:night|week)|used to (?:say|ask)|once said|in my head|to myself|(?:she|he|they|you) (?:said|says?|asks?|asked|whisper\w*|repl\w*|murmur\w*))\b/iu;
 const unreal = /\b(?:what if|imagine|suppose|hypothetically|pretend|dream(?:ing|t)?|fantasi[sz]\w*|if only|i (?:think|wonder|wish) (?:about|to|that|whether|if))\b/iu;
-const otherSpeaker = /(?:^|\s)[\p{L}][\p{L}'-]*\s*:|\b(?!I\b)[\p{Lu}][\p{L}'-]*\s+(?:says?|said|asks?|asked|answers?|answered|whispers?|whispered|replies|replied|murmurs?)\b/u;
+const otherSpeaker = /(?:^|\s)[\p{L}][\p{L}'-]*\s*:|\b(?!I\b|Please\s+ask\b)[\p{Lu}][\p{L}'-]*\s+(?:says?|said|asks?|asked|answers?|answered|whispers?|whispered|replies|replied|murmurs?)\b/u;
 const indirectQuote = /\b(?:i (?:think|thought|muse|wonder)|(?:she|he|they|you) answer\w*|to (?:your|the|his|her) question|about the|in reply to|to (?:him|her|them))\b/iu;
 const contradiction = /\b(?:not (?:comfortable|ready|willing|sure)|haven't|have not|didn't|did not|i refuse|not anymore|i take it back)\b/iu;
 const compoundVeto = /\b(?:not yet|not now|not (?:that|this)|on second thought|never mind|only if|unless|but wait|maybe later|i changed my mind|just kidding|joking|kidding|(?:don't|do not|didn't|did not|won't|wouldn't|can't|cannot|never) (?:agree|want|consent|accept|mean|say|ask|let|start|do))\b/iu;
