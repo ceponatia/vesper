@@ -1,5 +1,7 @@
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NarratorCompletion } from "@/server/ai";
+import { log } from "../log";
 import type { ExchangeStageResult, ExchangeTrace } from "./chat-exchange-trace";
 import { CHAT_STREAM_OVERALL_MS } from "./constants";
 import { saveReplyFailure } from "./chat-reply-store";
@@ -341,11 +343,11 @@ describe("the exchange trace's narrator.stream stage and finish() verdict", () =
     expect(trace.finishes).toHaveLength(1);
   });
 
-  it("records settle.error (and still attaches diagnostics) when settle() throws", async () => {
+  it("records settle.error without logging private write parameters when settle() throws", async () => {
     const trace = fakeExchangeTrace();
     const attachDiagnostics = vi.fn();
     const settle = vi.fn(async () => {
-      throw new Error("persist failed");
+      throw new DrizzleQueryError("insert into character_chat_messages (meta) values ($1)", ["private-activity-receipt"]);
     });
     async function* source() {
       yield "a reply settle will fail to persist";
@@ -354,7 +356,15 @@ describe("the exchange trace's narrator.stream stage and finish() verdict", () =
       chatId: "settle-throws", abortController: new AbortController(), settle, release: vi.fn(),
       completion: () => null, modelId: "test-model", exchangeTrace: trace, attachDiagnostics,
     });
-    for await (const token of stream) void token;
+    const logError = vi.spyOn(log, "error").mockImplementation(() => undefined);
+    try {
+      for await (const token of stream) void token;
+      expect(logError).toHaveBeenCalledExactlyOnceWith("engine.chat", "failed to persist assistant reply", {
+        error: "database query failed",
+      });
+    } finally {
+      logError.mockRestore();
+    }
     expect(settle).toHaveBeenCalledTimes(1);
     expect(trace.records).toEqual([
       { stage: "settle.error", phase: "settle", status: "failed", reason: "exception" },

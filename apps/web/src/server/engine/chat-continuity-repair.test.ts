@@ -8,8 +8,8 @@ import { planMemoryRepair } from "./chat-continuity-repair";
 
 const reply = { id: "reply-1", role: "assistant" as const };
 const player = { id: "player-1", role: "user" as const };
-const nextPlayerLine = { id: "player-2", role: "user" as const };
-const nextReply = { id: "reply-2", role: "assistant" as const };
+const nextPlayerLine = { id: "player-2", role: "user" as const, protectedActivityReply: false };
+const nextReply = { id: "reply-2", role: "assistant" as const, protectedActivityReply: false };
 
 describe("planMemoryRepair — an assistant line anchors its own exchange", () => {
   it("re-files the edited reply itself, from its new wording", () => {
@@ -47,6 +47,14 @@ describe("planMemoryRepair — a player line's derivative lives on the reply tha
       action: "reextract",
       anchorId: "reply-2",
     });
+  });
+
+  it.each(["edit", "delete"] as const)("only retracts a protected activity reply after a player %s", (operation) => {
+    expect(planMemoryRepair({
+      message: player,
+      operation,
+      following: { ...nextReply, protectedActivityReply: true },
+    })).toEqual({ action: "reconcile", anchorId: nextReply.id });
   });
 
   it("does nothing when another player line follows: no exchange closed over this one", () => {

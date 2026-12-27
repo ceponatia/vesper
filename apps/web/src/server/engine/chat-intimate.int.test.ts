@@ -3,13 +3,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { PATCH as patchCharacter } from "@/app/api/characters/[id]/route";
 import { GET as getChat, POST as postChat } from "@/app/api/chats/[chatId]/route";
 import { DELETE as removeMessage, PATCH as editMessage } from "@/app/api/chats/[chatId]/messages/[messageId]/route";
+import { PATCH as selectTake } from "@/app/api/chats/[chatId]/messages/[messageId]/take/route";
+import { PATCH as changePlayer } from "@/app/api/chats/[chatId]/player-state/route";
+import { POST as stopReply } from "@/app/api/chats/[chatId]/stop/route";
 import { PATCH as patchPersona } from "@/app/api/personas/[id]/route";
 import { activityLines, chatActivityViewSchema, type ActivityLine, type ChatActivityView } from "@/contracts/turns/chat-intimate";
 import { parseChatMessageMeta } from "@/contracts/turns/chat-message-meta";
 import type { PersonaProfile } from "@/contracts/players/persona-profile";
 import { characterProfileSchema, type CharacterProfile } from "@/contracts/world/profile";
 import { resetRateLimits } from "@/server/api";
-import { characterChatMessages, characterChats, db, personas } from "@/server/db";
+import { characterChatMessages, characterChats, db, episodes, facts, personas } from "@/server/db";
 import {
   apiRequest,
   drainStream,
@@ -23,13 +26,21 @@ import {
   type ChatSeat,
 } from "@/server/test-support";
 import { submitChatMessage } from "./chat-pipeline";
+import { replyTakesSchema } from "./chat-reply-store";
 import { editChatState } from "./chat-state/edit";
 import type { SubmitChatMessageInput } from "./chat-turn-types";
 
 const auth = vi.hoisted(() => ({ user: { id: "", email: "", name: "Activity Pilot", role: "admin" as const } }));
 vi.mock("@/server/auth", async () => (await import("@/server/test-support")).routeAuthModule(auth));
 
-const replay = vi.hoisted(() => ({ prompts: [] as string[], reply: "" }));
+const replay = vi.hoisted(() => ({
+  prompts: [] as string[],
+  reply: "",
+  natural: false,
+  finishReason: undefined as string | undefined,
+  onStream: undefined as (() => Promise<void>) | undefined,
+}));
+vi.mock("./chat-activity-release", () => ({ naturalActivitiesEnabled: () => replay.natural }));
 
 // Drive the production coordinator, stream and settlement against Postgres.
 // Only the narrator output is replayed. The remaining AI legs use AI_FAKE.
@@ -39,11 +50,17 @@ vi.mock("./character-chat", async (importOriginal) => {
     ...actual,
     streamCharacterChat: async function* (input: Parameters<typeof actual.streamCharacterChat>[0]) {
       replay.prompts.push([input.system, ...input.history.map(({ content }) => content)].join("\n"));
-      if (replay.reply) yield replay.reply;
-      if (replay.reply === "Interrupted response." || replay.reply === "Incomplete response.") {
+      const { reply, onStream } = replay;
+      const finishReason = replay.finishReason ?? (reply === "Interrupted response." ? "error"
+        : reply === "Incomplete response." ? "length" : undefined);
+      replay.onStream = undefined;
+      replay.finishReason = undefined;
+      if (reply) yield reply;
+      await onStream?.();
+      if (finishReason) {
         input.onCompletion?.({
-          provider: "featherless", modelId: "fixture", finishReason: replay.reply === "Interrupted response." ? "error" : "length", attempts: 1,
-          rawTextLength: replay.reply.length, visibleTextLength: replay.reply.length, visibleTextChars: 20,
+          provider: "featherless", modelId: "fixture", finishReason, attempts: 1,
+          rawTextLength: reply.length, visibleTextLength: reply.length, visibleTextChars: reply.replace(/\s/gu, "").length,
         });
       }
     },
@@ -97,7 +114,12 @@ beforeAll(async () => {
   await savePersonaProfile({ age: "30", speciesId: "human", intimatePreference: { interest: "foot-fetish" } });
 });
 
-beforeEach(() => resetRateLimits());
+beforeEach(() => {
+  resetRateLimits();
+  replay.natural = false;
+  replay.finishReason = undefined;
+  replay.onStream = undefined;
+});
 afterAll(async () => { await dropChatFixture(fixture); });
 
 async function activityChat(): Promise<ChatSeat> {
@@ -165,7 +187,11 @@ async function expectChoices(seat: ChatSeat, status: ChatActivityView["status"],
 }
 
 async function latestMessage(seat: ChatSeat, role: "user" | "assistant") {
-  const [row] = await db().select({ id: characterChatMessages.id, meta: characterChatMessages.meta })
+  const [row] = await db().select({
+    id: characterChatMessages.id,
+    meta: characterChatMessages.meta,
+    takes: characterChatMessages.takes,
+  })
     .from(characterChatMessages)
     .where(and(eq(characterChatMessages.chatId, seat.chatId), eq(characterChatMessages.role, role)))
     .orderBy(desc(characterChatMessages.createdAt), desc(characterChatMessages.id)).limit(1);
@@ -394,5 +420,246 @@ describe.runIf(ready)("Character Chat activity decisions", () => {
     expect(prompt).not.toContain("Activity decision");
     expect(prompt).not.toContain("foot-fetish");
     expect(prompt).not.toContain("musky");
+  });
+});
+
+const invitation = 'She smiles.\n\n“Would you like to come close and smell my bare feet without touching them?”';
+const grant = 'She nods.\n\n“Yes, you can come close and smell my bare feet without touching them.”';
+const anotherGrant = 'She smiles.\n\n“Of course, you may come close and smell my bare feet without touching them.”';
+
+async function offeredActivity(seat: ChatSeat) {
+  await send(seat, "disclose");
+  const disclosure = (await latestMessage(seat, "user")).id;
+  await send(seat, "pause", invitation);
+  expect((await savedActivity(seat)).receipt).toMatchObject({ result: "offer", proof: expect.any(Object) });
+  await expectChoices(seat, "offered", "yes");
+  return disclosure;
+}
+
+async function askForActivity(seat: ChatSeat) {
+  await send(seat, "pause");
+  await send(seat, "ask", grant);
+  const committed = await savedActivity(seat);
+  expect(committed.receipt).toMatchObject({ result: "accept", proof: expect.any(Object) });
+  await expectChoices(seat, "agreed", "start");
+  return committed;
+}
+
+async function expectNoActivityAccess(seat: ChatSeat) {
+  const transcript = await readChat(seat);
+  if (transcript.chat.activity !== undefined) {
+    const activity = chatActivityViewSchema.parse(transcript.chat.activity);
+    expect(["offered", "agreed", "underway", "completed", "discussion"]).not.toContain(activity.status);
+    expect(activity.choices).not.toContain("start");
+  }
+  expect(JSON.stringify(transcript)).not.toMatch(/"(?:intimate|proof|scent|knowsInterest)"|musky/);
+}
+
+async function expectNoStart(seat: ChatSeat) {
+  expect(await send(seat, "start")).not.toContain("musky");
+  const receipt = parseChatMessageMeta((await latestMessage(seat, "assistant")).meta).intimate;
+  expect(["agreed", "underway", "completed"]).not.toContain(receipt?.sniff.phase);
+  expect(receipt?.scent).toBeUndefined();
+  await expectNoActivityAccess(seat);
+}
+
+describe.runIf(ready)("guarded natural Chat activity decisions", () => {
+  beforeEach(() => { replay.natural = true; });
+
+  it("keeps a visible invitation and its immediate acknowledged answer usable after reload", async () => {
+    const seat = await activityChat();
+    await offeredActivity(seat);
+    expect(await send(seat, "yes", '“All right.”')).not.toContain("musky");
+    const accepted = await savedActivity(seat);
+    expect(accepted.receipt).toMatchObject({ result: "accept", proof: expect.any(Object) });
+    await expectChoices(seat, "agreed", "start");
+    expect(await send(seat, "start")).toMatch(/Activity decision[^\n]*musky/);
+    expect((await savedActivity(seat)).receipt).toMatchObject({ result: "start", sniff: { phase: "underway" } });
+    const transcript = await expectChoices(seat, "underway", "stop");
+    expect(JSON.stringify(transcript)).not.toMatch(/"(?:intimate|proof|scent|knowsInterest)"|musky/);
+  });
+
+  it("retracts a changed answer's shared memory without refiling it or reusing its authority", async () => {
+    const seat = await activityChat();
+    await offeredActivity(seat);
+    await send(seat, "yes", '“All right.”');
+    await expectChoices(seat, "agreed", "start");
+    const { id: anchor } = await savedActivity(seat);
+    const { id: messageId } = await latestMessage(seat, "user");
+    await drive(seat, { kind: "send", content: "I have no plans tomorrow." });
+    await expectChoices(seat, "agreed", "start");
+    // Simulate a leftover shared-memory projection of the protected exchange.
+    await db().insert(episodes).values({
+      chatMemoryGroupId: seat.memoryGroupId, turnNumber: 3, sourceMessageId: anchor, summary: "The player answered.",
+    });
+    await db().insert(facts).values({
+      chatMemoryGroupId: seat.memoryGroupId, sourceMessageId: anchor, kind: "fact",
+      subjectName: "morgan", text: "Morgan accepted.",
+    });
+    const path = `/api/chats/${seat.chatId}/messages/${messageId}`;
+    const changed = await editMessage(apiRequest(path, {
+      method: "PATCH", body: { content: "Sure, I'd like that." },
+    }), routeCtx({ chatId: seat.chatId, messageId }));
+    expect(await expectJson(changed, 200)).toMatchObject({ id: messageId, continuity: { memory: "reconciled" } });
+    const [remainingEpisodes, activeFacts] = await Promise.all([
+      db().select({ id: episodes.id }).from(episodes).where(eq(episodes.sourceMessageId, anchor)),
+      db().select({ id: facts.id }).from(facts)
+        .where(and(eq(facts.sourceMessageId, anchor), eq(facts.status, "active"))),
+    ]);
+    expect(remainingEpisodes).toEqual([]);
+    expect(activeFacts).toEqual([]);
+    await expectNoActivityAccess(seat);
+    await expectNoStart(seat);
+  });
+
+  it.each(["deleted", "assigned to the assistant"])("revokes an accepted offer whose disclosure is %s", async (change) => {
+    const seat = await activityChat();
+    const messageId = await offeredActivity(seat);
+    await send(seat, "yes", '“All right.”');
+    await expectChoices(seat, "agreed", "start");
+    if (change === "deleted") {
+      const deleted = await removeMessage(
+        apiRequest(`/api/chats/${seat.chatId}/messages/${messageId}`, { method: "DELETE" }),
+        routeCtx({ chatId: seat.chatId, messageId }),
+      );
+      expect(deleted.status).toBe(200);
+    } else {
+      // The edit API cannot reassign a speaker. Exercise a mismatched saved row.
+      await db().update(characterChatMessages).set({ role: "assistant" })
+        .where(and(eq(characterChatMessages.chatId, seat.chatId), eq(characterChatMessages.id, messageId)));
+    }
+    await expectNoActivityAccess(seat);
+    await expectNoStart(seat);
+  });
+
+  it.each(["before onset", "during onset", "during regeneration"])("revokes permission when the displayed grant changes %s", async (when) => {
+    const seat = await activityChat();
+    const committed = await askForActivity(seat);
+    await drive(seat, { kind: "regenerate" }, anotherGrant);
+    await expectChoices(seat, "agreed", "start");
+    const { id: messageId, takes } = await latestMessage(seat, "assistant");
+    expect(messageId).toBe(committed.id);
+    const previousTake = replyTakesSchema.parse(takes).takes.find((take) => take.content === grant);
+    if (!previousTake) throw new Error("Expected the earlier grant to be available as a take");
+
+    let switchResult: Response | undefined;
+    const switchGrant = async () => {
+      switchResult = await selectTake(
+        apiRequest(`/api/chats/${seat.chatId}/messages/${messageId}/take`, {
+          method: "PATCH", body: { takeId: previousTake.id },
+        }),
+        routeCtx({ chatId: seat.chatId, messageId }),
+      );
+    };
+    if (when === "during regeneration") {
+      replay.onStream = switchGrant;
+      await drive(seat, { kind: "regenerate" }, anotherGrant);
+      expect((await readChat(seat)).messages.find(m => m.id === messageId)?.content).toBe(grant);
+    } else if (when === "during onset") {
+      replay.onStream = switchGrant;
+      await send(seat, "start");
+      const receipt = parseChatMessageMeta((await latestMessage(seat, "assistant")).meta).intimate;
+      expect(receipt?.sniff.phase).not.toBe("underway");
+      expect(receipt?.scent).toBeUndefined();
+    } else {
+      await switchGrant();
+    }
+    if (!switchResult) throw new Error("Expected to switch the take");
+    expect(await expectJson(switchResult, 200)).toMatchObject({ content: grant });
+    await expectNoActivityAccess(seat);
+    await expectNoStart(seat);
+  });
+
+  it("rejects an onset prepared from a stale revision even when the wording is unchanged", async () => {
+    const seat = await activityChat();
+    const { id } = await askForActivity(seat);
+    replay.onStream = async () => {
+      const row = await latestMessage(seat, "assistant");
+      const meta = parseChatMessageMeta(row.meta);
+      if (!meta.intimate) throw new Error("Expected a decision");
+      meta.intimate.sniff.revision++;
+      await db().update(characterChatMessages).set({ meta: { ...(row.meta as object), intimate: meta.intimate } })
+        .where(eq(characterChatMessages.id, id));
+    };
+    await send(seat, "start");
+    expect(parseChatMessageMeta((await latestMessage(seat, "assistant")).meta).intimate).toBeUndefined();
+    await expectNoActivityAccess(seat);
+  });
+
+  it("does not transfer a grant to a different adult persona", async () => {
+    const seat = await activityChat();
+    await askForActivity(seat);
+    const [other] = await db().insert(personas).values({
+      ownerId: fixture.userId, name: "Morgan", title: "Other Morgan",
+      profile: { age: "30", speciesId: "human", intimatePreference: { interest: "foot-fetish" } },
+    }).returning({ id: personas.id });
+    if (!other) throw new Error("Expected a second adult persona");
+    const changed = await changePlayer(apiRequest(`/api/chats/${seat.chatId}/player-state`, {
+      method: "PATCH", body: { personaId: other.id },
+    }), routeCtx({ chatId: seat.chatId }));
+    expect(await expectJson(changed, 200)).toMatchObject({ personaId: other.id });
+    await expectNoActivityAccess(seat);
+    await expectNoStart(seat);
+  });
+
+  it("expires the answer window when a different beat intervenes", async () => {
+    const seat = await activityChat();
+    await offeredActivity(seat);
+    await drive(seat, { kind: "send", content: "How about another film?" }, '“How about a comedy?”');
+    await send(seat, "yes", '“All right.”');
+    await expectNoActivityAccess(seat);
+    await expectNoStart(seat);
+  });
+
+  it.each(["error", "content-filter", "length", "player-stop"])(
+    "does not move a committed permission onto a %s retake with a valid-looking grant", async (failure) => {
+      const seat = await activityChat();
+      const committed = await askForActivity(seat);
+      let didStop = false;
+      if (failure === "player-stop") {
+        replay.onStream = async () => {
+          const response = await stopReply(
+            apiRequest(`/api/chats/${seat.chatId}/stop`, { method: "POST" }), routeCtx({ chatId: seat.chatId }),
+          );
+          didStop = response.ok;
+        };
+      } else {
+        replay.finishReason = failure;
+      }
+
+      await drive(seat, { kind: "regenerate" }, anotherGrant);
+      if (failure === "player-stop") expect(didStop).toBe(true);
+      const transcript = await readChat(seat);
+      expect(transcript.messages.find(({ id }) => id === committed.id)?.content).toBe(anotherGrant);
+      await expectNoActivityAccess(seat);
+      await expectNoStart(seat);
+    },
+  );
+
+  it("keeps the original committed take when a retake produces zero text", async () => {
+    const seat = await activityChat();
+    const committed = await askForActivity(seat);
+    replay.finishReason = "stop";
+    await drive(seat, { kind: "regenerate" }, "");
+    const transcript = await expectChoices(seat, "agreed", "start");
+    expect(transcript.messages.find(({ id }) => id === committed.id)?.content).toBe(grant);
+    expect(await savedActivity(seat)).toEqual(committed);
+  });
+
+  it("does not revive a withdrawn agreement after a stop turn yields no reply", async () => {
+    const seat = await activityChat();
+    await askForActivity(seat);
+    await send(seat, "start");
+    await expectChoices(seat, "underway", "stop");
+    replay.finishReason = "error";
+    await send(seat, "stop", "");
+    const { id: messageId } = await latestMessage(seat, "user");
+    const deleted = await removeMessage(
+      apiRequest(`/api/chats/${seat.chatId}/messages/${messageId}`, { method: "DELETE" }),
+      routeCtx({ chatId: seat.chatId, messageId }),
+    );
+    expect(deleted.status).toBe(200);
+    await expectNoActivityAccess(seat);
+    await expectNoStart(seat);
   });
 });

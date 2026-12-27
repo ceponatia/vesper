@@ -22,7 +22,30 @@ export function activityLine(content: string): ActivityLine | undefined {
 }
 
 const scents = feetGroup.definitions.find(d => d.id === "feet.smell")?.allowedValues;
+const source = z.strictObject({ id: z.string().min(1), version: z.string().regex(/^[a-f0-9]{64}$/) });
+const exchange = z.strictObject({
+  prompt: source.optional(),
+  reply: source.extend({ trace: z.string().min(1), take: z.string().nullable() }),
+});
+
+// No prose, observations, prompts or profile values. An older receipt has no
+// proof and cannot serve as authority in the natural conversation path.
+export const activityProofSchema = z.strictObject({
+  v: z.literal(1),
+  place: z.string(),
+  context: z.strictObject({
+    support: source.optional(), close: source.optional(), privacy: source.optional(),
+    separated: z.boolean().optional(), attention: z.enum(["busy", "paused"]).optional(),
+  }),
+  interest: source.optional(),
+  current: exchange,
+  authority: z.array(exchange).max(32),
+  closed: z.boolean().optional(),
+});
+export type ActivityProof = z.infer<typeof activityProofSchema>;
+
 export const chatActivityReceiptSchema = z.strictObject({
+  proof: activityProofSchema.optional(),
   guard: z.string().min(1),
   disclosure: z.string().min(1).optional(),
   line: z.enum(lineIds).optional(),

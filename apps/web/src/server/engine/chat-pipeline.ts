@@ -1,3 +1,5 @@
+import { writeActivityReply } from "./chat-activity-store";
+import { naturalActivitiesEnabled } from "./chat-activity-release";
 import { expireActivity } from "./chat-intimate";
 import { prepareChatActivity } from "./chat-intimate-store";
 import { chatIntimateFacts } from "./chat-intimate-facts";
@@ -1020,7 +1022,12 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
         profile: profile.intimatePreference ?? undefined,
         partnerProfile: player.profile?.intimatePreference ?? undefined,
         present: conversationPresence === "present" && !actorStateDegraded && !scenario.supportingCast.length,
-        reset: Boolean(sceneChanged || (line !== "pause" && (withinPlaceMove || movedTo)) || actionBeatId),
+        host: {
+          name: characterName, replyId: assistantMessageId, place: nextSceneMemory.current ?? "",
+          changedPlace: sceneChanged, withinPlaceMove: !!withinPlaceMove,
+        },
+        reset: naturalActivitiesEnabled() ? !!actionBeatId :
+          Boolean(sceneChanged || (line !== "pause" && (withinPlaceMove || movedTo)) || actionBeatId),
         retake: regenerateTarget?.meta, sink,
       });
       if (attempted && !prepared.direction) {
@@ -1274,12 +1281,13 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
         ...(stopped ? { stopped: true } : {}),
         traceId: exchangeTrace.traceId,
       });
-      if (completedStoryReply && activity.receipt && !isOutOfCharacterOnly(full) &&
+      const complete = completedStoryReply && !stopped && !!full.trim() && !isOutOfCharacterOnly(full) &&
           narratorCompletion?.finishReason !== "length" &&
           narratorCompletion?.finishReason !== "error" && narratorCompletion?.finishReason !== "content-filter" &&
-          !narratorCompletion?.providerError) {
-        replyMeta.intimate = activity.receipt;
-      }
+          !narratorCompletion?.providerError;
+      const rendered = { text: full, trace: exchangeTrace.traceId, complete };
+      if (complete && !activity.plan && activity.receipt) replyMeta.intimate = activity.receipt;
+      let persisted: boolean;
       const replyPersistStage = exchangeTrace.begin("reply.persist", "settle");
       if (regenerateTarget) {
         // Update the row in place: the old take stays browsable, the new one is
@@ -1301,43 +1309,55 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
           ...(regenerateTarget.meta.narratorRun === undefined ? {} : { current: regenerateTarget.meta.narratorRun }),
           fresh: narratorRun,
         });
-        await db()
-          .update(characterChatMessages)
-          .set({
-            content: full,
-            takes: next,
-            // Merge onto the row's own bag: a regenerate re-derives only the three keys
-            // this lane owns, and must not drop what another writer (or a newer deploy)
-            // put on the same row.
-            meta: serializeChatMessageMeta(
-              mergeChatMessageMeta(regenerateTarget.meta, {
-                ...(activity.receipt ? { intimate: activity.receipt } : {}),
-                actionBeat: replyMeta.actionBeat,
-                narratorRun: replyMeta.narratorRun,
-                stopped: replyMeta.stopped,
-                // #637: a regenerate re-derives the trace key too — omitting
-                // it would leave the REPLACED take's traceId on the row,
-                // naming an exchange that no longer wrote what's displayed.
-                traceId: replyMeta.traceId,
-                // Row-TYPE markers this render contradicts: the legacy lane wrote the
-                // prose now on the row, so it is neither a successor turn nor a world
-                // beat, and leaving either marker would render a normal reply as a
-                // muted system line.
-                worldBeat: undefined,
-                simTurn: undefined,
-              }),
-            ),
-          })
-          .where(and(eq(characterChatMessages.id, regenerateTarget.id), eq(characterChatMessages.chatId, chatId)));
-      } else {
-        await persistAssistantReply({
-          id: assistantMessageId,
-          chatId,
-          speakerCharacterId: characterId,
-          promptMessageId,
-          content: full,
-          meta: replyMeta,
+        const target = regenerateTarget;
+        persisted = await writeActivityReply(activity.plan, { ...rendered, take: next.activeId }, async (client, guarded) => {
+          await client
+            .update(characterChatMessages)
+            .set({
+              content: full,
+              takes: next,
+              // Merge onto the row's own bag: a regenerate re-derives only the three keys
+              // this lane owns, and must not drop what another writer (or a newer deploy)
+              // put on the same row.
+              meta: serializeChatMessageMeta(
+                mergeChatMessageMeta(target.meta, {
+                  ...(activity.plan ? { intimate: guarded } : replyMeta.intimate ? { intimate: replyMeta.intimate }
+                    : target.meta.intimate && !complete ? { intimate: expireActivity(target.meta.intimate) } : {}),
+                  actionBeat: replyMeta.actionBeat,
+                  narratorRun: replyMeta.narratorRun,
+                  stopped: replyMeta.stopped,
+                  // #637: a regenerate re-derives the trace key too — omitting
+                  // it would leave the REPLACED take's traceId on the row,
+                  // naming an exchange that no longer wrote what's displayed.
+                  traceId: replyMeta.traceId,
+                  // Row-TYPE markers this render contradicts: the legacy lane wrote the
+                  // prose now on the row, so it is neither a successor turn nor a world
+                  // beat, and leaving either marker would render a normal reply as a
+                  // muted system line.
+                  worldBeat: undefined,
+                  simTurn: undefined,
+                }),
+              ),
+            })
+            .where(and(eq(characterChatMessages.id, target.id), eq(characterChatMessages.chatId, chatId)));
         });
+      } else {
+        persisted = await writeActivityReply(activity.plan, { ...rendered, take: null }, async (client, guarded) => {
+          await persistAssistantReply({
+            id: assistantMessageId,
+            chatId,
+            speakerCharacterId: characterId,
+            promptMessageId,
+            content: full,
+            meta: guarded ? { ...replyMeta, intimate: guarded } : replyMeta,
+          }, client);
+        });
+      }
+      if (!persisted) {
+        replyPersistStage.end({ status: "failed", reason: "activity_evidence_changed" });
+        attachDiagnostics();
+        exchangeTrace.flush();
+        return;
       }
       replyPersistStage.end({ refs: { rowIds: [assistantMessageId] } });
 

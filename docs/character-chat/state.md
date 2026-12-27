@@ -375,3 +375,33 @@ the old reply and starts from the preceding committed receipt. Browsing
 other takes cannot change the decision. The pulse, archivist and permission
 extractor have no write access to these outcomes. No state is projected
 into shared memory groups or Worlds by this mechanism.
+
+### Versioned evidence for natural conversation
+
+The server test harness exercises this path behind the natural activity
+release gate. The existing JSONB receipt gains an optional versioned
+`proof`. No schema migration or backfill is needed. Older unverified
+receipts cannot authorize a natural answer. The fallback reader also
+rejects open authority from the new format.
+
+The server records the selected persona, ordered roles and action in the
+history. Each supporting exchange identifies the prompt, reply, trace and
+active take, with a content fingerprint for each message. Privacy,
+position and the listener's evidence of an interest have separate sources.
+Changing rooms can remove access without erasing a disclosure. An open
+activity keeps at most 32 exchanges, including quiet turns. It expires
+instead of dropping the oldest evidence and proceeding on an incomplete
+record.
+
+After streaming, the writer locks the chat and evidence rows, compares
+the original revision and dependencies, and saves a complete decision
+with its reply in one transaction. A stale retake cannot replace the
+displayed reply or settle derived state. A changed take cannot answer
+the committed question. A stop closes the preceding grant before narration,
+including when generation fails and the failed prompt is later deleted.
+Only a fresh, verified request can establish another agreement.
+
+The private receipt stays out of the transcript, take responses, exports,
+recap and recall. Editing a player source for a protected reply retracts
+any prior shared extraction without refiling it. Error logging at the
+reply, edit and API boundaries omits database query parameters.

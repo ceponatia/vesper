@@ -7,11 +7,10 @@ import {
   type NarratorCompletion,
 } from "../ai";
 import { log } from "../log";
+import { safeErrorText } from "../safe-error-text";
 import { noopExchangeTrace, type ExchangeTrace } from "./chat-exchange-trace";
 import { saveReplyFailure } from "./chat-reply-store";
 import { CHAT_STREAM_FIRST_TOKEN_MS, CHAT_STREAM_OVERALL_MS } from "./constants";
-
-const describeError = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 // ---------------------------------------------------------------------------
 // Stop — abort the in-flight reply, keep what streamed
@@ -263,7 +262,7 @@ export function streamExchange(
         try {
           await settle(full, stopped, !stopped && streamError === null && timedOut === null);
         } catch (error) {
-          log.error("engine.chat", "failed to persist assistant reply", { error: describeError(error) });
+          log.error("engine.chat", "failed to persist assistant reply", { error: safeErrorText(error) });
           // #637: a thrown settle leaves the reply unpersisted and the whole
           // post-turn fan-out un-run — the outcome must not read back "ok".
           exchangeTrace.record({ stage: "settle.error", phase: "settle", status: "failed", reason: "exception" });

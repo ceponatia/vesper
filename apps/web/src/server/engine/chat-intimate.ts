@@ -28,7 +28,7 @@ export interface ActivityTurn {
   context?: ActivityContext;
 }
 
-export function activityBoundary(t: ActivityTurn, focus: Focus) {
+export function activityBoundary(t: Pick<ActivityTurn, "profile" | "partnerProfile">, focus: Focus) {
   const action = focus === "sniff" ? "action.sniff_feet" : "action.footjob";
   return resolveIntimatePreference(t.profile, action, focus === "sniff" ? "recipient" : "actor")?.boundary === true ||
     resolveIntimatePreference(t.partnerProfile, action, focus === "sniff" ? "actor" : "recipient")?.boundary === true;

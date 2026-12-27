@@ -1,3 +1,6 @@
+import { naturalActivitiesEnabled } from "./chat-activity-release";
+import { readActivityCut, versionOf } from "./chat-activity-proof";
+import { prepareGuardedActivity, type ActivityHost, type PreparedActivity } from "./chat-activity-store";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { activityLine, type ChatActivityReceipt } from "@/contracts/turns/chat-intimate";
@@ -10,6 +13,7 @@ import { activityBoundary, activityDirection, activityOpen, activityView, expire
 
 type Input = Omit<ActivityTurn, "line" | "previous" | "withdrawal"> & {
   chatId: string;
+  host?: ActivityHost;
   content: string;
   storyteller: boolean;
   retake?: ChatMessageMeta;
@@ -27,6 +31,7 @@ const withdraws = (content: string) => activityLine(content) === "stop"
 // A later quiet exchange must not replace the actual evidence of assent.
 // Recheck only the bounded set of lines that established this open activity.
 async function sourcesMatch(chatId: string, r: ChatActivityReceipt) {
+  if (r.proof) return false;
   const entries = Object.entries(r.sources);
   const ids = [r.guard, ...entries.map(([, id]) => id)];
   if (r.disclosure) ids.push(r.disclosure);
@@ -64,10 +69,8 @@ async function readPrevious(input: Pick<Input, "chatId" | "partner" | "npc"> & P
   return { receipt, gap: !verified || latest?.id !== row.id };
 }
 
-export async function prepareChatActivity(input: Input): Promise<{
-  receipt?: ChatActivityReceipt;
-  direction?: string;
-}> {
+export async function prepareChatActivity(input: Input): Promise<PreparedActivity> {
+  if (input.host && !input.storyteller && naturalActivitiesEnabled()) return prepareGuardedActivity(input, input.host);
   const { storyteller, content, present, guard, retake } = input;
   const line = storyteller ? undefined : activityLine(content);
   const withdrawal = !storyteller && withdraws(content);
@@ -122,6 +125,12 @@ export async function isActivityReply(chatId: string, id: string) {
 export async function readChatActivityView(chatId: string, ownerId: string, npc: string) {
   const player = await resolveChatPersona({ chatId, ownerId });
   if (!player.id || !isActivityAdult(player.profile)) return undefined;
+  if (naturalActivitiesEnabled()) {
+    const cut = await readActivityCut({ chatId, npc, partner: player.id });
+    const r = cut.receipt;
+    if (cut.invalid || (!player.profile?.intimatePreference && !r?.disclosure && !r?.line && !r?.sniff.revision && !r?.footjob.revision)) return undefined;
+    return activityView(r?.proof && r.proof.place !== versionOf(cut.place) ? expireActivity(r) : r);
+  }
   const prior = await readPrevious({ chatId, npc, partner: player.id });
   if (prior === null || (!prior && !player.profile?.intimatePreference)) return undefined;
   return activityView(prior?.gap ? expireActivity(prior.receipt) : prior?.receipt);
