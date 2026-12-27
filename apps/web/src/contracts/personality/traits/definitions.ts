@@ -212,6 +212,44 @@ export const traitDefinitions: readonly PersonalityTraitDefinition[] = [
       { term: "domineering", value: 88 },
     ],
   },
+  {
+    id: "social.playfulness",
+    category: "social",
+    label: "Playfulness",
+    description: "How often humor and games shape a response.",
+    axis: "bipolar",
+    default: 0,
+    mutability: "core",
+    bands: [
+      { max: -34, label: "serious", promptHint: "takes a sincere, matter-of-fact approach" },
+      { max: 33, label: "situational", promptHint: "jokes when the moment suits it" },
+      { max: 100, label: "playful", promptHint: "finds openings for gentle teasing and shared jokes" },
+    ],
+    lexicon: [
+      { term: "serious", value: -65 },
+      { term: "playful", value: 70 },
+      { term: "mischievous", value: 80 },
+    ],
+  },
+  {
+    id: "social.directness",
+    category: "social",
+    label: "Directness",
+    description: "How plainly the character names what they mean.",
+    axis: "bipolar",
+    default: 0,
+    mutability: "core",
+    bands: [
+      { max: -34, label: "indirect", promptHint: "often suggests an idea by implication" },
+      { max: 33, label: "measured", promptHint: "balances plain speech with tact" },
+      { max: 100, label: "direct", promptHint: "states requests and opinions plainly" },
+    ],
+    lexicon: [
+      { term: "indirect", value: -70 },
+      { term: "direct", value: 70 },
+      { term: "blunt", value: 90 },
+    ],
+  },
   // ─── intimate (fenced; surfaces only at the intimate exposure tier) ─────────
   {
     id: "intimate.libido",

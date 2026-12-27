@@ -69,6 +69,17 @@ describe("mergeFillDraft — scalars", () => {
       "Shy, then insatiable.",
     );
   });
+
+  it("keeps a structured intimate preference or explicit clear during fill", () => {
+    const incoming = draftOf({}, { age: "32", intimatePreference: { interest: "foot-fetish", disposition: "curious" } });
+    const authored: CharacterProfile["intimatePreference"] = {
+      interest: "foot-fetish", boundary: true, overrides: [{ action: "action.kiss_feet", role: "actor", privateOnly: true }],
+    };
+    expect(mergeFillDraft(draftOf(), incoming).profile.intimatePreference).toEqual(incoming.profile.intimatePreference);
+    expect(mergeFillDraft(draftOf({}, { age: "32", intimatePreference: authored }), incoming).profile.intimatePreference).toEqual(authored);
+    expect(mergeFillDraft(draftOf({}, { age: "32", intimatePreference: null }), incoming).profile.intimatePreference).toBeNull();
+    expect(mergeFillDraft(draftOf({}, { age: "17" }), incoming).profile.intimatePreference).toBeUndefined();
+  });
 });
 
 describe("mergeFillDraft — provenance lists", () => {

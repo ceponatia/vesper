@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { expectContiguousBands } from "@/test/registry-invariants";
 import {
+  isActivityAdult,
   isMinorAge,
   LIFE_STAGE_MAX_HUMAN_YEARS,
   LIFE_STAGES,
@@ -89,5 +90,17 @@ describe("life-stage registry", () => {
     expect(line).not.toContain("{name}");
     expect(lifeStageThirdPersonLine(undefined, "Mara")).toBe("");
     expect(lifeStageThirdPersonLine(LIFE_STAGES.find((b) => b.id === "adult"), "Mara")).toBe("");
+  });
+});
+
+describe("adult activity eligibility", () => {
+  it("requires a known adult chronological age on the supported maturity scale", () => {
+    expect(isActivityAdult({ speciesId: "human", age: "18" })).toBe(true);
+    for (const age of ["17", "", "ancient", "312", "18 years", undefined]) {
+      expect(isActivityAdult({ speciesId: "human", age })).toBe(false);
+    }
+    expect(isActivityAdult({ speciesId: "elf", age: "28" })).toBe(false);
+    expect(isActivityAdult({ age: "28" })).toBe(false);
+    expect(isActivityAdult(undefined)).toBe(false);
   });
 });

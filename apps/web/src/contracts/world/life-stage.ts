@@ -144,6 +144,11 @@ export function lifeStageForAge(age: string): LifeStageBand | undefined {
   return LIFE_STAGES.find((band) => years >= band.min && years <= band.max);
 }
 
+/** Positive evidence for the activity pilot. Apparent age and unknown maturity never qualify. */
+export function isActivityAdult(profile: { age?: string; speciesId?: string } | undefined): boolean {
+  return profile?.speciesId === "human" && lifeStageForAge(profile.age ?? "")?.minor === false;
+}
+
 /** Whether the authored age reads as a minor (fences every intimate prompt surface). */
 export function isMinorAge(age: string): boolean {
   return lifeStageForAge(age)?.minor ?? false;

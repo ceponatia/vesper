@@ -11,6 +11,7 @@ import {
   type SocialReactionCard,
   type TraitValue,
 } from "@/contracts";
+import { isActivityAdult } from "@/contracts/world/life-stage";
 
 /**
  * Sheet-fill merge policy: the in-sheet Forge
@@ -33,6 +34,8 @@ import {
  *   (manual OR creation); only missing ids fill in.
  * - preferences: target-exclusive — a target the sheet already has an opinion
  *   on is never contradicted or duplicated.
+ * - intimatePreference: only an unset value can receive a suggestion. A
+ *   profile or an explicit clear takes precedence, including edits in flight.
  * - drives: additive up to the 3-drive cap (owner ruling 2026-07-12) —
  *   authored drives never change; generated ones (deduped by want) fill the
  *   remaining slots.
@@ -161,6 +164,8 @@ function unionDrives(base: readonly Drive[], incoming: readonly Drive[]): Drive[
  */
 export function mergeFillDraft<T extends FillableDraft>(base: T, incoming: FillableDraft): T {
   const speciesUnset = isSpeciesUnset(base.profile);
+  const age = keepText(base.profile.age, incoming.profile.age);
+  const speciesId = speciesUnset ? incoming.profile.speciesId : base.profile.speciesId;
   const outfitAuthored = base.profile.outfits.some((o) => o.items.length > 0) || base.suggestedItems.length > 0;
   const attributes: AttributeValue[] = unionById(base.profile.attributes, incoming.profile.attributes);
   const traits: TraitValue[] = unionById(base.profile.traits, incoming.profile.traits);
@@ -177,13 +182,16 @@ export function mergeFillDraft<T extends FillableDraft>(base: T, incoming: Filla
       // Intimate disposition: a free-text scalar like voice —
       // an authored note is fixed; a blank one takes the generated one.
       intimacy: keepOptionalText(base.profile.intimacy, incoming.profile.intimacy),
+      intimatePreference: base.profile.intimatePreference !== undefined || !isActivityAdult({ age, speciesId })
+        ? base.profile.intimatePreference
+        : incoming.profile.intimatePreference ?? undefined,
       microExemplars:
         base.profile.microExemplars.length > 0 ? base.profile.microExemplars : incoming.profile.microExemplars,
       // Voice anchors: all-or-nothing like the outfit — any
       // authored anchor keeps the whole authored block, else take the generated one.
       voiceAnchors: hasVoiceAnchors(base.profile.voiceAnchors) ? base.profile.voiceAnchors : incoming.profile.voiceAnchors,
-      age: keepText(base.profile.age, incoming.profile.age),
-      speciesId: speciesUnset ? incoming.profile.speciesId : base.profile.speciesId,
+      age,
+      speciesId,
       heritageId: speciesUnset ? incoming.profile.heritageId : base.profile.heritageId,
       bodyPlanId: speciesUnset ? incoming.profile.bodyPlanId : base.profile.bodyPlanId,
       bodyFeatures: speciesUnset ? incoming.profile.bodyFeatures : base.profile.bodyFeatures,

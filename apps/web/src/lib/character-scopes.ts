@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isPersonalityAttributeId } from "@/contracts";
+import { isActivityAdult } from "@/contracts/world/life-stage";
 import { mergeFillDraft, type FillableDraft } from "./character-fill";
 
 /** The editor, generation request, merge and section summary share this ownership. */
@@ -30,8 +31,8 @@ export const characterSections = {
     profileOutput: ["voice", "microExemplars", "voiceAnchors"], attributes: "expression",
   },
   disposition: {
-    label: "Personality", fields: ["personality", "intimacy", "tags", "preferences", "traits", "drives", "socialCards"],
-    legs: ["profile"], profileOutput: ["personality", "intimacy", "dispositionTags", "preferences", "traits", "drives", "cards"],
+    label: "Personality", fields: ["personality", "intimacy", "intimatePreference", "tags", "preferences", "traits", "drives", "socialCards"],
+    legs: ["profile"], profileOutput: ["personality", "intimacy", "intimatePreference", "dispositionTags", "preferences", "traits", "drives", "cards"],
   },
   outfit: { label: "Outfit", fields: ["outfits"], legs: ["outfit"], profileOutput: [], suggestedItems: true },
   relationships: {
@@ -65,6 +66,9 @@ export function characterSectionDetailCount(draft: FillableDraft, scope: Charact
         || !!r.history.trim() || !!r.note.trim() || !!r.presented || r.looming);
     }
     if (field === "outfits") return total + draft.profile.outfits.reduce((n, outfit) => n + outfit.items.length, 0);
+    if (field === "intimatePreference") {
+      return total + Number(draft.profile.intimatePreference != null && isActivityAdult(draft.profile));
+    }
     return total + count(draft.profile[field]);
   }, 0);
   return detailCount + draft.profile.attributes.filter((a) => sectionOwnsAttribute(scope, a.id)).length
@@ -78,6 +82,12 @@ export function mergeRedraftScope<T extends FillableDraft>(base: T, incoming: Fi
   for (const field of section.fields) {
     // Established anatomy remains a constraint on generation, even for a rewrite.
     if (field === "intimateRegions" && base.profile.intimateRegions.length > 0) continue;
+    if (field === "intimatePreference") {
+      if (base.profile.intimatePreference === undefined && isActivityAdult(base.profile) && incoming.profile.intimatePreference) {
+        profile.intimatePreference = incoming.profile.intimatePreference;
+      }
+      continue;
+    }
     Object.assign(profile, { [field]: incoming.profile[field] });
   }
   if (section.attributes) {

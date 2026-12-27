@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { intimateProfileSchema, type IntimateAction, type IntimateProfile } from "@vesper/simulation-core/contracts/intimate";
 import { DEFAULT_SPECIES_ID, emptyCharacterProfile, scheduleEntrySchema, scheduleKinds, authoredRelationshipRecordSchema, diag, canonicalTagId, dispositionTags, DRIVES_MAX, DRIVE_WANT_MAX_CHARS, DRIVE_WHY_MAX_CHARS, familiarityBandById, familiarityBands, interactionConceptIds, interactionFamilies, MICRO_EXEMPLARS_MAX, normalizeTag, axisRange, PLAYER_RELATIONSHIP_NOTE_MAX, RELATIONSHIP_HISTORY_TEXT_MAX, RELATIONSHIP_KIND_MAX, regardBandById, regardBands, scheduleDayPartById, traitRegistry, voiceAnchorsSchema, type CharacterProfile, type DiagnosticSink, type Drive, type MicroExemplar, type VoiceAnchors, type Preference, type ScheduleEntry, type SocialReactionCard, type TraitValue } from "@/contracts";
 import { characterSections, type CharacterSheetScope } from "@/lib/character-scopes";
+import { isActivityAdult } from "@/contracts/world/life-stage";
 import { fnv1a32 } from "@/lib/hash";
 import { parseOrNull } from "@/lib/parse";
 import { generateCheckedBounded } from "@/server/ai";
@@ -128,15 +130,80 @@ const scopedScheduleSchema = z.array(scheduleEntrySchema.extend({
   locationName: z.string().trim().min(1),
 }));
 
-export function buildProfileSectionSchema(scope?: CharacterSheetScope) {
-  if (!scope) return profileSectionSchema;
+// Advertise the shared shape to the model, then ground the family separately
+// so malformed optional data cannot discard the rest of the profile leg.
+const draftedIntimatePreference = z.union([intimateProfileSchema, z.unknown()]).optional();
+
+export function buildProfileSectionSchema(scope?: CharacterSheetScope, requestIntimatePreference = false) {
+  if (!scope) {
+    return requestIntimatePreference
+      ? profileSectionSchema.extend({ intimatePreference: draftedIntimatePreference })
+      : profileSectionSchema;
+  }
   const shape: Record<string, z.ZodType> = {};
   for (const key of characterSections[scope].profileOutput) {
+    if (key === "intimatePreference") {
+      if (requestIntimatePreference) shape[key] = draftedIntimatePreference;
+      continue;
+    }
     shape[key] = key === "schedule" ? scopedScheduleSchema.optional()
       : key === "playerRelationship" ? scopedPlayerRelationshipSchema.optional()
         : profileSectionSchema.shape[key as keyof ProfileSection];
   }
   return z.object(shape);
+}
+
+const explicitIntimateAction: Record<IntimateAction, RegExp> = {
+  "action.sniff_feet": /\bsniff(?:s|ing)?\s+(?:(?:my|your|her|his|their|someone's|a partner's)\s+)?feet\b/i,
+  "action.kiss_feet": /\bkiss(?:es|ing)?\s+(?:(?:my|your|her|his|their|someone's|a partner's)\s+)?feet\b/i,
+  "action.footjob": /\bfoot[ -]?jobs?\b/i,
+};
+const explicitIntimateInterest = /\b(?:foot|feet)[ -]fetish(?:es)?\b/i;
+
+function explicitBriefAge(brief: string): string | undefined {
+  const ages = new Set([
+    ...brief.matchAll(/(?<![\w.-])(\d+)\s*(?:-\s*)?years?\s*(?:-\s*)?old\b/gi),
+    ...brief.matchAll(/\b(?:age\s*[:=]\s*|aged\s+)(\d+)\b(?![.,-]\d)/gi),
+  ].map((match) => match[1]));
+  return ages.size === 1 ? [...ages][0] : undefined;
+}
+
+function intimatePreferenceSource(context: CharacterForgeContext) {
+  if (context.scope && context.scope !== "disposition") return;
+  const profile = context.draft?.profile;
+  if (profile?.intimatePreference !== undefined) return;
+  // In-sheet prompts contain sheet prose, tags, and instructions. Only the
+  // original author brief can supply evidence for this separate preference.
+  const brief = profile ? profile.creationBrief : context.prompt;
+  if (!brief || !(explicitIntimateInterest.test(brief) || Object.values(explicitIntimateAction).some((pattern) => pattern.test(brief)))) return;
+  const speciesId = speciesForForgeContext(context)?.id ?? profile?.speciesId ?? DEFAULT_SPECIES_ID;
+  const authoredAge = profile?.age.trim();
+  const age = authoredAge || (context.scope ? undefined : explicitBriefAge(brief));
+  if (!isActivityAdult({ age, speciesId })) return;
+  return { brief, age, speciesId, authoredAge };
+}
+
+/** Ground this optional family against the authored identity and original brief. */
+export function groundIntimatePreference(
+  raw: unknown,
+  generatedAge: string,
+  context: CharacterForgeContext,
+): IntimateProfile | undefined {
+  if (raw == null) return;
+  const source = intimatePreferenceSource(context);
+  if (!source) return;
+  if (!source.authoredAge && Number(source.age) !== Number(generatedAge)) return;
+  if (!isActivityAdult({ age: generatedAge || source.authoredAge, speciesId: source.speciesId })) return;
+  const parsed = intimateProfileSchema.safeParse(raw);
+  if (!parsed.success) {
+    context.sink?.push(diag("info", "forge.character.profile.invalid_intimate_preference", "Dropped an invalid structured intimate preference."));
+    return;
+  }
+  if (parsed.data.overrides?.some((rule) => !explicitIntimateAction[rule.action].test(source.brief))) {
+    context.sink?.push(diag("info", "forge.character.profile.ungrounded_intimate_preference", "Dropped a structured intimate preference with an action absent from the creation brief."));
+    return;
+  }
+  return parsed.data;
 }
 
 /** Ground forge preference targets against the concept vocabulary; drop unknowns. */
@@ -477,7 +544,7 @@ function traitVocabulary(): string {
     .join("\n");
 }
 
-function profilePrompt(context: CharacterForgeContext): string {
+function profilePrompt(context: CharacterForgeContext, requestIntimatePreference: boolean): string {
   const species = speciesForForgeContext(context);
   const conceptVocab = [...interactionConceptIds(), ...interactionFamilies()].join(", ");
   const canonicalTags = dispositionTags.map((t) => t.id).join(", ");
@@ -545,8 +612,17 @@ function profilePrompt(context: CharacterForgeContext): string {
   if (context.draft?.name) {
     lines.push("", `You are regenerating the profile of the draft currently named "${context.draft.name}". Keep the core concept.`);
   }
+  if (requestIntimatePreference) {
+    lines.push(
+      "",
+      "Optional intimatePreference: translate only this adult character's explicitly stated foot-focused interest or boundary from the original creation brief.",
+      "Use the structured schema and only the general or action-and-role details actually stated for this character. Generic personality, wardrobe, occupation, anatomy, and tags cannot establish an intimate preference.",
+      "Omit unspecified fields and omit the entire object if the brief does not establish this character's interest or boundary. Do not infer permission, another participant's preferences, or any action overrides the brief does not describe.",
+    );
+  }
   if (context.scope) {
-    lines.push("", `Section boundary: return ONLY ${characterSections[context.scope].profileOutput.join(", ")}. Instructions for other fields above do not apply to this request.`);
+    const output = characterSections[context.scope].profileOutput.filter((key) => key !== "intimatePreference" || requestIntimatePreference);
+    lines.push("", `Section boundary: return ONLY ${output.join(", ")}. Instructions for other fields above do not apply to this request.`);
     if (context.scope === "schedule") {
       lines.push(`For this rewrite, schedule uses exact startMinute/endMinute (0-1439), activity, locationName, optional kind (${scheduleKinds.join(", ")}), days and outfitPresetId. Preserve custom windows, weekdays, kinds and outfit mappings unless a requested revision changes them. Do not reduce an authored schedule to a four-row sketch.`);
     }
@@ -558,12 +634,13 @@ function profilePrompt(context: CharacterForgeContext): string {
 }
 
 export async function forgeProfileSection(context: CharacterForgeContext): Promise<CharacterSectionPatch> {
+  const requestIntimatePreference = intimatePreferenceSource(context) !== undefined;
   const { value, degraded } = await generateCheckedBounded<Record<string, unknown>>(
     {
       ...FORGE_LEG_OPTIONS,
-      schema: buildProfileSectionSchema(context.scope),
+      schema: buildProfileSectionSchema(context.scope, requestIntimatePreference),
       system: PROFILE_SYSTEM,
-      prompt: profilePrompt(context),
+      prompt: profilePrompt(context, requestIntimatePreference),
       temperature: 0.7,
       code: "forge.character.profile",
       sink: context.sink,
@@ -607,6 +684,8 @@ export async function forgeProfileSection(context: CharacterForgeContext): Promi
   if (intimacy || context.scope === "disposition") profile.intimacy = intimacy || undefined;
   const age = section.age.trim();
   if (age) profile.age = age;
+  const intimatePreference = groundIntimatePreference(value?.intimatePreference, age, context);
+  if (intimatePreference) profile.intimatePreference = intimatePreference;
   const species = speciesForForgeContext(context);
   if (species) {
     const heritage = heritageForForgeContext(context);

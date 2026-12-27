@@ -166,6 +166,19 @@ describe("section ownership and scoped fill", () => {
     expect(new Set(fields).size).toBe(fields.length);
   });
 
+  it("accepts an eligible intimate preference only in Personality and preserves explicit clears", () => {
+    const base = draftOf({}, { age: "32" });
+    const incoming = draftOf({}, { age: "32", intimatePreference: { interest: "foot-fetish", privateOnly: true } });
+    for (const scope of characterSheetScopes) {
+      expect(mergeRedraftScope(base, incoming, scope).profile.intimatePreference).toEqual(
+        scope === "disposition" ? incoming.profile.intimatePreference : undefined,
+      );
+      const cleared = draftOf({}, { age: "32", intimatePreference: null });
+      expect(mergeFillScope(cleared, incoming, scope).profile.intimatePreference).toBeNull();
+      expect(mergeRedraftScope(cleared, incoming, scope).profile.intimatePreference).toBeNull();
+    }
+  });
+
   it("rewrites schedule, social cards, and player seed only in their visible owner", () => {
     const base = draftOf({ name: "Mira" }, { creationBrief: "An adult human lighthouse keeper." });
     const incoming = draftOf({}, {

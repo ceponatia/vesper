@@ -35,6 +35,18 @@ The section registry owns placement, generation scopes and section detail counts
 - **Portrait** opens Portrait Studio. **Chat** contains narrator choice and the chat entry point.
   Narrator choice joins the character's ordinary authoring save queue.
 
+## Activity preferences
+
+Use **Personality** on a character or **Profile** on a persona. Enter the
+chronological age first. For an eligible adult, selecting the broad interest
+is enough to save it. Expand the optional controls to set a different response
+for one activity or role. Set a limit explicitly to rule out participation.
+Clearing the interest removes the whole selection, including its exceptions.
+
+These settings describe the character privately. They convey no standing
+agreement. See [authored interests](../contracts/state.md#authored-interests-on-both-sheets)
+for eligibility, sharing and storage.
+
 ## Reviewing character suggestions
 
 - **Fill in blanks** fills absent values in the current section. **Rewrite section** can propose

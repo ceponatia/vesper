@@ -44,6 +44,7 @@ type CharacterProfile = {
                                               // midpoints (legacy {stage, note} heals via stageToBandIds). See relationships.md
   microExemplars?: { situation: string; line: string }[];  // worked dialogue examples (voice few-shots)
   voiceAnchors?: { petPhrases: string[]; cadence?: string; neverSays: string[] };  // near-generation voice levers
+  intimatePreference?: IntimateProfile | null; // private authored interest and narrower rules
   intimacy?: string;                          // how the character reads as a lover; surfaces only above the chat intimate gate
   aliases: string[];
   outfits: Array<{ id: string; name: string; items: string[] }>;  // named looks over library item ids; first = default (legacy defaultOutfit lifts into an "Everyday" preset)
@@ -64,6 +65,24 @@ never writes the player's lines). Carries bio, voice, `intimacy` (inverted seman
 *responds to*), species/heritage/bodyPlan, `intimateRegions`, `bodyFeatures`, `attributes`, and `outfits`.
 `PlayerPersona` is the prompt-facing projection every consumer reads through `resolveChatPersona`
 ([../auth/player.md](../auth/player.md)); it has no library `title` field.
+
+### Authored interests on both sheets
+
+The character and persona share the optional `intimatePreference` contract
+from [simulation-core](../engine/mind.md#private-activity-choices). Omission
+on a partial write leaves the stored choice alone. An explicit `null` clears it.
+An activity restriction can narrow a broad preference. Neither the stored
+selection nor the player's choice of persona discloses anything to an NPC.
+
+The persona has an optional chronological `age` string. The activity eligibility
+check requires two human profiles with numeric ages in an adult life-stage
+band. Empty values, unrecognized ages and unsupported species provide no
+evidence of adulthood. The portrait's apparent age plays no part in this check.
+Changing age can make an existing setting inactive without erasing limits.
+
+A character's public preview omits these preferences. Publishing still offers
+a copy of the complete authored character under the
+[sharing rules](../auth/sharing.md). The persona remains owner-only.
 
 ## SceneGenState
 

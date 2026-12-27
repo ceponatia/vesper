@@ -45,9 +45,12 @@ describe("scoped generation degradation", () => {
 describe("scoped generation contract", () => {
   it("requests only the registered profile outputs", () => {
     for (const scope of characterSheetScopes) {
-      const schema = buildProfileSectionSchema(scope);
-      expect(schema.safeParse({}).success).toBe(true);
-      expect(Object.keys(schema.shape).sort()).toEqual([...characterSections[scope].profileOutput].sort());
+      for (const requestIntimatePreference of [false, true]) {
+        const schema = buildProfileSectionSchema(scope, requestIntimatePreference);
+        expect(schema.safeParse({}).success).toBe(true);
+        const outputs = characterSections[scope].profileOutput.filter((key) => key !== "intimatePreference" || requestIntimatePreference);
+        expect(Object.keys(schema.shape).sort()).toEqual(outputs.sort());
+      }
     }
   });
 
