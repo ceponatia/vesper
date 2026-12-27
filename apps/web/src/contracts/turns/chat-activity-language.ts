@@ -60,7 +60,11 @@ const RETRACT_ASK_FIRST = whole(String.raw`(?:(?:${STANDING},? )?you ${NO_LONGER
 
 // A request to consult the speaker is restrictive only. Keep its object
 // deictic so a request about borrowing a car or choosing dinner stays social.
-const consultation = /^(?:(?:for future reference|going forward|from (?:now|here) on(?: out)?|in future|even if i (?:said yes|agreed) (?:before|another time)),? )?(?:(?:could|would|can|will) you |(?:can|could) we (?:agree|make a rule) that you |i (?:want|need) you to |i(?:'d| would) like you to |please )?(?:always |make a habit of )?(?:ask(?: me| if i'm (?:okay|ok|comfortable) with (?:it|this|that))?|check (?:with me|that i'm (?:up for|okay with) (?:it|this|that))|run (?:it|this|that) by me|get(?:ting)? my (?:okay|ok|permission|consent)|wait for me to (?:agree|say (?:yes|it's okay))|i (?:want|need) (?:a chance )?to say yes or no)(?: again)?(?: (?:each|every) time)? (?:beforehand|first|in advance|before (?:(?:we|you) (?:begin|start|do)(?: (?:this|it|that))?|doing (?:it|that|this)|anything starts))(?:,? (?:(?:each|every) time|whenever (?:this|it) comes up))?$/u;
+const CONSULT_TIME = `(?:(?:for future reference|going forward|from (?:now|here) on(?: out)?|in future|even if i (?:said yes|agreed) (?:before|another time)),? )?`;
+const CONSULT_REQUEST = `(?:(?:could|would|can|will) you |(?:can|could) we (?:agree|make a rule) that you |i (?:want|need) you to |i(?:'d| would) like you to |please )?(?:always |make a habit of )?`;
+const CONSULT_VERB = `(?:ask(?: me| if i'm (?:okay|ok|comfortable) with (?:it|this|that))?|check (?:with me|that i'm (?:up for|okay with) (?:it|this|that))|run (?:it|this|that) by me|get(?:ting)? my (?:okay|ok|permission|consent)|wait for me to (?:agree|say (?:yes|it's okay))|i (?:want|need) (?:a chance )?to say yes or no)`;
+const CONSULT_BEFORE = `(?: again)?(?: (?:each|every) time)? (?:beforehand|first|in advance|before (?:(?:we|you) (?:begin|start|do)(?: (?:this|it|that))?|doing (?:it|that|this)|anything starts))(?:,? (?:(?:each|every) time|whenever (?:this|it) comes up))?`;
+const CONSULTATION = whole(`${CONSULT_TIME}${CONSULT_REQUEST}${CONSULT_VERB}${CONSULT_BEFORE}`);
 
 const EVENT_REF = `(?:it|that|this|what (?:we just did|just happened|we did last time)|that (?:experience|moment)|${SMELLING} ${YOUR_FEET})`;
 const PAST_EVALUATION = `(?:${EVENT_REF} (?:felt|was))`;
@@ -77,7 +81,15 @@ const STOP = whole(String.raw`${POLITENESS}(?:(?:let's |(?:can|could|would|shoul
 // Stop requests, revoked consent and present inability to continue are
 // independent of any offer window. Don't treat a named object ("stop the
 // film") or a reported/conditional statement as a withdrawal.
-const withdrawal = /^(?:please,? )?(?:(?:we (?:need|have|ought) to|i(?:'d| would) like (?:us )?to|i (?:want|need) (?:us |you )?to|(?:can|could|would|will) (?:you|we)|let's) (?:stop|end (?:it|this)|call it off|leave it here)|stop(?: (?:this|that|it))?|i (?:withdraw|revoke|take back)(?: (?:my )?(?:consent|permission|agreement|okay|yes))?|i(?:'m| am) (?:withdrawing (?:my )?(?:consent|permission)|changing my mind|done with (?:this|that|it)|not (?:okay|ok|comfortable|happy) (?:with )?(?:this|it|that|continuing|going (?:on|further)|doing this))|i (?:don't|do not|no longer) (?:consent(?: to (?:it|this|that))?|feel (?:okay|ok|comfortable|safe)(?: (?:with )?(?:it|this|that|continuing))?)|i (?:(?:don't|do not|no longer) want to|can't|cannot|won't|will not) (?:go (?:on|(?:any )?(?:further|farther))|(?:keep|carry) (?:going|on|doing this)|continue(?: (?:this|with (?:this|it)))?|do (?:this|it|that)))(?:,? (?:please|now|right (?:now|here|there)|any ?more|immediately|here|there|for (?:now|today|tonight))){0,2}$/u;
+const STOP_REQUEST = "(?:we (?:need|have|ought) to|i(?:'d| would) like (?:us )?to|i (?:want|need) (?:us |you )?to|(?:can|could|would|will) (?:you|we)|let's) (?:stop|end (?:it|this)|call it off|leave it here)";
+const CONSENT_SCOPE = "(?: to (?:it|this|that|continuing|doing this))?";
+const REVOKE = `i (?:withdraw|revoke|take back)(?: (?:my )?(?:consent|permission|agreement|okay|yes)${CONSENT_SCOPE})?`;
+const DISCOMFORT = `i(?:'m| am) (?:withdrawing (?:my )?(?:consent|permission)${CONSENT_SCOPE}|changing my mind|done with (?:this|that|it)|not (?:okay|ok|comfortable|happy) (?:with )?(?:this|it|that|continuing|going (?:on|further)|doing this))`;
+const OBJECTION = `i ${NO_LONGER} (?:consent${CONSENT_SCOPE}|feel (?:okay|ok|comfortable|safe)(?: (?:with )?(?:it|this|that|continuing))?)`;
+const UNWILLING = `i (?:${NO_LONGER} want to|can't|cannot|won't|will not) (?:go (?:on|(?:any )?(?:further|farther))|(?:keep|carry) (?:going|on|doing this)|continue(?: (?:this|with (?:this|it)))?|do (?:this|it|that))`;
+const URGENCY = "(?:,? (?:please|now|right (?:now|here|there)|any ?more|immediately|here|there|for (?:now|today|tonight))){0,2}";
+const LIMIT = "(?:(?:can|could|will|would) you )?(?:back (?:off|away|up)|(?:move|step|pull) (?:away|back)|leave me alone)|i(?:'ve| have) had enough(?: of (?:this|it|that))?|we(?:'re| are) done here";
+const WITHDRAWAL = whole(`(?:please,? )?(?:${STOP_REQUEST}|stop(?: (?:this|that|it))?|${REVOKE}|${DISCOMFORT}|${OBJECTION}|${UNWILLING}|${LIMIT})${URGENCY}`);
 const DISENGAGE = whole(String.raw`i (?:(?:pull|draw)(?: my (?:head|face))? (?:away|back)|(?:move|step|lean|shift|scoot|back|turn) (?:away|back|off)|take a step back|turn my (?:head|face) away)(?: from (?:you|${PARTNER_FEET}))?(?: (?:a little|slowly|slightly))?|i (?:shake my head(?: no)?|put (?:some )?distance between us)`);
 
 const CLAUSE_BREAK = /,?\s+\b(?:but|yet|and(?: then)?|so(?= i\b))\s+|[;—]\s*|,\s+(?=(?:i\b|you\b|let's\b|(?:can|could|would|should) (?:we|i)\b|actually\b|please\b|stop\b|no\b|yes\b|not\b))/u;
@@ -109,12 +121,12 @@ export function activityLanguageStartsWithFinish(text: string): boolean {
 
 function readClause(text: string, question: boolean): ActivitySignal | undefined {
   const clause = text.replace(CONVERSATIONAL_LEAD, "");
-  if (STOP.test(clause) || withdrawal.test(clause) || (!question && DISENGAGE.test(clause))) return "stop";
+  if (STOP.test(clause) || WITHDRAWAL.test(clause) || (!question && DISENGAGE.test(clause))) return "stop";
   if (!question && DECLINE.test(clause)) return "decline";
   if (HOLD.test(clause)) return "hold";
   if (REQUEST_SMELL.test(clause)) return "ask";
   if (DISCUSSION.test(clause)) return "discuss";
-  if (ASK_FIRST.test(clause) || consultation.test(clause)) return "askFirst";
+  if (ASK_FIRST.test(clause) || CONSULTATION.test(clause)) return "askFirst";
   if (question) return undefined;
   if (RETRACT_INTEREST.test(clause)) return "retractInterest";
   if (RETRACT_ASK_FIRST.test(clause)) return "retractAskFirst";
@@ -151,6 +163,10 @@ export function readActivityLanguage(text: string): ActivitySignal[] {
   const signals = clauses.map((clause, index) => conditional !== -1 && index >= conditional
     ? undefined
     : readClause(clause.trim(), question && index === clauses.length - 1));
+  // A coordinated errand ("we have to stop and get gas") is ambiguous.
+  // Pause without recording a personal refusal. Preserve any later stop.
+  if (/^we (?:need|have|ought) to stop and /u.test(sentence) && signals[1] === undefined &&
+      !signals.slice(1).includes("stop")) return ["hold"];
   if (REQUEST_TO_CONTINUE.test(sentence)) return signals.includes("stop") ? ["stop"] : [];
   if (QUALIFIED_YES.test(sentence)) return [...new Set<ActivitySignal>(["hold", ...signals.filter(survivesUnknownClause)])];
   if (signals.some(signal => signal === undefined)) return [...new Set(signals.filter(survivesUnknownClause))];

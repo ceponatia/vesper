@@ -597,6 +597,8 @@ describe.runIf(ready)("guarded natural Chat activity decisions", () => {
       expect(continued.result).toBe("continue");
       expect(continued.sniff).toEqual(started.receipt.sniff);
       expect(continued.proof?.authority.at(-2)?.reply.id).toBe(started.id);
+      expect(continued.proof?.authority.at(-2)).toEqual(started.receipt.proof?.current);
+      await expectChoices(seat, "underway", "stop");
 
       expect(await say(seat, "Please stop.", '“Of course.”')).not.toContain("musky");
       const stopped = (await savedActivity(seat)).receipt;

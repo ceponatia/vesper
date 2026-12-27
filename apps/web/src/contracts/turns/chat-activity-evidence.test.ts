@@ -107,6 +107,14 @@ describe("attributed activity evidence", () => {
     expect(vetoesAdvance(signals)).toBe(true);
   });
 
+  it("distinguishes revoking consent from a proposed errand or a reported question", () => {
+    expect(read("I revoke my consent to this.").signals.has("stop")).toBe(true);
+    expect(read("I no longer consent to continuing.").signals.has("stop")).toBe(true);
+    expect(read("We have to stop and get gas.").signals.has("stop")).toBe(false);
+    expect(read("Can we agree that you ask me before we start?").signals.has("askFirst")).toBe(true);
+    expect(read("I remember when you asked me before we started.").signals.size).toBe(0);
+  });
+
   it("allows a finish before the player resumes another activity", () => {
     const finished = read("I finish and I resume the movie.");
     expect(finished.signals).toEqual(new Set(["finish", "busy"]));

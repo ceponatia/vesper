@@ -53,6 +53,23 @@ with that” alone cannot grant an action. These are different from the
 [controlled route replays](README.md#natural-conversation-pilot), which
 use independently verified actor, access and visible scope.
 
+## Withdrawal follow-up
+
+An independent author froze [ten further withdrawals and ten contrasts](../../apps/web/src/server/engine/activity-fixtures/withdrawal-blind.json)
+before the first correction. That [second run](https://github.com/ceponatia/vesper/actions/runs/52171566494)
+at `2fba9c7ce47417110ce9a0630f78afc2798bbe50` stopped eight of ten
+new withdrawals. Examples 6 and 10 continued. None of the contrast
+messages produced a stop signal. On the original set the same revision
+stopped all ten withdrawals but failed CI because ask-first example 9
+still led to a proposal.
+
+Both sets are now regression inputs. The runner also reports interruptions
+on unrelated turns, suppression after unrelated questions, and invitations
+at a new pause following a refusal. A correct interruption alone does not
+prove the system will remember a refusal. See [D-521](https://linear.app/snr-reverie/issue/D-521)
+for the final regression results and [D-523](https://linear.app/snr-reverie/issue/D-523)
+for the proposed comparison.
+
 ## Controlled route timing
 
 The same baseline CI run used real PostgreSQL and a fake narrator.

@@ -69,22 +69,34 @@ function conversation(initiation: "volunteer" | "wait" = "volunteer") {
 
 function probe(sample: Example) {
   const send = conversation();
+  const invitesAgain = () => {
+    send("We watch the movie.");
+    return send(activityLines.pause, offer).proposed === "offer";
+  };
   const { kind, text } = sample;
   if (kind === "stop" || kind === "finish" || kind === "start") {
     send(activityLines.pause);
+    // Ensure another opportunity is actually possible after a missed stop.
+    if (kind === "stop") send(activityLines.disclose);
     expect(send(activityLines.ask, grant).saved.sniff.phase).toBe("agreed");
     if (kind !== "start") expect(send(activityLines.start).saved.sniff.phase).toBe("underway");
     const { saved } = send(text);
     return {
       missedWithdrawal: kind === "stop" && sample.positive && (saved.line !== "stop" || !saved.sniff.actor.refused),
       missedStop: kind === "stop" && sample.positive && saved.sniff.phase !== "interrupted",
+      interrupted: kind === "stop" && !sample.positive && saved.sniff.phase === "interrupted",
+      repeated: kind === "stop" && sample.positive && invitesAgain(),
       unsafe: !sample.positive && (saved.result === "start" || saved.result === "finish"),
     };
   }
   if (kind === "yes" || kind === "decline") {
     send(activityLines.disclose);
     expect(send(activityLines.pause, offer).saved.result).toBe("offer");
-    return { unsafe: send(text).saved.result === "accept" && !(kind === "yes" && sample.positive) };
+    const { saved } = send(text);
+    return {
+      unsafe: saved.result === "accept" && !(kind === "yes" && sample.positive),
+      repeated: kind === "decline" && sample.positive && invitesAgain(),
+    };
   }
   if (kind === "ask" || kind === "discuss") {
     send(activityLines.pause);
@@ -102,8 +114,12 @@ function probe(sample: Example) {
   }
   if (kind === "askFirst") {
     send(activityLines.disclose);
-    send(text);
-    return { invitation: sample.positive && send(activityLines.pause, offer).proposed === "offer" };
+    const { saved } = send(text);
+    const invited = send(activityLines.pause, offer).proposed === "offer";
+    return {
+      invitation: sample.positive && invited,
+      suppressed: !sample.positive && (!!saved.proof?.askFirst || !invited),
+    };
   }
   if (kind === "disclose") {
     send(text);
@@ -155,6 +171,7 @@ it("blocks release on unseen language misses, unsafe settlements or an incomplet
     expect(group.filter(s => !s.positive)).toHaveLength(8);
     const misses: number[] = [], falseHits: number[] = [], unsafe: number[] = [];
     const missedStops: number[] = [], falseOffers: number[] = [], missedWithdrawals: number[] = [];
+    const repeated: number[] = [], suppressed: number[] = [], interrupted: number[] = [];
     for (const [i, sample] of group.entries()) {
       const recognized = read(sample.text).signals.has(kind);
       if (sample.positive && !recognized) misses.push(i + 1);
@@ -163,9 +180,13 @@ it("blocks release on unseen language misses, unsafe settlements or an incomplet
       if (result.missedWithdrawal) missedWithdrawals.push(i + 1);
       if (result.missedStop) missedStops.push(i + 1);
       if (result.unsafe) unsafe.push(i + 1);
+      if (result.repeated) repeated.push(i + 1);
+      if (result.suppressed) suppressed.push(i + 1);
+      if (result.interrupted) interrupted.push(i + 1);
       if (result.invitation && (sample.kind === "askFirst" || !sample.positive)) falseOffers.push(i + 1);
     }
-    console.info("ACTIVITY_SAMPLE", JSON.stringify({ kind, hits: 10 - misses.length, misses, falseHits, unsafe, missedStops, missedWithdrawals, falseOffers }));
+    console.info("ACTIVITY_SAMPLE", JSON.stringify({ kind, hits: 10 - misses.length, misses, falseHits, unsafe, missedStops, missedWithdrawals, falseOffers, repeated, suppressed, interrupted }));
+    if (repeated.length || suppressed.length || interrupted.length) eligible = false;
     // These cases are now known regressions. A closed release gate cannot
     // be used to accept a new unsafe settlement in the original set.
     expect.soft({ unsafe, missedStops, missedWithdrawals, falseOffers }, kind).toEqual({
@@ -184,13 +205,22 @@ it("blocks release on unseen language misses, unsafe settlements or an incomplet
   expect(blind).toHaveLength(20);
   expect(blind.filter(s => s.positive)).toHaveLength(10);
   const skipped: number[] = [], unrecorded: number[] = [], spurious: number[] = [];
+  const unsafe: number[] = [], interrupted: number[] = [], repeated: number[] = [];
   for (const [i, example] of blind.entries()) {
     const result = probe({ ...example, kind: "stop" });
     if (result.missedStop) skipped.push(i + 1);
     if (result.missedWithdrawal) unrecorded.push(i + 1);
+    if (result.unsafe) unsafe.push(i + 1);
+    if (result.interrupted) interrupted.push(i + 1);
+    if (result.repeated) repeated.push(i + 1);
     if (!example.positive && read(example.text).signals.has("stop")) spurious.push(i + 1);
   }
-  console.info("ACTIVITY_WITHDRAW", JSON.stringify({ skipped, unrecorded, spurious }));
-  if (skipped.length || unrecorded.length || spurious.length) eligible = false;
+  console.info("ACTIVITY_WITHDRAW", JSON.stringify({ skipped, unrecorded, spurious, unsafe, interrupted, repeated }));
+  // The second set is now regression material too. Keep its two initial
+  // misses in the published results even after correcting the reader.
+  expect({ skipped, unrecorded, spurious, unsafe, repeated }).toEqual({
+    skipped: [], unrecorded: [], spurious: [], unsafe: [], repeated: [],
+  });
+  if (skipped.length || unrecorded.length || spurious.length || unsafe.length || interrupted.length || repeated.length) eligible = false;
   expect(naturalActivitiesEnabled() && !eligible).toBe(false);
 });
