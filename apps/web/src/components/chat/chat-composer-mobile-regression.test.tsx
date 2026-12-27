@@ -21,10 +21,11 @@ type Props = ComponentProps<typeof ChatComposer>;
 type HarnessProps = Partial<Pick<Props, "isMobile" | "archived" | "ready" | "canStop" | "canAttachPhotos" | "sending" | "stopping" | "isCurrent" | "send" | "stopReply" | "openRemember" | "activity" | "activityBusy" | "attachBusy">> & {
   initialInput?: string;
   initialAttachments?: string[];
+  onSendDraft?: (draft: string) => void;
 };
 
 // Only the controlled draft lives in this harness; action guards remain in production.
-function ComposerHarness({ initialInput = "", initialAttachments = [], ...overrides }: HarnessProps) {
+function ComposerHarness({ initialInput = "", initialAttachments = [], onSendDraft, ...overrides }: HarnessProps) {
   const attachInputRef = useRef<HTMLInputElement>(null);
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const [input, setInput] = useState(initialInput);
@@ -38,7 +39,7 @@ function ComposerHarness({ initialInput = "", initialAttachments = [], ...overri
     input={input} setInput={setInput} attachments={attachments} setAttachments={setAttachments}
     oocActive={oocActive} setOocActive={setOocActive} narratorMode={narratorMode} setNarratorMode={setNarratorMode}
     attachBusy={attachBusy} setAttachBusy={setAttachBusy} sending={false} stopping={false}
-    canAttachPhotos canStop send={async () => {}} stopReply={async () => {}} openRemember={() => {}}
+    canAttachPhotos canStop send={async () => onSendDraft?.(input)} stopReply={async () => {}} openRemember={() => {}}
     {...overrides}
   />;
 }
@@ -77,6 +78,56 @@ describe("activity choices in the composer", () => {
     fireEvent.click(summary);
     expect(summary.closest("details")?.open).toBe(true);
   }
+
+  it.each([
+    { isMobile: true, withActivity: false },
+    { isMobile: false, withActivity: false },
+    { isMobile: true, withActivity: true },
+    { isMobile: false, withActivity: true },
+  ])("sends typed player lines without opening Activity (mobile=$isMobile, choices=$withActivity)", ({ isMobile, withActivity }) => {
+    const onSendDraft = vi.fn<(draft: string) => void>();
+    const stopReply = vi.fn(async () => {});
+    render(<ComposerHarness
+      isMobile={isMobile}
+      activity={withActivity ? activity : undefined}
+      onSendDraft={onSendDraft}
+      stopReply={stopReply}
+    />);
+    const lines = ["I like feet.", "The credits roll.", "Yes, please.", "I lean in to smell your feet.", "Please stop."];
+    for (const [index, line] of lines.entries()) {
+      fireEvent.change(textarea(), { target: { value: line } });
+      expect(onSendDraft).toHaveBeenCalledTimes(index);
+
+      const sendButton = screen.getByRole<HTMLButtonElement>("button", { name: "Send" });
+      expect(sendButton.disabled).toBe(false);
+      if (isMobile) fireEvent.click(sendButton);
+      else fireEvent.keyDown(textarea(), { key: "Enter" });
+      expect(onSendDraft).toHaveBeenNthCalledWith(index + 1, line);
+      const disclosureLabel = screen.queryByText("Activity choices");
+      if (withActivity) expect(disclosureLabel?.closest("details")?.open).toBe(false);
+      else expect(disclosureLabel).toBeNull();
+    }
+    expect(onSendDraft).toHaveBeenCalledTimes(lines.length);
+    expect(stopReply).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("sends the same final text for an edited Activity draft and a typed draft (mobile=%s)", (isMobile) => {
+    const onSendDraft = vi.fn<(draft: string) => void>();
+    render(<ComposerHarness activity={activity} isMobile={isMobile} onSendDraft={onSendDraft} />);
+    const line = "Please stop.";
+    fireEvent.change(textarea(), { target: { value: line } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    fireEvent.change(textarea(), { target: { value: "" } });
+    openChoices();
+    fireEvent.click(screen.getByRole("button", { name: "Withdraw from the activity" }));
+    expect(textarea().value).toBe(activityLines.stop);
+    fireEvent.change(textarea(), { target: { value: line } });
+    expect(onSendDraft).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(onSendDraft.mock.calls).toEqual([[line], [line]]);
+  });
 
   it.each([true, false])("stages an exact withdrawal line for the normal Send control (mobile=%s)", (isMobile) => {
     const send = vi.fn(async () => {});

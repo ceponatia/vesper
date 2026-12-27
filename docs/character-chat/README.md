@@ -21,6 +21,35 @@ reaction curve, disposition rendering, narration shape, artifact stripping, the
 generate-timeout race, the draining stream Response — there is **one implementation**, and
 the chat lane must never re-fork it.
 
+## Natural conversation pilot
+
+**Release is blocked pending language coverage.** In the current player
+build, use the Activity drafts below or type the same wording for a new
+decision. You can still withdraw in plain language. The examples here
+describe the gated Chat replays. No setting in the composer enables them.
+
+In both replays the character and persona are adult humans, alone together
+by the time permission is given. The character has a willing role and
+verified bare feet. The player has no selected interest.
+
+1. Tell the character “I like feet.” Later, write “I sit beside you on the
+   couch.” Then “We’re alone.” and “We watch the movie.” When you type
+   “The credits roll.” the character can offer or keep watching. A
+   character who waits can still answer a direct request.
+2. If the character clearly offers to let you smell their bare feet
+   without touching, answer “Yes, please.” Wait for their acknowledgment.
+   Then write “I lean in to smell your feet.” A quiet turn continues the
+   activity. “Please stop.” ends it.
+3. In a separate chat try “I sit beside you on the bed.” Ask “Could I
+   smell your feet?” If the character wants privacy, establish it and
+   ask again. Wait for a clear answer before starting. “I finish up.
+   I sit back.” records a voluntary end. An agreement to discuss a
+   different activity gives no permission to perform it.
+
+See [how initiative works](initiative.md#during-an-ordinary-solo-exchange)
+and [the language evaluation](activity-evaluation.md) for supported
+evidence and gaps.
+
 ## Try activity choices
 
 Use a regular one-on-one conversation with a human character and a human

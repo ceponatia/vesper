@@ -90,7 +90,10 @@ export async function prepareGuardedActivity(input: Input, host: ActivityHost): 
     } : undefined,
   });
   const withdrawn = evidence.signals.has("stop") || receipt.line === "stop";
-  if (cut.wasOpen && (receipt.result === "stop" || withdrawn)) {
+  // Consume the single answer window even if narration fails and the
+  // unanswered prompt is later deleted. Expiry does not assert refusal.
+  const expiredOffer = previous?.result === "offer" && receipt.sniff.phase === "withdrawn";
+  if (cut.wasOpen && (receipt.result === "stop" || withdrawn || expiredOffer)) {
     cut = await closeActivityCut(cut, withdrawn);
     if (withdrawn && cut.gap && previous && !activityOpen(previous)) {
       const role = previous.focus === "sniff" ? "actor" : "recipient";

@@ -246,6 +246,11 @@ never implicitly reruns the simulation to produce a different outcome.
 
 ## Two-participant activity history
 
+For the gated Character Chat adapter, see [versioned evidence](../character-chat/state.md#versioned-evidence-for-natural-conversation).
+A narrator can fail to express an approved offer. Only an unambiguous,
+visible offer can support a later short answer. Chat applies these checks
+around the reducer and never sends the receipt into Worlds.
+
 The portable `@vesper/simulation-core/contracts/intimate-history` record
 belongs to one action and one ordered pair of participants. The
 `@vesper/simulation-core/intimate-history` reducer consumes attributed events.

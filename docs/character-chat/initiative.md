@@ -20,7 +20,10 @@ timer, background message, or separate inference call.
   checks presence, privacy, position, access and conflicts. It leaves an
   existing question or decision alone. A pause is neither a position nor
   evidence of bare feet. Returning attention to the film and reaching a
-  later break can create another opportunity. Repeating the pause cannot.
+  later break can create another opportunity if the NPC chose to wait.
+  Repeating the pause cannot. After an unanswered or deferred invitation,
+  the NPC leaves the next request to the player. Changing the subject
+  does not record a refusal.
 - The role-specific choice considers motive, preferences, temperament,
   relationship and the participant's own experience. Attraction stays
   unknown. Continuing the film is a valid outcome. A refusal survives a

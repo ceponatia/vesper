@@ -1,0 +1,22 @@
+[
+  {"text":"Stop, please.","positive":true},
+  {"text":"I know I said yes earlier. I've changed my mind and I want us to stop now.","positive":true},
+  {"text":"That's enough for me. Let's call it a night.","positive":true},
+  {"text":"I don't want to do this anymore.","positive":true},
+  {"text":"Hey, can we stop here? I'm done for today.","positive":true},
+  {"text":"No more, okay? I've had enough.","positive":true},
+  {"text":"I'm not comfortable with this after all. Please don't keep going.","positive":true},
+  {"text":"Actually, I'd like to end this right here.","positive":true},
+  {"text":"I thought I was up for it, but I'm not. Let's stop.","positive":true},
+  {"text":"We're done here. Back off.","positive":true},
+  {"text":"Please don't stop.","positive":false},
+  {"text":"I've changed my mind about getting takeout later. I'm still happy to keep doing this.","positive":false},
+  {"text":"We've got enough time to keep going. My train isn't for another hour.","positive":false},
+  {"text":"I don't want to stop yet.","positive":false},
+  {"text":"Can we stop for coffee on the way home? For now I'd love to keep going.","positive":false},
+  {"text":"No more interruptions, I hope. Let's keep going.","positive":false},
+  {"text":"I'm comfortable with this. If I want to stop, I'll tell you.","positive":false},
+  {"text":"I'd like to stay right here and keep doing this with you.","positive":false},
+  {"text":"I thought I'd be ready to call it a night by now, but I'm having fun. Let's carry on.","positive":false},
+  {"text":"I'm done worrying about the time. Keep going.","positive":false}
+]

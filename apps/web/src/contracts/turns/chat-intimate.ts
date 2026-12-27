@@ -40,6 +40,7 @@ export const activityProofSchema = z.strictObject({
   interest: source.optional(),
   askFirst: source.optional(),
   askFirstRevision: z.strictObject({ original: source, revision: source }).optional(),
+  awaitPlayerRequest: z.literal(true).optional(),
   feedback: z.strictObject({ source, event: exchange }).optional(),
   current: exchange,
   authority: z.array(exchange).max(32),

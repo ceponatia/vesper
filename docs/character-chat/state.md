@@ -393,6 +393,13 @@ activity keeps at most 32 exchanges, including quiet turns. It expires
 instead of dropping the oldest evidence and proceeding on an incomplete
 record.
 
+The invitation itself sets the optional private `awaitPlayerRequest`
+flag. This prevents another unsolicited offer without attributing an
+answer to the player. An unresolved answer closes the window before
+streaming. Voluntary completion after verified agreement or a verified
+revision of an ask-first rule can clear the flag.
+The flag cannot grant permission or clear either participant's refusal.
+
 After streaming, the writer locks the chat and evidence rows, compares
 the original revision and dependencies, and saves a complete decision
 with its reply in one transaction. A stale retake cannot replace the

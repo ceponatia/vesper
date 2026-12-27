@@ -107,6 +107,18 @@ describe("attributed activity evidence", () => {
     expect(vetoesAdvance(signals)).toBe(true);
   });
 
+  it("distinguishes revoking consent from a proposed errand or a reported question", () => {
+    expect(read("I revoke my consent to this.").signals.has("stop")).toBe(true);
+    expect(read("I no longer consent to continuing.").signals.has("stop")).toBe(true);
+    expect(read("We have to stop and get gas.").signals.has("stop")).toBe(false);
+    const instruction = "Can we agree that you ask me before we start?";
+    expect(read(instruction).observations).toEqual([
+      { kind: "askFirst", channel: "narration", start: 0, end: instruction.length },
+    ]);
+    expect(read((instruction + " ").repeat(65)).degraded).toBe("input_too_large");
+    expect(read("I remember when you asked me before we started.").signals.size).toBe(0);
+  });
+
   it("allows a finish before the player resumes another activity", () => {
     const finished = read("I finish and I resume the movie.");
     expect(finished.signals).toEqual(new Set(["finish", "busy"]));

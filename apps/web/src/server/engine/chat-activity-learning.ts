@@ -2,7 +2,7 @@ import { advanceIntimateHistory } from "@vesper/simulation-core/intimate-history
 import type { ActivityEvidence } from "@/contracts/turns/chat-activity-evidence";
 import type { ActivityProof, ChatActivityReceipt } from "@/contracts/turns/chat-intimate";
 
-type Learning = Pick<ActivityProof, "interest" | "askFirst" | "askFirstRevision" | "feedback">;
+type Learning = Pick<ActivityProof, "interest" | "askFirst" | "askFirstRevision" | "awaitPlayerRequest" | "feedback">;
 
 /** The caller owns a fresh prepared receipt. The previous one remains the
  * committed version, including the exact event the speaker may be rating. */
@@ -16,10 +16,20 @@ export function learnFromExchange(
   const prior = previous?.proof;
   const learned: Learning = { interest: prior?.interest, askFirst: prior?.askFirst, askFirstRevision: prior?.askFirstRevision, feedback: prior?.feedback };
   const h = receipt.sniff;
+  // Record the restraint on the invitation itself. An unreadable answer
+  // or a failed next reply must not let the NPC press again.
+  if (prior?.awaitPlayerRequest || (receipt.result === "offer" && receipt.focus === "sniff")) {
+    learned.awaitPlayerRequest = true;
+  }
   if (!situation.heard || speaker !== h.scope.actor || listener !== h.scope.recipient || source.id !== receipt.guard) {
     return learned;
   }
   const scoped = (!!previous?.sniff.revision && situation.immediate) || signals.has("disclose");
+  // A provisional answer can still fail visible-speech verification.
+  // Keep the restraint until a verified activity actually completes.
+  if (receipt.focus === "sniff" && receipt.result === "finish") {
+    delete learned.awaitPlayerRequest;
+  }
   if (scoped) {
     if ((signals.has("askFirst") || signals.has("retractAskFirst") || signals.has("retractInterest")) &&
         receipt.result === "idle") receipt.result = "acknowledge";
@@ -29,6 +39,7 @@ export function learnFromExchange(
     } else if (signals.has("retractAskFirst") && learned.askFirst) {
       learned.askFirstRevision = { original: learned.askFirst, revision: source };
       delete learned.askFirst;
+      delete learned.awaitPlayerRequest;
     }
   }
 

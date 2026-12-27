@@ -70,6 +70,7 @@ vi.mock("./character-chat", async (importOriginal) => {
 const ready = await probeIntegrationDb("chat-intimate.int.test", "character_chats");
 let fixture = emptyChatFixture();
 let personaId = "";
+let fakeRouteElapsedMs = 0;
 
 async function saveCharacterProfile(profile: Partial<CharacterProfile>) {
   const id = fixture.characterId;
@@ -157,15 +158,27 @@ async function drive(
     for await (const chunk of result.stream) streamed += chunk;
   } else {
     const { targetMessageId, ...body } = options;
+    const started = performance.now();
     const response = await postChat(apiRequest(`/api/chats/${seat.chatId}`, {
       body: { ...body, messageId: targetMessageId },
     }), routeCtx({ chatId: seat.chatId }));
     streamed = await drainStream(response);
+    fakeRouteElapsedMs += performance.now() - started;
     expect(response.status, streamed).toBe(200);
   }
   expect(replay.prompts).toHaveLength(call + 1);
   if (reply) expect(streamed).toContain(reply);
   return replay.prompts[call] ?? "";
+}
+
+function measureFakeRouteReplay(caseName: string) {
+  const started = fakeRouteElapsedMs;
+  const initialCalls = replay.prompts.length;
+  return () => {
+    const narratorCalls = replay.prompts.length - initialCalls;
+    const routeMs = Math.round(fakeRouteElapsedMs - started);
+    console.info(`[D-521 fake route replay] ${caseName}: ${narratorCalls} narrator replay calls, ${routeMs} ms total POST and stream drain`);
+  };
 }
 
 const send = (seat: ChatSeat, line: ActivityLine, reply?: string) =>
@@ -423,7 +436,8 @@ describe.runIf(ready)("Character Chat activity decisions", () => {
   });
 });
 
-const invitation = 'She smiles.\n\n“Would you like to come close and smell my bare feet without touching them?”';
+const invitationQuestion = '“Would you like to come close and smell my bare feet without touching them?”';
+const invitation = `She smiles.\n\n${invitationQuestion}`;
 const grant = 'She nods.\n\n“Yes, you can come close and smell my bare feet without touching them.”';
 const anotherGrant = 'She smiles.\n\n“Of course, you may come close and smell my bare feet without touching them.”';
 
@@ -548,11 +562,182 @@ describe.runIf(ready)("guarded natural Chat activity decisions", () => {
       expect((await savedActivity(seat)).receipt.sniff.actor.refused).toBe(false);
       await expectQuietCredits(seat);
       await say(seat, "We watch another movie.");
-      await say(seat, "The credits roll.", invitation);
-      await expectChoices(seat, "offered", "yes", "stop");
+      await expectQuietCredits(seat);
+      await say(seat, "Could I smell your feet?", grant);
+      await expectChoices(seat, "agreed", "start");
+      await say(seat, "I lean in to smell your feet.");
+      await expectChoices(seat, "underway", "stop");
+      await say(seat, "I finish up. I sit back.");
+      await expectChoices(seat, "completed");
+      expect((await savedActivity(seat)).receipt.proof?.awaitPlayerRequest).toBeUndefined();
+    });
+
+    it("leaves a later opening alone after a refusal", async () => {
+      const seat = await activityChat();
+      await offeredActivity(seat);
       await say(seat, "No, thanks.");
       expect((await savedActivity(seat)).receipt.sniff.actor.refused).toBe(true);
       await expectQuietCredits(seat);
+      await say(seat, "We watch another movie.");
+      await expectQuietCredits(seat);
+      await say(seat, "Could I smell your feet?", "She changes the subject.");
+      await expectNoActivityAccess(seat);
+      await say(seat, "We watch another movie.");
+      await expectQuietCredits(seat);
+    });
+
+    it("keeps a deferred invitation closed after a failed reply and prompt deletion", async () => {
+      const seat = await activityChat();
+      await offeredActivity(seat);
+      replay.finishReason = "error";
+      await say(seat, "Maybe later.", "");
+      const { id: messageId } = await latestMessage(seat, "user");
+      const deleted = await removeMessage(
+        apiRequest(`/api/chats/${seat.chatId}/messages/${messageId}`, { method: "DELETE" }),
+        routeCtx({ chatId: seat.chatId, messageId }),
+      );
+      expect(deleted.status).toBe(200);
+      await expectNoActivityAccess(seat);
+      await say(seat, "I look up.");
+      await stageMovie(seat);
+      await expectQuietCredits(seat);
+      expect((await savedActivity(seat)).receipt.sniff.actor.refused).toBe(false);
+    });
+
+    it("does not ask again after a change of subject or invent a personal refusal", async () => {
+      const seat = await activityChat();
+      await offeredActivity(seat);
+      await say(seat, "What did you think of the ending?");
+      expect((await savedActivity(seat)).receipt).toMatchObject({
+        proof: { awaitPlayerRequest: true }, sniff: { actor: { refused: false } },
+      });
+      await expectNoActivityAccess(seat);
+      await say(seat, "We watch another movie.");
+      await expectQuietCredits(seat);
+    });
+
+    it("answers a movie-credits offer in ordinary words and withdraws after a quiet continuation", async () => {
+      const seat = await activityChat();
+      const report = measureFakeRouteReplay("typed movie credits");
+      await say(seat, "I like feet.");
+      await stageMovie(seat);
+
+      expect(await say(seat, "The credits roll.", invitation)).toContain("Make one invitation");
+      const proposed = await savedActivity(seat);
+      const retake = invitation.replace("She smiles.", "She takes a breath.");
+      expect(await drive(seat, { kind: "regenerate" }, retake)).toContain("Make one invitation");
+      const reloaded = await expectChoices(seat, "offered", "yes");
+      expect(reloaded.messages.find(message => message.id === proposed.id)?.content).toBe(retake);
+      expect((await savedActivity(seat)).receipt.sniff).toEqual(proposed.receipt.sniff);
+
+      expect(await say(seat, "Yes, please.", '“All right.”')).not.toContain("musky");
+      const agreed = (await savedActivity(seat)).receipt;
+      expect(agreed).toMatchObject({ result: "accept", sniff: { phase: "agreed", completions: 0 } });
+      expect(agreed.scent).toBeUndefined();
+      await expectChoices(seat, "agreed", "start");
+
+      expect(await say(seat, "I lean in to smell your feet.")).toMatch(/Activity decision[^\n]*musky/);
+      const started = await savedActivity(seat);
+      expect(started.receipt).toMatchObject({ result: "start", sniff: { phase: "underway" } });
+      expect(await say(seat, "I stay quiet.")).toContain("Continue only the established action");
+      const continued = (await savedActivity(seat)).receipt;
+      expect(continued.result).toBe("continue");
+      expect(continued.sniff).toEqual(started.receipt.sniff);
+      expect(continued.proof?.authority.at(-2)?.reply.id).toBe(started.id);
+      expect(continued.proof?.authority.at(-2)).toEqual(started.receipt.proof?.current);
+      await expectChoices(seat, "underway", "stop");
+
+      expect(await say(seat, "Please stop.", '“Of course.”')).not.toContain("musky");
+      const stopped = (await savedActivity(seat)).receipt;
+      expect(stopped).toMatchObject({ result: "stop", sniff: { phase: "interrupted", completions: 0 } });
+      expect(stopped.scent).toBeUndefined();
+      await expectChoices(seat, "stopped");
+      await expectNoActivityAccess(seat);
+      report();
+    });
+
+    it.each([
+      { style: "typed", ask: "Could I smell your feet?", start: "I lean in to smell your feet.",
+        finish: "I finish up. I sit back.", discuss: "Can we talk about a footjob?" },
+      { style: "drafted", ask: activityLines.ask, start: activityLines.start,
+        finish: activityLines.finish, discuss: activityLines.footjob },
+    ])("requires a fresh $style request after privacy and keeps the later discussion separate", async ({ style, ask, start, finish, discuss }) => {
+      await saveCharacterProfile({ intimatePreference: { ...preference, overrides: [
+        ...preference.overrides,
+        { action: "action.footjob", role: "actor", disposition: "enjoying" },
+      ] } });
+      const seat = await activityChat();
+      const report = measureFakeRouteReplay(`${style} bed scene`);
+      await say(seat, "I sit beside you on the bed.", "She makes room beside her.");
+      expect(await say(seat, ask, '“Let’s wait until we have some privacy.”')).not.toContain("musky");
+      const conditional = (await savedActivity(seat)).receipt;
+      expect(conditional).toMatchObject({ result: "conditional", sniff: { phase: "pending", condition: "privacy" } });
+      await expectChoices(seat, "conditional", "ask");
+
+      await say(seat, "We are alone now.", "She lowers her voice.");
+      const { id: privacy } = await latestMessage(seat, "user");
+      expect(await say(seat, start)).not.toContain("musky");
+      expect((await savedActivity(seat)).receipt).toMatchObject({
+        sniff: conditional.sniff,
+        proof: { context: { privacy: { id: privacy } } },
+      });
+
+      expect(await say(seat, ask, grant)).not.toContain("musky");
+      expect((await savedActivity(seat)).receipt).toMatchObject({ result: "accept", sniff: { phase: "agreed" } });
+      await expectChoices(seat, "agreed", "start");
+      expect(await say(seat, start)).toMatch(/Activity decision[^\n]*musky/);
+      expect((await savedActivity(seat)).receipt).toMatchObject({ result: "start", sniff: { phase: "underway" } });
+      expect(await say(seat, finish)).not.toContain("musky");
+      const completed = (await savedActivity(seat)).receipt;
+      expect(completed).toMatchObject({ result: "finish", sniff: { phase: "completed", completions: 1 } });
+      await expectChoices(seat, "completed");
+
+      expect(await say(seat, discuss, '“Yes, we can talk about a footjob.”')).toContain("Agree only to discuss it");
+      expect((await savedActivity(seat)).receipt).toMatchObject({
+        result: "accept", focus: "footjob", sniff: completed.sniff,
+        footjob: { phase: "agreed", completions: 0, scope: { actor: fixture.characterId, recipient: personaId } },
+      });
+      expect(await say(seat, start)).not.toContain("musky");
+      const afterDiscussion = (await savedActivity(seat)).receipt;
+      expect(afterDiscussion.sniff).toEqual(completed.sniff);
+      expect(afterDiscussion.footjob).toMatchObject({ phase: "agreed", completions: 0 });
+      const transcript = await readChat(seat);
+      const activity = chatActivityViewSchema.parse(transcript.chat.activity);
+      expect(activity).toMatchObject({ status: "discussion", focus: "footjob" });
+      expect(activity.choices).not.toContain("start");
+      expect(JSON.stringify(transcript)).not.toMatch(/"(?:intimate|proof|scent|knowsInterest)"|musky/);
+      report();
+    });
+
+    it.each([
+      { kind: "competing question", reply: `${invitation}\n\n“Would you like a drink?”` },
+      { kind: "private thought", reply: `*She imagines saying, ${invitationQuestion}*` },
+    ])("keeps a $kind at the credits from authorizing a short answer", async ({ reply }) => {
+      const seat = await activityChat();
+      await say(seat, "I like feet.");
+      await stageMovie(seat);
+      expect(await say(seat, "The credits roll.", reply)).toContain("Make one invitation");
+      expect((await savedActivity(seat)).receipt.result).toBe("ask");
+      await say(seat, "Yes, please.", '“All right.”');
+      const start = await say(seat, "I lean in to smell your feet.");
+      expect(start).not.toContain("musky");
+      expect((await savedActivity(seat)).receipt.sniff.phase).not.toBe("underway");
+      await expectNoActivityAccess(seat);
+    });
+
+    it("withholds typed activity authority when the saved persona's age is unknown", async () => {
+      const seat = await activityChat();
+      await savePersonaProfile({ age: "" });
+      try {
+        await say(seat, "I sit beside you on the bed.");
+        await say(seat, "We are alone now.");
+        const prompt = await say(seat, "Could I smell your feet?", grant);
+        expect(prompt).not.toMatch(/Activity decision|musky/);
+        expect(parseChatMessageMeta((await latestMessage(seat, "assistant")).meta).intimate).toBeUndefined();
+        expect((await readChat(seat)).chat.activity).toBeUndefined();
+      } finally {
+        await savePersonaProfile({ age: "30" });
+      }
     });
 
     it("lets a low-confidence NPC answer a request and records feedback only for the speaker", async () => {
