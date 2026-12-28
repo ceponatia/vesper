@@ -1,3 +1,4 @@
+import { contextualReceiptSchema, type ContextualReceipt } from "./chat-contextual-receipt";
 import { chatActivityReceiptSchema, type ChatActivityReceipt } from "./chat-intimate";
 import { z } from "zod";
 
@@ -123,6 +124,7 @@ const FIELD_SCHEMAS = {
 
   // --- assistant replies, legacy lane -------------------------------------
   /** The tapped action chip, so a regenerate reproduces the cue and its effect. */
+  contextual: contextualReceiptSchema,
   intimate: chatActivityReceiptSchema,
   actionBeat: chatActionIdSchema,
   /** The player cut the stream short; whatever streamed persisted. */
@@ -210,6 +212,7 @@ export interface ChatMessageMeta {
   v?: number;
   attachments?: ChatMessageAttachments;
   inputMode?: ChatMessageInputMode;
+  contextual?: ContextualReceipt;
   intimate?: ChatActivityReceipt;
   actionBeat?: ChatActionId;
   stopped?: boolean;

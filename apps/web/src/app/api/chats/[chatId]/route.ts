@@ -166,7 +166,7 @@ export const GET = withUser<Params>(async (user, req: NextRequest, ctx) => {
       takes: characterChatMessages.takes,
       // Never serialize either participant's private activity history, even if malformed.
       meta: sql<unknown>`case when jsonb_typeof(${characterChatMessages.meta}) = 'object'
-        then ${characterChatMessages.meta} - 'intimate' else '{}'::jsonb end`,
+        then ${characterChatMessages.meta} - 'intimate' - 'contextual' else '{}'::jsonb end`,
       createdAt: characterChatMessages.createdAt,
     })
     .from(characterChatMessages)

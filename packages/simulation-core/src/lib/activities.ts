@@ -1099,3 +1099,8 @@ export function emptyActivitiesSeed(branchId: string, originStorySecond: number)
     activities: [],
   });
 }
+
+export {
+  closeContextualTurn, contextualStateSchema, resolveContextualTurn,
+  type ContextualMotive, type ContextualScene, type ContextualState, type ContextualTurn,
+} from "./contextual-chat";

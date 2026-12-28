@@ -119,12 +119,12 @@ export async function prepareChatActivity(input: Input): Promise<PreparedActivit
 export async function isActivityReply(chatId: string, id: string) {
   const [row] = await db().select({ id: messages.id }).from(messages)
     .where(and(eq(messages.chatId, chatId), eq(messages.id, id), eq(messages.role, "assistant"),
-      sql`${messages.meta} ? 'intimate'`,
-      sql`case when ${messages.meta} #>> '{intimate,proof,v}' = '1'
+      sql`(${messages.meta} ? 'contextual' or (
+        ${messages.meta} ? 'intimate' and case when ${messages.meta} #>> '{intimate,proof,v}' = '1'
         then ${messages.meta} #>> '{intimate,result}' <> 'idle' and
           (${messages.meta} #>> '{intimate,result}' <> 'wait' or ${messages.meta} #>> '{intimate,line}' is not null)
         else ${messages.meta} #>> '{intimate,result}' <> 'idle' or ${messages.meta} #>> '{intimate,line}' is not null
-      end`))
+      end))`))
     .limit(1);
   return !!row;
 }
