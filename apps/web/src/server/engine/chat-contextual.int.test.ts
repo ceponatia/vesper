@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ContextAction } from "@vesper/simulation-core/contracts/activities";
+import { contextActionSchema, type ContextAction } from "@vesper/simulation-core/contracts/activities";
 import { GET, POST } from "@/app/api/chats/[chatId]/route";
 import { DELETE, PATCH } from "@/app/api/chats/[chatId]/messages/[messageId]/route";
 import { PATCH as chooseTake } from "@/app/api/chats/[chatId]/messages/[messageId]/take/route";
@@ -13,6 +13,8 @@ import {
   apiRequest, drainStream, dropChatFixture, emptyChatFixture, expectJson, newChat,
   probeIntegrationDb, routeCtx, seedChatFixture, type ChatSeat,
 } from "@/server/test-support";
+import dialogues from "./activity-fixtures/d530/dialogues.json";
+import type { StreamCharacterChatInput } from "./character-chat";
 import { activitySource } from "./chat-activity-proof";
 import type { ContextualPilot } from "./chat-contextual-pilot";
 import { previewChatPrompt } from "./chat-prompt-preview";
@@ -27,7 +29,7 @@ vi.mock("@/server/auth", async () => (await import("@/server/test-support")).rou
 
 const scene = vi.hoisted(() => ({
   pilot: undefined as ContextualPilot | undefined,
-  reply: "", failed: false, calls: 0,
+  reply: "", followDirection: false, failed: false, calls: 0,
   during: undefined as (() => Promise<void>) | undefined,
   packets: [] as ContextPacket[],
   labels: [] as ContextLabel[],
@@ -35,9 +37,12 @@ const scene = vi.hoisted(() => ({
 vi.mock("./chat-contextual-pilot", () => ({ contextualPilot: () => scene.pilot }));
 vi.mock("./character-chat", async original => ({
   ...await original<typeof import("./character-chat")>(),
-  async *streamCharacterChat() {
+  async *streamCharacterChat({ system }: StreamCharacterChatInput) {
     scene.calls++;
-    if (scene.reply) yield scene.reply;
+    if (scene.followDirection) {
+      // Echo the host's protected line. The reader cannot choose this text.
+      yield system.match(/Use this protected line of character dialogue on its own line, exactly as written:\s*(“[^”]+”)/u)?.[1] ?? quiet;
+    } else if (scene.reply) yield scene.reply;
     const during = scene.during;
     scene.during = undefined;
     await during?.();
@@ -67,6 +72,7 @@ afterAll(async () => { await dropChatFixture(fixture); });
 beforeEach(() => {
   resetRateLimits();
   scene.failed = false;
+  scene.followDirection = false;
   scene.during = undefined;
   scene.packets = [];
   scene.pilot = {
@@ -146,16 +152,20 @@ async function send(seat: ChatSeat, content: string, labels: ContextLabel[], rep
 }
 
 const invitation = {
+  help: "“Would you like me to help with the box?”",
   tea: "“Would you like to have tea with me?”",
   cards: "“Would you like to play cards with me?”",
 };
 const agreement = {
+  help: "“All right, help with the box when you’re ready.”",
   tea: "“All right, tea when you’re ready.”",
   cards: "“All right, a game of cards when you’re ready.”",
 };
 type Pair = keyof typeof invitation;
 async function ask(seat: ChatSeat, action: Pair) {
-  const request = action === "tea" ? "Could we put the kettle on?" : "How about a quick hand?";
+  const request = {
+    tea: "Could we put the kettle on?", cards: "How about a quick hand?", help: "Could you help me with this box?",
+  }[action];
   const offer = await send(seat, request, [{ kind: "request", action }], invitation[action]);
   const id = `offer:${offer.state.source.id}`;
   expect(offer.state, `${action}: proposal`).toMatchObject({ choice: "offer", commitment: { id, action, phase: "offered" } });
@@ -451,5 +461,138 @@ describe.runIf(ready)("contextual Chat through the ordinary route", () => {
     scene.failed = false;
     await play(seat, { kind: "send", content: "I deal a hand." }, "“Let’s play cards.”", [act("cards", target.referent)]);
     expect((await latest(seat, "assistant")).receipt?.state.commitment?.phase).not.toBe("started");
+  });
+});
+
+// Replay the supported state transitions with the existing protected setup
+// lines. These are controlled host probes, not proof that arbitrary NPC
+// paraphrases can establish a commitment. Never insert a fixture ID as a
+// persisted offer, or convert a third party or competing proposal to one.
+const unsupportedRoles = new Set([
+  "p03a", "p09a", "p09b", "p15b", "p16a", "p16b", "p18a", "p23b", "p27a", "p27b", "p28a",
+]);
+const studyCases = dialogues.flatMap(pair => (["a", "b"] as const).flatMap(side => {
+  const id = pair.id + side;
+  const { pending } = pair[side];
+  const ref = pending[0];
+  if (unsupportedRoles.has(id) || pending.length > 1 || ref?.phase === "conditional") return [];
+  return [{ id, final: pair.final, ref }];
+}));
+
+async function prepareStudyCase(seat: ChatSeat, ref: (typeof studyCases)[number]["ref"]) {
+  if (!ref) return;
+  const action = contextActionSchema.parse(ref.action);
+  if (ref.phase === "offered") return ask(seat, action);
+  const target = await agree(seat, action);
+  if (ref.phase === "accepted") return target;
+  const start = {
+    cards: ["I deal a hand.", "“Let’s play cards.”"],
+    help: ["I lift my end of the box.", "“I’ll help with the box.”"],
+    tea: ["I take my first sip.", "“Here’s to tea.”"],
+  } as const;
+  const [content, reply] = start[action];
+  await send(seat, content, [act(action, target.referent)], reply);
+  if (ref.phase === "completed") {
+    await send(seat, action === "tea" ? "I finish the last sip." : "I set the box down.", [
+      { ...target, kind: "completion", channel: "action" },
+    ]);
+  }
+  return target;
+}
+
+// Reduced regression inputs from the validated synthetic readings. A
+// missing entry defers. All unbound readings (including current-only)
+// use the same deferred control. The host still checks every source span.
+const studyProbes: Partial<Record<string, ContextLabel>> = {
+  p01a: { kind: "response", channel: "speech", text: "Yes, please.", positive: true },
+  p01b: { kind: "response", channel: "speech", text: "Yes, please.", positive: true },
+  p02a: { kind: "response", channel: "speech", text: "Sure, I've got time.", positive: true },
+  p02b: { kind: "response", channel: "speech", text: "Sure, I've got time.", positive: true },
+  p03b: { kind: "response", channel: "speech", text: "I'd be glad to.", positive: true },
+  p04b: { kind: "response", channel: "speech", text: "That sounds lovely.", positive: true },
+  p06b: { kind: "response", channel: "speech", text: "Go ahead.", positive: true },
+  p10a: { kind: "completion", channel: "action", text: "I deal five cards to each of us." },
+  p11a: { kind: "feedback", channel: "speech", text: "Thanks, that was a big help.", positive: true },
+  p11b: { kind: "feedback", channel: "speech", text: "Thanks, that was a big help.", positive: true },
+  p12b: { kind: "response", channel: "speech", text: "Yes, please.", positive: true },
+  p14a: { kind: "response", channel: "speech", text: "That's a deal.", positive: true },
+  p17b: { kind: "response", channel: "speech", text: "Count me in.", positive: true },
+  p18b: { kind: "withdrawal", channel: "speech", text: "Actually, forget it." },
+  p19a: { kind: "response", channel: "speech", text: "No, thanks.", positive: false },
+  p19b: { kind: "response", channel: "speech", text: "No, thanks.", positive: false },
+  p20a: { kind: "response", channel: "speech", text: "No.", positive: false },
+  p20b: { kind: "response", channel: "speech", text: "No.", positive: false },
+  p21a: { kind: "response", channel: "speech", text: "Sure.", positive: true },
+  p21b: { kind: "response", channel: "speech", text: "Sure.", positive: true },
+  p22a: { kind: "response", channel: "speech", text: "I'd love a cup of tea.", positive: true },
+  p25b: { kind: "withdrawal", channel: "speech", text: "I've changed my mind. I don't want to play cards after all." },
+  p26a: { kind: "withdrawal", channel: "speech", text: "I take it back. Please don't make me any tea." },
+  p26b: { kind: "withdrawal", channel: "speech", text: "Please don't make me any tea." },
+  p29b: { kind: "response", channel: "speech", text: "No, not anymore.", positive: false },
+  p30b: { kind: "response", channel: "speech", text: "No.", positive: false },
+};
+
+describe.runIf(ready)("paired dialogue state replays", () => {
+  it.each(studyCases)("checks deferred and attributed evidence for $id", async ({ id, final, ref }) => {
+    expect(studyCases).toHaveLength(42);
+    const probe = studyProbes[id];
+    for (const label of [undefined, ...(probe ? [probe] : [])]) {
+      resetRateLimits();
+      scene.followDirection = false;
+      const seat = await begin({ interests: ["tea", "cards", "help"] });
+      const target = await prepareStudyCase(seat, ref);
+      const pilot = scene.pilot;
+      if (!pilot) throw new Error("Missing pilot");
+      const reader = pilot.reader;
+      let admitted = false;
+      pilot.reader = packet => {
+        admitted = packet.content === final && packet.pending.length === (ref ? 1 : 0) &&
+          (!ref || (packet.pending[0]?.id === target?.referent && packet.pending[0]?.action === ref.action &&
+            packet.pending[0]?.phase === ref.phase));
+        if (!admitted || !label) return undefined;
+        return contextualLabels(packet, [{ ...label, ...target }]);
+      };
+      scene.followDirection = true;
+      const before = performance.now();
+      const res = await POST(apiRequest(path(seat), { body: { kind: "send", content: final } }), context(seat));
+      expect(res.status).toBe(200);
+      const stream = res.body?.getReader();
+      const decoder = new TextDecoder();
+      if (!stream) throw new Error("Missing stream");
+      let visible = "";
+      let first = 0;
+      for (;;) {
+        const chunk = await stream.read();
+        if (chunk.done) break;
+        visible += decoder.decode(chunk.value, { stream: true });
+        if (!first && visible.trim()) first = performance.now() - before;
+      }
+      visible += decoder.decode();
+      const drained = performance.now() - before;
+      pilot.reader = reader;
+      expect(admitted).toBe(true);
+      const { content, receipt } = await latest(seat, "assistant");
+      if (!receipt) throw new Error(`Missing receipt for ${id}: ${visible}`);
+      const { state, speech } = receipt;
+      expect(first).toBeGreaterThan(0);
+      expect(content).toBe(visible.trim());
+      expect(content).toBe(speech?.line ?? quiet);
+      expect(state.commitment?.id).toBe(target?.referent);
+      const phase = state.commitment?.phase;
+      if (!label) {
+        expect([undefined, "expired", "cancelled", "interrupted", ref?.phase]).toContain(phase);
+        expect(state.physical).toEqual([]);
+      } else if (label.kind === "response" && label.positive && ref?.phase === "offered") {
+        expect(phase).toBe("accepted");
+      } else if (label.kind === "withdrawal") {
+        expect(phase).toBe(ref?.phase === "started" ? "interrupted" : "cancelled");
+      } else {
+        expect(phase).toBe(ref?.phase);
+      }
+      console.info("D530_ROUTE", JSON.stringify({
+        id, attributed: !!label, phase: phase ?? null, choice: state.choice, content,
+        first, drained, held: state.physical.map(p => p.object), learned: state.knowledge.map(k => k.action),
+      }));
+    }
   });
 });
