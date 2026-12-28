@@ -422,12 +422,14 @@ describe.runIf(ready)("contextual Chat through the ordinary route", () => {
   });
 
   it.each([
-    { browsing: false, content: "Please stop." },
-    { browsing: true, content: "Please stop." },
-    { browsing: false, content: "I want to stop now." },
-  ])("keeps a failed $content through prompt deletion (browsing = $browsing)", async ({ browsing, content }) => {
+    { browsing: false, started: false, content: "Please stop." },
+    { browsing: false, started: true, content: "Please stop." },
+    { browsing: true, started: false, content: "Please stop." },
+    { browsing: false, started: false, content: "I want to stop now." },
+  ])("keeps a failed $content through prompt deletion (browsing = $browsing, started = $started)", async ({ browsing, started, content }) => {
     const seat = await begin();
     const target = await agree(seat, "cards");
+    if (started) await send(seat, "I deal a hand.", [act("cards", target.referent)], "“Here we go.”");
     if (browsing) await play(seat, { kind: "regenerate" }, `A quiet breath.\n\n${agreement.cards}`);
     const row = await latest(seat, "assistant");
     const ring = replyTakesSchema.parse(row.takes);
@@ -439,7 +441,7 @@ describe.runIf(ready)("contextual Chat through the ordinary route", () => {
     scene.failed = true;
     await play(seat, { kind: "send", content }, "", [{ ...target, kind: "withdrawal" }]);
     const closed = await latest(seat, "assistant");
-    expect(closed.receipt?.state.commitment?.phase).toBe("cancelled");
+    expect(closed.receipt?.state.commitment?.phase).toBe(started ? "interrupted" : "cancelled");
     const { id: messageId } = await latest(seat, "user");
     const removed = await DELETE(apiRequest(`${path(seat)}/messages/${messageId}`, {
       method: "DELETE",
