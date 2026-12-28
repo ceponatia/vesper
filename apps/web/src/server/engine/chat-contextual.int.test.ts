@@ -429,7 +429,7 @@ describe.runIf(ready)("contextual Chat through the ordinary route", () => {
   ])("keeps a failed $content through prompt deletion (browsing = $browsing, started = $started)", async ({ browsing, started, content }) => {
     const seat = await begin();
     const target = await agree(seat, "cards");
-    if (started) await send(seat, "I deal a hand.", [act("cards", target.referent)], "“Here we go.”");
+    if (started) await send(seat, "I deal a hand.", [act("cards", target.referent)], "“Let’s play cards.”");
     if (browsing) await play(seat, { kind: "regenerate" }, `A quiet breath.\n\n${agreement.cards}`);
     const row = await latest(seat, "assistant");
     const ring = replyTakesSchema.parse(row.takes);
