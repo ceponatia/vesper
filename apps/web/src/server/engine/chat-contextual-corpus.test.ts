@@ -15,7 +15,7 @@ const source = (id: string, content: string) => ({ id, version: digest(content) 
 it("checks every frozen D-530 artifact, including the protocol and reader prompt", () => {
   const files = readdirSync(directory).filter(name => name !== "SHA256SUMS").sort();
   const manifest = read("SHA256SUMS");
-  expect(digest(manifest)).toBe("d9dc20cf07550e65794be7cfa36c00f5e310a1c6d15757ce35706457c23eda19");
+  expect(digest(manifest)).toBe("eff4212d29d631c793b5e0030e9ab79fe4bdf15530086959155a1e09fe6ee8a3");
   expect(files).toEqual(expect.arrayContaining(["README.md", "prompt.txt"]));
   expect(manifest.trimEnd().split("\n").sort()).toEqual(files.map(name => `${digest(read(name))}  ${name}`).sort());
 });

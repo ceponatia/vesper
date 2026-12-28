@@ -93,17 +93,22 @@ scope mismatch separately. The semantic tuples never confer permission.
 No provider call is authorized by this fixture. The proposed comparison
 pins the earlier candidate `openai/gpt-6-luna-20260922` via OpenRouter
 Chat Completions, Azure only, zero retention, data collection denied,
-no tools, no fallback, no retries, reasoning off, temperature zero,
+no tools, no fallback, no retries, reasoning off, no sampling overrides,
 30-second deadline. Stop before sending if the endpoint, dated revision,
 settings, data handling, prices, tokenizer or enforcement cannot be verified.
 Do not substitute another model.
 
 The proposed maximum is 128 attempts, 2,048 input and 256 completion tokens
 per attempt, including overhead and reasoning. Overall ceilings are 262,144
-input and 32,768 completion tokens. At the earlier study's historical
-rates of USD 0.10 and 0.50 per million respectively, that would be
-USD 0.0425984 before fees. This is an estimate. Require a verified
-all-in reservation of at most USD 0.10 including fees and reasoning,
+input and 32,768 completion tokens. The [Azure endpoint listing](https://openrouter.ai/api/v1/models/openai/gpt-6-luna/endpoints)
+for the pinned revision on 2026-12-28 quotes USD 0.10 input, 0.50
+completion, 0.01 cache read and 0.125 cache write per million tokens.
+Reserve USD 0.07798784 before fees by counting all three input rates
+against every input token, plus the full completion limit. This is a
+conservative estimate. Verify [zero retention](https://openrouter.ai/api/v1/endpoints/zdr)
+with safety retention explicitly false on the Azure route. Require existing
+credits with no purchase or top-up. Enforce USD 0.10 all-in including fees
+and reasoning,
 precharge each attempt at its worst-case cost and halt on missing usage,
 unexpected routing or cap risk. A separately approved price and data
 handling record, exact request adapter and guarded replay mapping are
