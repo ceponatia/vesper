@@ -1,3 +1,6 @@
+import { contextualSceneStamp } from "./chat-contextual-proof";
+import { contextualPilot } from "./chat-contextual-pilot";
+import { prepareContextualTurn } from "./chat-contextual-store";
 import { writeActivityReply } from "./chat-activity-store";
 import { naturalActivitiesEnabled } from "./chat-activity-release";
 import { expireActivity } from "./chat-intimate";
@@ -499,6 +502,9 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
      */
     const exchangeGuardMessageId = promptMessageId ?? assistantMessageId;
     exchangeTrace.annotate({ guardMessageId: exchangeGuardMessageId });
+
+    const pilot = contextualPilot();
+    const sceneStamp = pilot && promptMessageId ? await contextualSceneStamp(chatId, characterId) : undefined;
 
     // --- State: load (or roll back), then drift -----------------------------
     // Regenerate restores the pre-exchange snapshot so the old take's
@@ -1037,6 +1043,24 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
       if (attempted && !prepared.direction) {
         prepared.direction = "No new agreement or physical action. Do not infer contact or a foot scent from the wording.";
       }
+      // Only the ideal-reader harness provides a pilot. Ordinary controls,
+      // existing activity authority and unsupported lanes keep their own path.
+      const neutral = !prepared.plan && !prepared.receipt && !prepared.direction && !line;
+      if (pilot && sceneStamp && promptMessageId && (neutral || line === "stop") &&
+          !scenario.supportingCast.length && !isOutOfCharacterOnly(playerContent)) {
+        const contextual = await prepareContextualTurn({
+          sceneStamp,
+          chatId, player: player.id, npc: characterId, promptId: promptMessageId, replyId: assistantMessageId,
+          retake: !!regenerateTarget, retakeTrace: regenerateTarget?.meta.traceId, sink,
+          content: playerContent, facts, regard: driftedState.regard,
+          present: conversationPresence === "present" && !actorStateDegraded,
+          due: derivePlanSalience(scenario.plans, scenario.clockMinutes, scenario.calendarStart)
+            .some(plan => plan.salience === "dueNow"),
+          place: nextSceneMemory.current ?? "", moved: sceneChanged || !!withinPlaceMove,
+          question: conversation?.priorQuestion, conversationUnavailable: !conversationCut,
+        }, pilot);
+        if (neutral) return contextual;
+      }
       return prepared;
     })();
     const promptInput: CharacterChatPromptInput = {
@@ -1293,6 +1317,12 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
       if (complete && !activity.plan && activity.receipt) replyMeta.intimate = activity.receipt;
       let persisted: boolean;
       const replyPersistStage = exchangeTrace.begin("reply.persist", "settle");
+      if (regenerateTarget?.meta.contextual && !activity.contextual) {
+        replyPersistStage.end({ status: "failed", reason: "activity_evidence_changed" });
+        attachDiagnostics();
+        exchangeTrace.flush();
+        return;
+      }
       if (regenerateTarget) {
         // Update the row in place: the old take stays browsable, the new one is
         // active. Row-existence is the guard — a delete landing
@@ -1314,7 +1344,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
           fresh: narratorRun,
         });
         const target = regenerateTarget;
-        persisted = await writeActivityReply(activity.plan, { ...rendered, take: next.activeId }, async (client, guarded) => {
+        persisted = await writeActivityReply(activity, { ...rendered, take: next.activeId }, async (client, guarded, contextual) => {
           await client
             .update(characterChatMessages)
             .set({
@@ -1325,6 +1355,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
               // put on the same row.
               meta: serializeChatMessageMeta(
                 mergeChatMessageMeta(target.meta, {
+                  ...(activity.contextual ? { contextual } : {}),
                   ...(activity.plan ? { intimate: guarded } : replyMeta.intimate ? { intimate: replyMeta.intimate }
                     : target.meta.intimate && !complete ? { intimate: expireActivity(target.meta.intimate) } : {}),
                   actionBeat: replyMeta.actionBeat,
@@ -1346,14 +1377,14 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
             .where(and(eq(characterChatMessages.id, target.id), eq(characterChatMessages.chatId, chatId)));
         });
       } else {
-        persisted = await writeActivityReply(activity.plan, { ...rendered, take: null }, async (client, guarded) => {
+        persisted = await writeActivityReply(activity, { ...rendered, take: null }, async (client, guarded, contextual) => {
           await persistAssistantReply({
             id: assistantMessageId,
             chatId,
             speakerCharacterId: characterId,
             promptMessageId,
             content: full,
-            meta: guarded ? { ...replyMeta, intimate: guarded } : replyMeta,
+            meta: contextual ? { ...replyMeta, contextual } : guarded ? { ...replyMeta, intimate: guarded } : replyMeta,
           }, client);
         });
       }
@@ -1402,7 +1433,8 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
       // the outfit. Only a fresh request can advance the held proposal.
       const holding = resolvedActivity?.result === "wait" && !resolvedActivity.line &&
         !!resolvedActivity[resolvedActivity.focus].condition;
-      const directedActivity = !!activity.direction && !holding && !!(resolvedActivity || activityLine(playerContent));
+      const directedActivity = !!activity.contextual?.speech ||
+        (!!activity.direction && !holding && !!(resolvedActivity || activityLine(playerContent)));
       let npcSceneDecision: ChatNpcSceneDecisionHandle | null = null;
       if (npcSceneMode !== null && !directedActivity) {
         const npcBeginStage = exchangeTrace.begin("settle.npc_decision_begin", "settle");

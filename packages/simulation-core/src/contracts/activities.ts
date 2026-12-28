@@ -533,3 +533,9 @@ export type ActivityFailureReason = z.infer<typeof activityFailureReasonSchema>;
 export type ActivityInterruptedEvent = z.infer<typeof activityInterruptedEventSchema>;
 export type ActivityInterruptReason = z.infer<typeof activityInterruptReasonSchema>;
 export type ActivityResumedEvent = z.infer<typeof activityResumedEventSchema>;
+
+export {
+  contextActions, contextActionSchema, contextConditionSchema, contextEvidenceSchema,
+  contextObservationSchema, contextSourceSchema,
+  type ContextAction, type ContextEvidence, type ContextObservation,
+} from "./contextual-chat";

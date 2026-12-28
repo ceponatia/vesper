@@ -40,7 +40,19 @@ const provenance = {
  * inventory this contract exists to hold. A key added to the module without a row
  * here is a key nothing proves survives a round trip.
  */
+const prompt = { id: "guard", version: "a".repeat(64) };
+const contextual = {
+  v: 1, place: "room",
+  history: [{ prompt, reply: { id: "reply", version: "b".repeat(64), trace: "trace", take: null } }],
+  state: {
+    player: "persona", npc: "npc", source: prompt, revision: 1, choice: "wait", available: true,
+    scene: { present: true, permitted: true, occupied: false, access: [] },
+    physical: [], knowledge: [], invited: [],
+  },
+};
+
 const INVENTORY: ReadonlyArray<{ role: "user" | "assistant"; key: string; value: unknown }> = [
+  { role: "assistant", key: "contextual", value: contextual },
   { role: "assistant", key: "intimate", value: initialActivity("persona", "npc", "guard") },
   { role: "assistant", key: "v", value: 2 },
   { role: "user", key: "attachments", value: { ids: ["img_1", "img_2"], descriptions: ["a cat", "a hat"] } },

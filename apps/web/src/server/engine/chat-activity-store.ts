@@ -1,3 +1,5 @@
+import { writeContextualReply, type ContextualPlan } from "./chat-contextual-store";
+import type { ContextualReceipt } from "@/contracts/turns/chat-contextual-receipt";
 import { learnFromExchange } from "./chat-activity-learning";
 import { readActivityEvidence } from "@/contracts/turns/chat-activity-evidence";
 import { isOutOfCharacterOnly } from "@/contracts/turns/chat-conversation";
@@ -34,6 +36,7 @@ interface ActivityPlan {
 }
 
 export interface PreparedActivity {
+  contextual?: ContextualPlan;
   plan?: ActivityPlan;
   receipt?: ChatActivityReceipt;
   direction?: string;
@@ -114,10 +117,12 @@ export async function prepareGuardedActivity(input: Input, host: ActivityHost): 
 /** The writer uses this SAME transaction. Lock and re-read both the evidence
  * and the revision that supplied the prepared decision after the stream. */
 export async function writeActivityReply(
-  plan: ActivityPlan | undefined,
+  prepared: PreparedActivity,
   reply: { text: string; trace: string; take: string | null; complete: boolean },
-  write: (client: Pick<Db, "execute" | "update">, receipt?: ChatActivityReceipt) => Promise<void>,
+  write: (client: Pick<Db, "execute" | "update">, receipt?: ChatActivityReceipt, contextual?: ContextualReceipt) => Promise<void>,
 ) {
+  const { plan, contextual } = prepared;
+  if (contextual) return writeContextualReply(contextual, reply, (tx, result) => write(tx, undefined, result));
   if (!plan) {
     await write(db());
     return true;

@@ -37,6 +37,79 @@ timer, background message, or separate inference call.
   and wardrobe path. Touch remains subject to its own contact checks.
   Continue and the pickup strip do not create new opportunities.
 
+## Contextual decisions in the ideal-reader harness
+
+The [route replays](../../apps/web/src/server/engine/chat-contextual.int.test.ts)
+exercise ordinary solo sends with scripted interpretations and a fake
+narrator. They test how the game uses a reading. They cannot measure a
+language model's ability to produce that reading. The production
+`contextualPilot()` supplies nothing. No client field or environment
+setting enables the harness.
+
+### What the reader sees
+
+- The host identifies one adult human player persona and one adult human
+  NPC. It supplies the committed message and its content version, presence,
+  visible objects and holders, shared disclosures, an outstanding question
+  and any verified proposition, including its phase and condition.
+- The [reader](../../apps/web/src/contracts/turns/chat-contextual-reader.ts)
+  selects at most six preceding lines, each capped at 512 characters.
+  Marked thoughts, OOC spans and NPC narration drop out of history.
+  The reader has no access to private plans, interest scores, unrelated
+  memories or the character sheet.
+- An interpretation has up to 32 ordered observations with exact UTF-16
+  spans in a message of at most 8,192 characters. Each distinguishes
+  actor, speaker, audience, channel and whether the event is current,
+  attempted, conditional, historical or hypothetical. Invalid spans,
+  foreign IDs, stale versions and reader failures yield no positive
+  evidence. Optional scripted controls use the same validation.
+- The [registry](../../packages/simulation-core/src/contracts/contextual-chat.ts)
+  covers sharing tea, playing cards and helping with a box. Each has one
+  corresponding object. The fixture explicitly supplies access, permission,
+  NPC interests, any matching goal and task conflicts. Silence about an
+  object supplies no evidence of access.
+
+### How a choice becomes visible
+
+- The [resolver](../../packages/simulation-core/src/lib/contextual-chat.ts)
+  separates the player's physical actions from their statements about the
+  NPC. It records who learned a preference, its source and corrections.
+  Completion alone says nothing about enjoyment. Feedback needs the
+  immediately preceding completion.
+- An ordinary beat can prompt an offer after a disclosure or a change in
+  availability. Confidence, regard, mood, fatigue, goals and knowledge
+  affect the comparison with waiting. Occupation, a due plan, a competing
+  question or an existing commitment can take precedence. The receipt
+  records the opportunity even when the character waits. Another message
+  ID alone cannot renew it. The player can make a new direct request.
+- A protected speech act binds speaker, audience, proposition, activity,
+  phase and conditions. The character has two invitation phrasings per
+  activity. Only the selected line, alone or with one approved framing
+  sentence, proves the act. A changed scope or contradictory addition
+  cannot settle it.
+- A response like “Sure” needs a single verified open offer. The supported
+  condition is waiting until after dinner. Satisfying it, starting and
+  finishing each require separate turns. An unanswered offer expires.
+  A stop cancels before onset or interrupts after onset. Either preserves
+  an object already picked up.
+
+### Persistence and recovery
+
+The private `contextual` field uses the existing reply metadata and
+[versioned exchange proof](state.md#versioned-evidence-for-natural-conversation).
+It adds no table, backfill or shared memory. The transcript omits it.
+The proof covers at most 32 consecutive exchanges. At the bound the host
+closes open authority and defers a new decision. Missing or edited sources,
+a changed active take and stale scene inputs cannot authorize a transition.
+The writer checks the same rows under lock before committing the selected
+reply and state together. A clear withdrawal closes the preceding receipt
+before streaming, including when the narrator returns no text.
+
+A retake renders the saved choice without a reader call. A rerun starts
+from the surviving predecessor. Preview, reload and take browsing never
+invoke the planner. The ordinary Chat clock, read paths, optional Activity
+drafts, contact rules and Worlds authority retain their existing owners.
+
 ## Initiative (the character reaches out first)
 
 The pickup strip carries **"Let {who} start ✦"**, which runs a `continue`-kind
