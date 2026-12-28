@@ -1,13 +1,18 @@
 // Observe the actual SDK requests. Never serialize HTTP headers, raw provider
 // errors, reasoning fields or embedding vectors. Only synthetic input is allowed.
-import { diagnosticPolicy } from "../sandbox/broker.mjs";
+import { diagnosticPolicy, diagnosticRoutes } from "../sandbox/broker.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { randomInt } from "node:crypto";
 
 const origin = "https://openrouter.ai";
 const route = "/api/v1/chat/completions";
 const embedding = "/api/v1/embeddings";
-const privacy = { zdr: true, data_collection: "deny", allow_fallbacks: false };
+
+function attributed(call) {
+  return !!call.provider && !!call.reportedModel &&
+    call.provider === call.pin?.provider && call.reportedModel === call.pin?.revision &&
+    call.body.model === call.pin?.model && !call.identityConflict;
+}
 
 function observe(call, raw) {
   const chunks = raw.startsWith("{") ? [raw] : raw.split(/\r?\n/).filter(line => line.startsWith("data:"))
@@ -15,6 +20,9 @@ function observe(call, raw) {
   for (const chunk of chunks) {
     const packet = JSON.parse(chunk);
     if (packet.error) call.error = "provider";
+    if ((packet.model != null && packet.model !== call.pin.revision) ||
+        (packet.provider != null && packet.provider !== call.pin.provider) ||
+        packet.openrouter_metadata?.is_byok === true || packet.usage?.is_byok === true || packet.is_byok === true) call.identityConflict = true;
     if (packet.model) call.reportedModel = packet.model;
     if (packet.provider) call.provider = packet.provider;
     if (packet.id) call.id = packet.id;
@@ -31,12 +39,15 @@ function observe(call, raw) {
       if (call.usd * 1e6 > call.reservedMicro) call.error = "rate exceeds reservation";
     }
   }
+  call.attribution = attributed(call) ? "matched provider and revision" : "unverified";
+  if (!attributed(call)) call.error = "unverified provider or revision";
   if (call.kind === "narrator" && !call.output?.trim()) call.error = "empty narrator";
   if (!chunks.length) call.error = "empty wire response";
 }
 
 export function instrument(env, upstream, write) {
   const reserve = diagnosticPolicy(env, Number(env.PROBE_REQUESTS));
+  const routes = diagnosticRoutes(env);
   let current;
   let pending = [];
   let blocked = false;
@@ -91,10 +102,15 @@ export function instrument(env, upstream, write) {
     }
     if (kind !== "embedding") {
       body.max_tokens = Math.min(body.max_tokens ?? 1024, kind === "narrator" ? 1024 : 600);
+      body.service_tier = "default";
       body.usage = { include: true };
       if (body.stream) body.stream_options = { include_usage: true };
     }
-    body.provider = { ...body.provider, ...privacy };
+    const { pin, routing } = routes.find(r => r.role === kind);
+    const matches = slug => pin.endpoint === slug || pin.endpoint.startsWith(slug + "/");
+    if (body.provider?.ignore?.some(matches) ||
+        (body.provider?.only && !body.provider.only.some(matches))) refuse();
+    body.provider = routing;
     const serialized = JSON.stringify(body);
     let reservedMicro;
     try {
@@ -102,7 +118,7 @@ export function instrument(env, upstream, write) {
     } catch {
       refuse();
     }
-    const call = { kind, body, reservedMicro, sentMs: now() };
+    const call = { kind, pin, body, reservedMicro, sentMs: now() };
     turn.calls.push(call);
     try {
       const headers = new Headers(request.headers);
@@ -145,7 +161,7 @@ export async function knownProbe(capture, scene, original) {
   await h.end({ diagnosticOnly: true });
 }
 
-export function report(rows) {
+export function report(rows, complete = false) {
   const calls = rows.flatMap(r => r.calls);
   const totals = {};
   for (const key of ["inputTokens", "outputTokens", "reasoningTokens", "usd", "reservedMicro"]) {
@@ -166,19 +182,34 @@ export function report(rows) {
       })) });
     }
   }
+  const seenRetrieval = new Set();
   const timeline = rows.map(r => {
     const issues = [];
     const count = kind => r.calls.filter(c => c.kind === kind).length;
     if (r.evidence.incomplete) issues.push("step incomplete");
-    if (r.input && r.arm === "vesper") {
+    if ((r.input || r.operation === "regenerate") && r.arm === "vesper") {
       if (!count("embedding")) issues.push("no embedding request");
-      if (count("agent") < 4) issues.push("check missing or skipped extraction/pulse");
       if (!r.evidence.records?.states?.length) issues.push("missing persisted state");
-      if (!r.evidence.records?.states?.some(s => Array.isArray(s.lastMemoryTrace?.retrievedDetail))) issues.push("check retrieval trace");
+      const records = r.evidence.records;
+      const traceId = r.evidence.reply?.meta?.traceId;
+      const expected = ["chat_memory_scribe", "chat_continuity", "chat_character_notes"];
+      if (r.input && records?.participants?.length === 1) expected.push("chat_state.pulse");
+      for (const leg of expected) {
+        if (!traceId || !records?.agentRuns?.some(e => e.type === "agent_run" &&
+            e.payload?.traceId === traceId && e.payload.legId === leg)) issues.push("missing run for " + leg);
+      }
+      if (count("agent") < expected.length) issues.push("check missing or skipped extraction/pulse");
+      const trace = records?.states?.find(s => s.characterId === records.participants?.[0]?.characterId)?.lastMemoryTrace;
+      if (!trace?.episodeSummary || trace.degraded !== false || !r.evidence.reply?.id ||
+          !records?.storedEpisodes?.some(e => e.source === r.evidence.reply.id)) issues.push("missing or degraded extraction");
+      const events = records?.retrieval ?? [];
+      if (!Array.isArray(trace?.retrievedDetail) || !events.some(e => e.id && !seenRetrieval.has(e.id))) issues.push("check retrieval trace");
+      if (r.id === "tea" && r.index === 4 && !trace?.retrievedDetail?.length) issues.push("no delayed recall hits");
+      if (r.evidence.diagnostics?.length) issues.push("inspect turn diagnostics");
     }
+    for (const event of r.evidence.records?.retrieval ?? []) seenRetrieval.add(event.id);
     if (r.calls.some(c => c.error)) issues.push("failed request");
-    if (r.calls.some(c => !c.reportedModel)) issues.push("model identity incomplete");
-    if (r.calls.some(c => c.reportedModel && c.body.model !== c.reportedModel)) issues.push("check returned model revision");
+    if (r.calls.some(c => !attributed(c))) issues.push("unverified provider or revision");
     return {
       id:r.id, arm:r.arm, step:r.index, operation:r.operation,
       firstMs:r.firstMs, lastMs:r.lastMs, readyMs:r.readyMs,
@@ -186,7 +217,9 @@ export function report(rows) {
       issues, diagnostics:r.evidence.diagnostics,
     };
   });
-  return { timeline, blind: blind.sort((a,b) => a.ref.localeCompare(b.ref)), key, totals, calls: calls.length };
+  const evidenceStatus = !complete || !calls.length || timeline.some(r => r.issues.length)
+    ? "inconclusive" : "requires blind review";
+  return { evidenceStatus, privacy: "unverified by trace", timeline, blind: blind.sort((a,b) => a.ref.localeCompare(b.ref)), key, totals, calls: calls.length };
 }
 
 export function verifyPair(scene, rows) {
@@ -194,17 +227,23 @@ export function verifyPair(scene, rows) {
     const pair = rows.filter(r => r.index === index);
     if (pair.length !== 2 || new Set(pair.map(r => r.arm)).size !== 2) throw Error("Missing step");
     if (step.op === "fail" && pair.some(r => !r.injectedFailure || r.visible)) throw Error("Missing failure intervention");
-    if (!step.input) continue;
+    if (pair.some(row => row.calls.some(c => c.error || !attributed(c)))) throw Error("Unverified call identity or failure");
+    if (!step.input && step.op !== "regenerate") continue;
     const settings = pair.map(row => {
-      const narrator = row.calls.find(c => c.kind === "narrator");
+      const narrators = row.calls.filter(c => c.kind === "narrator");
+      if (narrators.length !== 1) throw Error("Missing or multiple narrator calls");
+      const [narrator] = narrators;
       const req = narrator?.body;
-      if (!req || !row.visible || !row.evidence.accepted) throw Error("Missing real narrator or saved answer");
+      if (!req || !row.visible || !row.evidence.accepted || row.visible !== row.evidence.accepted) throw Error("Missing real narrator or saved answer");
       const { messages, ...rest } = req;
       const text = m => typeof m.content === "string" ? m.content : m.content.map(p => p.text).join("");
-      if (messages.at(-1)?.role !== "user" || !text(messages.at(-1)).includes(step.input)) throw Error("Player input absent from actual request");
-      if (scene.steps[index-1]?.op === "delay" && messages.some(m => m.role === "user" &&
-        scene.steps.slice(0,index-1).some(s => s.input && text(m).includes(s.input)))) throw Error("Delay failed");
-      return { rest, reportedModel: narrator.reportedModel };
+      if (messages.at(-1)?.role !== "user" || !text(messages.at(-1)).includes(step.input ?? scene.steps[index - 1].input)) throw Error("Player input absent from actual request");
+      if (scene.steps[index-1]?.op === "delay") {
+        const earlier = rows.filter(r => r.arm === row.arm && r.index < index - 1);
+        if (messages.some(m => earlier.some(r => (m.role === "user" && r.input && text(m).includes(r.input)) ||
+            (m.role === "assistant" && r.visible && text(m).includes(r.visible))))) throw Error("Delay failed");
+      }
+      return { rest, reportedModel: narrator.reportedModel, provider: narrator.provider };
     });
     if (!isDeepStrictEqual(...settings)) throw Error("Unmatched narrator settings");
   }

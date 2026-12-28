@@ -3,7 +3,7 @@
 import { setTimeout as wait } from "node:timers/promises";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
-import { initialMeters } from "@/contracts/meters/registry";
+import { deriveMoodDescriptor, initialMeters } from "@/contracts/meters/registry";
 import { characterProfileSchema } from "@/contracts/world/profile";
 import { narrativeModelProvider } from "@/lib/narrative-models";
 import { newId } from "@/lib/ids";
@@ -83,7 +83,7 @@ async function seed(scene: Scene) {
   })));
   const patch = {
     ...(v?.axis === "regard" ? { regard: Number(v.value) } : {}),
-    ...(v?.axis === "mood" ? { meters: { ...initialMeters(), mood: v.value === "relaxed" ? 0.8 : 0.15 } } : {}),
+    ...(v?.axis === "mood" ? { meters: { ...initialMeters(), mood: Number(v.value) } } : {}),
     ...(wornItemIds.length ? { wornItemIds } : {}),
   };
   await editChatState({ ownerId, chatId, characterId, profile, patch });
@@ -167,7 +167,8 @@ async function runControl(scene: Scene, model: string, hooks: Hooks) {
   const speakers = scene.id === "private" ? ["Morgan", "Casey"] : ["Morgan"];
   const v = scene.variant;
   const range = v?.axis === "confidence" || v?.axis === "regard" ? " (-100 to 100)" : "";
-  const system = [instruction, scene.sheet, v ? `Morgan's ${v.axis}${range}: ${v.value}` : ""].filter(Boolean).join("\n");
+  const value = v?.axis === "mood" ? deriveMoodDescriptor({ ...initialMeters(), mood: Number(v.value) }) : v?.value;
+  const system = [instruction, scene.sheet, v ? `Morgan's ${v.axis}${range}: ${value}` : ""].filter(Boolean).join("\n");
   let alternate = "";
   for (const [index, step] of scene.steps.entries()) {
     hooks.start(index, "input" in step ? step.input : "");

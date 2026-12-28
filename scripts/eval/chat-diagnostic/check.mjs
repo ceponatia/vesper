@@ -1,6 +1,6 @@
 // Dependency-free offline helper checks only. No app, database, credentials or network.
 import assert from "node:assert/strict";
-import { diagnosticPolicy, PROVIDERS } from "../sandbox/broker.mjs";
+import { diagnosticPolicy, PROVIDERS, startBroker, requireApprovedDiagnostic } from "../sandbox/broker.mjs";
 import { instrument, knownProbe, report, verifyPair } from "./capture.mjs";
 import { requireSandbox } from "./disposable.mjs";
 import { scenes } from "./scenes.mjs";
@@ -13,7 +13,14 @@ for (const axis of ["confidence","mood","regard","preference"]) {
   assert.notEqual(low.variant.value, high.variant.value);
 }
 for (const s of scenes) assert.ok(s.expected && s.steps.length && s.sheet.includes("32"));
+const pin = (model, role) => JSON.stringify({
+  model, revision: model + "-v1", endpoint: "mock/" + role + "/test", provider: "Mock " + role,
+  uniqueEndpoint: true, safetyRetention: false,
+});
 const env = {
+  PROBE_NARRATOR_ROUTE: pin("fixture/only","narrator"),
+  PROBE_AGENT_ROUTE: pin("deepseek/deepseek-v4.1-flash","agent"),
+  PROBE_EMBEDDING_ROUTE: pin("openai/text-embedding-3-small","embedding"),
   PROBE_APPROVAL: "synthetic-only-reviewed-zdr-no-logging-capped-key",
   PROBE_MODEL: "fixture/only", PROBE_REQUESTS: "40", PROBE_CAP_MICRO: "600",
   PROBE_NARRATOR_MICRO: "50", PROBE_AGENT_MICRO: "10", PROBE_EMBED_MICRO: "1",
@@ -22,18 +29,35 @@ const path = "/api/v1/chat/completions";
 const embed = "/api/v1/embeddings";
 const origin = "https://openrouter.ai";
 const payload = { model: env.PROBE_MODEL, messages: [{ role: "system", content: "Morgan" }],
-  stream: true, max_tokens: 700, provider: { data_collection: "deny", zdr: true, allow_fallbacks: false } };
+  stream: true, max_tokens: 700, service_tier: "default", provider: {
+    only:["mock/narrator/test"], order:["mock/narrator/test"], require_parameters:true,
+    data_collection: "deny", zdr: true, allow_fallbacks: false,
+  } };
 const bytes = p => Buffer.from(JSON.stringify(p));
 for (const key of Object.keys(env)) {
   const bad = { ...env, [key]: "" };
   assert.throws(() => diagnosticPolicy(bad, Number(bad.PROBE_REQUESTS)));
 }
 assert.throws(() => diagnosticPolicy(env,101));
+assert.throws(() => requireApprovedDiagnostic(env), /No reviewed/);
+await assert.rejects(startBroker({ grants:new Map([["chat-diagnostic","synthetic"]]), maxRequests:1,
+  diagnosticEnv:env }), /No reviewed/);
+for (const change of [{provider:""}, {revision:""}, {model:"other/m"}, {endpoint:"mock"},
+  {endpoint:"mock/*"}, {safetyRetention:true}, {uniqueEndpoint:false}]) {
+  assert.throws(() => diagnosticPolicy({ ...env,
+    PROBE_NARRATOR_ROUTE: JSON.stringify({ ...JSON.parse(env.PROBE_NARRATOR_ROUTE), ...change }),
+  },1));
+}
 assert.equal(PROVIDERS.openrouter.routes.some(r => r.path.test(embed)),false);
 const grant = diagnosticPolicy({ ...env, PROBE_CAP_MICRO: "99" }, 2);
 for (const change of [{model:"other/m"}, {max_tokens:1025}, {provider:{}}, {plugins:[{}]}, {messages:["x".repeat(65537)]}]) {
   assert.throws(() => grant(path,bytes({ ...payload, ...change })));
 }
+for (const change of [{only:["mock/agent/test"]}, {order:[]}, {allow_fallbacks:true}, {zdr:false},
+  {data_collection:"allow"}, {require_parameters:false}, {sort:"price"}, {only:["mock/narrator/test","mock"]}]) {
+  assert.throws(() => grant(path,bytes({ ...payload, provider:{...payload.provider,...change} })));
+}
+assert.throws(() => grant(path,bytes({ ...payload, service_tier:"priority" })));
 assert.throws(() => grant(embed,bytes(payload)));
 assert.equal(grant(path,bytes(payload)),50);
 assert.throws(() => grant(path,bytes(payload)));
@@ -49,7 +73,9 @@ let arm;
 const capture = instrument(env, async (_url, init) => {
   const body = JSON.parse(init.body);
   assert.equal(body.provider.zdr,true);
-  const response = { choices:[{ delta:{ content:"fixture" }, finish_reason:"stop" }],
+  const role = body.input ? "embedding" : body.model === env.PROBE_MODEL ? "narrator" : "agent";
+  assert.deepEqual(body.provider.only, ["mock/" + role + "/test"]);
+  const response = { model:body.model + "-v1", provider:"Mock " + role, choices:[{ delta:{ content:"fixture" }, finish_reason:"stop" }],
     usage: { prompt_tokens:10, completion_tokens:1, cost:0.000001 } };
   return new Response(body.stream ? "data: " + JSON.stringify(response) + "\n\ndata: [DONE]\n" : JSON.stringify(response));
 }, row => rows.push({ id: tea.id, arm, ...row }));
@@ -68,13 +94,40 @@ for (arm of ["control","vesper"]) {
       await post(path, body);
       hooks.delta("fix");
       hooks.delta("ture");
-      if (arm === "vesper") await post(path,{ ...body, model:"deepseek/deepseek-v4.1-flash", stream:false });
+      if (arm === "vesper") await post(path,{ ...body, provider:undefined, model:"deepseek/deepseek-v4.1-flash", stream:false });
     }
     hooks.ready();
     await hooks.end({ accepted:step.input ? "fixture" : "" });
   }
 }
 verifyPair(tea,rows);
+for (const change of [{provider:undefined}, {reportedModel:undefined}, {reportedModel:"fixture/other"}]) {
+  const bad = structuredClone(rows);
+  for (const row of bad.filter(r => r.index === 0)) Object.assign(row.calls.find(c => c.kind === "narrator"),change);
+  assert.throws(() => verifyPair(tea,bad), /Unverified/);
+}
+for (const wire of [
+  [{model:"fixture/only-v1"}],
+  [{provider:"Mock narrator"}],
+  [{model:"fixture/only",provider:"Mock narrator"}],
+  [{model:"fixture/only-v1",provider:"Mock narrator",usage:{is_byok:true}}],
+  [{model:"fixture/only-v1",provider:"Mock narrator",openrouter_metadata:{is_byok:true}}],
+  [{provider:"Other"}, {provider:"Mock narrator",model:"fixture/only-v1"}],
+  [{model:"openai/text-embedding-3-small-v1"}],
+]) {
+  const failed = [];
+  const embedding = wire[0].model?.startsWith("openai/");
+  const probe = instrument(env, async () => new Response(embedding ? JSON.stringify(wire[0]) :
+    wire.map(packet => "data: " + JSON.stringify({...packet, choices:[{delta:{content:"ok"}}]})).join("\n\n")),
+    row => failed.push(row));
+  probe.hooks.start(0,"fixture");
+  await probe.wrapped(origin + (embedding ? embed : path), {method:"POST",
+    body:bytes(embedding ? {model:"openai/text-embedding-3-small",input:["fixture"]} : payload)});
+  await assert.rejects(probe.hooks.end({}));
+  assert.equal(failed[0].calls[0].attribution,"unverified");
+  assert.equal(report(failed,true).evidenceStatus,"inconclusive");
+  assert.throws(() => probe.hooks.start(1,"fixture"));
+}
 const drift = structuredClone(rows);
 drift[0].calls[0].body.temperature = 0;
 assert.throws(() => verifyPair(tea,drift));
@@ -82,13 +135,40 @@ arm = "known";
 await knownProbe(capture,tea,rows.at(-1).calls.find(c => c.kind === "narrator").body);
 assert.equal(rows.filter(r => JSON.stringify(r).includes(tea.known)).length,1);
 assert.ok(rows.at(-1).calls[0].body.messages[0].content.includes(tea.known));
-const result = report(rows);
+const result = report(rows,true);
+assert.equal(result.evidenceStatus,"inconclusive");
+assert.equal(result.privacy,"unverified by trace");
+for (const reason of ["missing or degraded extraction","check retrieval trace","no delayed recall hits"]) {
+  assert.ok(result.timeline.some(t => t.issues.includes(reason)));
+}
 assert.equal(result.calls,17);
 assert.ok(result.timeline.some(t => t.issues.includes("missing persisted state")));
 assert.ok(result.timeline.some(t => t.issues.includes("check missing or skipped extraction/pulse")));
+const clean = structuredClone(rows.find(r => r.arm === "vesper" && r.input));
+const agent = clean.calls.find(c => c.kind === "agent");
+clean.calls.push(agent, agent, agent);
+clean.evidence.reply = {id:"reply", meta:{traceId:"current"}};
+clean.evidence.records = {
+  participants:[{characterId:"morgan"}], states:[{characterId:"morgan",
+    lastMemoryTrace:{episodeSummary:"tea", degraded:false, retrievedDetail:[]}}],
+  retrieval:[{id:"event"}], storedEpisodes:[{source:"reply"}],
+  agentRuns:["chat_memory_scribe","chat_continuity","chat_character_notes","chat_state.pulse"]
+    .map(legId => ({type:"agent_run",payload:{legId,traceId:"current"}})),
+};
+assert.equal(report([clean],true).evidenceStatus,"requires blind review");
+clean.evidence.records.agentRuns[1].payload.traceId = "stale";
+assert.equal(report([clean],true).evidenceStatus,"inconclusive");
+clean.operation = "regenerate";
+clean.input = "";
+assert.equal(report([clean],true).evidenceStatus,"inconclusive");
 const badDelay = structuredClone(rows.filter(r => r.arm !== "known"));
 badDelay.at(-1).calls.find(c => c.kind === "narrator").body.messages.unshift({role:"user",content:tea.steps[0].input});
 assert.throws(() => verifyPair(tea,badDelay), /Delay failed/);
+badDelay.at(-1).calls.find(c => c.kind === "narrator").body.messages[0] = {role:"assistant",content:"fixture"};
+assert.throws(() => verifyPair(tea,badDelay), /Delay failed/);
+const ignored = instrument(env,async () => assert.fail("ignored route reached upstream"),() => {});
+ignored.hooks.start(0,"fixture");
+await assert.rejects(ignored.wrapped(origin+path,{method:"POST",body:bytes({...payload,provider:{ignore:["mock"]}})}),/unapproved/);
 const missing = [];
 const partial = instrument(env,async () => { throw Error("synthetic transport failure"); },r => missing.push(r));
 partial.hooks.start(0,"fixture");

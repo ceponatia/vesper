@@ -6,6 +6,7 @@
 // the broker strips whatever authorization the request carried, attaches the real
 // token, and forwards to the fixed upstream. Nothing the sandbox sends can name an
 // upstream, add a route, or read the token back.
+import { isDeepStrictEqual } from "node:util";
 import http from "node:http";
 import https from "node:https";
 import { pipeline } from "node:stream";
@@ -38,6 +39,41 @@ export const PROVIDERS = Object.freeze({
   }),
 });
 
+// No live pins are approved. A reviewed launcher must independently bind all
+// three routes to one revision after checking endpoint uniqueness and retention.
+// Candidate pins supplied by a target or operator cannot authorize themselves.
+const reviewedPlans = Object.freeze([]);
+
+export function requireApprovedDiagnostic(env) {
+  const plan = { revision: env.PROBE_REVISION, routes: diagnosticRoutes(env) };
+  if (!reviewedPlans.some(approved => isDeepStrictEqual(approved, plan))) {
+    throw Error("No reviewed diagnostic route plan for this revision");
+  }
+}
+
+export function diagnosticRoutes(env) {
+  const roles = ["narrator", "agent", "embedding"];
+  const models = [env.PROBE_MODEL, "deepseek/deepseek-v4.1-flash", "openai/text-embedding-3-small"];
+  return roles.map((role, i) => {
+    let pin;
+    try {
+      pin = JSON.parse(env["PROBE_" + role.toUpperCase() + "_ROUTE"]);
+    } catch {
+      throw Error("Missing diagnostic pin for " + role);
+    }
+    if (pin?.model !== models[i] || pin?.uniqueEndpoint !== true || pin.safetyRetention !== false ||
+        typeof pin.provider !== "string" || !/^[a-z0-9][a-z0-9 ._-]{0,79}$/i.test(pin.provider) ||
+        typeof pin.endpoint !== "string" || !/^[a-z0-9-]+(?:\/[a-z0-9._-]+)+$/.test(pin.endpoint) ||
+        !/^[a-z0-9._-]+\/[a-z0-9._-]+$/i.test(pin.revision ?? "")) {
+      throw Error("Invalid diagnostic pin for " + role);
+    }
+    return { role, pin, routing: {
+      only: [pin.endpoint], order: [pin.endpoint], allow_fallbacks: false,
+      require_parameters: true, zdr: true, data_collection: "deny",
+    } };
+  });
+}
+
 // Separate opt-in grant. The trusted launcher reserves the operator's verified
 // all-in worst case BEFORE forwarding, including failures and concurrent calls.
 // No response can refund that reservation. The dedicated key must also carry
@@ -54,6 +90,7 @@ export function diagnosticPolicy(env, maxRequests) {
       !Number.isInteger(maxRequests) || maxRequests < 1 || maxRequests > 100) {
     throw Error("Missing diagnostic authorization, model or request ceiling");
   }
+  const routes = diagnosticRoutes(env);
   const limits = [env.PROBE_NARRATOR_MICRO, env.PROBE_AGENT_MICRO, env.PROBE_EMBED_MICRO].map(positive);
   let remaining = positive(env.PROBE_CAP_MICRO);
   let calls = maxRequests;
@@ -62,12 +99,12 @@ export function diagnosticPolicy(env, maxRequests) {
     const embedding = path === "/api/v1/embeddings";
     const role = embedding ? 2 : payload.model === model ? 0 : 1;
     if ((!embedding && path !== "/api/v1/chat/completions") ||
-        payload.model !== [model, "deepseek/deepseek-v4.1-flash", "openai/text-embedding-3-small"][role] ||
+        payload.model !== routes[role].pin.model ||
         body.length > [65536, 32768, 16384][role] ||
-        payload.provider?.zdr !== true || payload.provider?.data_collection !== "deny" ||
-        payload.provider?.allow_fallbacks !== false ||
+        !isDeepStrictEqual(payload.provider, routes[role].routing) ||
+        payload.service_tier !== (embedding ? undefined : "default") ||
         Object.keys(payload).some(k => ![
-          "model", "provider", "input", "encoding_format", "dimensions", "messages", "temperature",
+          "model", "provider", "service_tier", "input", "encoding_format", "dimensions", "messages", "temperature",
           "max_tokens", "stream", "stream_options", "response_format", "top_p", "top_k",
           "frequency_penalty", "presence_penalty", "repetition_penalty", "min_p", "top_a",
           "seed", "stop", "reasoning", "usage", "include_reasoning", "logit_bias",
@@ -145,6 +182,7 @@ function readBody(req, limit) {
  * @returns {Promise<{ stats: object, close: () => Promise<void> }>}
  */
 export async function startBroker({ socketPath, grants, maxRequests, upstreamOverrides = {}, diagnosticEnv = {} }) {
+  if (grants.has("chat-diagnostic")) requireApprovedDiagnostic(diagnosticEnv);
   const reserve = grants.has("chat-diagnostic") ? diagnosticPolicy(diagnosticEnv, maxRequests) : null;
   if (reserve && (grants.size !== 1 || Object.keys(upstreamOverrides).length)) throw Error("Diagnostic grant must be isolated");
   // Counts only. A refused request's path is chosen by the code under test, so it is

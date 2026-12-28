@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
-import { PROVIDERS, startBroker } from "./broker.mjs";
+import { PROVIDERS, requireApprovedDiagnostic, startBroker } from "./broker.mjs";
 
 const HERE = fs.realpathSync(path.dirname(fileURLToPath(import.meta.url)));
 const LAUNCHER_ROOT = path.resolve(HERE, "..", "..", "..");
@@ -486,6 +486,13 @@ async function main() {
   }
   if (options.command.length === 0) throw new Refusal("nothing to run: put the command after --");
   const target = resolveTarget(options.target);
+  if (options.providers.includes("chat-diagnostic")) {
+    try {
+      requireApprovedDiagnostic(passedVariables(options));
+    } catch (error) {
+      throw new Refusal(error.message);
+    }
+  }
   const { grants, maxRequests, overrides } = resolveGrants(options, target);
   const variables = passedVariables(options);
   const out = resolveOut(options.out, target);
@@ -533,6 +540,7 @@ async function main() {
       fs.mkdirSync(brokerDir, { mode: 0o700 });
       broker = await startBroker({ socketPath: path.join(brokerDir, "broker.sock"), grants, maxRequests, diagnosticEnv: variables, upstreamOverrides: overrides });
       brokerArgs.push("--bind", brokerDir, SANDBOX_BROKER_DIR);
+      if (grants.has("chat-diagnostic")) env.VESPER_EVAL_DIAGNOSTIC_REVISION = build.commit;
       env.VESPER_EVAL_BROKER_SOCKET = `${SANDBOX_BROKER_DIR}/broker.sock`;
       env.VESPER_EVAL_BROKER_ORIGINS = [...grants.keys()].map((name) => `${name}=${PROVIDERS[name].origin}`).join(",");
       // EVERY provider's credential variable holds the placeholder, granted or not. The
