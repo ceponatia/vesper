@@ -495,6 +495,13 @@ async function main() {
   const launcher = launcherState(host);
   if (launcher.modified) console.error(`${LOG_PREFIX} warning: the launcher in ${HERE} has uncommitted changes`);
   const build = buildUnderTest(host, target);
+  if (grants.has("chat-diagnostic") && (
+    !out || variables.PROBE_OUT !== out || launcher.modified !== false ||
+    !build.registeredWorktree || build.dirtyEntries !== 0 || !build.commit ||
+    variables.PROBE_REVISION !== build.commit || variables.PROBE_REQUESTS !== String(maxRequests) ||
+    options.command.length !== 3 || options.command[0] !== "tsx" ||
+    options.command[1] !== "scripts/eval/chat-diagnostic/run.mjs" || options.command[2] !== "--live"
+  )) throw new Refusal("Diagnostic requires a reviewed clean revision, matching caps, output path and exact command");
   const runDir = makeRunDir();
   const startedAt = new Date();
   let broker;
@@ -524,7 +531,7 @@ async function main() {
     if (grants.size > 0) {
       const brokerDir = path.join(runDir, "broker");
       fs.mkdirSync(brokerDir, { mode: 0o700 });
-      broker = await startBroker({ socketPath: path.join(brokerDir, "broker.sock"), grants, maxRequests, upstreamOverrides: overrides });
+      broker = await startBroker({ socketPath: path.join(brokerDir, "broker.sock"), grants, maxRequests, diagnosticEnv: variables, upstreamOverrides: overrides });
       brokerArgs.push("--bind", brokerDir, SANDBOX_BROKER_DIR);
       env.VESPER_EVAL_BROKER_SOCKET = `${SANDBOX_BROKER_DIR}/broker.sock`;
       env.VESPER_EVAL_BROKER_ORIGINS = [...grants.keys()].map((name) => `${name}=${PROVIDERS[name].origin}`).join(",");
@@ -533,7 +540,9 @@ async function main() {
       // (`isDemoMode`), which would turn a Featherless-only run into a silent measurement
       // of the demo stub; with the placeholder it takes its live path, and a provider the
       // run did not grant fails loudly because nothing routes it out.
-      for (const provider of Object.values(PROVIDERS)) env[provider.tokenEnv] = PLACEHOLDER_TOKEN;
+      // The diagnostic grant is broker-only. Its client uses the same
+      // OpenRouter placeholder as ordinary Chat.
+      for (const provider of [PROVIDERS.openrouter, PROVIDERS.featherless]) env[provider.tokenEnv] = PLACEHOLDER_TOKEN;
     }
 
     const args = [

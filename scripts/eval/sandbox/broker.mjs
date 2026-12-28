@@ -26,12 +26,63 @@ export const PROVIDERS = Object.freeze({
       Object.freeze({ method: "GET", path: /^\/v1\/models\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)?$/ }),
     ]),
   }),
+  "chat-diagnostic": Object.freeze({
+    origin: "https://openrouter.ai",
+    tokenEnv: "VESPER_DIAGNOSTIC_API_KEY",
+    routes: Object.freeze([Object.freeze({ method: "POST", path: /^\/api\/v1\/(?:chat\/completions|embeddings)$/ })]),
+  }),
   openrouter: Object.freeze({
     origin: "https://openrouter.ai",
     tokenEnv: "OPENROUTER_API_KEY",
     routes: Object.freeze([Object.freeze({ method: "POST", path: /^\/api\/v1\/chat\/completions$/ })]),
   }),
 });
+
+// Separate opt-in grant. The trusted launcher reserves the operator's verified
+// all-in worst case BEFORE forwarding, including failures and concurrent calls.
+// No response can refund that reservation. The dedicated key must also carry
+// the approved ceiling. Never substitute an ordinary account key.
+export function diagnosticPolicy(env, maxRequests) {
+  const positive = value => {
+    if (!/^[1-9]\d{0,8}$/.test(value ?? "")) throw Error("Invalid diagnostic budget");
+    return Number(value);
+  };
+  const model = env.PROBE_MODEL;
+  if (env.PROBE_APPROVAL !== "synthetic-only-reviewed-zdr-no-logging-capped-key" ||
+      !/^[a-z0-9._-]+\/[a-z0-9._-]+$/i.test(model ?? "") ||
+      model === "deepseek/deepseek-v4.1-flash" || model === "openai/text-embedding-3-small" ||
+      !Number.isInteger(maxRequests) || maxRequests < 1 || maxRequests > 100) {
+    throw Error("Missing diagnostic authorization, model or request ceiling");
+  }
+  const limits = [env.PROBE_NARRATOR_MICRO, env.PROBE_AGENT_MICRO, env.PROBE_EMBED_MICRO].map(positive);
+  let remaining = positive(env.PROBE_CAP_MICRO);
+  let calls = maxRequests;
+  return (path, body) => {
+    const payload = JSON.parse(body.toString("utf8"));
+    const embedding = path === "/api/v1/embeddings";
+    const role = embedding ? 2 : payload.model === model ? 0 : 1;
+    if ((!embedding && path !== "/api/v1/chat/completions") ||
+        payload.model !== [model, "deepseek/deepseek-v4.1-flash", "openai/text-embedding-3-small"][role] ||
+        body.length > [65536, 32768, 16384][role] ||
+        payload.provider?.zdr !== true || payload.provider?.data_collection !== "deny" ||
+        payload.provider?.allow_fallbacks !== false ||
+        Object.keys(payload).some(k => ![
+          "model", "provider", "input", "encoding_format", "dimensions", "messages", "temperature",
+          "max_tokens", "stream", "stream_options", "response_format", "top_p", "top_k",
+          "frequency_penalty", "presence_penalty", "repetition_penalty", "min_p", "top_a",
+          "seed", "stop", "reasoning", "usage", "include_reasoning", "logit_bias",
+        ].includes(k)) ||
+        (embedding ? !Array.isArray(payload.input) || !payload.input.every(x => typeof x === "string")
+          : !Array.isArray(payload.messages) || !Number.isInteger(payload.max_tokens) ||
+            payload.max_tokens < 1 || payload.max_tokens > (role === 0 ? 1024 : 600))) {
+      throw Error("Unapproved diagnostic request");
+    }
+    if (calls < 1 || remaining < limits[role]) throw Error("Diagnostic budget exhausted");
+    calls--;
+    remaining -= limits[role];
+    return limits[role];
+  };
+}
 
 /** Request headers worth keeping. Everything else — authorization and cookies included — is dropped. */
 const FORWARD_REQUEST_HEADERS = ["accept", "content-type", "user-agent", "http-referer", "x-title"];
@@ -89,10 +140,13 @@ function readBody(req, limit) {
  * @param {string} options.socketPath Unix socket to listen on.
  * @param {Map<string, string>} options.grants provider name → real token, for the providers this run may use.
  * @param {number} options.maxRequests forwarded-request cap for the whole run (the declared spend cap).
+ * @param {Record<string, string>} [options.diagnosticEnv] Approved diagnostic limits.
  * @param {Record<string, string>} [options.upstreamOverrides] provider → loopback http origin; the canary test's fake upstream.
  * @returns {Promise<{ stats: object, close: () => Promise<void> }>}
  */
-export async function startBroker({ socketPath, grants, maxRequests, upstreamOverrides = {} }) {
+export async function startBroker({ socketPath, grants, maxRequests, upstreamOverrides = {}, diagnosticEnv = {} }) {
+  const reserve = grants.has("chat-diagnostic") ? diagnosticPolicy(diagnosticEnv, maxRequests) : null;
+  if (reserve && (grants.size !== 1 || Object.keys(upstreamOverrides).length)) throw Error("Diagnostic grant must be isolated");
   // Counts only. A refused request's path is chosen by the code under test, so it is
   // never recorded — a path is a channel a probe could write a secret into.
   const stats = {
@@ -141,6 +195,15 @@ export async function startBroker({ socketPath, grants, maxRequests, upstreamOve
     if (stats.forwarded >= maxRequests) {
       refuse(res, 403, "cap", `this run's request cap (${maxRequests}) is spent`);
       return;
+    }
+    if (reserve) {
+      try {
+        if (req.headers["content-type"]?.split(";")[0] !== "application/json") throw Error();
+        reserve(upstreamPath, body);
+      } catch {
+        refuse(res, 403, "cap", "diagnostic request outside approved plan");
+        return;
+      }
     }
     stats.forwarded += 1;
     const record = { n: stats.forwarded, provider: providerName, method: req.method, path: upstreamPath, status: null, requestBytes: body.length, responseBytes: 0, ms: 0 };
