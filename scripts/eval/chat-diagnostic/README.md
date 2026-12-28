@@ -1,0 +1,78 @@
+# Character Chat continuity diagnostic
+
+This is a small comparison for finding the first point where a story changes or disappears. A completed run says nothing by itself about release readiness. No change to the natural conversation gates is needed.
+
+## Offline checks
+
+From the worktree root with Node 22 or 24, run the following commands. Neither imports the app, touches a database, or contacts a provider.
+
+```sh
+node scripts/eval/chat-diagnostic/check.mjs
+PROBE_SCENE=tea PROBE_KNOWN=yes node scripts/eval/chat-diagnostic/run.mjs --dry-run
+```
+
+The existing app unit shards run [offline.test.ts](offline.test.ts) with the child environment limited to `AI_FAKE=1`. The check drives synthetic HTTP response data through the capture and reporting helpers, including streaming, malformed approvals, model and setting changes, budget exhaustion, partial evidence and the deliberate failed-take intervention. It does not answer whether Morgan remembers the tea order.
+
+## What changes between arms
+
+The control uses the app's streaming narrator with the character sheet, one ordinary writing instruction and that arm's recent dialogue. Vesper uses the same model and scripted inputs through `submitChatMessage`, from admission through stream drain, real post-turn agents, PostgreSQL and pgvector. It builds its own prompt, including the same instruction as the premise. Responses and therefore subsequent histories can differ. Arm order is randomized. Each Vesper scene has separate synthetic rows. This compares server gameplay, excluding authentication, browser rendering and job workers.
+
+[Scenes](scenes.mjs) specifies the expected behavior independently of the engine. Choose one of `tea`, `walk`, `cancel`, `interrupt`, `object`, `private`, `initiative`, or a matched pair via `confidence`, `mood`, `regard`, `preference`. Confidence is a bipolar trait, mood is a meter, regard is the character's relationship score, and card preference is authored personality text. Check the actual prompt for each manipulation before attributing a result to the model. The initiative case measures initiative within replies. It does not exercise automatic reopening or the continue-only initiative cue. Repeat interesting pairs with fresh runs before drawing conclusions about tendencies.
+
+The tea scene tests a correction immediately and after 40 identical, scripted intervening exchanges displace recent dialogue in each arm. The Vesper arm also advances episode ordinals with unembedded filler and clears the preceding one-turn search hints. No background recap, time advance or inference on filler is simulated. Inspect other state and the final request for alternate clues. A correct answer alone cannot establish that retrieval worked.
+
+With `PROBE_KNOWN=yes`, one separate request repeats the exact delayed Vesper narrator input with the correct fact added to the system message. Its raw completion is stored separately and never committed. Score it only after the blind comparison. A rescue suggests testing memory supply further. A single stochastic response cannot identify the cause on its own.
+
+For the cap scene, inspect the visible text, active take and stored wardrobe after each change. The failed regeneration intercepts narrator requests with a synthetic error before forwarding. Other calls still count. The edit writes the synthetic row and invokes the real continuity repair under a single writer. Compare the edit, refreshed memories and stored wardrobe separately. Current edit repair does not replay the wardrobe fold. A surviving worn cap is a divergence to record. HTTP route authorization and races are outside this test.
+
+## Authorization and isolation
+
+**Live use is disabled.** The trusted broker has no reviewed route plans. Both launcher and broker refuse unapproved plans, even if all operator variables are set. A later, independently reviewed launcher change would have to bind the clean target revision to three separately approved endpoint pins before the first run. Never edit the launcher locally to enable a run.
+
+A live run requires separate approval for the exact revision, scene, narrator, optional intervention, helper models, request limit and total dollars. Confirm zero retention, no collection, no logging or trace forwarding and compatibility for **all three** model routes, including embeddings. Check exact all-in worst-case rates, accounting for provider overhead, reasoning, caching and fees. Obtain an isolated provider key with an enforced spending ceiling no higher than the approval. Keep it outside the target as `VESPER_DIAGNOSTIC_API_KEY` on the trusted launcher side only. Never paste credentials into commands, reports or chat.
+
+Use [the reviewed sandbox launcher](../sandbox/README.md) from main with the dedicated `chat-diagnostic` grant. The grant in this branch requires independent review and inclusion in trusted main before paid use. Older launchers reject it. Do not run the live command using the test tree's launcher. The ordinary OpenRouter grant cannot serve memory embeddings. Use a clean registered worktree at the reviewed SHA, with its own frozen dependencies. Keep the target free of private data and unrelated artifacts. Linux bubblewrap, Node, PostgreSQL 16 or 17 and matching pgvector under /usr are required.
+
+The runner refuses ambient database settings and creates a new Unix-socket-only cluster in private tmpfs, applies the repository migrations, verifies identity and empty tables, and discards that cluster on exit. Running this local live evaluation includes database initialization and needs explicit authorization for that step under the repository testing rules. Never supply a database URL.
+
+The broker permits only the named narrator, `deepseek/deepseek-v4.1-flash` agents and `openai/text-embedding-3-small`. It requires the ZDR filter, collection denied, required parameters, fallback disabled, identical one-element `only` and `order` lists for each role, and the default service tier for chat. A candidate pin is a JSON object with the exact requested `model`, returned `revision`, reported `provider`, full `endpoint` slug, `uniqueEndpoint: true` and `safetyRetention: false`. See the synthetic pins in [check.mjs](check.mjs). No real pins are provided.
+
+[OpenRouter routing](https://openrouter.ai/docs/guides/routing/provider-selection) can match several variants under one slug. A slash or a provider name cannot establish uniqueness. After separate authorization, check current endpoint records, parameters, model version, tier, enabled account routes, private endpoints and BYOK. Require exactly one compatible leaf per role. Confirm [embedding support](https://openrouter.ai/docs/api_reference/embeddings) independently. [ZDR filtering](https://openrouter.ai/docs/guides/features/zdr) alone cannot rule out safety retention. Verify the effective account and workspace controls and endpoint policies separately. Leave the grant disabled on any uncertainty.
+
+Every request must report the pinned provider and revision, including embeddings. Missing attribution, conflicts across stream chunks, reported BYOK or a different provider or revision invalidate the comparison and stop further steps. Already dispatched concurrent calls may still finish. A matching response does not prove the underlying endpoint or privacy settings.
+
+The broker reserves each attempted call's approved maximum synchronously in integer millionths of a dollar, without refunds. Both the broker and harness enforce the bounds. The approval string attests external checks. Software cannot independently verify account settings, remaining key balance or prices. If any of those are unknown, stop.
+
+| Request | Serialized request limit | Maximum generated tokens |
+| --- | ---: | ---: |
+| Narrator | 64 KiB | 1,024 |
+| Agent | 32 KiB | 600 |
+| Embedding batch | 16 KiB | 0 |
+
+The proposed tea comparison with the separate intervention uses nine narrator calls, normally sixteen agent calls and four to twelve embedding requests. Allow up to 40 total. Use the smaller of the native and diagnostic output limits. The ordinary schedule allows at most 18,816 output tokens using the diagnostic ceilings. For planning only, assume roughly 2–10k input tokens per narrator call, 1–4k per agent call and 20–300 per embedding batch, or about 34–158k input overall. These estimates are not enforcement limits. The request byte bounds are distinct from token counts. Verify the worst case per role before choosing reservations.
+
+For example, if verified all-in ceilings were 100,000, 20,000 and 1,000 microdollars respectively, the ordinary schedule would reserve $1.224–$1.232. This is an illustration of the budgeting calculation, not quoted pricing. Extra requests consume the remaining allowance or stop the run. An incomplete run requires a new decision before repeating.
+
+## Proposed first run
+
+This template is blocked on the reviewed launcher and approvals above. Run from trusted main only after those checks. Supply the approved values and three pin objects through the operator environment. The output directory must be fresh. The launcher reads the dedicated credential from its own environment.
+
+```sh
+target=/tmp/vesper-chat-diagnostic
+out="$PWD/eval-images/chat-diagnostic/tea-$(date -u +%Y%m%dT%H%M%SZ)"
+PROBE_APPROVAL=synthetic-only-reviewed-zdr-no-logging-capped-key \
+PROBE_NARRATOR_ROUTE="${NARRATOR_PIN:?}" PROBE_AGENT_ROUTE="${AGENT_PIN:?}" PROBE_EMBEDDING_ROUTE="${EMBEDDING_PIN:?}" \
+PROBE_REVISION="${APPROVED_REVISION:?}" PROBE_MODEL="${APPROVED_MODEL:?}" \
+PROBE_CAP_MICRO="${APPROVED_CAP_MICRO:?}" PROBE_NARRATOR_MICRO="${NARRATOR_MICRO:?}" \
+PROBE_AGENT_MICRO="${AGENT_MICRO:?}" PROBE_EMBED_MICRO="${EMBED_MICRO:?}" \
+PROBE_SCENE=tea PROBE_KNOWN=yes PROBE_REQUESTS=40 PROBE_OUT="$out" \
+node scripts/eval/sandbox/run.mjs --target "$target" --provider chat-diagnostic \
+  --max-requests 40 --out "$out" -- tsx scripts/eval/chat-diagnostic/run.mjs --live
+```
+
+## Review in two passes
+
+1. Give reviewers only `comparison/review.json`. For each randomized code, rate naturalness, character consistency and player agency from 1 to 5. Note what happened, the first contradiction, missing facts, false actions and unsolicited initiatives. Prefer plausible alternatives over exact phrases. For paired characters, describe differences before seeing which condition applied. Mark unachieved setups inconclusive.
+2. Unblind with `analysis.json` and compare against `plan.json`. The `complete` flag records execution only. Missing or degraded extraction, missing retrieval evidence and missing attribution make the evidence inconclusive. Even a clean trace still needs manual review. Check the per-step timeline and review every missing call, diagnostic or model mismatch. An empty list of warnings cannot establish factual accuracy. In `trace.jsonl` follow the first divergence through visible text, accepted reply ID and take, agent request and output, stored facts and episodes with witnesses, state and plans, selected memories, actual next narrator messages including current input, and resulting reply. Snapshots are cumulative. Use IDs to avoid double-counting. Check both the character's access to the information and what the common narrator saw. Telemetry may arrive late. A witness stamp cannot prove perception.
+
+Record the first failure as narration, extraction, storage, knowledge assignment, recall, prompt assembly, use of supplied facts, or insufficient evidence. Count false changes separately from omissions. Compare first and last visible server delta and readiness after stream drain, all in milliseconds from step start. Browser and network delivery to a player are unmeasured. Reconcile attempted calls and reported usage against the sandbox manifest. Missing costs or token fields are unknown. Do not interpret them as free calls. Stop after this first scene and review the evidence before extending coverage.
