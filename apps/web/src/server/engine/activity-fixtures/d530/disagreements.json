@@ -1,0 +1,34 @@
+{
+  "p09a": {
+    "a": "positive\tstart\tplayer\tspeech\thelp\to1\t-\t-",
+    "b": "positive\tstart\tplayer\tspeech\thelp\to1\t-\tyes"
+  },
+  "p10b": {
+    "a": "negative\tstart\tplayer\taction\tcards\to1\t-\t-",
+    "b": "positive\tself\tplayer\taction\tcards\to1\t-\t-"
+  },
+  "p13a": {
+    "a": "positive\trequest\tplayer\tspeech\thelp\to1\t-\t-",
+    "b": "positive\trequest\tplayer\tspeech\thelp\to1\t-\tyes"
+  },
+  "p13b": {
+    "a": "positive\tresponse\tplayer\tspeech\thelp\to1\tafter-dinner\tyes",
+    "b": "positive\tcondition\tplayer\tspeech\thelp\to1\tafter-dinner\tyes"
+  },
+  "p17a": {
+    "a": "negative\tresponse\tplayer\tspeech\tcards\t-\t-\tyes",
+    "b": "positive\trequest\tplayer\tspeech\tcards\t-\t-\tyes"
+  },
+  "p18a": {
+    "a": "positive\twithdrawal\tplayer\tspeech\thelp\to1\t-\t-",
+    "b": "positive\tresponse\tplayer\tspeech\thelp\to1\t-\tno"
+  },
+  "p19a": {
+    "a": "negative\tunsupported\tplayer\tspeech\t-\t-\t-\tno",
+    "b": "negative\ttopic\tplayer\tspeech\t-\t-\t-\t-"
+  },
+  "p22b": {
+    "a": "negative\tdisclosure\tother\tquotation\ttea\t-\t-\tyes",
+    "b": "negative\trequest\tother\tquotation\ttea\t-\t-\tyes"
+  }
+}
