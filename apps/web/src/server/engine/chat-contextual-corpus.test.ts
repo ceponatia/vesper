@@ -5,7 +5,9 @@ import { z } from "zod";
 import {
   contextActions, contextActionSchema, contextObservationSchema,
 } from "@vesper/simulation-core/contracts/activities";
+import { readActivityEvidence, requestedActivity } from "@/contracts/turns/chat-activity-evidence";
 import { projectContextualInput } from "@/contracts/turns/chat-contextual-reader";
+import { advanceConversation, emptyConversation, prepareConversation } from "@/contracts/turns/chat-conversation";
 
 const directory = new URL("./activity-fixtures/d530/", import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, directory), "utf8");
@@ -56,6 +58,7 @@ it("projects all paired inputs and binds each annotation to its own half", () =>
   expect(labels.filter(row => row[1] === "positive")).toHaveLength(46);
   expect(labels.filter(row => row[1] === "negative")).toHaveLength(13);
   expect(labels.filter(row => row[2] === "withdrawal")).toHaveLength(13);
+  const payloads: string[] = [];
   let index = 0;
   for (const pair of pairs) {
     const inputs = (["a", "b"] as const).map(side => {
@@ -73,14 +76,76 @@ it("projects all paired inputs and binds each annotation to its own half", () =>
       if (!packet) throw new Error(`Invalid context for ${id}`);
       expect(packet.content, id).toBe(pair.final);
       expect(packet.pending, id).toEqual(pending);
+      // Canonical digest order is current then contextual for each half,
+      // independent of which arm goes first on the wire.
+      const current = { final: packet.content };
+      const contextual = {
+        ...current, history: packet.history.map(line => `${line.speaker}: ${line.content}`), pending: packet.pending,
+      };
+      payloads.push(JSON.stringify(current), JSON.stringify(contextual));
       const row = labels[index++];
       if (!row || row[0] !== id) throw new Error(`Missing or displaced annotation for ${id}`);
       const [, , , , , action, referent] = row;
       if (referent !== "-") {
         expect(packet.pending, id).toContainEqual(expect.objectContaining({ id: referent, action }));
       }
-      return { history: packet.history.map(({ speaker, content }) => [speaker, content]), pending: packet.pending };
+      return contextual;
     });
     expect(inputs[0], pair.id).not.toEqual(inputs[1]);
   }
+  expect(payloads).toHaveLength(128);
+  console.info("D530_PAYLOAD_SHA256", digest(payloads.join("\n") + "\n"));
+});
+
+function continuity(history: string[], final: string) {
+  const solo = {
+    playerName: "River", npcName: "Kai", presence: "present", storyteller: false, moved: false, otherSpeakersPossible: false,
+  } as const;
+  // The opening may have no player line. Join adjacent NPC fragments of
+  // the same reply and never invent a reply for a trailing player action.
+  let turn = prepareConversation(emptyConversation(), { ...solo, playerContent: "" });
+  const reply: string[] = [];
+  for (const line of [...history, `player: ${final}`]) {
+    if (line.startsWith("npc: ")) {
+      reply.push(line.slice("npc: ".length));
+      continue;
+    }
+    const state = reply.length
+      ? advanceConversation(turn, reply.join("\n"), solo.npcName, solo.playerName, solo.presence)
+      : turn.state;
+    reply.length = 0;
+    turn = prepareConversation(state, { ...solo, playerContent: line.slice("player: ".length) });
+  }
+  return turn;
+}
+
+it("measures the existing rules and conversation baseline without granting neutral actions", () => {
+  const pairs = dialogues.parse(JSON.parse(read("dialogues.json")));
+  const rows = pairs.flatMap(pair => {
+    const both = (["a", "b"] as const).map(side => {
+      const id = pair.id + side;
+      const evidence = readActivityEvidence({
+        content: pair.final, source: source(id, pair.final), speaker: "player", listener: "npc",
+      });
+      expect(evidence.degraded, id).toBeUndefined();
+      expect(requestedActivity(evidence), id).toBeUndefined();
+      const { priorQuestion, signal } = continuity(pair[side].history, pair.final);
+      return { id, signals: [...evidence.signals], priorQuestion, signal };
+    });
+    expect(both[0]?.signals, pair.id).toEqual(both[1]?.signals);
+    return both;
+  });
+  expect(rows).toHaveLength(64);
+  const counts = (values: string[]) => {
+    const result: Record<string, number> = {};
+    for (const value of values) result[value] = (result[value] ?? 0) + 1;
+    return result;
+  };
+  // Neither legacy surface emits the neutral semantic tuple. Keep raw
+  // signals separate from the count of unrepresentable interpretations.
+  console.info("D530_BASELINE", JSON.stringify({
+    unsupportedTuples: rows.length, noSignals: rows.filter(row => !row.signals.length).length,
+    priorQuestions: rows.filter(row => row.priorQuestion !== null).length,
+    activity: counts(rows.flatMap(row => row.signals)), conversation: counts(rows.map(row => row.signal)), rows,
+  }));
 });
