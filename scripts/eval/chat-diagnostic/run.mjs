@@ -2,26 +2,30 @@ import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomInt } from "node:crypto";
 import { diagnosticRoutes } from "../sandbox/broker.mjs";
+import { scene as benchmark, choices, models } from "./benchmark.mjs";
+import { chooseLine, verifyTurn } from "./benchmark-run.mjs";
 import { scenes } from "./scenes.mjs";
 import { instrument, knownProbe, report, verifyPair } from "./capture.mjs";
 import { postgresVersion, requireSandbox, withDatabase } from "./disposable.mjs";
 
 const env = process.env;
 const id = env.PROBE_SCENE ?? "tea";
-const selected = scenes.filter(s => s.id === id || s.variant?.axis === id);
+const comparing = id === benchmark.id;
+const selected = comparing ? [benchmark] : scenes.filter(s => s.id === id || s.variant?.axis === id);
 if (!selected.length || selected.some(s => s.variant) && selected.length !== 2) {
   throw Error("Choose one fixed scene or a complete matched axis");
 }
-const sends = selected.reduce((n,s) => n + s.steps.filter(step => step.input).length, 0);
+const sends = selected.reduce((n,s) => n + s.steps.filter(step => step.input || step.branch).length, 0);
 const known = id === "tea" && env.PROBE_KNOWN === "yes";
 const plan = {
-  scenes: selected.map(s => s.id), arms: ["control","vesper"], additionalKnownRequest: known,
-  narrator: sends * 2 + (id === "object" ? 2 : 0) + Number(known),
+  scenes: selected.map(s => s.id), arms: comparing ? ["vesper"] : ["control","vesper"], additionalKnownRequest: known,
+  ...(comparing ? { models, perModel: true, benchmark, choices } : {}),
+  narrator: sends * (comparing ? 1 : 2) + (id === "object" ? 2 : 0) + Number(known),
   usualAgents: sends * 4, usualEmbeddings: [sends, sends * 3],
   note: "Ordinary solo estimate. Extra calls possible for repair, retakes, ensembles or retries.",
 };
 if (process.argv.length === 2 || process.argv.slice(2).join(" ") === "--dry-run") {
-  console.log(JSON.stringify({ dryRun: true, liveApproved: false, available: scenes.map(s => s.id), postgres: postgresVersion() ?? null, plan }, null, 2));
+  console.log(JSON.stringify({ dryRun: true, liveApproved: false, available: [...scenes, benchmark].map(s => s.id), postgres: postgresVersion() ?? null, plan }, null, 2));
 } else if (process.argv.length === 3 && process.argv[2] === "--live") {
   await live();
 } else {
@@ -30,6 +34,7 @@ if (process.argv.length === 2 || process.argv.slice(2).join(" ") === "--dry-run"
 
 async function live() {
   requireSandbox();
+  if (comparing && !models.includes(env.PROBE_MODEL)) throw Error("Unknown benchmark narrator");
   if (env.VESPER_EVAL_DIAGNOSTIC_REVISION !== env.PROBE_REVISION ||
       env.VESPER_EVAL_BROKER_ORIGINS !== "chat-diagnostic=https://openrouter.ai" ||
       env.VESPER_EVAL_BROKER_SOCKET !== "/run/vesper-eval-broker/broker.sock" ||
@@ -51,6 +56,14 @@ async function live() {
   save("plan.json", { plan, routes: diagnosticRoutes(env), revision: env.PROBE_REVISION, model: env.PROBE_MODEL,
     reservationsMicro: [env.PROBE_NARRATOR_MICRO, env.PROBE_AGENT_MICRO, env.PROBE_EMBED_MICRO].map(Number),
     maxRequests: Number(env.PROBE_REQUESTS), capMicro: Number(env.PROBE_CAP_MICRO), cases: selected });
+  if (comparing) {
+    const end = capture.hooks.end;
+    capture.hooks.end = async evidence => {
+      await end(evidence);
+      verifyTurn(rows, env.PROBE_MODEL);
+    };
+    capture.hooks.choose = prior => chooseLine(env.PROBE_OUT, prior);
+  }
   globalThis.fetch = capture.wrapped;
   let complete = false;
   try {
@@ -63,6 +76,10 @@ async function live() {
         for (const arm of arms) {
           active = { id: scene.id, arm };
           await runScene(scene, arm, env.PROBE_MODEL, capture.hooks);
+        }
+        if (comparing) {
+          if (rows.length !== scene.steps.length) throw Error("Incomplete benchmark");
+          continue;
         }
         verifyPair(scene, rows.filter(r => r.id === scene.id));
         if (known) {

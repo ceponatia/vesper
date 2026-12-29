@@ -4,6 +4,7 @@ import { diagnosticPolicy, PROVIDERS, startBroker, requireApprovedDiagnostic } f
 import { instrument, knownProbe, report, verifyPair } from "./capture.mjs";
 import { requireSandbox } from "./disposable.mjs";
 import { scenes } from "./scenes.mjs";
+import "./benchmark-check.mjs";
 
 assert.equal(new Set(scenes.map(s => s.id)).size, 15);
 for (const axis of ["confidence","mood","regard","preference"]) {
@@ -66,6 +67,40 @@ single(path,bytes(payload));
 assert.throws(() => single(path,bytes(payload)));
 if (!process.env.VESPER_EVAL_SANDBOX) assert.throws(requireSandbox);
 else requireSandbox();
+
+// A DeepSeek benchmark uses one approved leaf for both kinds of chat calls.
+// The streaming bit selects the wire limits but cannot reduce the reservation.
+const shared = {
+  ...env, PROBE_MODEL: JSON.parse(env.PROBE_AGENT_ROUTE).model, PROBE_NARRATOR_ROUTE: env.PROBE_AGENT_ROUTE,
+  PROBE_SCENE: "benchmark", PROBE_KNOWN: "no",
+};
+assert.throws(() => requireApprovedDiagnostic(shared), /No reviewed/);
+for (const override of [{ PROBE_SCENE: "tea" }, { PROBE_KNOWN: "yes" }, { PROBE_KNOWN: undefined },
+  { PROBE_NARRATOR_ROUTE: pin(shared.PROBE_MODEL, "other") }]) {
+  assert.throws(() => diagnosticPolicy({ ...shared, ...override }, 3), /same benchmark pin/);
+}
+const sharedBody = { ...payload, model: shared.PROBE_MODEL, max_tokens: 600,
+  provider: { ...payload.provider, only: ["mock/agent/test"], order: ["mock/agent/test"] } };
+const reserveShared = diagnosticPolicy({ ...shared, PROBE_CAP_MICRO: "100" }, 3);
+for (const change of [{ stream: "true" }, { stream: null }, { stream: false, stream_options: {} },
+  { stream: false, max_tokens: 601 }, { stream: undefined, messages: ["x".repeat(32769)] },
+  { max_tokens: 1025 }, { input: ["mixed"] }, { provider: payload.provider }]) {
+  assert.throws(() => reserveShared(path, bytes({ ...sharedBody, ...change })), /Unapproved/);
+}
+assert.equal(reserveShared(path, bytes(sharedBody)), 50);
+assert.equal(reserveShared(path, bytes({ ...sharedBody, stream: false })), 50);
+assert.throws(() => reserveShared(path, bytes(sharedBody)), /budget exhausted/);
+const sharedRows = [];
+const sharedProbe = instrument({ ...shared, PROBE_AGENT_MICRO: "70" }, async () => new Response(JSON.stringify({
+  model: shared.PROBE_MODEL + "-v1", provider: "Mock agent", choices: [{ message: { content: "fixture" } }],
+})), row => sharedRows.push(row));
+sharedProbe.hooks.start(0, "fixture");
+for (const stream of [true, undefined, false]) {
+  await sharedProbe.wrapped(origin + path, { method: "POST", body: bytes({ ...sharedBody, stream, max_tokens: 2048 }) });
+}
+await sharedProbe.hooks.end({});
+assert.deepEqual(sharedRows[0].calls.map(c => [c.kind, c.body.max_tokens, c.reservedMicro]),
+  [["narrator", 1024, 70], ["agent", 600, 70], ["agent", 600, 70]]);
 
 const tea = scenes[0];
 const rows = [];
@@ -189,4 +224,4 @@ await hooks.end({});
 assert.ok(rows.at(-1).injectedFailure && !rows.at(-1).calls.length);
 hooks.start(0,"");
 await assert.rejects(capture.wrapped("https://example.invalid/"));
-console.log("Offline checks passed. 15 scenarios, 4 matched pairs, synthetic wire capture and blinded report, known-fact isolation, fault injection, privacy, model, cap and database guards. No gameplay measured.");
+console.log("Offline checks passed. Four-narrator benchmark, 15 scenarios, 4 matched pairs, synthetic wire capture and blinded report, known-fact isolation, fault injection, privacy, model, cap and database guards. No gameplay measured.");
