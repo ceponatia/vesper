@@ -48,9 +48,8 @@ export interface NarrativeModelOption {
 }
 
 export const NARRATIVE_MODELS: readonly NarrativeModelOption[] = [
-  // ## The proven rows — the two lane defaults and the frontier/general models
-  // that have carried narration to date. Order matters only here: the defaults
-  // sit first so the dropdown opens on familiar ground.
+  // The two lane defaults come first in the picker, followed by the other
+  // Aion models and general-purpose OpenRouter narrators.
   // Aion 3.5 is the chat default (owner ruling 2026-10-02, #699). Same OpenRouter
   // lane and lab as Aion 3.0 — a GLM-based multi-model RP system on one AionLabs
   // endpoint, 262K context, $3/$6 per M — and the first Aion whose OpenRouter record
@@ -65,6 +64,7 @@ export const NARRATIVE_MODELS: readonly NarrativeModelOption[] = [
   { id: "aion-labs/aion-3.0-mini", label: "Aion 3.0 Mini" },
   { id: DEEPSEEK_V41_FLASH_ID, label: "DeepSeek V4.1 Flash" },
   { id: "z-ai/glm-5.4", label: "GLM 5.4" },
+  { id: "xiaomi/mimo-v2.6-pro", label: "Xiaomi MiMo V2.6 Pro" },
   { id: "qwen/qwen4-35b-a3b", label: "Qwen4 35B A3B" },
   { id: "google/gemini-3.5-flash", label: "Gemini 3.5 Flash" },
   // Owner ask, 2026-07-21.

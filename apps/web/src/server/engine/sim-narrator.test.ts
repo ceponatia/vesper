@@ -202,11 +202,11 @@ describe("buildConfirmCommand — one confirm per cut", () => {
 describe("renderSoloNarration — solo cut", () => {
   const FALLBACK = "You look around the quiet square.\n\nElsewhere, Nora goes about her morning.";
 
-  const soloSeam = (replies: string[]): { seam: SoloRenderSeam; calls: number[] } => {
-    const calls: number[] = [];
+  const soloSeam = (replies: string[]) => {
+    const calls: { attempt: number; modelId: string }[] = [];
     let n = 0;
-    const seam: SoloRenderSeam = async ({ attempt }) => {
-      calls.push(attempt);
+    const seam: SoloRenderSeam = async ({ attempt, modelId }) => {
+      calls.push({ attempt, modelId });
       const prose = replies[Math.min(n, replies.length - 1)] ?? "";
       n += 1;
       return { prose, degraded: false, provider: "stub", latencyMs: 1 };
@@ -223,10 +223,15 @@ describe("renderSoloNarration — solo cut", () => {
     expect(result.degraded).toBe(false);
   });
 
-  it("retries once when the first render is empty, then accepts", async () => {
+  it("keeps the selected narrator through the retry after an empty render", async () => {
     const { seam, calls } = soloSeam(["", "You linger a moment longer than you meant to."]);
-    const result = await renderSoloNarration({ system: "s", prompt: "p", fallbackProse: FALLBACK }, { render: seam });
-    expect(calls).toEqual([1, 2]);
+    const modelId = "xiaomi/mimo-v2.6-pro";
+    const result = await renderSoloNarration(
+      { system: "s", prompt: "p", fallbackProse: FALLBACK, modelId },
+      { render: seam },
+    );
+    expect(result.modelId).toBe(modelId);
+    expect(calls).toEqual([{ attempt: 1, modelId }, { attempt: 2, modelId }]);
     expect(result.status).toBe("rendered");
     expect(result.attempts).toBe(2);
     expect(result.prose).toContain("linger a moment");

@@ -410,10 +410,16 @@ describe("the proven narrators' requests are unchanged", () => {
     expect(request).not.toHaveProperty("maxOutputTokens");
   });
 
-  it("does not copy the retired GLM model’s provider options to its successor", async () => {
-    await run({ model: "z-ai/glm-5.4", attempts: [{ deltas: ["She waits."] }] });
-    expect(script.requests[0]?.providerOptions).toBeUndefined();
-  });
+  it.each(["z-ai/glm-5.4", "xiaomi/mimo-v2.6-pro"])(
+    "streams the selected %s without inheriting another narrator's reasoning or routing",
+    async (modelId) => {
+      const { completion } = await run({ model: modelId, attempts: [{ deltas: ["She waits."] }] });
+      expect(script.requests[0]?.model).toMatchObject({ modelId });
+      expect(script.requests[0]?.temperature).toBe(0.85);
+      expect(script.requests[0]?.providerOptions).toBeUndefined();
+      expect(completion?.modelId).toBe(modelId);
+    },
+  );
 
   // A Featherless narrator gets NO OpenRouter block — the routing, ignore/order
   // lists and the reasoning knob are all OpenRouter API surface — and its own

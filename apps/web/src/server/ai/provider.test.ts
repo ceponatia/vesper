@@ -31,6 +31,7 @@ import {
 
 describe("strict model-id resolvers (codebase-review B3)", () => {
   it.each([
+    "xiaomi/mimo-v2.6-pro",
     "qwen/qwen4-35b-a3b",
     "z-ai/glm-5.4",
     "deepseek/deepseek-v4.1-flash",
