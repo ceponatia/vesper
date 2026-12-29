@@ -1,6 +1,6 @@
 // Observe the actual SDK requests. Never serialize HTTP headers, raw provider
 // errors, reasoning fields or embedding vectors. Only synthetic input is allowed.
-import { diagnosticPolicy, diagnosticRoutes } from "../sandbox/broker.mjs";
+import { diagnosticPolicy, diagnosticRoute, diagnosticRoutes } from "../sandbox/broker.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { randomInt } from "node:crypto";
 
@@ -95,7 +95,9 @@ export function instrument(env, upstream, write) {
     const url = new URL(request.url);
     if (request.method !== "POST" || url.origin !== origin || url.search || ![route, embedding].includes(url.pathname)) refuse();
     const body = await request.json();
-    const kind = url.pathname === embedding ? "embedding" : body.model === env.PROBE_MODEL ? "narrator" : "agent";
+    const selected = diagnosticRoute(routes, url.pathname, body);
+    if (!selected) refuse();
+    const { role: kind, pin, routing } = selected;
     if (kind === "narrator" && turn.fault) {
       turn.injectedFailure = true;
       return new Response('{"error":{"message":"synthetic failed reply"}}', { status: 400, headers: { "content-type": "application/json" } });
@@ -106,7 +108,6 @@ export function instrument(env, upstream, write) {
       body.usage = { include: true };
       if (body.stream) body.stream_options = { include_usage: true };
     }
-    const { pin, routing } = routes.find(r => r.role === kind);
     const matches = slug => pin.endpoint === slug || pin.endpoint.startsWith(slug + "/");
     if (body.provider?.ignore?.some(matches) ||
         (body.provider?.only && !body.provider.only.some(matches))) refuse();

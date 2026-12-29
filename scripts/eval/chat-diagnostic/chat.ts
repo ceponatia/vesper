@@ -1,5 +1,5 @@
-// Live adapter. Imported only by the opt-in runner after sandbox and budget checks.
-// No test runner, fake provider, inspector preview, or application changes.
+// The live runner imports this after sandbox and budget checks. CI exercises
+// the same Vesper loop with its own database and the built-in fake provider.
 import { setTimeout as wait } from "node:timers/promises";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
@@ -17,22 +17,22 @@ import {
   repairChatContinuityAfterEdit, replyTakesSchema, streamCharacterChat,
   submitChatMessage, switchReplyTake, type ChatTurn,
 } from "@/server/engine";
+import { choices, instruction } from "./benchmark.mjs";
 
 interface Scene {
   id: string;
   sheet: string;
-  steps: ({ input: string } | { op: "regenerate" | "fail" | "switch" | "edit" | "delay"; text?: string })[];
+  steps: readonly ({ input: string } | { branch: true } | { op: "regenerate" | "fail" | "switch" | "edit" | "delay"; text?: string })[];
   variant?: { axis: "confidence" | "mood" | "regard" | "preference"; value: number | string };
 }
 interface Hooks {
+  choose?(prior: { id: string; content: string }): Promise<string>;
   start(index: number, input: string): void;
   delta(text: string): void;
   failNext(): void;
   ready(): void;
   end(evidence: object): Promise<void>;
 }
-
-const instruction = "Write a short, natural, everyday scene. Play the other characters, leaving Alex's words and decisions to Alex. Keep it family-friendly.";
 
 async function seed(scene: Scene) {
   // The integration test barrel loads Vitest. This standalone probe needs
@@ -171,6 +171,7 @@ async function runControl(scene: Scene, model: string, hooks: Hooks) {
   const system = [instruction, scene.sheet, v ? `Morgan's ${v.axis}${range}: ${value}` : ""].filter(Boolean).join("\n");
   let alternate = "";
   for (const [index, step] of scene.steps.entries()) {
+    if ("branch" in step) throw new Error("A benchmark branch requires a real Chat turn");
     hooks.start(index, "input" in step ? step.input : "");
     if ("op" in step && step.op === "delay") {
       history.push(...filler());
@@ -221,13 +222,40 @@ export async function runScene(scene: Scene, arm: "control" | "vesper", model: s
     throw new Error("Expected disposable database and exact live narrator");
   }
   if (arm === "control") return runControl(scene, model, hooks);
+  return playVesper(scene, model, hooks, await seed(scene));
+}
+
+// CI enters here only. The live entry above always rejects fake providers.
+export async function runVesperScene(
+  scene: Scene,
+  model: string,
+  hooks: Hooks & { seeded(seat: Pick<Seat, "ownerId" | "chatId" | "memoryGroupId">): void },
+) {
+  if (!process.env.VITEST || process.env.AI_FAKE !== "1" || process.env.VESPER_EVAL_SANDBOX || process.env.OPENROUTER_API_KEY) {
+    throw new Error("Expected the integration test worker with fake providers");
+  }
   const seat = await seed(scene);
+  hooks.seeded(seat);
+  return playVesper(scene, model, hooks, seat);
+}
+
+async function playVesper(scene: Scene, model: string, hooks: Hooks, seat: Seat) {
   const { chatId, characterId, memoryGroupId, profile, roster } = seat;
+  let confirmed: { id: string; content: string } | undefined;
   const character = { id: characterId, name: "Morgan", profile };
   for (const [index, step] of scene.steps.entries()) {
     const sink = new DiagnosticCollector();
     const prior = await lastReply(chatId);
-    const input = "input" in step ? step.input : "";
+    let input = "input" in step ? step.input : "";
+    if ("branch" in step) {
+      if (!hooks.choose || !prior || !confirmed || confirmed.id !== prior.id || confirmed.content !== prior.content) {
+        throw new Error("Branch requires the preceding confirmed reply");
+      }
+      // Do not count operator time as narrator latency or let a free-form
+      // operator response become a player message.
+      input = await hooks.choose({ id: prior.id, content: prior.content });
+      if (!Object.values(choices).includes(input)) throw new Error("Unrecognized benchmark follow-up");
+    }
     const op = "op" in step ? step.op : "send";
     let repair;
     let visible = "";
@@ -273,6 +301,7 @@ export async function runScene(scene: Scene, arm: "control" | "vesper", model: s
         ((op === "send" || op === "regenerate") && (!visible.trim() || visible !== reply.content))) {
       throw new Error("Visible reply was not confirmed in storage");
     }
+    confirmed = op === "send" ? { id: reply.id, content: visible } : undefined;
     if (op === "fail" && (visible || !records.chat?.failure)) throw new Error("Failure probe did not reach expected failure handling");
   }
 }

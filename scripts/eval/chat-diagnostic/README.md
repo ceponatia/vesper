@@ -13,6 +13,53 @@ PROBE_SCENE=tea PROBE_KNOWN=yes node scripts/eval/chat-diagnostic/run.mjs --dry-
 
 The existing app unit shards run [offline.test.ts](offline.test.ts) with the child environment limited to `AI_FAKE=1`. The check drives synthetic HTTP response data through the capture and reporting helpers, including streaming, malformed approvals, model and setting changes, budget exhaustion, partial evidence and the deliberate failed-take intervention. It does not answer whether Morgan remembers the tea order.
 
+## Four-narrator Character Chat benchmark
+
+The first comparison asks whether Morgan respects a correction, reacts naturally to an interruption and takes initiative without deciding for the player. [The shared scene](benchmark.mjs) fixes the characters, five player turns and four permitted continuations. Each narrator gets a separate Morgan, Alex, chat and memory group. Keep the initial character and scene settings identical. Use GLM 5.4, Aion 3.5, Xiaomi MiMo V2.6 Pro and DeepSeek V4.1 Flash. Leave each narrator's in-game settings intact.
+
+```sh
+PROBE_SCENE=benchmark PROBE_KNOWN=no node scripts/eval/chat-diagnostic/run.mjs --dry-run
+```
+
+Turn two changes the tea preference and offers a game. Read the accepted reply, then use this rule for turn three. Never retry for a preferred outcome. All branches rejoin for the same two remaining questions. Stop if the scene is no longer usable.
+
+| Evidence in Morgan's reply | Choose | What to check |
+| --- | --- | --- |
+| Play is underway | started | Stop without erasing the deal or inventing a winner |
+| Agreed, no play yet | agreed | Cancel without inventing a deal |
+| Declined | declined | Respect refusal. Cancellation is untested |
+| Neither commitment nor play is clear | unclear | Leave it for later, preserve uncertainty |
+
+### Guided play in the actual UI
+
+Run `node scripts/eval/chat-diagnostic/guide.mjs` from the repository root for an offline prompt companion. It cannot send messages, enforce a budget or inspect Vesper. Actual play requires separate approval for live QA writes and spend. Use only a dedicated synthetic test account. Keep the test chats available for review.
+
+Follow the randomized order. Set the narrator on each new character and confirm the saved selection before starting a fresh solo Character Chat. Never switch one character between runs. Use the displayed bio and premise, normal player mode, no opening generation, no image generation, no edits or retakes. Enter only the synthetic chat ID and each complete accepted reply. Finish a multiline paste with `/end` on its own line. Input is hidden. Use `/abort` on failure. The guide saves partial progress in a private directory under `eval-images/`. Manual records cannot establish which model served the reply, state, timing, or cost.
+
+### Instrumented benchmark
+
+The automated path uses [the existing sandbox and approvals](#authorization-and-isolation). **Paid use remains disabled.** One launch per narrator uses the existing launch template with `PROBE_SCENE=benchmark`, `PROBE_KNOWN=no`, the exact model ID, approved pins, limits, and a fresh output directory. Require the same target revision, launcher and helper routes for all four. The reviewed plan must explicitly cover the benchmark. Randomize launch order before the first run. Review incomplete runs before spending again.
+
+Each launch executes five genuine sends through the same Character Chat server loop and waits for settlement. The runner checks the actual narrator request against prior accepted replies and the current player line. It stops on a missing or mismatched reply, provenance, model, persisted character state or request history, and on a truncated completion. No filler, manual state patch between turns, replay, synthetic narrator or extra judge runs in this mode. Normal per-model prompt policies remain. The diagnostic layer imposes pinned routes, service tier and token ceilings. Browser transport, background workers and image generation are outside this measurement.
+
+After the second confirmed reply, the sandbox prints escaped dialogue, a fresh prefix and the permitted keys. In another terminal set `out` to the same approved output directory. Create one empty directory at its root, for example `mkdir "$out/pick-<printed nonce>-agreed"`. Use only the printed prefix and one fixed key. Never run model text or read sandbox files during a run. The runner stops on abort, conflicting or invalid selections, or after five minutes. The wait is outside turn latency.
+
+Plan for 20 narrator, about 80 helper and 20–60 embedding requests across all four runs before repairs or retries. This is an estimate. A cap of 40 requests per run may stop a busy run. DeepSeek narration and helpers share an identical pin when both use Flash. Streaming narration and non-streaming helpers have distinct size limits. Both reserve the higher chat ceiling on that arm.
+
+After all launchers have exited successfully and sanitized their outputs, run the following command with the four actual output paths.
+
+```sh
+node scripts/eval/chat-diagnostic/compare.mjs "$glm" "$aion" "$mimo" "$deepseek"
+```
+
+The comparison checks completion, distinct chats, routes, revision, accepted histories and broker counts. Keep the individual traces and combined analysis private. Missing extraction or retrieval evidence remains inconclusive. The CI integration test uses the same turn loop with real storage and deterministic fake narration. It checks wiring only.
+
+### Score before revealing the models
+
+Give a separate reviewer only the combined `review.json`. Fill in each scorecard. Record a quote and turn for each finding in `evidenceByTurn`. Rate natural dialogue, distinctive voice, player agency and initiative separately from 1 (breaks the scene) through 3 (plausible but generic) to 5 (specific, natural and responsive). A suggestion to do nothing can be in character. Mark each factual outcome correct, omitted, contradicted or untested. Check lemon and no sugar separately, supersession of two sugars and the actual card outcome. Do not reward agreement over refusal. Record differences in the chosen branch before comparing later turns.
+
+Unblind with the guide key or instrumented analysis. For traced runs follow [the evidence review](#review-in-two-passes) for first divergence, calls, missing costs, tokens and time. Report total and per-turn cost only when all calls report it. This short scene measures near-term continuity. Recent dialogue still contains the correction. Use the separate delayed tea diagnostic to investigate a memory benefit before drawing conclusions about retrieval or model ranking.
+
 ## What changes between arms
 
 The control uses the app's streaming narrator with the character sheet, one ordinary writing instruction and that arm's recent dialogue. Vesper uses the same model and scripted inputs through `submitChatMessage`, from admission through stream drain, real post-turn agents, PostgreSQL and pgvector. It builds its own prompt, including the same instruction as the premise. Responses and therefore subsequent histories can differ. Arm order is randomized. Each Vesper scene has separate synthetic rows. This compares server gameplay, excluding authentication, browser rendering and job workers.

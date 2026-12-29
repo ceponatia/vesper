@@ -46,6 +46,7 @@ const reviewedPlans = Object.freeze([]);
 
 export function requireApprovedDiagnostic(env) {
   const plan = { revision: env.PROBE_REVISION, routes: diagnosticRoutes(env) };
+  if (env.PROBE_SCENE === "benchmark") plan.scene = "benchmark";
   if (!reviewedPlans.some(approved => isDeepStrictEqual(approved, plan))) {
     throw Error("No reviewed diagnostic route plan for this revision");
   }
@@ -74,6 +75,23 @@ export function diagnosticRoutes(env) {
   });
 }
 
+// Narration uses streamText, helpers use generateText (the SDK omits stream).
+// A shared slug cannot identify the role alone. Never trust a caller's role tag.
+export function diagnosticRoute(routes, path, payload) {
+  const [narrator, agent, embedding] = routes;
+  const shared = narrator.pin.model === agent.pin.model;
+  if (path === "/api/v1/embeddings") {
+    if (shared && (payload?.messages !== undefined || payload?.stream !== undefined || payload?.stream_options !== undefined)) return null;
+    return payload?.model === embedding.pin.model ? embedding : null;
+  }
+  if (path !== "/api/v1/chat/completions") return null;
+  if (!shared) return [narrator, agent].find(r => r.pin.model === payload?.model);
+  if (payload?.model !== narrator.pin.model || payload.input !== undefined) return null;
+  if (payload.stream === true) return narrator;
+  if ((payload.stream === false || payload.stream === undefined) && payload.stream_options === undefined) return agent;
+  return null;
+}
+
 // Separate opt-in grant. The trusted launcher reserves the operator's verified
 // all-in worst case BEFORE forwarding, including failures and concurrent calls.
 // No response can refund that reservation. The dedicated key must also carry
@@ -86,22 +104,32 @@ export function diagnosticPolicy(env, maxRequests) {
   const model = env.PROBE_MODEL;
   if (env.PROBE_APPROVAL !== "synthetic-only-reviewed-zdr-no-logging-capped-key" ||
       !/^[a-z0-9._-]+\/[a-z0-9._-]+$/i.test(model ?? "") ||
-      model === "deepseek/deepseek-v4.1-flash" || model === "openai/text-embedding-3-small" ||
+      model === "openai/text-embedding-3-small" ||
       !Number.isInteger(maxRequests) || maxRequests < 1 || maxRequests > 100) {
     throw Error("Missing diagnostic authorization, model or request ceiling");
   }
   const routes = diagnosticRoutes(env);
   const limits = [env.PROBE_NARRATOR_MICRO, env.PROBE_AGENT_MICRO, env.PROBE_EMBED_MICRO].map(positive);
+  if (model === routes[1].pin.model) {
+    if (env.PROBE_SCENE !== "benchmark" || env.PROBE_KNOWN !== "no" ||
+        !isDeepStrictEqual(routes[0].pin, routes[1].pin)) {
+      throw Error("A shared narrator and helper require the same benchmark pin");
+    }
+    // Streaming is client-controlled. It must never buy a cheaper reservation.
+    const ceiling = Math.max(limits[0], limits[1]);
+    limits[0] = ceiling;
+    limits[1] = ceiling;
+  }
   let remaining = positive(env.PROBE_CAP_MICRO);
   let calls = maxRequests;
   return (path, body) => {
     const payload = JSON.parse(body.toString("utf8"));
-    const embedding = path === "/api/v1/embeddings";
-    const role = embedding ? 2 : payload.model === model ? 0 : 1;
-    if ((!embedding && path !== "/api/v1/chat/completions") ||
-        payload.model !== routes[role].pin.model ||
-        body.length > [65536, 32768, 16384][role] ||
-        !isDeepStrictEqual(payload.provider, routes[role].routing) ||
+    const selected = diagnosticRoute(routes, path, payload);
+    if (!selected) throw Error("Unapproved diagnostic request");
+    const role = routes.indexOf(selected);
+    const embedding = selected.role === "embedding";
+    if (body.length > [65536, 32768, 16384][role] ||
+        !isDeepStrictEqual(payload.provider, selected.routing) ||
         payload.service_tier !== (embedding ? undefined : "default") ||
         Object.keys(payload).some(k => ![
           "model", "provider", "service_tier", "input", "encoding_format", "dimensions", "messages", "temperature",
