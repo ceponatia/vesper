@@ -1,4 +1,4 @@
-export const instruction: string;
-export const scene: { id: string; sheet: string; steps: readonly ({ input: string } | { branch: true })[] };
-export const choices: Record<"started" | "agreed" | "declined" | "unclear", string>;
-export const models: readonly string[];
+export declare const instruction: string;
+export declare const scene: { id: string; sheet: string; steps: readonly ({ input: string } | { branch: true })[] };
+export declare const choices: Record<"started" | "agreed" | "declined" | "unclear", string>;
+export declare const models: readonly string[];
