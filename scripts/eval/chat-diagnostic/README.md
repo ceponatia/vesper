@@ -133,9 +133,9 @@ The MiMo pair estimates at most 12 narrator, about 48 helper and 12–36
 embedding calls for an adaptive pilot reaching its turn limit; the fixed tea
 pair estimates 8 narrator, 32 helper and 8–24 embeddings. Retries or other legs
 can exceed these estimates and must stop at the independently approved cap.
-The trusted broker's reviewed plan list is still empty; the new scene names
-are separately bound to any future reviewed plan. Follow the separate
-authorization and isolation requirements below. No deployed UI toggle, live
+The trusted broker permits only the exact reviewed adaptive pilot below;
+other scene names remain separately blocked. Follow the authorization and
+isolation requirements below. No deployed UI toggle, live
 provider test or actual memory benefit has been established.
 
 ## What changes between arms
@@ -150,15 +150,16 @@ With `PROBE_KNOWN=yes`, one separate request repeats the exact delayed Vesper na
 
 For the cap scene, inspect the visible text, active take and stored wardrobe after each change. The failed regeneration intercepts narrator requests with a synthetic error before forwarding. Other calls still count. The edit writes the synthetic row and invokes the real continuity repair under a single writer. Compare the edit, refreshed memories and stored wardrobe separately. Current edit repair does not replay the wardrobe fold. A surviving worn cap is a divergence to record. HTTP route authorization and races are outside this test.
 
-### Small synthetic MiMo pilot policy candidate (D-535)
+### Small synthetic MiMo pilot policy (D-535)
 
-This is a **disabled, independently reviewable policy**, not a live approval,
-and applies only to `PROBE_SCENE=mimo-adaptive`, `PROBE_KNOWN=no`, the exact
+The December 30 independently reviewed launcher plan covers one synthetic
+pilot against target revision `27d36e44f7d84ced736b470875dabe4e6b56c1cb`,
+96 forwarded requests maximum, and $0.90 in broker reservations. It applies only to `PROBE_SCENE=mimo-adaptive`, `PROBE_KNOWN=no`, the exact
 MiMo narrator, the same six-turn-per-arm synthetic pilot and its request cap.
 The approval marker `synthetic-d535-reviewed-zdr-no-logging-capped-key` is
 an attestation of separate human approval and external review, not a way to
-self-authorize. No entries were added to the trusted broker's reviewed plan
-list. Do not use this policy for delayed tea, other models, private or
+self-authorize. The broker has exactly one literal reviewed plan; its presence
+is not permission for a repeat run or a different target. Do not use this policy for delayed tea, other models, private or
 production conversations, or a later recurring benchmark without a new
 reviewed scope.
 
@@ -211,11 +212,10 @@ matching response provider and exact revision; other scenes retain strict
 attribution. This is a limited dialogue-quality pilot, not proof of
 provider identity, ZDR compliance or retrieval quality.
 
-Brian's proposed pilot limit is $1. The candidate broker automatically
-uses at most **$0.90 in nonrefundable reservations** (an optional smaller
-cap may be requested), sharing the 100-call hard maximum; reviewers bind
-the actual request cap, price assumptions, scene, exact route pins and
-clean target revision in a separate approved plan. The trusted launcher
+The approved pilot limit is $1. The diagnostic broker automatically
+uses at most **$0.90 in nonrefundable reservations**. The exact reviewed
+plan fixes that cap and the 96-call limit, price assumptions, scene, route
+pins and clean target revision; a changed cap is not admitted. The trusted launcher
 keeps its own dedicated, non-resetting key with no more than $0.90
 remaining and no BYOK usage; verify its actual limits independently before
 the launch. Do not use an ordinary account key or top up/refill/retry if
@@ -242,10 +242,11 @@ contain neither request content nor credentials. The harness stops on
 reported usage exceeding the allowance, reported cost exceeding a
 reservation, or any other exhausted limit. Byte-to-token allowance is a
 conservative **estimate**, not a proven native tokenizer or billing bound.
-Before enabling an exact plan the reviewer must approve the all-in bound
-(including hidden framing, reasoning, caching and provider charges) and
-sufficient headroom; if the bound cannot be justified under $1, remain
-disabled. Pricing is time-sensitive and must be rechecked, not inferred
+The December 30 review accepted the conservative envelope, isolated key and
+headroom for this one scoped pilot, not a mathematical guarantee of final
+billing. At the maximum allowed payload sizes the ordinary request schedule
+would exceed the reservation cap, so the pilot may stop early. Do not raise
+the cap or retry automatically. Pricing is time-sensitive and must be rechecked, not inferred
 from this fixture. Unknown charges remain unknown in the report; they are
 not substituted with the reserved estimate. This avoids Brian approving
 individual cent-level calls for an already-reviewed pilot, not open-ended
@@ -253,7 +254,7 @@ permission for additional runs.
 
 ## Authorization and isolation
 
-**Live use is disabled.** The trusted broker has no reviewed route plans. Both launcher and broker refuse unapproved plans, even if all operator variables are set. A later, independently reviewed launcher change would have to bind the clean target revision to three separately approved endpoint pins before the first run. Never edit the launcher locally to enable a run.
+**All live plans except the single reviewed D-535 pilot above remain disabled.** Both launcher and broker refuse unapproved plans, even if all operator variables are set. The reviewed launcher change must first be included in trusted main, and its separate clean target checkout must match the pinned revision. No live inference result or CI verification is claimed by the plan entry. Never edit the launcher locally to enable a run.
 
 A live run requires separate approval for the exact revision, scene, narrator, optional intervention, helper models, request limit and total dollars. Confirm zero retention, no collection, no logging or trace forwarding and compatibility for **all three** model routes, including embeddings. Check exact all-in worst-case rates, accounting for provider overhead, reasoning, caching and fees. Obtain an isolated provider key with an enforced spending ceiling no higher than the approval. Keep it outside the target as `VESPER_DIAGNOSTIC_API_KEY` on the trusted launcher side only. Never paste credentials into commands, reports or chat.
 
@@ -261,7 +262,7 @@ Use [the reviewed sandbox launcher](../sandbox/README.md) from main with the ded
 
 The runner refuses ambient database settings and creates a new Unix-socket-only cluster in private tmpfs, applies the repository migrations, verifies identity and empty tables, and discards that cluster on exit. Running this local live evaluation includes database initialization and needs explicit authorization for that step under the repository testing rules. Never supply a database URL.
 
-The broker permits only the named narrator, `deepseek/deepseek-v4.1-flash` agents and `openai/text-embedding-3-small`. It requires the ZDR filter, collection denied, required parameters, fallback disabled, identical one-element `only` and `order` lists for each role, and the default service tier for chat. A strict-plan candidate pin is a JSON object with the exact requested `model`, returned `revision`, reported `provider`, full `endpoint` slug, `uniqueEndpoint: true` and `safetyRetention: false`. See the synthetic pins in [check.mjs](check.mjs). The disabled D-535 candidate above has a deliberately separate, narrower policy; no reviewed live plans are provided.
+The broker permits only the named narrator, `deepseek/deepseek-v4.1-flash` agents and `openai/text-embedding-3-small`. It requires the ZDR filter, collection denied, required parameters, fallback disabled, identical one-element `only` and `order` lists for each role, and the default service tier for chat. A strict-plan candidate pin is a JSON object with the exact requested `model`, returned `revision`, reported `provider`, full `endpoint` slug, `uniqueEndpoint: true` and `safetyRetention: false`. See the synthetic pins in [check.mjs](check.mjs). The D-535 pilot above has a deliberately separate, narrower policy; no other reviewed live plans are provided.
 
 [OpenRouter routing](https://openrouter.ai/docs/guides/routing/provider-selection) can match several variants under one slug. A slash or a provider name cannot establish uniqueness. After separate authorization, check current endpoint records, parameters, model version, tier, enabled account routes, private endpoints and BYOK. Require exactly one compatible leaf per role. Confirm [embedding support](https://openrouter.ai/docs/api_reference/embeddings) independently. [ZDR filtering](https://openrouter.ai/docs/guides/features/zdr) alone cannot rule out safety retention. Verify the effective account and workspace controls and endpoint policies separately. Leave the grant disabled on any uncertainty.
 
