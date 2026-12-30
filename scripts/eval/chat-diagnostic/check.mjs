@@ -1,9 +1,10 @@
 // Dependency-free offline helper checks only. No app, database, credentials or network.
 import assert from "node:assert/strict";
-import { diagnosticPolicy, PROVIDERS, startBroker, requireApprovedDiagnostic } from "../sandbox/broker.mjs";
-import { instrument, knownProbe, report, verifyPair } from "./capture.mjs";
+import { admitForwardedRequest, diagnosticBudget, diagnosticPolicy, diagnosticRoutes, pilotTokenAllowance, PROVIDERS, startBroker, requireApprovedDiagnostic } from "../sandbox/broker.mjs";
+import { instrument, knownProbe, report, verifyPair, verifyRecallPair, verifyAdaptivePair, verifyAdaptiveTurn } from "./capture.mjs";
 import { requireSandbox } from "./disposable.mjs";
 import { scenes } from "./scenes.mjs";
+import { instruction, scene as benchmark } from "./benchmark.mjs";
 import "./benchmark-check.mjs";
 
 assert.equal(new Set(scenes.map(s => s.id)).size, 15);
@@ -201,6 +202,257 @@ badDelay.at(-1).calls.find(c => c.kind === "narrator").body.messages.unshift({ro
 assert.throws(() => verifyPair(tea,badDelay), /Delay failed/);
 badDelay.at(-1).calls.find(c => c.kind === "narrator").body.messages[0] = {role:"assistant",content:"fixture"};
 assert.throws(() => verifyPair(tea,badDelay), /Delay failed/);
+// Prove the recall-only comparison report can distinguish a verified empty
+// scope from a leaky or accidentally re-used chat. Fixtures stand in for wire
+// and DB snapshots, not actual gameplay or a database mutation.
+const pairRows = structuredClone(rows.filter(r => r.arm !== "known"));
+const mimo = "xiaomi/mimo-v2.6-pro";
+for (const row of pairRows) {
+  if (row.arm === "control") row.arm = "recall-off";
+  const group = "group-" + row.arm;
+  const chatId = "chat-" + row.arm;
+  const characterId = "character-" + row.arm;
+  const messageId = row.arm + "-" + row.index;
+  const factId = "fact-" + messageId;
+  const episodeId = "episode-" + messageId;
+  const prior = pairRows.find(r => r.arm === row.arm && r.index === row.index - 1);
+  const storedFacts = [{ id: factId, text: "synthetic", status: "active", source: messageId }];
+  const storedEpisodes = [{ id: episodeId, source: messageId }];
+  if (row.arm === "vesper" && prior?.evidence.records) {
+    storedFacts.push(...prior.evidence.records.storedFacts.map(f => ({ ...f,
+      ...(row.index === 1 ? { status: "superseded", supersededBy: factId } : {}) })));
+    storedEpisodes.push(...prior.evidence.records.storedEpisodes);
+  }
+  row.evidence.records = {
+    participants:[{ characterId, memoryGroupId: group }],
+    states:[{ chatId, characterId, lastMemoryTrace: { retrievedDetail: [], retrievedFacts: [], retrievedEpisodes: [] } }],
+    storedFacts, storedEpisodes,
+    transcript:[
+      { id: "player-" + messageId, chatId, role: "user", speaker: null, traceId: messageId, content: row.input },
+      { id: messageId, chatId, role: "assistant", speaker: characterId, traceId: messageId, content: row.visible },
+    ],
+  };
+  row.evidence.reply = { chatId, id: messageId, content: row.visible,
+    meta:{ traceId: messageId, narratorRun: { modelId:mimo, finishReason:"stop", lane:"legacy_chat", promptSource:"production" } } };
+  if (row.arm === "recall-off") row.evidence.recallMask = {
+    emptyBeforeTurn:true, group, archiveGroup:"unused-archive",
+    facts:prior?.evidence.records?.storedFacts.map(f=>f.id) ?? [],
+    episodes:prior?.evidence.records?.storedEpisodes.map(e=>e.id) ?? [],
+  };
+  const narrator = row.calls.find(c => c.kind === "narrator");
+  if (narrator) Object.assign(narrator, {
+    body:{...narrator.body, model:mimo}, pin:{...narrator.pin, model:mimo, revision:mimo + "-v1"},
+    reportedModel:mimo + "-v1",
+  });
+}
+verifyRecallPair(tea,pairRows);
+const pairReport = report(pairRows,true);
+assert.equal(pairReport.arms["recall-off"].calls,4);
+assert.equal(pairReport.arms["recall-off"].allInUsd,0.000004);
+assert.deepEqual(pairReport.timeline.find(t=>t.arm === "vesper" && t.step === 1).memory.factStatusChanges,
+  [{id:"fact-vesper-0",from:"active",to:"superseded",supersededBy:"fact-vesper-1"}]);
+assert.deepEqual(pairReport.timeline.find(t=>t.arm === "recall-off" && t.step === 1).memory.factsMissing,[]);
+assert.deepEqual(pairReport.timeline.find(t=>t.arm === "recall-off" && t.step === 1).memory.masked.facts,["fact-recall-off-0"]);
+for (const corrupt of [
+  (r) => r.evidence.recallMask.emptyBeforeTurn = false,
+  (r) => r.evidence.recallMask.facts = [],
+  (r) => r.evidence.records.states[0].lastMemoryTrace.retrievedDetail = [{text:"leak"}],
+  (r) => r.evidence.records.states[0].lastMemoryTrace.retrievedFacts = ["leak"],
+  (r) => r.evidence.records.participants[0].memoryGroupId = "reused",
+  (r) => r.evidence.records.transcript = [],
+]) {
+  const bad = structuredClone(pairRows);
+  corrupt(bad.find(r=>r.arm === "recall-off" && r.index === 1));
+  assert.throws(()=>verifyRecallPair(tea,bad));
+}
+const costsMissing = structuredClone(pairRows);
+delete costsMissing.find(r => r.arm === "vesper").calls.find(c => c.kind === "embedding").usd;
+const priced = report(costsMissing,true);
+assert.equal(priced.allInUsd,null);
+assert.equal(priced.arms.vesper.allInUsd,null);
+assert.equal(priced.arms.vesper.byRole.embedding.totals.usd.missing,1);
+assert.equal(priced.arms.vesper.byRole.embedding.allInUsd,null);
+assert.equal(priced.arms.vesper.byRole.narrator.allInUsd,0.000004);
+assert.equal(priced.arms["recall-off"].allInUsd,0.000004);
+assert.throws(() => requireApprovedDiagnostic({...env, PROBE_SCENE:"tea-recall"}), /No reviewed/);
+
+// Two different natural player paths can still be matched as a short
+// adaptive pilot: the accepted transcript of EACH arm must actually reach MiMo.
+const adaptiveScene = {id:"mimo-adaptive",sheet:benchmark.sheet,steps:[],adaptiveMaxTurns:6};
+const adaptiveRows = structuredClone(pairRows.filter(r => r.index < 2));
+for (const arm of ["vesper","recall-off"]) {
+  const history = [{role:"system",content:adaptiveScene.sheet + "\n" + instruction}];
+  for (const row of adaptiveRows.filter(r=>r.arm === arm)) {
+    row.id = adaptiveScene.id;
+    row.operation = "send";
+    row.input = arm === "vesper" ? ["How's the tea?", "Actually, I'd prefer lemon."][row.index] :
+      ["What are you up to?", "Let's try some mint tea."][row.index];
+    row.visible = "Synthetic accepted response " + arm + "-" + row.index;
+    const narrator = row.calls.find(c=>c.kind === "narrator");
+    history.push({role:"user",content:row.input});
+    narrator.body.messages = structuredClone(history);
+    history.push({role:"assistant",content:row.visible});
+    row.evidence.accepted = row.visible;
+    row.evidence.reply.content = row.visible;
+    row.evidence.records.transcript[0].content = row.input;
+    row.evidence.records.transcript[1].content = row.visible;
+  }
+}
+verifyAdaptivePair(adaptiveScene,adaptiveRows);
+verifyAdaptiveTurn(adaptiveScene,adaptiveRows.filter(r=>r.arm === "recall-off").slice(0,1));
+for (const corrupt of [
+  r=>r.evidence.reply.meta.stopped = true,
+  r=>r.visible = "different",
+  r=>r.calls.find(c=>c.kind === "narrator").body.messages.pop(),
+  r=>r.calls.find(c=>c.kind === "narrator").body.temperature = 0.5,
+  r=>r.evidence.reply.chatId = "chat-vesper",
+  r=>r.input = "x".repeat(1001),
+]) {
+  const bad = structuredClone(adaptiveRows);
+  corrupt(bad.find(r=>r.arm === "recall-off" && r.index === 1));
+  assert.throws(()=>verifyAdaptivePair(adaptiveScene,bad));
+}
+// Both arms must fail before another adaptive send on missing/wrong Chat
+// state or a user row that only happens to share similar dialogue text.
+for (const arm of ["vesper","recall-off"]) {
+  for (const corrupt of [
+    r=>r.evidence.records.states = [],
+    r=>r.evidence.records.states[0].chatId = "another-chat",
+    r=>r.evidence.records.states[0].characterId = "another-character",
+    r=>r.evidence.records.transcript.shift(),
+    r=>r.evidence.records.transcript[0].content = "different user line",
+    r=>r.evidence.records.transcript[0].traceId = "previous-trace",
+    r=>r.evidence.records.transcript[0].chatId = "another-chat",
+    r=>r.evidence.records.transcript[1].traceId = "previous-trace",
+    r=>r.evidence.records.transcript[1].speaker = "another-character",
+  ]) {
+    const bad = structuredClone(adaptiveRows.filter(r=>r.arm === arm));
+    corrupt(bad[1]);
+    assert.throws(()=>verifyAdaptiveTurn(adaptiveScene,bad), /persisted Chat state|persisted exchange/);
+  }
+}
+assert.throws(()=>verifyAdaptivePair(adaptiveScene,adaptiveRows.filter(r=>r.arm === "vesper")));
+assert.throws(()=>requireApprovedDiagnostic({...env,PROBE_SCENE:"mimo-adaptive"}), /No reviewed/);
+
+// Separate D-535 candidate policy: no approved plan, strict explicit routes,
+// price filters, byte/token envelopes and bounded additive reservations with
+// headroom under the $1 authorization. These are in-process fixtures only.
+const pilotEnv = {
+  PROBE_SCENE: "mimo-adaptive", PROBE_KNOWN: "no", PROBE_MODEL: mimo,
+  PROBE_APPROVAL: "synthetic-d535-reviewed-zdr-no-logging-capped-key",
+  PROBE_REQUESTS: "96",
+  PROBE_NARRATOR_ROUTE: JSON.stringify({model:mimo, revision:mimo+"-20260921", provider:"DeepInfra", endpoint:"deepinfra/fp8", uniqueEndpoint:true, safetyRetention:false}),
+  PROBE_AGENT_ROUTE: JSON.stringify({model:"deepseek/deepseek-v4.1-flash",revision:"deepseek/deepseek-v4.1-flash-20260910",provider:"DeepInfra",endpoint:"deepinfra/fp8",uniqueEndpoint:true,safetyRetention:false}),
+  PROBE_EMBEDDING_ROUTE: JSON.stringify({model:"openai/text-embedding-3-small",revision:null,provider:"Azure",endpoint:"azure",uniqueEndpoint:true,safetyRetention:false}),
+};
+const pilotBudget = diagnosticBudget(pilotEnv);
+assert.equal(pilotBudget.capMicro,900000);
+assert.equal(pilotBudget.authorizedMaximumMicro,1000000);
+assert.throws(()=>requireApprovedDiagnostic(pilotEnv),/No reviewed/);
+await assert.rejects(startBroker({grants:new Map([["chat-diagnostic","synthetic"]]),maxRequests:96,
+  diagnosticEnv:pilotEnv}),/No reviewed/);
+for (const override of [
+  {PROBE_SCENE:"tea-recall"}, {PROBE_KNOWN:"yes"}, {PROBE_MODEL:"not/mimo"},
+  {PROBE_CAP_MICRO:"900001"}, {PROBE_NARRATOR_MICRO:"1"},
+  {PROBE_APPROVAL:"synthetic-only-reviewed-zdr-no-logging-capped-key"},
+]) assert.throws(()=>diagnosticPolicy({...pilotEnv,...override},96));
+for (const change of [
+  {provider:"OpenAI"}, {endpoint:"azure/other"}, {revision:"openai/text-embedding-3-small"}, {uniqueEndpoint:false}, {safetyRetention:true},
+]) assert.throws(()=>diagnosticPolicy({...pilotEnv,PROBE_EMBEDDING_ROUTE:JSON.stringify({
+  ...JSON.parse(pilotEnv.PROBE_EMBEDDING_ROUTE),...change,
+})},96));
+assert.throws(()=>diagnosticPolicy(pilotEnv,95),/request count/);
+assert.throws(()=>diagnosticPolicy({...pilotEnv,PROBE_REQUESTS:""},96),/budget/);
+const pilotRoutes = diagnosticRoutes(pilotEnv);
+assert.equal(pilotRoutes[2].attributionMode,"d535-embedding-alias");
+assert.ok(pilotRoutes.every(r=>r.routing.zdr && r.routing.data_collection === "deny" && r.routing.allow_fallbacks === false &&
+  r.routing.require_parameters && r.routing.only.length === 1 && r.routing.order[0] === r.routing.only[0]));
+assert.deepEqual(pilotRoutes.map(r=>r.routing.max_price),[
+  {prompt:0.387,completion:0.783,request:0},
+  {prompt:0.14,completion:0.42,request:0},
+  {prompt:0.02,completion:0,request:0},
+]);
+const pilotNarrator = {...payload,model:mimo,provider:pilotRoutes[0].routing};
+const pilotEmbedding = {model:"openai/text-embedding-3-small",input:["hello"],provider:pilotRoutes[2].routing};
+const allowance = pilotTokenAllowance(bytes(pilotNarrator).length,pilotNarrator.max_tokens,false);
+const expectedReservation = Math.ceil((allowance.input*387000+allowance.output*783000)/1e6);
+const reservePilot = diagnosticPolicy({...pilotEnv,PROBE_CAP_MICRO:String(expectedReservation)},96);
+for (const change of [
+  {stream:false}, {input:["extra"]}, {max_tokens:1025},
+  {reasoning:{max_tokens:1024}}, {messages:[{role:"user",content:[{type:"image_url",image_url:{url:"https://example.invalid"}}]}]},
+  {provider:{...pilotNarrator.provider,allow_fallbacks:true}},
+  {provider:{...pilotNarrator.provider,zdr:false}},
+  {provider:{...pilotNarrator.provider,max_price:{prompt:2,completion:3,request:1}}},
+]) assert.throws(()=>reservePilot(path,bytes({...pilotNarrator,...change})),/Unapproved/);
+for (const change of [{messages:[]},{encoding_format:"base64"},{dimensions:40000},{input:[]}]) {
+  assert.throws(()=>reservePilot(embed,bytes({...pilotEmbedding,...change})),/Unapproved/);
+}
+assert.equal(reservePilot(path,bytes(pilotNarrator)),expectedReservation);
+assert.throws(()=>reservePilot(embed,bytes(pilotEmbedding)),/budget exhausted/);
+// The exact admission helper used by the trusted broker records only numeric
+// reservation evidence per forwarded request; a refusal consumes no ledger row.
+const reserveLedger = diagnosticPolicy({...pilotEnv,PROBE_CAP_MICRO:String(expectedReservation)},96);
+const ledger = {forwarded:0,reservedMicro:0,requests:[]};
+const meta = {providerName:"chat-diagnostic",method:"POST",upstreamPath:path};
+assert.throws(()=>admitForwardedRequest(ledger,reserveLedger,meta,bytes({
+  ...pilotNarrator,provider:{...pilotNarrator.provider,zdr:false},
+})),/Unapproved/);
+assert.deepEqual(ledger,{forwarded:0,reservedMicro:0,requests:[]});
+const record = admitForwardedRequest(ledger,reserveLedger,meta,bytes(pilotNarrator));
+assert.equal(ledger.forwarded,1);
+assert.equal(record.reservedMicro,expectedReservation);
+assert.equal(ledger.reservedMicro,expectedReservation);
+record.status = 502; // No refund for upstream failure.
+assert.equal(ledger.reservedMicro,expectedReservation);
+assert.throws(()=>admitForwardedRequest(ledger,reserveLedger,{...meta,upstreamPath:embed},bytes(pilotEmbedding)),/budget exhausted/);
+assert.equal(ledger.requests.length,1);
+assert.equal(ledger.reservedMicro,ledger.requests.reduce((n,r)=>n+r.reservedMicro,0));
+assert.doesNotMatch(JSON.stringify(ledger),/Morgan|DeepInfra|system/);
+const ordinary = {forwarded:0,reservedMicro:null,requests:[]};
+assert.equal(admitForwardedRequest(ordinary,null,{...meta,providerName:"openrouter"},bytes(pilotNarrator)).reservedMicro,null);
+assert.equal(ordinary.reservedMicro,null);
+// The observed API embedding model alias is documented. Absence of response
+// provider/revision is explicitly unverified, not a forged provider match.
+const aliasResponse = {id:"embd-fixture",object:"list",model:pilotEmbedding.model,
+  data:[{object:"embedding",index:0,embedding:[0.123]}],usage:{prompt_tokens:8,total_tokens:8}};
+async function pilotResponse(response, shouldPass, body = pilotEmbedding) {
+  const seen = [];
+  const p = instrument(pilotEnv,async () => new Response(JSON.stringify(response)),r=>seen.push(r));
+  p.hooks.start(0,"synthetic fixture");
+  await p.wrapped(origin+(body.input ? embed : path),{method:"POST",body:bytes(body)});
+  if (shouldPass) await p.hooks.end({});
+  else await assert.rejects(p.hooks.end({}));
+  return seen[0].calls[0];
+}
+const aliasCall = await pilotResponse(aliasResponse,true);
+assert.equal(aliasCall.attribution,"embedding model matched; serving provider and revision unverified");
+assert.equal(aliasCall.provider,undefined);
+assert.equal(aliasCall.pin.revision,null);
+assert.equal(aliasCall.usd,null);
+assert.equal(aliasCall.id,"embd-fixture");
+assert.doesNotMatch(JSON.stringify(aliasCall),/0\.123/);
+const aliasReport = report([{id:"mimo-adaptive",arm:"vesper",calls:[aliasCall],evidence:{}}],true);
+assert.equal(aliasReport.embeddingAttributionIncomplete,1);
+assert.equal(aliasReport.evidenceStatus,"requires blind review (embedding attribution incomplete)");
+assert.equal(aliasReport.privacy,"unverified by trace");
+for (const override of [
+  {model:null},{model:"another/model"},{provider:"OpenAI"},{provider_name:"OpenAI"},
+  {revision:"unknown/rev"},{is_byok:true},{usage:{is_byok:true}},
+  {openrouter_metadata:{is_byok:true}},{usage:{cost:1}},{usage:{cost:-1}},{usage:{prompt_tokens:1000000}},
+]) assert.ok((await pilotResponse({...aliasResponse,...override},false)).error);
+const chatResponse = {model:mimo+"-20260921",provider:"DeepInfra",choices:[{delta:{content:"fixture"},finish_reason:"stop"}]};
+assert.equal((await pilotResponse(chatResponse,true,pilotNarrator)).attribution,"matched provider and revision");
+assert.ok((await pilotResponse({...chatResponse,provider:undefined},false,pilotNarrator)).error);
+assert.ok((await pilotResponse({...chatResponse,model:mimo},false,pilotNarrator)).error);
+// A documented embedding gap is allowed only in the adaptive verification path,
+// not the legacy paired checks or on other request routes.
+const aliasPair = structuredClone(adaptiveRows);
+aliasPair.find(r=>r.arm === "vesper").calls.push(aliasCall);
+verifyAdaptivePair(adaptiveScene,aliasPair);
+const badAliasPair = structuredClone(aliasPair);
+badAliasPair.find(r=>r.arm === "vesper").calls.at(-1).body.provider.zdr = false;
+assert.throws(()=>verifyAdaptivePair(adaptiveScene,badAliasPair));
+
 const ignored = instrument(env,async () => assert.fail("ignored route reached upstream"),() => {});
 ignored.hooks.start(0,"fixture");
 await assert.rejects(ignored.wrapped(origin+path,{method:"POST",body:bytes({...payload,provider:{ignore:["mock"]}})}),/unapproved/);

@@ -1,8 +1,9 @@
 // Observe the actual SDK requests. Never serialize HTTP headers, raw provider
 // errors, reasoning fields or embedding vectors. Only synthetic input is allowed.
-import { diagnosticPolicy, diagnosticRoute, diagnosticRoutes } from "../sandbox/broker.mjs";
+import { diagnosticBudget, diagnosticPolicy, diagnosticRoute, diagnosticRoutes, isSmallPilotEmbeddingRoute, pilotTokenAllowance } from "../sandbox/broker.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { randomInt } from "node:crypto";
+import { instruction } from "./benchmark.mjs";
 
 const origin = "https://openrouter.ai";
 const route = "/api/v1/chat/completions";
@@ -14,17 +15,31 @@ function attributed(call) {
     call.body.model === call.pin?.model && !call.identityConflict;
 }
 
+function acceptedEmbeddingAlias(call) {
+  return isSmallPilotEmbeddingRoute(call) && call.reportedModel === call.pin.model &&
+    (call.provider === undefined || call.provider === call.pin.provider) && !call.identityConflict;
+}
+
+function acceptedAdaptiveAttribution(call) {
+  return attributed(call) || acceptedEmbeddingAlias(call);
+}
+
 function observe(call, raw) {
+  const aliasOnly = isSmallPilotEmbeddingRoute(call);
+  const expectedModel = aliasOnly ? call.pin.model : call.pin.revision;
   const chunks = raw.startsWith("{") ? [raw] : raw.split(/\r?\n/).filter(line => line.startsWith("data:"))
     .map(line => line.slice(5).trim()).filter(x => x && x !== "[DONE]");
   for (const chunk of chunks) {
     const packet = JSON.parse(chunk);
     if (packet.error) call.error = "provider";
-    if ((packet.model != null && packet.model !== call.pin.revision) ||
+    if ((packet.model != null && packet.model !== expectedModel) ||
         (packet.provider != null && packet.provider !== call.pin.provider) ||
+        (aliasOnly && ((packet.provider_name != null && packet.provider_name !== call.pin.provider) ||
+          packet.revision != null || packet.model_revision != null)) ||
         packet.openrouter_metadata?.is_byok === true || packet.usage?.is_byok === true || packet.is_byok === true) call.identityConflict = true;
     if (packet.model) call.reportedModel = packet.model;
     if (packet.provider) call.provider = packet.provider;
+    else if (aliasOnly && packet.provider_name) call.provider = packet.provider_name;
     if (packet.id) call.id = packet.id;
     const choice = packet.choices?.[0];
     if (choice?.finish_reason) call.finish = choice.finish_reason;
@@ -37,10 +52,18 @@ function observe(call, raw) {
       call.reasoningTokens = u.completion_tokens_details?.reasoning_tokens ?? null;
       call.usd = typeof u.cost === "number" ? u.cost : null;
       if (call.usd * 1e6 > call.reservedMicro) call.error = "rate exceeds reservation";
+      if (call.tokenAllowance) {
+        const invalidUsage = [call.inputTokens, call.outputTokens, call.reasoningTokens, call.usd]
+          .some(value => value !== null && (!Number.isFinite(value) || value < 0));
+        if (invalidUsage) call.error = "invalid usage";
+        if (call.inputTokens > call.tokenAllowance.input || call.outputTokens > call.tokenAllowance.output ||
+            call.reasoningTokens > call.tokenAllowance.output) call.error = "usage exceeds token allowance";
+      }
     }
   }
-  call.attribution = attributed(call) ? "matched provider and revision" : "unverified";
-  if (!attributed(call)) call.error = "unverified provider or revision";
+  call.attribution = attributed(call) ? "matched provider and revision" :
+    acceptedEmbeddingAlias(call) ? "embedding model matched; serving provider and revision unverified" : "unverified";
+  if (!acceptedAdaptiveAttribution(call)) call.error = "unverified provider or revision";
   if (call.kind === "narrator" && !call.output?.trim()) call.error = "empty narrator";
   if (!chunks.length) call.error = "empty wire response";
 }
@@ -48,6 +71,7 @@ function observe(call, raw) {
 export function instrument(env, upstream, write) {
   const reserve = diagnosticPolicy(env, Number(env.PROBE_REQUESTS));
   const routes = diagnosticRoutes(env);
+  const smallPilot = diagnosticBudget(env).profile === "d535-small-synthetic-pilot";
   let current;
   let pending = [];
   let blocked = false;
@@ -97,7 +121,7 @@ export function instrument(env, upstream, write) {
     const body = await request.json();
     const selected = diagnosticRoute(routes, url.pathname, body);
     if (!selected) refuse();
-    const { role: kind, pin, routing } = selected;
+    const { role: kind, pin, routing, attributionMode } = selected;
     if (kind === "narrator" && turn.fault) {
       turn.injectedFailure = true;
       return new Response('{"error":{"message":"synthetic failed reply"}}', { status: 400, headers: { "content-type": "application/json" } });
@@ -119,7 +143,8 @@ export function instrument(env, upstream, write) {
     } catch {
       refuse();
     }
-    const call = { kind, pin, body, reservedMicro, sentMs: now() };
+    const call = { kind, pin, body, reservedMicro, sentMs: now(), ...(attributionMode ? { attributionMode } : {}),
+      ...(smallPilot ? { tokenAllowance: pilotTokenAllowance(Buffer.byteLength(serialized), body.max_tokens, kind === "embedding") } : {}) };
     turn.calls.push(call);
     try {
       const headers = new Headers(request.headers);
@@ -162,13 +187,63 @@ export async function knownProbe(capture, scene, original) {
   await h.end({ diagnosticOnly: true });
 }
 
-export function report(rows, complete = false) {
-  const calls = rows.flatMap(r => r.calls);
-  const totals = {};
+// Report measured cost only when every dispatched call supplies it. Keep the
+// sum of known values plus missing count for investigation (not a total bill).
+function totalsFor(calls) {
+  const result = {};
   for (const key of ["inputTokens", "outputTokens", "reasoningTokens", "usd", "reservedMicro"]) {
     const known = calls.map(c => c[key]).filter(Number.isFinite);
-    totals[key] = { reported: known.length ? known.reduce((a,b) => a+b,0) : null, missing: calls.length - known.length };
+    result[key] = { reported: known.length ? known.reduce((a,b) => a+b,0) : null, missing: calls.length - known.length };
   }
+  return result;
+}
+function usageFor(calls) {
+  const totals = totalsFor(calls);
+  return {
+    calls: calls.length,
+    totals,
+    // Empty role means no request observed, not missing pricing for a request.
+    allInUsd: !calls.length ? 0 : totals.usd.missing ? null : totals.usd.reported,
+  };
+}
+
+function usageByRole(calls) {
+  return Object.fromEntries(["narrator", "agent", "embedding"].map(role => [role, usageFor(calls.filter(c => c.kind === role))]));
+}
+
+// Current snapshots are cumulative; use IDs to avoid re-counting the same
+// fact or episode on every turn. Masked rows are an experimental intervention,
+// not normal Vesper retractions, and must never be reported as such.
+function memoryChanges(before, row) {
+  const records = row.evidence.records;
+  if (!records?.storedFacts || !records?.storedEpisodes) return null;
+  const earlier = new Map((before?.evidence.records?.storedFacts ?? []).map(f => [f.id, f]));
+  const earlierEpisodes = new Set((before?.evidence.records?.storedEpisodes ?? []).map(e => e.id));
+  const now = new Set(records.storedFacts.map(f => f.id));
+  const masked = new Set(row.evidence.recallMask?.facts ?? []);
+  const nowEpisodes = new Set(records.storedEpisodes.map(e => e.id));
+  const maskedEpisodes = new Set(row.evidence.recallMask?.episodes ?? []);
+  return {
+    factsAdded: records.storedFacts.filter(f => !earlier.has(f.id)),
+    factStatusChanges: records.storedFacts.flatMap(f => {
+      const old = earlier.get(f.id);
+      return old && (old.status !== f.status || old.supersededBy !== f.supersededBy)
+        ? [{ id: f.id, from: old.status, to: f.status, supersededBy: f.supersededBy }] : [];
+    }),
+    factsMissing: [...earlier.keys()].filter(id => !now.has(id) && !masked.has(id)),
+    episodesAdded: records.storedEpisodes.filter(e => !earlierEpisodes.has(e.id)),
+    episodesMissing: [...earlierEpisodes].filter(id => !nowEpisodes.has(id) && !maskedEpisodes.has(id)),
+    masked: row.evidence.recallMask ?? null,
+  };
+}
+
+export function report(rows, complete = false) {
+  const calls = rows.flatMap(r => r.calls);
+  const totals = totalsFor(calls);
+  const arms = Object.fromEntries([...new Set(rows.map(r => r.arm))].map(arm => {
+    const armCalls = rows.filter(r => r.arm === arm).flatMap(r => r.calls);
+    return [arm, { ...usageFor(armCalls), byRole: usageByRole(armCalls) }];
+  }));
   const blind = [];
   const key = {};
   for (const id of new Set(rows.map(r => r.id))) {
@@ -184,11 +259,12 @@ export function report(rows, complete = false) {
     }
   }
   const seenRetrieval = new Set();
+  const preceding = new Map();
   const timeline = rows.map(r => {
     const issues = [];
     const count = kind => r.calls.filter(c => c.kind === kind).length;
     if (r.evidence.incomplete) issues.push("step incomplete");
-    if ((r.input || r.operation === "regenerate") && r.arm === "vesper") {
+    if ((r.input || r.operation === "regenerate") && ["vesper","recall-off"].includes(r.arm)) {
       if (!count("embedding")) issues.push("no embedding request");
       if (!r.evidence.records?.states?.length) issues.push("missing persisted state");
       const records = r.evidence.records;
@@ -205,22 +281,33 @@ export function report(rows, complete = false) {
           !records?.storedEpisodes?.some(e => e.source === r.evidence.reply.id)) issues.push("missing or degraded extraction");
       const events = records?.retrieval ?? [];
       if (!Array.isArray(trace?.retrievedDetail) || !events.some(e => e.id && !seenRetrieval.has(e.id))) issues.push("check retrieval trace");
-      if (r.id === "tea" && r.index === 4 && !trace?.retrievedDetail?.length) issues.push("no delayed recall hits");
+      if (r.id === "tea" && r.index === 4 && r.arm === "vesper" && !trace?.retrievedDetail?.length) issues.push("no delayed recall hits");
+      if (r.arm === "recall-off" && (!r.evidence.recallMask?.emptyBeforeTurn ||
+          !Array.isArray(trace?.retrievedDetail) || trace.retrievedDetail.length ||
+          trace?.retrievedFacts?.length || trace?.retrievedEpisodes?.length)) {
+        issues.push("recall ablation not established");
+      }
       if (r.evidence.diagnostics?.length) issues.push("inspect turn diagnostics");
     }
     for (const event of r.evidence.records?.retrieval ?? []) seenRetrieval.add(event.id);
     if (r.calls.some(c => c.error)) issues.push("failed request");
-    if (r.calls.some(c => !attributed(c))) issues.push("unverified provider or revision");
+    if (r.calls.some(c => !acceptedAdaptiveAttribution(c))) issues.push("unverified provider or revision");
+    const embeddingAttributionIncomplete = r.calls.filter(c => acceptedEmbeddingAlias(c)).length;
+    const ref = JSON.stringify([r.id, r.arm]);
+    const memory = memoryChanges(preceding.get(ref), r);
+    preceding.set(ref, r);
     return {
       id:r.id, arm:r.arm, step:r.index, operation:r.operation,
       firstMs:r.firstMs, lastMs:r.lastMs, readyMs:r.readyMs,
       narrator:count("narrator"), agents:count("agent"), embeddings:count("embedding"),
-      issues, diagnostics:r.evidence.diagnostics,
+      issues, diagnostics:r.evidence.diagnostics, memory, usage: usageFor(r.calls), usageByRole: usageByRole(r.calls), embeddingAttributionIncomplete,
     };
   });
+  const embeddingAttributionIncomplete = calls.filter(c => acceptedEmbeddingAlias(c)).length;
   const evidenceStatus = !complete || !calls.length || timeline.some(r => r.issues.length)
-    ? "inconclusive" : "requires blind review";
-  return { evidenceStatus, privacy: "unverified by trace", timeline, blind: blind.sort((a,b) => a.ref.localeCompare(b.ref)), key, totals, calls: calls.length };
+    ? "inconclusive" : embeddingAttributionIncomplete
+      ? "requires blind review (embedding attribution incomplete)" : "requires blind review";
+  return { evidenceStatus, privacy: "unverified by trace", embeddingAttributionIncomplete, timeline, blind: blind.sort((a,b) => a.ref.localeCompare(b.ref)), key, totals, allInUsd: usageFor(calls).allInUsd, usageByRole: usageByRole(calls), arms, calls: calls.length };
 }
 
 export function verifyPair(scene, rows) {
@@ -248,4 +335,130 @@ export function verifyPair(scene, rows) {
     });
     if (!isDeepStrictEqual(...settings)) throw Error("Unmatched narrator settings");
   }
+}
+
+// Same actual game pipeline in both arms. The test-only masking proof is
+// separate from a narrator behaving as expected. A correct answer with an
+// empty RAG scope can still come from recap or scene/character context.
+export function verifyRecallPair(scene, rows) {
+  if (scene.id !== "tea" || rows.length !== scene.steps.length * 2 ||
+      rows.some(r => !["vesper", "recall-off"].includes(r.arm))) throw Error("Invalid recall pair");
+  verifyPair(scene, rows);
+  verifyRecallEvidence(rows);
+}
+
+function verifyRecallEvidence(rows) {
+  const groups = new Set();
+  const chats = new Set();
+  let archive;
+  for (const arm of new Set(rows.map(r => r.arm))) {
+    const selected = rows.filter(r => r.arm === arm);
+    const participant = selected[0]?.evidence.records?.participants?.[0];
+    const chatId = selected[0]?.evidence.reply?.chatId;
+    if (!participant?.memoryGroupId || !chatId || groups.has(participant.memoryGroupId) || chats.has(chatId)) {
+      throw Error("Reused or incomplete recall fixture");
+    }
+    groups.add(participant.memoryGroupId);
+    chats.add(chatId);
+    let previous;
+    for (const row of selected) {
+      const records = row.evidence.records;
+      const current = records?.participants?.[0];
+      if (records?.participants?.length !== 1 || current.memoryGroupId !== participant.memoryGroupId ||
+          current.characterId !== participant.characterId || row.evidence.reply?.chatId !== chatId ||
+          !Array.isArray(records.transcript) || !Array.isArray(records.storedFacts) || !Array.isArray(records.storedEpisodes)) {
+        throw Error("Missing or inconsistent recall fixture evidence");
+      }
+      const states = records.states;
+      if (!Array.isArray(states) || states.length !== 1 ||
+          states[0]?.chatId !== chatId || states[0]?.characterId !== current.characterId) {
+        throw Error("Missing or mismatched persisted Chat state");
+      }
+      if (row.input) {
+        const reply = row.evidence.reply;
+        const narrator = row.calls.find(c => c.kind === "narrator");
+        const run = reply.meta?.narratorRun;
+        const traceId = reply.meta?.traceId;
+        // The normal send path stamps one traceId on both persisted rows.
+        // Matching text anywhere in history cannot establish this exchange.
+        const exchange = traceId ? records.transcript.filter(m => m.traceId === traceId) : [];
+        const player = exchange.find(m => m.role === "user");
+        const assistant = exchange.find(m => m.role === "assistant");
+        if (!reply.id || !traceId || reply.content !== row.visible || run?.modelId !== "xiaomi/mimo-v2.6-pro" ||
+            run.lane !== "legacy_chat" || run.promptSource !== "production" || run.finishReason !== "stop" ||
+            narrator?.body.model !== run.modelId || narrator.finish !== "stop" ||
+            exchange.length !== 2 || !player?.id || player.chatId !== chatId || player.speaker !== null ||
+            player.content !== row.input || assistant?.id !== reply.id || assistant.chatId !== chatId ||
+            assistant.speaker !== current.characterId || assistant.content !== row.visible || player.id === assistant.id) {
+          throw Error("Unconfirmed Character Chat recall turn or persisted exchange");
+        }
+      }
+      const mask = row.evidence.recallMask;
+      if (arm === "recall-off") {
+        if (!mask?.emptyBeforeTurn || mask.group !== current.memoryGroupId || !mask.archiveGroup ||
+            mask.archiveGroup === current.memoryGroupId ||
+            !Array.isArray(mask.facts) || !Array.isArray(mask.episodes)) throw Error("Missing recall mask");
+        archive ??= mask.archiveGroup;
+        if (archive !== mask.archiveGroup) throw Error("Unmatched recall archive");
+        for (const [key, field] of [["storedFacts", "facts"], ["storedEpisodes", "episodes"]]) {
+          const expected = (previous?.evidence.records[key] ?? []).map(r => r.id).sort();
+          if (!isDeepStrictEqual([...mask[field]].sort(), expected)) throw Error("Mask does not match prior snapshot");
+        }
+        if (row.input) {
+          const trace = states[0]?.lastMemoryTrace;
+          if (!Array.isArray(trace?.retrievedDetail) || trace.retrievedDetail.length ||
+              !Array.isArray(trace.retrievedFacts) || trace.retrievedFacts.length ||
+              !Array.isArray(trace.retrievedEpisodes) || trace.retrievedEpisodes.length) throw Error("Recall mask leaked or missing trace");
+        }
+      } else if (mask) throw Error("Memory-on arm was masked");
+      previous = row;
+    }
+  }
+  if (groups.has(archive)) throw Error("Recall archive reused as an active scope");
+}
+
+// Before asking the player model for its next turn check the actual saved
+// reply, provenance, accepted history, and the ablation proof so far. Unlike
+// the fixed tea test, there is no expectation that the lines match across arms.
+export function verifyAdaptiveTurn(scene, rows, reference = rows[0]) {
+  if (scene.id !== "mimo-adaptive" || scene.adaptiveMaxTurns !== 6 ||
+      !rows.length || rows.length > scene.adaptiveMaxTurns ||
+      !["vesper", "recall-off"].includes(rows[0].arm) ||
+      rows.some((row, index) => row.id !== scene.id || row.arm !== rows[0].arm ||
+        row.index !== index || row.operation !== "send" || typeof row.input !== "string" ||
+        !row.input.trim() || Buffer.byteLength(row.input) > 1000)) throw Error("Invalid adaptive turns");
+  verifyRecallEvidence(rows);
+  const text = m => typeof m?.content === "string" ? m.content : m?.content?.map(p => p.text).join("") ?? "";
+  for (const [index, row] of rows.entries()) {
+    const narrators = row.calls.filter(c => c.kind === "narrator");
+    const wire = narrators[0]?.body;
+    if (narrators.length !== 1 || wire?.stream !== true ||
+        row.calls.some(c => c.error || !acceptedAdaptiveAttribution(c)) || row.visible !== row.evidence.accepted ||
+        row.evidence.reply?.meta?.stopped || rows.slice(0,index).some(r => r.evidence.reply.id === row.evidence.reply.id)) {
+      throw Error("Unconfirmed adaptive request or reply");
+    }
+    const system = wire.messages.filter(m => m.role === "system").map(text).join("\n");
+    const history = wire.messages.filter(m => m.role !== "system");
+    if (!system.includes(scene.sheet) || !system.includes(instruction) ||
+        history.length !== index * 2 + 1 || rows.slice(0, index + 1).some((r,n) =>
+          history[n*2]?.role !== "user" || !text(history[n*2]).includes(r.input) ||
+          (n < index && (history[n*2+1]?.role !== "assistant" || text(history[n*2+1]) !== r.visible)))) {
+      throw Error("Missing character, premise or accepted adaptive history");
+    }
+  }
+  // Verify non-message wire settings and routes against the reference turn
+  // before another paid request. Histories necessarily diverge.
+  const settings = row => {
+    const narrator = row.calls.find(c => c.kind === "narrator");
+    const { messages, ...rest } = narrator.body;
+    return { rest, provider: narrator.provider, reportedModel: narrator.reportedModel };
+  };
+  if (rows.some(r => !isDeepStrictEqual(settings(r), settings(reference)))) throw Error("Unmatched adaptive narrator settings");
+}
+
+export function verifyAdaptivePair(scene, rows) {
+  const arms = ["vesper", "recall-off"];
+  if (rows.some(r => !arms.includes(r.arm))) throw Error("Unknown adaptive arm");
+  for (const arm of arms) verifyAdaptiveTurn(scene, rows.filter(r => r.arm === arm), rows[0]);
+  verifyRecallEvidence(rows);
 }
