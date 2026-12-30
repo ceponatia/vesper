@@ -348,12 +348,11 @@ const pilotEnv = {
 const pilotBudget = diagnosticBudget(pilotEnv);
 assert.equal(pilotBudget.capMicro,900000);
 assert.equal(pilotBudget.authorizedMaximumMicro,1000000);
-// Pure admission: exactly the third corrected target is approved; both
-// previous targets and an intermediate correction remain refused.
+// All three prior targets are consumed; no fourth plan is admitted.
 const approvedPilotEnv = {...pilotEnv, PROBE_REVISION:"c74924f543aa9459984a5c96caf35e6b9d61bd4a", PROBE_CAP_MICRO:"900000"};
 const consumedPilotEnvs = ["27d36e44f7d84ced736b470875dabe4e6b56c1cb","cebdff7c5eb5864d823999ca502affdd5ddf3417"]
   .map(PROBE_REVISION=>({...approvedPilotEnv,PROBE_REVISION}));
-assert.doesNotThrow(()=>requireApprovedDiagnostic(approvedPilotEnv));
+assert.throws(()=>requireApprovedDiagnostic(approvedPilotEnv),/No reviewed/);
 for (const consumed of consumedPilotEnvs) assert.throws(()=>requireApprovedDiagnostic(consumed),/No reviewed/);
 assert.throws(()=>requireApprovedDiagnostic({...approvedPilotEnv,PROBE_REVISION:"980e1b7aad89908c7d4d612ab11ae20ed65deea0"}),/No reviewed/);
 assert.throws(()=>requireApprovedDiagnostic(pilotEnv),/No reviewed/);
@@ -375,7 +374,7 @@ await assert.rejects(startBroker({grants:new Map([["chat-diagnostic","synthetic"
 for (const consumed of consumedPilotEnvs) await assert.rejects(startBroker({grants:new Map([["chat-diagnostic","synthetic"]]),maxRequests:96,
   diagnosticEnv:consumed}),/No reviewed/);
 await assert.rejects(startBroker({grants:new Map([["chat-diagnostic","synthetic"]]),maxRequests:97,
-  diagnosticEnv:approvedPilotEnv}),/request count/);
+  diagnosticEnv:approvedPilotEnv}),/No reviewed/);
 for (const override of [
   {PROBE_SCENE:"tea-recall"}, {PROBE_KNOWN:"yes"}, {PROBE_MODEL:"not/mimo"},
   {PROBE_CAP_MICRO:"900001"}, {PROBE_NARRATOR_MICRO:"1"},
@@ -440,9 +439,9 @@ assert.equal(ordinary.reservedMicro,null);
 // provider/revision is explicitly unverified, not a forged provider match.
 const aliasResponse = {id:"embd-fixture",object:"list",model:pilotEmbedding.model,
   data:[{object:"embedding",index:0,embedding:[0.123]}],usage:{prompt_tokens:8,total_tokens:8}};
-async function pilotResponse(response, shouldPass, body = pilotEmbedding) {
+async function pilotResponse(response, shouldPass, body = pilotEmbedding, contentType = "application/json") {
   const seen = [];
-  const p = instrument(pilotEnv,async () => new Response(typeof response === "string" ? response : JSON.stringify(response)),r=>seen.push(r));
+  const p = instrument(pilotEnv,async () => new Response(typeof response === "string" ? response : JSON.stringify(response),{headers:{"content-type":contentType}}),r=>seen.push(r));
   p.hooks.start(0,"synthetic fixture");
   await p.wrapped(origin+(body.input ? embed : path),{method:"POST",body:bytes(body)});
   if (shouldPass) await p.hooks.end({});
@@ -464,7 +463,7 @@ assert.equal(bareAliasCall.pin.revision,null);
 assert.equal(bareAliasCall.attribution,"embedding model matched; serving provider and revision unverified");
 assert.equal(bareAliasCall.identityConflict,undefined);
 for (const override of [
-  {provider:undefined}, {provider:"OpenAI"}, {provider:"azure"}, {provider_name:"OpenAI"},
+  {provider:"OpenAI"}, {provider:"azure"}, {provider_name:"OpenAI"},
   {model:"text-embedding-3-large"}, {model:"other/text-embedding-3-small"},
   {model:"text-embedding-3-small-2026"}, {revision:"unknown"}, {model_revision:"unknown"},
   {is_byok:true}, {usage:{is_byok:true}}, {openrouter_metadata:{is_byok:true}},
@@ -473,16 +472,20 @@ for (const override of [
 assert.doesNotMatch(JSON.stringify(aliasCall),/0\.123/);
 const aliasReport = report([{id:"mimo-adaptive",arm:"vesper",calls:[aliasCall],evidence:{}}],true);
 assert.equal(aliasReport.embeddingAttributionIncomplete,1);
-assert.equal(aliasReport.evidenceStatus,"requires blind review (embedding attribution incomplete)");
+assert.equal(aliasReport.evidenceStatus,"inconclusive"); // No reported cost.
+assert.ok(aliasReport.timeline[0].captureIssues.some(x=>x.issue === "usage unavailable"));
 assert.equal(aliasReport.privacy,"unverified by trace");
 for (const override of [
-  {model:null},{model:"another/model"},{provider:"OpenAI"},{provider_name:"OpenAI"},
+  {model:"another/model"},{provider:"OpenAI"},{provider_name:"OpenAI"},
   {revision:"unknown/rev"},{is_byok:true},{usage:{is_byok:true}},
   {openrouter_metadata:{is_byok:true}},{usage:{cost:1}},{usage:{cost:-1}},{usage:{prompt_tokens:1000000}},
 ]) assert.ok((await pilotResponse({...aliasResponse,...override},false)).error);
-const chatResponse = {model:mimo+"-20260921",provider:"DeepInfra",choices:[{delta:{content:"fixture"},finish_reason:"stop"}]};
+const chatResponse = {model:mimo+"-20260921",provider:"DeepInfra",choices:[{delta:{content:"fixture"},finish_reason:"stop"}],
+  usage:{prompt_tokens:8,completion_tokens:2,cost:0.000004}};
 assert.equal((await pilotResponse(chatResponse,true,pilotNarrator)).attribution,"matched provider and revision");
-assert.ok((await pilotResponse({...chatResponse,provider:undefined},false,pilotNarrator)).error);
+const missingTextProvider = await pilotResponse({...chatResponse,provider:undefined},true,pilotNarrator);
+assert.equal(missingTextProvider.attribution,"unverified");
+assert.ok(missingTextProvider.captureIssues.includes("unverified provider or revision"));
 // The corrected retry returned the exact requested canonical MiMo model
 // without a serving revision. Apply the same narrowly scoped rule to the
 // exact pinned DeepSeek helper, which has not yet been observed live.
@@ -510,13 +513,57 @@ for (const body of [pilotNarrator,pilotAgent]) {
     assert.equal(result.evidenceStatus,"requires blind review");
   }
   for (const override of [
-    {model:null}, {model:body.model+"-wrong-date"}, {model:"other/model"},
-    {provider:undefined}, {provider:"Other"}, {provider_name:"Other"},
+    {model:body.model+"-wrong-date"}, {model:"other/model"},
+    {provider:"Other"}, {provider_name:"Other"},
     {revision:"wrong-date"}, {model_revision:"wrong-date"}, {revision,model_revision:"wrong-date"},
     {service_tier:"flex"}, {service_tier:"priority"}, {service_tier:"ultrafast"}, {service_tier:"fast"},
     {is_byok:true}, {usage:{is_byok:true}}, {openrouter_metadata:{is_byok:true}},
   ]) assert.ok((await pilotResponse({...canonical,...override},false,body)).error);
 }
+// Regression: app JSON parsing accepts leading whitespace; the recorder must
+// also parse it and preserve real provider metadata without logging vectors.
+const pricedEmbedding = {...aliasResponse,provider:"Azure",usage:{prompt_tokens:8,total_tokens:8,cost:0.00000016}};
+for (const prefix of [" ", "\r\n\t", "\uFEFF"]) {
+  const raw = prefix+JSON.stringify(pricedEmbedding);
+  assert.equal((await new Response(raw).json()).model,pilotEmbedding.model);
+  const observed = await pilotResponse(raw,true,pilotEmbedding);
+  assert.equal(observed.reportedModel,pilotEmbedding.model);
+  assert.equal(observed.usd,0.00000016);
+  assert.equal(observed.captureIssues,undefined);
+}
+for (const raw of [" ", "{malformed", "not JSON", "[]"]) {
+  const missing = await pilotResponse(raw,true,pilotEmbedding);
+  assert.equal(missing.error,undefined);
+  assert.equal(missing.usd,undefined);
+  assert.ok(missing.captureIssues.length);
+  assert.equal(report([{id:"mimo-adaptive",arm:"vesper",calls:[missing],evidence:{}}],true).evidenceStatus,"inconclusive");
+}
+// A recorder clone failure must not consume or replace the app's valid
+// response or prevent another otherwise-authorized request in that turn.
+const cloneRows = [];
+let cloneRequests = 0;
+const cloneFailure = instrument(pilotEnv,async () => {
+  cloneRequests++;
+  const response = new Response(JSON.stringify(pricedEmbedding));
+  if (cloneRequests === 1) response.clone = ()=>{ throw Error("private-error-must-not-be-recorded"); };
+  return response;
+}, row=>cloneRows.push(row));
+cloneFailure.hooks.start(0,"fixture");
+for (let n=0;n<2;n++) {
+  const reply = await cloneFailure.wrapped(origin+embed,{method:"POST",body:bytes(pilotEmbedding)});
+  assert.equal((await reply.json()).model,pilotEmbedding.model);
+}
+await cloneFailure.hooks.end({});
+assert.equal(cloneRequests,2);
+assert.ok(cloneRows[0].calls[0].captureIssues.includes("unreadable response"));
+assert.equal(cloneRows[0].calls[0].error,undefined);
+assert.doesNotMatch(JSON.stringify(cloneRows),/private-error-must-not-be-recorded/);
+const noEmbeddingProvider = await pilotResponse({...pricedEmbedding,model:"text-embedding-3-small",provider:undefined},true);
+assert.equal(noEmbeddingProvider.attribution,"unverified");
+assert.ok(noEmbeddingProvider.captureIssues.includes("unverified provider or revision"));
+const noModel = await pilotResponse({...pricedEmbedding,model:undefined},true);
+assert.equal(noModel.attribution,"unverified");
+assert.ok(noModel.captureIssues.includes("unverified provider or revision"));
 const sse = (...packets)=>packets.map(p=>"data: "+JSON.stringify(p)+"\n\n").join("")+"data: [DONE]\n\n";
 const canonicalMiMo = {...chatResponse,model:mimo};
 assert.equal((await pilotResponse(sse(canonicalMiMo,{model:mimo,usage:{completion_tokens:1}}),true,pilotNarrator)).attribution,
@@ -526,6 +573,14 @@ assert.equal((await pilotResponse(sse(canonicalMiMo,{revision:mimo+"-20260921",s
 for (const conflict of [{model:mimo+"-20260921"}, {provider:"Other"}, {revision:"wrong-date"}, {service_tier:"priority"}]) {
   assert.ok((await pilotResponse(sse(canonicalMiMo,conflict,canonicalMiMo),false,pilotNarrator)).error);
 }
+const multiline = ": OPENROUTER PROCESSING\r\n\r\ndata: {\r\ndata: \"model\": \""+mimo+"\",\r\ndata: \"provider\": \"DeepInfra\",\r\ndata: \"choices\": [{\"delta\": {\"content\": \"fixture\"}, \"finish_reason\": \"stop\"}]}\r\n\r\ndata: [DONE]\r\n";
+const multilineCall = await pilotResponse(multiline,true,pilotNarrator,"text/event-stream");
+assert.equal(multilineCall.output,"fixture");
+assert.equal(multilineCall.finish,"stop");
+const brokenStream = await pilotResponse(sse(canonicalMiMo)+"data: {bad\n\n",true,pilotNarrator,"text/event-stream");
+assert.ok(brokenStream.captureIssues.includes("unreadable response"));
+assert.ok((await pilotResponse("data: {bad\n\n"+sse({...canonicalMiMo,provider:"Other"}),false,pilotNarrator,"text/event-stream")).error);
+assert.ok((await pilotResponse(sse({...canonicalMiMo,usage:{cost:1}})+"data: {bad\n\n",false,pilotNarrator,"text/event-stream")).error);
 const textAliasPair = structuredClone(adaptiveRows);
 for (const row of textAliasPair) {
   const n = row.calls.find(c=>c.kind === "narrator");
@@ -536,6 +591,31 @@ for (const row of textAliasPair) {
   n.reportedModel = row.index === 0 ? mimo : pilotRoutes[0].pin.revision;
 }
 verifyAdaptivePair(adaptiveScene,textAliasPair);
+const missingCapturePair = structuredClone(textAliasPair);
+const gapRow = missingCapturePair.find(r=>r.index === 0);
+const gapNarrator = gapRow.calls.find(c=>c.kind === "narrator");
+delete gapNarrator.provider;
+delete gapNarrator.reportedModel;
+delete gapNarrator.finish;
+gapNarrator.status = 200;
+gapNarrator.captureIssues = ["unreadable response"];
+verifyAdaptivePair(adaptiveScene,missingCapturePair);
+assert.equal(report(missingCapturePair,true).evidenceStatus,"inconclusive");
+for (const corrupt of [
+  r=>r.visible = "",
+  r=>r.evidence.reply.meta.narratorRun.finishReason = "length",
+  r=>r.evidence.reply.meta.stopped = true,
+  r=>r.evidence.records.transcript = [],
+  r=>r.calls.find(c=>c.kind==="narrator").finish = "length",
+  r=>r.calls.find(c=>c.kind==="narrator").identityConflict = true,
+  r=>r.calls.find(c=>c.kind==="narrator").provider = "Other",
+  r=>r.calls.find(c=>c.kind==="narrator").error = "rate exceeds reservation",
+  r=>r.calls.find(c=>c.kind==="narrator").body.provider.only = ["deepinfra"],
+]) {
+  const bad = structuredClone(missingCapturePair);
+  corrupt(bad.find(r=>r.index === 0));
+  assert.throws(()=>verifyAdaptivePair(adaptiveScene,bad));
+}
 for (const corrupt of [
   c=>delete c.attributionMode,
   c=>c.body.provider.allow_fallbacks = true,
@@ -561,6 +641,11 @@ badAliasPair.find(r=>r.arm === "vesper").calls.at(-1).body.provider.zdr = false;
 assert.throws(()=>verifyAdaptivePair(adaptiveScene,badAliasPair));
 const bareWithoutProviderPair = structuredClone(aliasPair);
 delete bareWithoutProviderPair.find(r=>r.arm === "vesper").calls.at(-1).provider;
+// Missing provider evidence can no longer halt D-535 when the exact
+// route and real persisted exchange are otherwise confirmed.
+verifyAdaptivePair(adaptiveScene,bareWithoutProviderPair);
+assert.equal(report(bareWithoutProviderPair,true).evidenceStatus,"inconclusive");
+bareWithoutProviderPair.find(r=>r.arm === "vesper").calls.at(-1).provider = "Other";
 assert.throws(()=>verifyAdaptivePair(adaptiveScene,bareWithoutProviderPair));
 
 const ignored = instrument(env,async () => assert.fail("ignored route reached upstream"),() => {});
