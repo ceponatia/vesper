@@ -58,7 +58,7 @@ const smallPilotPins = Object.freeze([
 ]);
 // Microdollars per million tokens. No cache discount assumed. Price limits
 // in the provider object are USD per million tokens, not per-token dollars.
-const smallPilotRates = Object.freeze([[387000, 783000], [140000, 420000], [20000, 0]]);
+const smallPilotRates = Object.freeze([[387000, 783000], [140000, 420000], [20000, 0]].map(Object.freeze));
 const bodyCeilings = [65536, 32768, 16384];
 
 function smallPilot(env) {
@@ -88,6 +88,7 @@ export function diagnosticBudget(env) {
   return {
     profile: "d535-small-synthetic-pilot", capMicro, roleRatesMicroPerMillion: smallPilotRates,
     inputReservation: "2 * request UTF-8 bytes + 4096 tokens (conservative allowance, not a tokenizer guarantee)",
+    outputReservation: "2 * max_tokens + 256 tokens for chat, zero for embeddings",
     keyLimitMaxMicro: 900000, authorizedMaximumMicro: 1000000,
   };
 }
@@ -100,6 +101,37 @@ export function isSmallPilotEmbeddingRoute(call) {
   return call?.kind === "embedding" && call?.attributionMode === "d535-embedding-alias" &&
     isDeepStrictEqual(call.pin, pin) && call.body?.model === pin.model &&
     isDeepStrictEqual(call.body.provider, pilotRouting(pin, 2));
+}
+
+// Bound the shape as well as bytes: no image/audio, tool calls, arbitrary
+// provider options, or separate unbounded reasoning token budget.
+function validPilotPayload(payload, role) {
+  if (role === 2) return Object.keys(payload).every(k => ["model", "provider", "input", "encoding_format", "dimensions"].includes(k)) &&
+    payload.input.length > 0 &&
+    (payload.encoding_format === undefined || payload.encoding_format === "float") &&
+    (payload.dimensions === undefined || payload.dimensions === 1536);
+  const plain = part => part && part.type === "text" && typeof part.text === "string" &&
+    Object.keys(part).every(k => ["type", "text"].includes(k));
+  const reasoning = payload.reasoning;
+  return payload.input === undefined && payload.encoding_format === undefined && payload.dimensions === undefined &&
+    (role === 0 ? payload.stream === true : payload.stream === false || payload.stream === undefined) &&
+    (role === 0 || payload.stream_options === undefined) &&
+    payload.messages.length > 0 && payload.messages.every(m => m && ["system", "user", "assistant"].includes(m.role) &&
+      Object.keys(m).every(k => ["role", "content"].includes(k)) &&
+      (typeof m.content === "string" || Array.isArray(m.content) && m.content.every(plain))) &&
+    (reasoning === undefined || (reasoning && typeof reasoning === "object" && !Array.isArray(reasoning) &&
+      Object.keys(reasoning).every(k => ["effort", "enabled", "exclude", "max_tokens"].includes(k)) &&
+      (reasoning.effort === undefined || ["none", "minimal", "low", "medium", "high", "xhigh", "max"].includes(reasoning.effort)) &&
+      (reasoning.enabled === undefined || typeof reasoning.enabled === "boolean") &&
+      (reasoning.exclude === undefined || typeof reasoning.exclude === "boolean") &&
+      (reasoning.max_tokens === undefined || Number.isInteger(reasoning.max_tokens) &&
+        reasoning.max_tokens >= 0 && reasoning.max_tokens <= payload.max_tokens)));
+}
+
+// A conservative allowance for text tokenization, hidden framing and reasoning
+// rounding. This is still an estimate, not proof of the vendor's billed bound.
+export function pilotTokenAllowance(bodyLength, maxTokens, embedding) {
+  return { input: 2 * bodyLength + 4096, output: embedding ? 0 : 2 * maxTokens + 256 };
 }
 
 function pilotRouting(pin, role) {
@@ -214,12 +246,13 @@ export function diagnosticPolicy(env, maxRequests) {
         ].includes(k)) ||
         (embedding ? !Array.isArray(payload.input) || !payload.input.every(x => typeof x === "string")
           : !Array.isArray(payload.messages) || !Number.isInteger(payload.max_tokens) ||
-            payload.max_tokens < 1 || payload.max_tokens > (role === 0 ? 1024 : 600))) {
+            payload.max_tokens < 1 || payload.max_tokens > (role === 0 ? 1024 : 600)) ||
+        (pilot && !validPilotPayload(payload, role))) {
       throw Error("Unapproved diagnostic request");
     }
+    const allowance = pilot ? pilotTokenAllowance(body.length, payload.max_tokens, embedding) : null;
     const reservation = pilot
-      ? Math.ceil(((2 * body.length + 4096) * smallPilotRates[role][0] +
-        (embedding ? 0 : payload.max_tokens) * smallPilotRates[role][1]) / 1e6)
+      ? Math.ceil((allowance.input * smallPilotRates[role][0] + allowance.output * smallPilotRates[role][1]) / 1e6)
       : limits[role];
     if (calls < 1 || remaining < reservation) throw Error("Diagnostic budget exhausted");
     calls--;

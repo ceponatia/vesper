@@ -1,6 +1,6 @@
 // Dependency-free offline helper checks only. No app, database, credentials or network.
 import assert from "node:assert/strict";
-import { diagnosticPolicy, PROVIDERS, startBroker, requireApprovedDiagnostic } from "../sandbox/broker.mjs";
+import { diagnosticBudget, diagnosticPolicy, diagnosticRoutes, pilotTokenAllowance, PROVIDERS, startBroker, requireApprovedDiagnostic } from "../sandbox/broker.mjs";
 import { instrument, knownProbe, report, verifyPair, verifyRecallPair, verifyAdaptivePair, verifyAdaptiveTurn } from "./capture.mjs";
 import { requireSandbox } from "./disposable.mjs";
 import { scenes } from "./scenes.mjs";
@@ -333,6 +333,101 @@ for (const arm of ["vesper","recall-off"]) {
 }
 assert.throws(()=>verifyAdaptivePair(adaptiveScene,adaptiveRows.filter(r=>r.arm === "vesper")));
 assert.throws(()=>requireApprovedDiagnostic({...env,PROBE_SCENE:"mimo-adaptive"}), /No reviewed/);
+
+// Separate D-535 candidate policy: no approved plan, strict explicit routes,
+// price filters, byte/token envelopes and bounded additive reservations with
+// headroom under the $1 authorization. These are in-process fixtures only.
+const pilotEnv = {
+  PROBE_SCENE: "mimo-adaptive", PROBE_KNOWN: "no", PROBE_MODEL: mimo,
+  PROBE_APPROVAL: "synthetic-d535-reviewed-zdr-no-logging-capped-key",
+  PROBE_REQUESTS: "96",
+  PROBE_NARRATOR_ROUTE: JSON.stringify({model:mimo, revision:mimo+"-20260921", provider:"DeepInfra", endpoint:"deepinfra/fp8", uniqueEndpoint:true, safetyRetention:false}),
+  PROBE_AGENT_ROUTE: JSON.stringify({model:"deepseek/deepseek-v4.1-flash",revision:"deepseek/deepseek-v4.1-flash-20260910",provider:"DeepInfra",endpoint:"deepinfra/fp8",uniqueEndpoint:true,safetyRetention:false}),
+  PROBE_EMBEDDING_ROUTE: JSON.stringify({model:"openai/text-embedding-3-small",revision:null,provider:"Azure",endpoint:"azure",uniqueEndpoint:true,safetyRetention:false}),
+};
+const pilotBudget = diagnosticBudget(pilotEnv);
+assert.equal(pilotBudget.capMicro,900000);
+assert.equal(pilotBudget.authorizedMaximumMicro,1000000);
+assert.throws(()=>requireApprovedDiagnostic(pilotEnv),/No reviewed/);
+await assert.rejects(startBroker({grants:new Map([["chat-diagnostic","synthetic"]]),maxRequests:96,
+  diagnosticEnv:pilotEnv}),/No reviewed/);
+for (const override of [
+  {PROBE_SCENE:"tea-recall"}, {PROBE_KNOWN:"yes"}, {PROBE_MODEL:"not/mimo"},
+  {PROBE_CAP_MICRO:"900001"}, {PROBE_NARRATOR_MICRO:"1"},
+  {PROBE_APPROVAL:"synthetic-only-reviewed-zdr-no-logging-capped-key"},
+]) assert.throws(()=>diagnosticPolicy({...pilotEnv,...override},96));
+for (const change of [
+  {provider:"OpenAI"}, {endpoint:"azure/other"}, {revision:"openai/text-embedding-3-small"}, {uniqueEndpoint:false}, {safetyRetention:true},
+]) assert.throws(()=>diagnosticPolicy({...pilotEnv,PROBE_EMBEDDING_ROUTE:JSON.stringify({
+  ...JSON.parse(pilotEnv.PROBE_EMBEDDING_ROUTE),...change,
+})},96));
+const pilotRoutes = diagnosticRoutes(pilotEnv);
+assert.equal(pilotRoutes[2].attributionMode,"d535-embedding-alias");
+assert.ok(pilotRoutes.every(r=>r.routing.zdr && r.routing.data_collection === "deny" && r.routing.allow_fallbacks === false &&
+  r.routing.require_parameters && r.routing.only.length === 1 && r.routing.order[0] === r.routing.only[0]));
+assert.deepEqual(pilotRoutes.map(r=>r.routing.max_price),[
+  {prompt:0.387,completion:0.783,request:0},
+  {prompt:0.14,completion:0.42,request:0},
+  {prompt:0.02,completion:0,request:0},
+]);
+const pilotNarrator = {...payload,model:mimo,provider:pilotRoutes[0].routing};
+const pilotEmbedding = {model:"openai/text-embedding-3-small",input:["hello"],provider:pilotRoutes[2].routing};
+const allowance = pilotTokenAllowance(bytes(pilotNarrator).length,pilotNarrator.max_tokens,false);
+const expectedReservation = Math.ceil((allowance.input*387000+allowance.output*783000)/1e6);
+const reservePilot = diagnosticPolicy({...pilotEnv,PROBE_CAP_MICRO:String(expectedReservation)},96);
+for (const change of [
+  {stream:false}, {input:["extra"]}, {max_tokens:1025},
+  {reasoning:{max_tokens:1024}}, {messages:[{role:"user",content:[{type:"image_url",image_url:{url:"https://example.invalid"}}]}]},
+  {provider:{...pilotNarrator.provider,allow_fallbacks:true}},
+  {provider:{...pilotNarrator.provider,zdr:false}},
+  {provider:{...pilotNarrator.provider,max_price:{prompt:2,completion:3,request:1}}},
+]) assert.throws(()=>reservePilot(path,bytes({...pilotNarrator,...change})),/Unapproved/);
+for (const change of [{messages:[]},{encoding_format:"base64"},{dimensions:40000},{input:[]}]) {
+  assert.throws(()=>reservePilot(embed,bytes({...pilotEmbedding,...change})),/Unapproved/);
+}
+assert.equal(reservePilot(path,bytes(pilotNarrator)),expectedReservation);
+assert.throws(()=>reservePilot(embed,bytes(pilotEmbedding)),/budget exhausted/);
+// The observed API embedding model alias is documented. Absence of response
+// provider/revision is explicitly unverified, not a forged provider match.
+const aliasResponse = {id:"embd-fixture",object:"list",model:pilotEmbedding.model,
+  data:[{object:"embedding",index:0,embedding:[0.123]}],usage:{prompt_tokens:8,total_tokens:8}};
+async function pilotResponse(response, shouldPass, body = pilotEmbedding) {
+  const seen = [];
+  const p = instrument(pilotEnv,async () => new Response(JSON.stringify(response)),r=>seen.push(r));
+  p.hooks.start(0,"synthetic fixture");
+  await p.wrapped(origin+(body.input ? embed : path),{method:"POST",body:bytes(body)});
+  if (shouldPass) await p.hooks.end({});
+  else await assert.rejects(p.hooks.end({}));
+  return seen[0].calls[0];
+}
+const aliasCall = await pilotResponse(aliasResponse,true);
+assert.equal(aliasCall.attribution,"embedding model matched; serving provider and revision unverified");
+assert.equal(aliasCall.provider,undefined);
+assert.equal(aliasCall.pin.revision,null);
+assert.equal(aliasCall.usd,null);
+assert.equal(aliasCall.id,"embd-fixture");
+assert.doesNotMatch(JSON.stringify(aliasCall),/0\.123/);
+const aliasReport = report([{id:"mimo-adaptive",arm:"vesper",calls:[aliasCall],evidence:{}}],true);
+assert.equal(aliasReport.embeddingAttributionIncomplete,1);
+assert.equal(aliasReport.evidenceStatus,"requires blind review (embedding attribution incomplete)");
+assert.equal(aliasReport.privacy,"unverified by trace");
+for (const override of [
+  {model:null},{model:"another/model"},{provider:"OpenAI"},{provider_name:"OpenAI"},
+  {revision:"unknown/rev"},{is_byok:true},{usage:{is_byok:true}},
+  {openrouter_metadata:{is_byok:true}},{usage:{cost:1}},{usage:{cost:-1}},{usage:{prompt_tokens:1000000}},
+]) assert.ok((await pilotResponse({...aliasResponse,...override},false)).error);
+const chatResponse = {model:mimo+"-20260921",provider:"DeepInfra",choices:[{delta:{content:"fixture"},finish_reason:"stop"}]};
+assert.equal((await pilotResponse(chatResponse,true,pilotNarrator)).attribution,"matched provider and revision");
+assert.ok((await pilotResponse({...chatResponse,provider:undefined},false,pilotNarrator)).error);
+assert.ok((await pilotResponse({...chatResponse,model:mimo},false,pilotNarrator)).error);
+// A documented embedding gap is allowed only in the adaptive verification path,
+// not the legacy paired checks or on other request routes.
+const aliasPair = structuredClone(adaptiveRows);
+aliasPair.find(r=>r.arm === "vesper").calls.push(aliasCall);
+verifyAdaptivePair(adaptiveScene,aliasPair);
+const badAliasPair = structuredClone(aliasPair);
+badAliasPair.find(r=>r.arm === "vesper").calls.at(-1).body.provider.zdr = false;
+assert.throws(()=>verifyAdaptivePair(adaptiveScene,badAliasPair));
 
 const ignored = instrument(env,async () => assert.fail("ignored route reached upstream"),() => {});
 ignored.hooks.start(0,"fixture");

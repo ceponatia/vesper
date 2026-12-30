@@ -1,6 +1,6 @@
 // Observe the actual SDK requests. Never serialize HTTP headers, raw provider
 // errors, reasoning fields or embedding vectors. Only synthetic input is allowed.
-import { diagnosticPolicy, diagnosticRoute, diagnosticRoutes, isSmallPilotEmbeddingRoute } from "../sandbox/broker.mjs";
+import { diagnosticBudget, diagnosticPolicy, diagnosticRoute, diagnosticRoutes, isSmallPilotEmbeddingRoute, pilotTokenAllowance } from "../sandbox/broker.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { randomInt } from "node:crypto";
 import { instruction } from "./benchmark.mjs";
@@ -39,6 +39,7 @@ function observe(call, raw) {
         packet.openrouter_metadata?.is_byok === true || packet.usage?.is_byok === true || packet.is_byok === true) call.identityConflict = true;
     if (packet.model) call.reportedModel = packet.model;
     if (packet.provider) call.provider = packet.provider;
+    else if (aliasOnly && packet.provider_name) call.provider = packet.provider_name;
     if (packet.id) call.id = packet.id;
     const choice = packet.choices?.[0];
     if (choice?.finish_reason) call.finish = choice.finish_reason;
@@ -51,6 +52,13 @@ function observe(call, raw) {
       call.reasoningTokens = u.completion_tokens_details?.reasoning_tokens ?? null;
       call.usd = typeof u.cost === "number" ? u.cost : null;
       if (call.usd * 1e6 > call.reservedMicro) call.error = "rate exceeds reservation";
+      if (call.tokenAllowance) {
+        const invalidUsage = [call.inputTokens, call.outputTokens, call.reasoningTokens, call.usd]
+          .some(value => value !== null && (!Number.isFinite(value) || value < 0));
+        if (invalidUsage) call.error = "invalid usage";
+        if (call.inputTokens > call.tokenAllowance.input || call.outputTokens > call.tokenAllowance.output ||
+            call.reasoningTokens > call.tokenAllowance.output) call.error = "usage exceeds token allowance";
+      }
     }
   }
   call.attribution = attributed(call) ? "matched provider and revision" :
@@ -63,6 +71,7 @@ function observe(call, raw) {
 export function instrument(env, upstream, write) {
   const reserve = diagnosticPolicy(env, Number(env.PROBE_REQUESTS));
   const routes = diagnosticRoutes(env);
+  const smallPilot = diagnosticBudget(env).profile === "d535-small-synthetic-pilot";
   let current;
   let pending = [];
   let blocked = false;
@@ -134,7 +143,8 @@ export function instrument(env, upstream, write) {
     } catch {
       refuse();
     }
-    const call = { kind, pin, body, reservedMicro, sentMs: now(), ...(attributionMode ? { attributionMode } : {}) };
+    const call = { kind, pin, body, reservedMicro, sentMs: now(), ...(attributionMode ? { attributionMode } : {}),
+      ...(smallPilot ? { tokenAllowance: pilotTokenAllowance(Buffer.byteLength(serialized), body.max_tokens, kind === "embedding") } : {}) };
     turn.calls.push(call);
     try {
       const headers = new Headers(request.headers);
@@ -293,9 +303,11 @@ export function report(rows, complete = false) {
       issues, diagnostics:r.evidence.diagnostics, memory, usage: usageFor(r.calls), usageByRole: usageByRole(r.calls), embeddingAttributionIncomplete,
     };
   });
+  const embeddingAttributionIncomplete = calls.filter(c => acceptedEmbeddingAlias(c)).length;
   const evidenceStatus = !complete || !calls.length || timeline.some(r => r.issues.length)
-    ? "inconclusive" : "requires blind review";
-  return { evidenceStatus, privacy: "unverified by trace", embeddingAttributionIncomplete: calls.filter(c => acceptedEmbeddingAlias(c)).length, timeline, blind: blind.sort((a,b) => a.ref.localeCompare(b.ref)), key, totals, allInUsd: usageFor(calls).allInUsd, usageByRole: usageByRole(calls), arms, calls: calls.length };
+    ? "inconclusive" : embeddingAttributionIncomplete
+      ? "requires blind review (embedding attribution incomplete)" : "requires blind review";
+  return { evidenceStatus, privacy: "unverified by trace", embeddingAttributionIncomplete, timeline, blind: blind.sort((a,b) => a.ref.localeCompare(b.ref)), key, totals, allInUsd: usageFor(calls).allInUsd, usageByRole: usageByRole(calls), arms, calls: calls.length };
 }
 
 export function verifyPair(scene, rows) {
