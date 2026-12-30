@@ -39,49 +39,9 @@ export const PROVIDERS = Object.freeze({
   }),
 });
 
-// First D-535 attempt retired after one embedding; the owner explicitly
-// approved one corrected retry under the original aggregate $1 ceiling.
-// Bind its exact corrected target and same route/request/reservation limits.
-// This is not permission for further repeats or another target.
-const reviewedPlans = Object.freeze([{
-  revision: "cebdff7c5eb5864d823999ca502affdd5ddf3417",
-  routes: [
-    {
-      role: "narrator",
-      pin: { model: "xiaomi/mimo-v2.6-pro", revision: "xiaomi/mimo-v2.6-pro-20260921",
-        provider: "DeepInfra", endpoint: "deepinfra/fp8", uniqueEndpoint: true, safetyRetention: false },
-      routing: { only: ["deepinfra/fp8"], order: ["deepinfra/fp8"], allow_fallbacks: false,
-        require_parameters: true, zdr: true, data_collection: "deny",
-        max_price: { prompt: 0.387, completion: 0.783, request: 0 } },
-    },
-    {
-      role: "agent",
-      pin: { model: "deepseek/deepseek-v4.1-flash", revision: "deepseek/deepseek-v4.1-flash-20260910",
-        provider: "DeepInfra", endpoint: "deepinfra/fp8", uniqueEndpoint: true, safetyRetention: false },
-      routing: { only: ["deepinfra/fp8"], order: ["deepinfra/fp8"], allow_fallbacks: false,
-        require_parameters: true, zdr: true, data_collection: "deny",
-        max_price: { prompt: 0.14, completion: 0.42, request: 0 } },
-    },
-    {
-      role: "embedding",
-      pin: { model: "openai/text-embedding-3-small", revision: null, provider: "Azure",
-        endpoint: "azure", uniqueEndpoint: true, safetyRetention: false },
-      routing: { only: ["azure"], order: ["azure"], allow_fallbacks: false,
-        require_parameters: true, zdr: true, data_collection: "deny",
-        max_price: { prompt: 0.02, completion: 0, request: 0 } },
-      attributionMode: "d535-embedding-alias",
-    },
-  ],
-  scene: "mimo-adaptive",
-  budget: {
-    profile: "d535-small-synthetic-pilot", capMicro: 900000,
-    roleRatesMicroPerMillion: [[387000, 783000], [140000, 420000], [20000, 0]],
-    inputReservation: "2 * request UTF-8 bytes + 4096 tokens (conservative allowance, not a tokenizer guarantee)",
-    outputReservation: "2 * max_tokens + 256 tokens for chat, zero for embeddings",
-    keyLimitMaxMicro: 900000, authorizedMaximumMicro: 1000000,
-  },
-  maxRequests: 96,
-}]);
+// Both authorized D-535 attempts stopped on response attribution gaps.
+// Retire the consumed corrected retry. No third run is approved.
+const reviewedPlans = Object.freeze([]);
 
 // D-535 policy is distinct from an approved plan. Keep the scope explicit
 // and prices revision-reviewed. All candidates offered ZDR on 2026-12-30;
@@ -140,6 +100,18 @@ export function isSmallPilotEmbeddingRoute(call) {
   return call?.kind === "embedding" && call?.attributionMode === "d535-embedding-alias" &&
     isDeepStrictEqual(call.pin, pin) && call.body?.model === pin.model &&
     isDeepStrictEqual(call.body.provider, pilotRouting(pin, 2));
+}
+
+// Canonical model identity without a serving revision is admissible only in
+// these two synthetic text routes, never an arbitrary pinned chat model.
+export function isSmallPilotTextRoute(call) {
+  const role = call?.kind === "narrator" ? 0 : call?.kind === "agent" ? 1 : -1;
+  if (role < 0 || call.attributionMode !== "d535-text-canonical") return false;
+  const pin = smallPilotPins[role];
+  return isDeepStrictEqual(call.pin, pin) && call.body?.model === pin.model &&
+    call.body.service_tier === "default" &&
+    (role === 0 ? call.body.stream === true : call.body.stream === false || call.body.stream === undefined) &&
+    isDeepStrictEqual(call.body.provider, pilotRouting(pin, role));
 }
 
 // Bound the shape as well as bytes: no image/audio, tool calls, arbitrary
@@ -208,7 +180,7 @@ export function diagnosticRoutes(env) {
     if (pilot) {
       if (!isDeepStrictEqual(pin, smallPilotPins[i])) throw Error("Invalid D-535 candidate route");
       return { role, pin, routing: pilotRouting(pin, i),
-        ...(role === "embedding" ? { attributionMode: "d535-embedding-alias" } : {}) };
+        attributionMode: role === "embedding" ? "d535-embedding-alias" : "d535-text-canonical" };
     }
     if (pin?.model !== models[i] || pin?.uniqueEndpoint !== true || pin.safetyRetention !== false ||
         typeof pin.provider !== "string" || !/^[a-z0-9][a-z0-9 ._-]{0,79}$/i.test(pin.provider) ||

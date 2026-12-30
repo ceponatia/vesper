@@ -1,6 +1,6 @@
 // Observe the actual SDK requests. Never serialize HTTP headers, raw provider
 // errors, reasoning fields or embedding vectors. Only synthetic input is allowed.
-import { diagnosticBudget, diagnosticPolicy, diagnosticRoute, diagnosticRoutes, isSmallPilotEmbeddingRoute, pilotTokenAllowance } from "../sandbox/broker.mjs";
+import { diagnosticBudget, diagnosticPolicy, diagnosticRoute, diagnosticRoutes, isSmallPilotEmbeddingRoute, isSmallPilotTextRoute, pilotTokenAllowance } from "../sandbox/broker.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { randomInt } from "node:crypto";
 import { instruction } from "./benchmark.mjs";
@@ -28,12 +28,22 @@ function acceptedEmbeddingAlias(call) {
     (call.provider === undefined || call.provider === call.pin.provider) && !call.identityConflict;
 }
 
+function acceptedTextAlias(call) {
+  return isSmallPilotTextRoute(call) && call.reportedModel === call.pin.model &&
+    call.provider === call.pin.provider && !call.identityConflict &&
+    call.reportedRevision === undefined && call.reportedModelRevision === undefined;
+}
+
 function acceptedAdaptiveAttribution(call) {
+  if (call.attributionMode === "d535-text-canonical") {
+    return isSmallPilotTextRoute(call) && (attributed(call) || acceptedTextAlias(call));
+  }
   return attributed(call) || acceptedEmbeddingAlias(call);
 }
 
 function observe(call, raw) {
   const aliasOnly = isSmallPilotEmbeddingRoute(call);
+  const textAlias = isSmallPilotTextRoute(call);
   const chunks = raw.startsWith("{") ? [raw] : raw.split(/\r?\n/).filter(line => line.startsWith("data:"))
     .map(line => line.slice(5).trim()).filter(x => x && x !== "[DONE]");
   for (const chunk of chunks) {
@@ -41,14 +51,19 @@ function observe(call, raw) {
     if (packet.error) call.error = "provider";
     const modelMatches = aliasOnly
       ? matchesEmbeddingAlias(call, packet.model, packet.provider ?? packet.provider_name)
-      : packet.model === call.pin.revision;
+      : packet.model === call.pin.revision || (textAlias && packet.model === call.pin.model);
     if ((packet.model != null && !modelMatches) ||
-        (aliasOnly && packet.model != null && call.reportedModel != null && packet.model !== call.reportedModel) ||
+        ((aliasOnly || textAlias) && packet.model != null && call.reportedModel != null && packet.model !== call.reportedModel) ||
         (packet.provider != null && packet.provider !== call.pin.provider) ||
         (aliasOnly && ((packet.provider_name != null && packet.provider_name !== call.pin.provider) ||
           packet.revision != null || packet.model_revision != null)) ||
+        (textAlias && ((packet.provider_name != null && packet.provider_name !== call.pin.provider) ||
+          (packet.revision != null && packet.revision !== call.pin.revision) ||
+          (packet.model_revision != null && packet.model_revision !== call.pin.revision))) ||
         packet.openrouter_metadata?.is_byok === true || packet.usage?.is_byok === true || packet.is_byok === true) call.identityConflict = true;
     if (packet.model) call.reportedModel = packet.model;
+    if (textAlias && typeof packet.revision === "string") call.reportedRevision = packet.revision;
+    if (textAlias && typeof packet.model_revision === "string") call.reportedModelRevision = packet.model_revision;
     if (packet.provider) call.provider = packet.provider;
     else if (aliasOnly && packet.provider_name) call.provider = packet.provider_name;
     if (packet.id) call.id = packet.id;
@@ -72,8 +87,9 @@ function observe(call, raw) {
       }
     }
   }
-  call.attribution = attributed(call) ? "matched provider and revision" :
-    acceptedEmbeddingAlias(call) ? "embedding model matched; serving provider and revision unverified" : "unverified";
+  call.attribution = attributed(call) && acceptedAdaptiveAttribution(call) ? "matched provider and revision" :
+    acceptedEmbeddingAlias(call) ? "embedding model matched; serving provider and revision unverified" :
+    acceptedTextAlias(call) ? "text model and provider matched; serving revision unverified" : "unverified";
   if (!acceptedAdaptiveAttribution(call)) call.error = "unverified provider or revision";
   if (call.kind === "narrator" && !call.output?.trim()) call.error = "empty narrator";
   if (!chunks.length) call.error = "empty wire response";
@@ -304,6 +320,7 @@ export function report(rows, complete = false) {
     if (r.calls.some(c => c.error)) issues.push("failed request");
     if (r.calls.some(c => !acceptedAdaptiveAttribution(c))) issues.push("unverified provider or revision");
     const embeddingAttributionIncomplete = r.calls.filter(c => acceptedEmbeddingAlias(c)).length;
+    const textRevisionUnverified = r.calls.filter(c => acceptedTextAlias(c)).length;
     const ref = JSON.stringify([r.id, r.arm]);
     const memory = memoryChanges(preceding.get(ref), r);
     preceding.set(ref, r);
@@ -311,14 +328,16 @@ export function report(rows, complete = false) {
       id:r.id, arm:r.arm, step:r.index, operation:r.operation,
       firstMs:r.firstMs, lastMs:r.lastMs, readyMs:r.readyMs,
       narrator:count("narrator"), agents:count("agent"), embeddings:count("embedding"),
-      issues, diagnostics:r.evidence.diagnostics, memory, usage: usageFor(r.calls), usageByRole: usageByRole(r.calls), embeddingAttributionIncomplete,
+      issues, diagnostics:r.evidence.diagnostics, memory, usage: usageFor(r.calls), usageByRole: usageByRole(r.calls), embeddingAttributionIncomplete, textRevisionUnverified,
     };
   });
   const embeddingAttributionIncomplete = calls.filter(c => acceptedEmbeddingAlias(c)).length;
+  const textRevisionUnverified = calls.filter(c => acceptedTextAlias(c)).length;
   const evidenceStatus = !complete || !calls.length || timeline.some(r => r.issues.length)
-    ? "inconclusive" : embeddingAttributionIncomplete
+    ? "inconclusive" : textRevisionUnverified
+      ? "requires blind review (text serving revision unverified)" : embeddingAttributionIncomplete
       ? "requires blind review (embedding attribution incomplete)" : "requires blind review";
-  return { evidenceStatus, privacy: "unverified by trace", embeddingAttributionIncomplete, timeline, blind: blind.sort((a,b) => a.ref.localeCompare(b.ref)), key, totals, allInUsd: usageFor(calls).allInUsd, usageByRole: usageByRole(calls), arms, calls: calls.length };
+  return { evidenceStatus, privacy: "unverified by trace", embeddingAttributionIncomplete, textRevisionUnverified, timeline, blind: blind.sort((a,b) => a.ref.localeCompare(b.ref)), key, totals, allInUsd: usageFor(calls).allInUsd, usageByRole: usageByRole(calls), arms, calls: calls.length };
 }
 
 export function verifyPair(scene, rows) {
@@ -462,7 +481,8 @@ export function verifyAdaptiveTurn(scene, rows, reference = rows[0]) {
   const settings = row => {
     const narrator = row.calls.find(c => c.kind === "narrator");
     const { messages, ...rest } = narrator.body;
-    return { rest, provider: narrator.provider, reportedModel: narrator.reportedModel };
+    return { rest, provider: narrator.provider,
+      reportedModel: isSmallPilotTextRoute(narrator) ? narrator.pin.model : narrator.reportedModel };
   };
   if (rows.some(r => !isDeepStrictEqual(settings(r), settings(reference)))) throw Error("Unmatched adaptive narrator settings");
 }

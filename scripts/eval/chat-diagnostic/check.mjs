@@ -348,11 +348,10 @@ const pilotEnv = {
 const pilotBudget = diagnosticBudget(pilotEnv);
 assert.equal(pilotBudget.capMicro,900000);
 assert.equal(pilotBudget.authorizedMaximumMicro,1000000);
-// Pure plan admission: only the corrected target is admitted, not the
-// consumed first revision or the launcher commit itself.
+// Both attempted targets are retired; no third plan is admitted.
 const approvedPilotEnv = {...pilotEnv, PROBE_REVISION:"cebdff7c5eb5864d823999ca502affdd5ddf3417", PROBE_CAP_MICRO:"900000"};
 const consumedPilotEnv = {...approvedPilotEnv, PROBE_REVISION:"27d36e44f7d84ced736b470875dabe4e6b56c1cb"};
-assert.doesNotThrow(()=>requireApprovedDiagnostic(approvedPilotEnv));
+assert.throws(()=>requireApprovedDiagnostic(approvedPilotEnv),/No reviewed/);
 assert.throws(()=>requireApprovedDiagnostic(consumedPilotEnv),/No reviewed/);
 assert.throws(()=>requireApprovedDiagnostic(pilotEnv),/No reviewed/);
 for (const override of [
@@ -373,7 +372,7 @@ await assert.rejects(startBroker({grants:new Map([["chat-diagnostic","synthetic"
 await assert.rejects(startBroker({grants:new Map([["chat-diagnostic","synthetic"]]),maxRequests:96,
   diagnosticEnv:consumedPilotEnv}),/No reviewed/);
 await assert.rejects(startBroker({grants:new Map([["chat-diagnostic","synthetic"]]),maxRequests:97,
-  diagnosticEnv:approvedPilotEnv}),/request count/);
+  diagnosticEnv:approvedPilotEnv}),/No reviewed/);
 for (const override of [
   {PROBE_SCENE:"tea-recall"}, {PROBE_KNOWN:"yes"}, {PROBE_MODEL:"not/mimo"},
   {PROBE_CAP_MICRO:"900001"}, {PROBE_NARRATOR_MICRO:"1"},
@@ -440,7 +439,7 @@ const aliasResponse = {id:"embd-fixture",object:"list",model:pilotEmbedding.mode
   data:[{object:"embedding",index:0,embedding:[0.123]}],usage:{prompt_tokens:8,total_tokens:8}};
 async function pilotResponse(response, shouldPass, body = pilotEmbedding) {
   const seen = [];
-  const p = instrument(pilotEnv,async () => new Response(JSON.stringify(response)),r=>seen.push(r));
+  const p = instrument(pilotEnv,async () => new Response(typeof response === "string" ? response : JSON.stringify(response)),r=>seen.push(r));
   p.hooks.start(0,"synthetic fixture");
   await p.wrapped(origin+(body.input ? embed : path),{method:"POST",body:bytes(body)});
   if (shouldPass) await p.hooks.end({});
@@ -481,7 +480,58 @@ for (const override of [
 const chatResponse = {model:mimo+"-20260921",provider:"DeepInfra",choices:[{delta:{content:"fixture"},finish_reason:"stop"}]};
 assert.equal((await pilotResponse(chatResponse,true,pilotNarrator)).attribution,"matched provider and revision");
 assert.ok((await pilotResponse({...chatResponse,provider:undefined},false,pilotNarrator)).error);
-assert.ok((await pilotResponse({...chatResponse,model:mimo},false,pilotNarrator)).error);
+// The corrected retry returned the exact requested canonical MiMo model
+// without a serving revision. Apply the same narrowly scoped rule to the
+// exact pinned DeepSeek helper, which has not yet been observed live.
+const helper = "deepseek/deepseek-v4.1-flash";
+const pilotAgent = {...pilotNarrator,model:helper,stream:false,max_tokens:600,provider:pilotRoutes[1].routing};
+for (const body of [pilotNarrator,pilotAgent]) {
+  const canonical = {...chatResponse,model:body.model};
+  const call = await pilotResponse(canonical,true,body);
+  assert.equal(call.reportedModel,body.model);
+  assert.equal(call.provider,"DeepInfra");
+  assert.equal(call.attribution,"text model and provider matched; serving revision unverified");
+  const summary = report([{id:"mimo-adaptive",arm:"vesper",calls:[call],evidence:{}}],true);
+  assert.equal(summary.textRevisionUnverified,1);
+  assert.equal(summary.timeline[0].textRevisionUnverified,1);
+  assert.equal(summary.evidenceStatus,"requires blind review (text serving revision unverified)");
+  for (const override of [
+    {model:null}, {model:body.model+"-wrong-date"}, {model:"other/model"},
+    {provider:undefined}, {provider:"Other"}, {provider_name:"Other"},
+    {revision:"wrong-date"}, {model_revision:"wrong-date"},
+    {is_byok:true}, {usage:{is_byok:true}}, {openrouter_metadata:{is_byok:true}},
+  ]) assert.ok((await pilotResponse({...canonical,...override},false,body)).error);
+}
+const sse = (...packets)=>packets.map(p=>"data: "+JSON.stringify(p)+"\n\n").join("")+"data: [DONE]\n\n";
+const canonicalMiMo = {...chatResponse,model:mimo};
+assert.equal((await pilotResponse(sse(canonicalMiMo,{model:mimo,usage:{completion_tokens:1}}),true,pilotNarrator)).attribution,
+  "text model and provider matched; serving revision unverified");
+for (const conflict of [{model:mimo+"-20260921"}, {provider:"Other"}, {revision:"wrong-date"}]) {
+  assert.ok((await pilotResponse(sse(canonicalMiMo,conflict,canonicalMiMo),false,pilotNarrator)).error);
+}
+const textAliasPair = structuredClone(adaptiveRows);
+for (const row of textAliasPair) {
+  const n = row.calls.find(c=>c.kind === "narrator");
+  n.pin = pilotRoutes[0].pin;
+  n.body = {...n.body,provider:pilotRoutes[0].routing,service_tier:"default"};
+  n.attributionMode = pilotRoutes[0].attributionMode;
+  n.provider = "DeepInfra";
+  n.reportedModel = row.index === 0 ? mimo : pilotRoutes[0].pin.revision;
+}
+verifyAdaptivePair(adaptiveScene,textAliasPair);
+for (const corrupt of [
+  c=>delete c.attributionMode,
+  c=>c.body.provider.allow_fallbacks = true,
+  c=>c.body.provider.only = ["deepinfra"],
+  c=>c.body.service_tier = "priority",
+  c=>delete c.provider,
+  c=>c.pin.revision = "other/revision",
+]) {
+  const bad = structuredClone(textAliasPair);
+  corrupt(bad.find(r=>r.index === 0).calls.find(c=>c.kind === "narrator"));
+  assert.throws(()=>verifyAdaptivePair(adaptiveScene,bad));
+}
+
 // A documented embedding gap is allowed only in the adaptive verification path,
 // not the legacy paired checks or on other request routes.
 const aliasPair = structuredClone(adaptiveRows);
