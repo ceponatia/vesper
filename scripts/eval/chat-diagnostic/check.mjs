@@ -334,7 +334,7 @@ for (const arm of ["vesper","recall-off"]) {
 assert.throws(()=>verifyAdaptivePair(adaptiveScene,adaptiveRows.filter(r=>r.arm === "vesper")));
 assert.throws(()=>requireApprovedDiagnostic({...env,PROBE_SCENE:"mimo-adaptive"}), /No reviewed/);
 
-// Separate D-535 pilot policy: exactly one approved plan, strict explicit routes,
+// Separate D-535 pilot policy: one corrected retry, strict explicit routes,
 // price filters, byte/token envelopes and bounded additive reservations with
 // headroom under the $1 authorization. These are in-process fixtures only.
 const pilotEnv = {
@@ -348,9 +348,12 @@ const pilotEnv = {
 const pilotBudget = diagnosticBudget(pilotEnv);
 assert.equal(pilotBudget.capMicro,900000);
 assert.equal(pilotBudget.authorizedMaximumMicro,1000000);
-// These checks are pure plan admission; do not start an approved broker.
-const approvedPilotEnv = {...pilotEnv, PROBE_REVISION:"27d36e44f7d84ced736b470875dabe4e6b56c1cb", PROBE_CAP_MICRO:"900000"};
+// Pure plan admission: only the corrected target is admitted, not the
+// consumed first revision or the launcher commit itself.
+const approvedPilotEnv = {...pilotEnv, PROBE_REVISION:"cebdff7c5eb5864d823999ca502affdd5ddf3417", PROBE_CAP_MICRO:"900000"};
+const consumedPilotEnv = {...approvedPilotEnv, PROBE_REVISION:"27d36e44f7d84ced736b470875dabe4e6b56c1cb"};
 assert.doesNotThrow(()=>requireApprovedDiagnostic(approvedPilotEnv));
+assert.throws(()=>requireApprovedDiagnostic(consumedPilotEnv),/No reviewed/);
 assert.throws(()=>requireApprovedDiagnostic(pilotEnv),/No reviewed/);
 for (const override of [
   {PROBE_REVISION:"0".repeat(40)}, {PROBE_SCENE:"tea-recall"}, {PROBE_SCENE:"benchmark"},
@@ -367,6 +370,8 @@ for (const key of ["PROBE_NARRATOR_ROUTE","PROBE_AGENT_ROUTE","PROBE_EMBEDDING_R
 }
 await assert.rejects(startBroker({grants:new Map([["chat-diagnostic","synthetic"]]),maxRequests:96,
   diagnosticEnv:pilotEnv}),/No reviewed/);
+await assert.rejects(startBroker({grants:new Map([["chat-diagnostic","synthetic"]]),maxRequests:96,
+  diagnosticEnv:consumedPilotEnv}),/No reviewed/);
 await assert.rejects(startBroker({grants:new Map([["chat-diagnostic","synthetic"]]),maxRequests:97,
   diagnosticEnv:approvedPilotEnv}),/request count/);
 for (const override of [
@@ -448,6 +453,21 @@ assert.equal(aliasCall.provider,undefined);
 assert.equal(aliasCall.pin.revision,null);
 assert.equal(aliasCall.usd,null);
 assert.equal(aliasCall.id,"embd-fixture");
+// Exact response shape observed in the stopped D-535 pilot. Keep the raw
+// model and provider fields; this is not serving revision proof.
+const bareAliasCall = await pilotResponse({...aliasResponse, model:"text-embedding-3-small", provider:"Azure"},true);
+assert.equal(bareAliasCall.reportedModel,"text-embedding-3-small");
+assert.equal(bareAliasCall.provider,"Azure");
+assert.equal(bareAliasCall.pin.revision,null);
+assert.equal(bareAliasCall.attribution,"embedding model matched; serving provider and revision unverified");
+assert.equal(bareAliasCall.identityConflict,undefined);
+for (const override of [
+  {provider:undefined}, {provider:"OpenAI"}, {provider:"azure"}, {provider_name:"OpenAI"},
+  {model:"text-embedding-3-large"}, {model:"other/text-embedding-3-small"},
+  {model:"text-embedding-3-small-2026"}, {revision:"unknown"}, {model_revision:"unknown"},
+  {is_byok:true}, {usage:{is_byok:true}}, {openrouter_metadata:{is_byok:true}},
+]) assert.ok((await pilotResponse({...aliasResponse,model:"text-embedding-3-small",provider:"Azure",...override},false)).error);
+
 assert.doesNotMatch(JSON.stringify(aliasCall),/0\.123/);
 const aliasReport = report([{id:"mimo-adaptive",arm:"vesper",calls:[aliasCall],evidence:{}}],true);
 assert.equal(aliasReport.embeddingAttributionIncomplete,1);
@@ -465,11 +485,14 @@ assert.ok((await pilotResponse({...chatResponse,model:mimo},false,pilotNarrator)
 // A documented embedding gap is allowed only in the adaptive verification path,
 // not the legacy paired checks or on other request routes.
 const aliasPair = structuredClone(adaptiveRows);
-aliasPair.find(r=>r.arm === "vesper").calls.push(aliasCall);
+aliasPair.find(r=>r.arm === "vesper").calls.push(aliasCall,bareAliasCall);
 verifyAdaptivePair(adaptiveScene,aliasPair);
 const badAliasPair = structuredClone(aliasPair);
 badAliasPair.find(r=>r.arm === "vesper").calls.at(-1).body.provider.zdr = false;
 assert.throws(()=>verifyAdaptivePair(adaptiveScene,badAliasPair));
+const bareWithoutProviderPair = structuredClone(aliasPair);
+delete bareWithoutProviderPair.find(r=>r.arm === "vesper").calls.at(-1).provider;
+assert.throws(()=>verifyAdaptivePair(adaptiveScene,bareWithoutProviderPair));
 
 const ignored = instrument(env,async () => assert.fail("ignored route reached upstream"),() => {});
 ignored.hooks.start(0,"fixture");

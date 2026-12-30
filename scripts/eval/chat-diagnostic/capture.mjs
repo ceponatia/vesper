@@ -15,8 +15,16 @@ function attributed(call) {
     call.body.model === call.pin?.model && !call.identityConflict;
 }
 
+// The first isolated D-535 request reported Azure's native bare model ID.
+// Accept that exact spelling only with the exact reviewed request route AND
+// explicit Azure response attribution. Never normalize arbitrary model IDs.
+function matchesEmbeddingAlias(call, model, provider) {
+  return isSmallPilotEmbeddingRoute(call) &&
+    (model === call.pin.model || (model === "text-embedding-3-small" && provider === "Azure"));
+}
+
 function acceptedEmbeddingAlias(call) {
-  return isSmallPilotEmbeddingRoute(call) && call.reportedModel === call.pin.model &&
+  return matchesEmbeddingAlias(call, call.reportedModel, call.provider) &&
     (call.provider === undefined || call.provider === call.pin.provider) && !call.identityConflict;
 }
 
@@ -26,13 +34,16 @@ function acceptedAdaptiveAttribution(call) {
 
 function observe(call, raw) {
   const aliasOnly = isSmallPilotEmbeddingRoute(call);
-  const expectedModel = aliasOnly ? call.pin.model : call.pin.revision;
   const chunks = raw.startsWith("{") ? [raw] : raw.split(/\r?\n/).filter(line => line.startsWith("data:"))
     .map(line => line.slice(5).trim()).filter(x => x && x !== "[DONE]");
   for (const chunk of chunks) {
     const packet = JSON.parse(chunk);
     if (packet.error) call.error = "provider";
-    if ((packet.model != null && packet.model !== expectedModel) ||
+    const modelMatches = aliasOnly
+      ? matchesEmbeddingAlias(call, packet.model, packet.provider ?? packet.provider_name)
+      : packet.model === call.pin.revision;
+    if ((packet.model != null && !modelMatches) ||
+        (aliasOnly && packet.model != null && call.reportedModel != null && packet.model !== call.reportedModel) ||
         (packet.provider != null && packet.provider !== call.pin.provider) ||
         (aliasOnly && ((packet.provider_name != null && packet.provider_name !== call.pin.provider) ||
           packet.revision != null || packet.model_revision != null)) ||

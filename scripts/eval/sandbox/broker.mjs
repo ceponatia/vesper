@@ -39,13 +39,12 @@ export const PROVIDERS = Object.freeze({
   }),
 });
 
-// Only the independently reviewed Dec. 30 D-535 pilot is approved.
-// The target revision, exact routes, budget and request count are literals,
-// not derived from target/operator variables. This is one scoped pilot;
-// re-running it requires separate authorization. Do not treat the key or
-// the broker's conservative reservation allowance as an absolute bill cap.
+// First D-535 attempt retired after one embedding; the owner explicitly
+// approved one corrected retry under the original aggregate $1 ceiling.
+// Bind its exact corrected target and same route/request/reservation limits.
+// This is not permission for further repeats or another target.
 const reviewedPlans = Object.freeze([{
-  revision: "27d36e44f7d84ced736b470875dabe4e6b56c1cb",
+  revision: "cebdff7c5eb5864d823999ca502affdd5ddf3417",
   routes: [
     {
       role: "narrator",
@@ -84,7 +83,7 @@ const reviewedPlans = Object.freeze([{
   maxRequests: 96,
 }]);
 
-// D-535 policy is distinct from the reviewed plan above. Keep the scope explicit
+// D-535 policy is distinct from an approved plan. Keep the scope explicit
 // and prices revision-reviewed. All candidates offered ZDR on 2026-12-30;
 // no general permission for non-ZDR providers or other scenes follows.
 const smallPilotApproval = "synthetic-d535-reviewed-zdr-no-logging-capped-key";
