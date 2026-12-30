@@ -4,7 +4,7 @@ import { diagnosticPolicy, PROVIDERS, startBroker, requireApprovedDiagnostic } f
 import { instrument, knownProbe, report, verifyPair, verifyRecallPair, verifyAdaptivePair, verifyAdaptiveTurn } from "./capture.mjs";
 import { requireSandbox } from "./disposable.mjs";
 import { scenes } from "./scenes.mjs";
-import { instruction } from "./benchmark.mjs";
+import { instruction, scene as benchmark } from "./benchmark.mjs";
 import "./benchmark-check.mjs";
 
 assert.equal(new Set(scenes.map(s => s.id)).size, 15);
@@ -225,9 +225,12 @@ for (const row of pairRows) {
   }
   row.evidence.records = {
     participants:[{ characterId, memoryGroupId: group }],
-    states:[{ characterId, lastMemoryTrace: { retrievedDetail: [], retrievedFacts: [], retrievedEpisodes: [] } }],
+    states:[{ chatId, characterId, lastMemoryTrace: { retrievedDetail: [], retrievedFacts: [], retrievedEpisodes: [] } }],
     storedFacts, storedEpisodes,
-    transcript:[{ id: messageId, role: "assistant", content: row.visible }],
+    transcript:[
+      { id: "player-" + messageId, chatId, role: "user", speaker: null, traceId: messageId, content: row.input },
+      { id: messageId, chatId, role: "assistant", speaker: characterId, traceId: messageId, content: row.visible },
+    ],
   };
   row.evidence.reply = { chatId, id: messageId, content: row.visible,
     meta:{ traceId: messageId, narratorRun: { modelId:mimo, finishReason:"stop", lane:"legacy_chat", promptSource:"production" } } };
@@ -275,7 +278,7 @@ assert.throws(() => requireApprovedDiagnostic({...env, PROBE_SCENE:"tea-recall"}
 
 // Two different natural player paths can still be matched as a short
 // adaptive pilot: the accepted transcript of EACH arm must actually reach MiMo.
-const adaptiveScene = {id:"mimo-adaptive",sheet:tea.sheet,steps:[],adaptiveMaxTurns:6};
+const adaptiveScene = {id:"mimo-adaptive",sheet:benchmark.sheet,steps:[],adaptiveMaxTurns:6};
 const adaptiveRows = structuredClone(pairRows.filter(r => r.index < 2));
 for (const arm of ["vesper","recall-off"]) {
   const history = [{role:"system",content:adaptiveScene.sheet + "\n" + instruction}];
@@ -291,7 +294,8 @@ for (const arm of ["vesper","recall-off"]) {
     history.push({role:"assistant",content:row.visible});
     row.evidence.accepted = row.visible;
     row.evidence.reply.content = row.visible;
-    row.evidence.records.transcript[0].content = row.visible;
+    row.evidence.records.transcript[0].content = row.input;
+    row.evidence.records.transcript[1].content = row.visible;
   }
 }
 verifyAdaptivePair(adaptiveScene,adaptiveRows);
@@ -307,6 +311,25 @@ for (const corrupt of [
   const bad = structuredClone(adaptiveRows);
   corrupt(bad.find(r=>r.arm === "recall-off" && r.index === 1));
   assert.throws(()=>verifyAdaptivePair(adaptiveScene,bad));
+}
+// Both arms must fail before another adaptive send on missing/wrong Chat
+// state or a user row that only happens to share similar dialogue text.
+for (const arm of ["vesper","recall-off"]) {
+  for (const corrupt of [
+    r=>r.evidence.records.states = [],
+    r=>r.evidence.records.states[0].chatId = "another-chat",
+    r=>r.evidence.records.states[0].characterId = "another-character",
+    r=>r.evidence.records.transcript.shift(),
+    r=>r.evidence.records.transcript[0].content = "different user line",
+    r=>r.evidence.records.transcript[0].traceId = "previous-trace",
+    r=>r.evidence.records.transcript[0].chatId = "another-chat",
+    r=>r.evidence.records.transcript[1].traceId = "previous-trace",
+    r=>r.evidence.records.transcript[1].speaker = "another-character",
+  ]) {
+    const bad = structuredClone(adaptiveRows.filter(r=>r.arm === arm));
+    corrupt(bad[1]);
+    assert.throws(()=>verifyAdaptiveTurn(adaptiveScene,bad), /persisted Chat state|persisted exchange/);
+  }
 }
 assert.throws(()=>verifyAdaptivePair(adaptiveScene,adaptiveRows.filter(r=>r.arm === "vesper")));
 assert.throws(()=>requireApprovedDiagnostic({...env,PROBE_SCENE:"mimo-adaptive"}), /No reviewed/);

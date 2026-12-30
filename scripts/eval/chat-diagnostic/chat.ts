@@ -208,8 +208,9 @@ async function snapshot(seat: Seat) {
   // Exact source dialogue with message IDs. A source ID is a provenance link,
   // not an adjudication that the exchange actually supports the extracted fact.
   const transcript = await db().select({
-    id: messages.id, role: messages.role, content: messages.content,
+    id: messages.id, chatId: messages.chatId, role: messages.role, content: messages.content,
     speaker: messages.speakerCharacterId, createdAt: messages.createdAt,
+    traceId: sql<string | null>`${messages.meta}->>'traceId'`,
   }).from(messages).where(eq(messages.chatId, chatId)).orderBy(messages.createdAt, messages.id);
   return {
     chat, scenario, states, storedFacts, storedEpisodes, agentRuns, retrieval, transcript,

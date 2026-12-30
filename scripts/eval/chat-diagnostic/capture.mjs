@@ -342,15 +342,28 @@ function verifyRecallEvidence(rows) {
           !Array.isArray(records.transcript) || !Array.isArray(records.storedFacts) || !Array.isArray(records.storedEpisodes)) {
         throw Error("Missing or inconsistent recall fixture evidence");
       }
+      const states = records.states;
+      if (!Array.isArray(states) || states.length !== 1 ||
+          states[0]?.chatId !== chatId || states[0]?.characterId !== current.characterId) {
+        throw Error("Missing or mismatched persisted Chat state");
+      }
       if (row.input) {
         const reply = row.evidence.reply;
         const narrator = row.calls.find(c => c.kind === "narrator");
         const run = reply.meta?.narratorRun;
-        if (!reply.id || !reply.meta?.traceId || reply.content !== row.visible || run?.modelId !== "xiaomi/mimo-v2.6-pro" ||
+        const traceId = reply.meta?.traceId;
+        // The normal send path stamps one traceId on both persisted rows.
+        // Matching text anywhere in history cannot establish this exchange.
+        const exchange = traceId ? records.transcript.filter(m => m.traceId === traceId) : [];
+        const player = exchange.find(m => m.role === "user");
+        const assistant = exchange.find(m => m.role === "assistant");
+        if (!reply.id || !traceId || reply.content !== row.visible || run?.modelId !== "xiaomi/mimo-v2.6-pro" ||
             run.lane !== "legacy_chat" || run.promptSource !== "production" || run.finishReason !== "stop" ||
             narrator?.body.model !== run.modelId || narrator.finish !== "stop" ||
-            !records.transcript.some(m => m.id === reply.id && m.role === "assistant" && m.content === row.visible)) {
-          throw Error("Unconfirmed Character Chat recall turn");
+            exchange.length !== 2 || !player?.id || player.chatId !== chatId || player.speaker !== null ||
+            player.content !== row.input || assistant?.id !== reply.id || assistant.chatId !== chatId ||
+            assistant.speaker !== current.characterId || assistant.content !== row.visible || player.id === assistant.id) {
+          throw Error("Unconfirmed Character Chat recall turn or persisted exchange");
         }
       }
       const mask = row.evidence.recallMask;
@@ -365,7 +378,7 @@ function verifyRecallEvidence(rows) {
           if (!isDeepStrictEqual([...mask[field]].sort(), expected)) throw Error("Mask does not match prior snapshot");
         }
         if (row.input) {
-          const trace = records.states?.find(s => s.characterId === current.characterId)?.lastMemoryTrace;
+          const trace = states[0]?.lastMemoryTrace;
           if (!Array.isArray(trace?.retrievedDetail) || trace.retrievedDetail.length ||
               !Array.isArray(trace.retrievedFacts) || trace.retrievedFacts.length ||
               !Array.isArray(trace.retrievedEpisodes) || trace.retrievedEpisodes.length) throw Error("Recall mask leaked or missing trace");
