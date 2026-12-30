@@ -72,12 +72,14 @@ premise, and compare two fresh, independent solo Character Chat sessions:
   disposable database only**. The runner verifies the original group's sole
   participant, transcript source IDs, the IDs moved (against the prior
   snapshot), and empty recall before the turn. No rows are deleted. This is
-  an ablation of stored fact/episode recall, **not** a memory-off UI setting,
+  an ablation of stored fact/episode availability, **not** a memory-off UI setting,
   not a bare narrator, and not complete removal of the memory subsystem.
   Extraction, query embedding, rolling summary, scene/character state,
   plans and other mechanisms continue to operate in both arms. Prior memory
-  writes are still visible in the snapshots; the comparison cannot establish
-  memory-free operating cost.
+  writes are still visible in the snapshots. Moving prior rows also changes
+  the candidates used for memory deduplication/supersession and episode
+  numbering, so this is not a pure retrieval-only intervention and cannot
+  establish memory-free operating cost.
 
 ```sh
 PROBE_SCENE=mimo-adaptive PROBE_KNOWN=no node scripts/eval/chat-diagnostic/run.mjs --dry-run
@@ -97,7 +99,7 @@ player line, verify the prior turn's actual wire history against the accepted
 reply and memory scope. Keep setup that diverges or was not achieved
 **untested**; a finished pilot means execution completed, not a passing score.
 Review both first transcripts for naturalness with Brian before expanding.
-The companion describes the adaptive player role and human review process.
+The [adaptive player companion](adaptive-player.md) describes the player role and human review process.
 
 The second design repeats the fixed delayed tea probe with both arms through
 the full Character Chat pipeline (rather than the original minimal control).

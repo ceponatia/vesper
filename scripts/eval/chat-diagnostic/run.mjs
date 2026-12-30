@@ -14,7 +14,7 @@ const comparing = id === benchmark.id;
 const recallComparison = id === "tea-recall";
 const adaptive = id === "mimo-adaptive";
 const adaptiveScene = {
-  id: "mimo-adaptive", sheet: scenes.find(s => s.id === "tea").sheet,
+  id: "mimo-adaptive", sheet: benchmark.sheet,
   steps: [], adaptiveMaxTurns: 6,
   expected: "Short dialogue-quality pilot. Follow the actual reply; no script. Unachieved goals remain untested. Not a delayed memory evaluation.",
 };
@@ -29,7 +29,7 @@ const plan = {
   arms: comparing ? ["vesper"] : (recallComparison || adaptive) ? ["vesper","recall-off"] : ["control","vesper"],
   additionalKnownRequest: known,
   ...((recallComparison || adaptive) ? {
-    model: "xiaomi/mimo-v2.6-pro", comparison: "fact-and-episode recall ablation in full Character Chat",
+    model: "xiaomi/mimo-v2.6-pro", comparison: "persisted fact-and-episode availability ablation in full Character Chat",
     memoryScribeRunsInBothArms: true, rollingSummaryAndSceneStateEnabledInBothArms: true,
     ...(adaptive ? { maxTurnsPerArm: adaptiveScene.adaptiveMaxTurns, adaptive: true, purpose: "short dialogue pilot, not delayed recall" } : {}),
   } : {}),
