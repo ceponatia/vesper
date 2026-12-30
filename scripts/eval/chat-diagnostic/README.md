@@ -232,7 +232,13 @@ allowance). The byte ceiling (64/32/16 KiB), generated token ceiling
 enforced. A request can never reserve against a lower-cost role by changing
 its streaming flag or adding images, tools or an independent uncapped
 reasoning budget. All dispatched calls including concurrent and failed
-ones consume their reservation without refunds. The harness stops on
+ones consume their reservation without refunds. The trusted launcher manifest
+records `broker.reservedMicro` (aggregate) and `broker.requests[].reservedMicro`
+(per forwarded call). Refused requests have no reservation row; downstream
+failure never refunds a reservation. Reconcile the manifest aggregate and
+per-request sum against the unblinded trace and approved cap, before judging
+cost evidence; a mismatch means incomplete evidence. These numeric fields
+contain neither request content nor credentials. The harness stops on
 reported usage exceeding the allowance, reported cost exceeding a
 reservation, or any other exhausted limit. Byte-to-token allowance is a
 conservative **estimate**, not a proven native tokenizer or billing bound.

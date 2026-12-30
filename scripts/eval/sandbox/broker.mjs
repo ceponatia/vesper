@@ -214,6 +214,9 @@ export function diagnosticPolicy(env, maxRequests) {
       !Number.isInteger(maxRequests) || maxRequests < 1 || maxRequests > 100) {
     throw Error("Missing diagnostic authorization, model or request ceiling");
   }
+  if (pilot && positive(env.PROBE_REQUESTS) !== maxRequests) {
+    throw Error("Small pilot request count must match approved plan");
+  }
   const routes = diagnosticRoutes(env);
   const budget = diagnosticBudget(env);
   const limits = budget.roleReservationsMicro;
@@ -310,6 +313,27 @@ function readBody(req, limit) {
   });
 }
 
+// Called only after the trusted route/content/cap checks. Reserve and record
+// synchronously before forwarding; a rejected reservation records no request.
+// Keep only numeric budget evidence and existing allowlisted request metadata.
+export function admitForwardedRequest(stats, reserve, { providerName, method, upstreamPath }, body) {
+  if (reserve && (!Number.isSafeInteger(stats.reservedMicro) || stats.reservedMicro < 0)) {
+    throw Error("Missing trusted reservation ledger");
+  }
+  const reservedMicro = reserve ? reserve(upstreamPath, body) : null;
+  if (reserve && (!Number.isSafeInteger(reservedMicro) || reservedMicro < 1)) {
+    throw Error("Missing trusted reservation");
+  }
+  const record = {
+    n: stats.forwarded + 1, provider: providerName, method, path: upstreamPath,
+    status: null, requestBytes: body.length, responseBytes: 0, ms: 0, reservedMicro,
+  };
+  stats.forwarded += 1;
+  if (reserve) stats.reservedMicro += reservedMicro;
+  stats.requests.push(record);
+  return record;
+}
+
 /**
  * Start the broker on `socketPath`.
  *
@@ -333,6 +357,7 @@ export async function startBroker({ socketPath, grants, maxRequests, upstreamOve
     upstreamErrors: 0,
     byStatus: {},
     requests: [],
+    reservedMicro: reserve ? 0 : null,
   };
   const agents = { "http:": new http.Agent({ keepAlive: true }), "https:": new https.Agent({ keepAlive: true }) };
 
@@ -374,18 +399,14 @@ export async function startBroker({ socketPath, grants, maxRequests, upstreamOve
       refuse(res, 403, "cap", `this run's request cap (${maxRequests}) is spent`);
       return;
     }
-    if (reserve) {
-      try {
-        if (req.headers["content-type"]?.split(";")[0] !== "application/json") throw Error();
-        reserve(upstreamPath, body);
-      } catch {
-        refuse(res, 403, "cap", "diagnostic request outside approved plan");
-        return;
-      }
+    let record;
+    try {
+      if (reserve && req.headers["content-type"]?.split(";")[0] !== "application/json") throw Error();
+      record = admitForwardedRequest(stats, reserve, { providerName, method: req.method, upstreamPath }, body);
+    } catch {
+      refuse(res, 403, "cap", "diagnostic request outside approved plan");
+      return;
     }
-    stats.forwarded += 1;
-    const record = { n: stats.forwarded, provider: providerName, method: req.method, path: upstreamPath, status: null, requestBytes: body.length, responseBytes: 0, ms: 0 };
-    stats.requests.push(record);
     const startedAt = Date.now();
 
     const target = new URL(upstreamPath, upstreamOverrides[providerName] ?? provider.origin);

@@ -1,6 +1,6 @@
 // Dependency-free offline helper checks only. No app, database, credentials or network.
 import assert from "node:assert/strict";
-import { diagnosticBudget, diagnosticPolicy, diagnosticRoutes, pilotTokenAllowance, PROVIDERS, startBroker, requireApprovedDiagnostic } from "../sandbox/broker.mjs";
+import { admitForwardedRequest, diagnosticBudget, diagnosticPolicy, diagnosticRoutes, pilotTokenAllowance, PROVIDERS, startBroker, requireApprovedDiagnostic } from "../sandbox/broker.mjs";
 import { instrument, knownProbe, report, verifyPair, verifyRecallPair, verifyAdaptivePair, verifyAdaptiveTurn } from "./capture.mjs";
 import { requireSandbox } from "./disposable.mjs";
 import { scenes } from "./scenes.mjs";
@@ -361,6 +361,8 @@ for (const change of [
 ]) assert.throws(()=>diagnosticPolicy({...pilotEnv,PROBE_EMBEDDING_ROUTE:JSON.stringify({
   ...JSON.parse(pilotEnv.PROBE_EMBEDDING_ROUTE),...change,
 })},96));
+assert.throws(()=>diagnosticPolicy(pilotEnv,95),/request count/);
+assert.throws(()=>diagnosticPolicy({...pilotEnv,PROBE_REQUESTS:""},96),/budget/);
 const pilotRoutes = diagnosticRoutes(pilotEnv);
 assert.equal(pilotRoutes[2].attributionMode,"d535-embedding-alias");
 assert.ok(pilotRoutes.every(r=>r.routing.zdr && r.routing.data_collection === "deny" && r.routing.allow_fallbacks === false &&
@@ -387,6 +389,28 @@ for (const change of [{messages:[]},{encoding_format:"base64"},{dimensions:40000
 }
 assert.equal(reservePilot(path,bytes(pilotNarrator)),expectedReservation);
 assert.throws(()=>reservePilot(embed,bytes(pilotEmbedding)),/budget exhausted/);
+// The exact admission helper used by the trusted broker records only numeric
+// reservation evidence per forwarded request; a refusal consumes no ledger row.
+const reserveLedger = diagnosticPolicy({...pilotEnv,PROBE_CAP_MICRO:String(expectedReservation)},96);
+const ledger = {forwarded:0,reservedMicro:0,requests:[]};
+const meta = {providerName:"chat-diagnostic",method:"POST",upstreamPath:path};
+assert.throws(()=>admitForwardedRequest(ledger,reserveLedger,meta,bytes({
+  ...pilotNarrator,provider:{...pilotNarrator.provider,zdr:false},
+})),/Unapproved/);
+assert.deepEqual(ledger,{forwarded:0,reservedMicro:0,requests:[]});
+const record = admitForwardedRequest(ledger,reserveLedger,meta,bytes(pilotNarrator));
+assert.equal(ledger.forwarded,1);
+assert.equal(record.reservedMicro,expectedReservation);
+assert.equal(ledger.reservedMicro,expectedReservation);
+record.status = 502; // No refund for upstream failure.
+assert.equal(ledger.reservedMicro,expectedReservation);
+assert.throws(()=>admitForwardedRequest(ledger,reserveLedger,{...meta,upstreamPath:embed},bytes(pilotEmbedding)),/budget exhausted/);
+assert.equal(ledger.requests.length,1);
+assert.equal(ledger.reservedMicro,ledger.requests.reduce((n,r)=>n+r.reservedMicro,0));
+assert.doesNotMatch(JSON.stringify(ledger),/Morgan|DeepInfra|system/);
+const ordinary = {forwarded:0,reservedMicro:null,requests:[]};
+assert.equal(admitForwardedRequest(ordinary,null,{...meta,providerName:"openrouter"},bytes(pilotNarrator)).reservedMicro,null);
+assert.equal(ordinary.reservedMicro,null);
 // The observed API embedding model alias is documented. Absence of response
 // provider/revision is explicitly unverified, not a forged provider match.
 const aliasResponse = {id:"embd-fixture",object:"list",model:pilotEmbedding.model,
