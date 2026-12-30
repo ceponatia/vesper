@@ -334,7 +334,7 @@ for (const arm of ["vesper","recall-off"]) {
 assert.throws(()=>verifyAdaptivePair(adaptiveScene,adaptiveRows.filter(r=>r.arm === "vesper")));
 assert.throws(()=>requireApprovedDiagnostic({...env,PROBE_SCENE:"mimo-adaptive"}), /No reviewed/);
 
-// Separate D-535 candidate policy: no approved plan, strict explicit routes,
+// Separate D-535 pilot policy: exactly one approved plan, strict explicit routes,
 // price filters, byte/token envelopes and bounded additive reservations with
 // headroom under the $1 authorization. These are in-process fixtures only.
 const pilotEnv = {
@@ -348,9 +348,27 @@ const pilotEnv = {
 const pilotBudget = diagnosticBudget(pilotEnv);
 assert.equal(pilotBudget.capMicro,900000);
 assert.equal(pilotBudget.authorizedMaximumMicro,1000000);
+// These checks are pure plan admission; do not start an approved broker.
+const approvedPilotEnv = {...pilotEnv, PROBE_REVISION:"27d36e44f7d84ced736b470875dabe4e6b56c1cb", PROBE_CAP_MICRO:"900000"};
+assert.doesNotThrow(()=>requireApprovedDiagnostic(approvedPilotEnv));
 assert.throws(()=>requireApprovedDiagnostic(pilotEnv),/No reviewed/);
+for (const override of [
+  {PROBE_REVISION:"0".repeat(40)}, {PROBE_SCENE:"tea-recall"}, {PROBE_SCENE:"benchmark"},
+  {PROBE_KNOWN:"yes"}, {PROBE_MODEL:"not/mimo"}, {PROBE_REQUESTS:"97"}, {PROBE_REQUESTS:"95"},
+  {PROBE_CAP_MICRO:"900001"}, {PROBE_CAP_MICRO:"899999"}, {PROBE_NARRATOR_MICRO:"1"},
+  {PROBE_APPROVAL:"synthetic-only-reviewed-zdr-no-logging-capped-key"},
+]) assert.throws(()=>requireApprovedDiagnostic({...approvedPilotEnv,...override}));
+for (const key of ["PROBE_NARRATOR_ROUTE","PROBE_AGENT_ROUTE","PROBE_EMBEDDING_ROUTE"]) {
+  for (const change of [{endpoint:"other/leaf"}, {provider:"Other"}, {revision:"other/revision"}, {safetyRetention:true}]) {
+    assert.throws(()=>requireApprovedDiagnostic({...approvedPilotEnv,[key]:JSON.stringify({
+      ...JSON.parse(approvedPilotEnv[key]), ...change,
+    })}));
+  }
+}
 await assert.rejects(startBroker({grants:new Map([["chat-diagnostic","synthetic"]]),maxRequests:96,
   diagnosticEnv:pilotEnv}),/No reviewed/);
+await assert.rejects(startBroker({grants:new Map([["chat-diagnostic","synthetic"]]),maxRequests:97,
+  diagnosticEnv:approvedPilotEnv}),/request count/);
 for (const override of [
   {PROBE_SCENE:"tea-recall"}, {PROBE_KNOWN:"yes"}, {PROBE_MODEL:"not/mimo"},
   {PROBE_CAP_MICRO:"900001"}, {PROBE_NARRATOR_MICRO:"1"},
