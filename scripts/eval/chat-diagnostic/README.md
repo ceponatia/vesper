@@ -134,8 +134,8 @@ embedding calls for an adaptive pilot reaching its turn limit; the fixed tea
 pair estimates 8 narrator, 32 helper and 8–24 embeddings. Retries or other legs
 can exceed these estimates and must stop at the independently approved cap.
 The trusted broker has retired both attempted adaptive pilot plans after
-response attribution gaps. All live plans remain blocked pending a new
-review and authorization. Follow the authorization and isolation
+response attribution gaps. An independently reviewed third attempt is
+authorized; all other plans remain blocked. Follow the authorization and isolation
 requirements below. No gameplay, deployed UI toggle or actual memory
 benefit has been established.
 
@@ -170,7 +170,13 @@ calls. The visible reply was coherent but no complete gameplay turn or
 memory comparison was measured. Both plan entries are retired. Combined
 observed reservations were $0.019042; combined reported usage cost was
 $0.002436562. These are recorded run values, not a final invoice. No top-up,
-reset, third run or different target is approved. Do not use this policy
+reset or automatic repeat is approved. The owner separately approved one
+third synthetic attempt on the exact independently reviewed target
+`c74924f543aa9459984a5c96caf35e6b9d61bd4a`, six turns per arm, 96 forwarded
+requests and $0.90 reservations maximum. Combined prior reservations and
+this new ceiling are $0.919042, still within the original $1 aggregate
+authorization. The dedicated key's actual remaining cap must be rechecked
+before launch. No fourth run or different target is approved. Do not use this policy
 for delayed tea, other models, private or
 production conversations, or a later recurring benchmark without a new
 reviewed scope.
@@ -294,7 +300,7 @@ permission for additional runs.
 
 ## Authorization and isolation
 
-**All live plans are disabled; both prior attempts are consumed.** Both launcher and broker refuse unapproved plans, even if all operator variables are set. A third attempt would need a new independently reviewed exact target revision, explicit approval, and one new literal plan in the trusted launcher. The launcher must first be included in trusted main; the clean registered target checkout must match its pinned target revision (not the launcher commit). Recheck routes, effective account controls and remaining dedicated key limit before any newly authorized launch. Never edit the launcher locally to enable a run. The new text-attribution change has offline fixture evidence only, not CI or live gameplay evidence.
+**Only the exact independently reviewed third D-535 attempt is admitted; both prior plans are consumed.** Both launcher and broker refuse unapproved plans, even if all operator variables are set. The launcher must first be included in trusted main; the clean registered target checkout must match its pinned target revision (not the launcher commit). Recheck routes, effective account controls and remaining dedicated key limit before launch. No automatic repeat. Never edit the launcher locally to enable a run. The new text-attribution change has offline fixture evidence only, not CI or live gameplay evidence.
 
 A live run requires separate approval for the exact revision, scene, narrator, optional intervention, helper models, request limit and total dollars. Confirm zero retention, no collection, no logging or trace forwarding and compatibility for **all three** model routes, including embeddings. Check exact all-in worst-case rates, accounting for provider overhead, reasoning, caching and fees. Obtain an isolated provider key with an enforced spending ceiling no higher than the approval. Keep it outside the target as `VESPER_DIAGNOSTIC_API_KEY` on the trusted launcher side only. Never paste credentials into commands, reports or chat.
 
@@ -302,7 +308,7 @@ Use [the reviewed sandbox launcher](../sandbox/README.md) from main with the ded
 
 The runner refuses ambient database settings and creates a new Unix-socket-only cluster in private tmpfs, applies the repository migrations, verifies identity and empty tables, and discards that cluster on exit. Running this local live evaluation includes database initialization and needs explicit authorization for that step under the repository testing rules. Never supply a database URL.
 
-The broker permits only the named narrator, `deepseek/deepseek-v4.1-flash` agents and `openai/text-embedding-3-small`. It requires the ZDR filter, collection denied, required parameters, fallback disabled, identical one-element `only` and `order` lists for each role, and the default service tier for chat. A strict-plan candidate pin is a JSON object with the exact requested `model`, returned `revision`, reported `provider`, full `endpoint` slug, `uniqueEndpoint: true` and `safetyRetention: false`. See the synthetic pins in [check.mjs](check.mjs). The D-535 pilot above has a deliberately separate, narrower policy; no reviewed live plans are currently admitted.
+The broker permits only the named narrator, `deepseek/deepseek-v4.1-flash` agents and `openai/text-embedding-3-small`. It requires the ZDR filter, collection denied, required parameters, fallback disabled, identical one-element `only` and `order` lists for each role, and the default service tier for chat. A strict-plan candidate pin is a JSON object with the exact requested `model`, returned `revision`, reported `provider`, full `endpoint` slug, `uniqueEndpoint: true` and `safetyRetention: false`. See the synthetic pins in [check.mjs](check.mjs). The D-535 pilot above has a deliberately separate, narrower policy; no other reviewed live plans are currently admitted.
 
 [OpenRouter routing](https://openrouter.ai/docs/guides/routing/provider-selection) can match several variants under one slug. A slash or a provider name cannot establish uniqueness. After separate authorization, check current endpoint records, parameters, model version, tier, enabled account routes, private endpoints and BYOK. Require exactly one compatible leaf per role. Confirm [embedding support](https://openrouter.ai/docs/api_reference/embeddings) independently. [ZDR filtering](https://openrouter.ai/docs/guides/features/zdr) alone cannot rule out safety retention. Verify the effective account and workspace controls and endpoint policies separately. Leave the grant disabled on any uncertainty.
 
