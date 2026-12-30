@@ -1,6 +1,6 @@
 // Observe the actual SDK requests. Never serialize HTTP headers, raw provider
 // errors, reasoning fields or embedding vectors. Only synthetic input is allowed.
-import { diagnosticPolicy, diagnosticRoute, diagnosticRoutes } from "../sandbox/broker.mjs";
+import { diagnosticPolicy, diagnosticRoute, diagnosticRoutes, isSmallPilotEmbeddingRoute } from "../sandbox/broker.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { randomInt } from "node:crypto";
 import { instruction } from "./benchmark.mjs";
@@ -15,14 +15,27 @@ function attributed(call) {
     call.body.model === call.pin?.model && !call.identityConflict;
 }
 
+function acceptedEmbeddingAlias(call) {
+  return isSmallPilotEmbeddingRoute(call) && call.reportedModel === call.pin.model &&
+    (call.provider === undefined || call.provider === call.pin.provider) && !call.identityConflict;
+}
+
+function acceptedAdaptiveAttribution(call) {
+  return attributed(call) || acceptedEmbeddingAlias(call);
+}
+
 function observe(call, raw) {
+  const aliasOnly = isSmallPilotEmbeddingRoute(call);
+  const expectedModel = aliasOnly ? call.pin.model : call.pin.revision;
   const chunks = raw.startsWith("{") ? [raw] : raw.split(/\r?\n/).filter(line => line.startsWith("data:"))
     .map(line => line.slice(5).trim()).filter(x => x && x !== "[DONE]");
   for (const chunk of chunks) {
     const packet = JSON.parse(chunk);
     if (packet.error) call.error = "provider";
-    if ((packet.model != null && packet.model !== call.pin.revision) ||
+    if ((packet.model != null && packet.model !== expectedModel) ||
         (packet.provider != null && packet.provider !== call.pin.provider) ||
+        (aliasOnly && ((packet.provider_name != null && packet.provider_name !== call.pin.provider) ||
+          packet.revision != null || packet.model_revision != null)) ||
         packet.openrouter_metadata?.is_byok === true || packet.usage?.is_byok === true || packet.is_byok === true) call.identityConflict = true;
     if (packet.model) call.reportedModel = packet.model;
     if (packet.provider) call.provider = packet.provider;
@@ -40,8 +53,9 @@ function observe(call, raw) {
       if (call.usd * 1e6 > call.reservedMicro) call.error = "rate exceeds reservation";
     }
   }
-  call.attribution = attributed(call) ? "matched provider and revision" : "unverified";
-  if (!attributed(call)) call.error = "unverified provider or revision";
+  call.attribution = attributed(call) ? "matched provider and revision" :
+    acceptedEmbeddingAlias(call) ? "embedding model matched; serving provider and revision unverified" : "unverified";
+  if (!acceptedAdaptiveAttribution(call)) call.error = "unverified provider or revision";
   if (call.kind === "narrator" && !call.output?.trim()) call.error = "empty narrator";
   if (!chunks.length) call.error = "empty wire response";
 }
@@ -98,7 +112,7 @@ export function instrument(env, upstream, write) {
     const body = await request.json();
     const selected = diagnosticRoute(routes, url.pathname, body);
     if (!selected) refuse();
-    const { role: kind, pin, routing } = selected;
+    const { role: kind, pin, routing, attributionMode } = selected;
     if (kind === "narrator" && turn.fault) {
       turn.injectedFailure = true;
       return new Response('{"error":{"message":"synthetic failed reply"}}', { status: 400, headers: { "content-type": "application/json" } });
@@ -120,7 +134,7 @@ export function instrument(env, upstream, write) {
     } catch {
       refuse();
     }
-    const call = { kind, pin, body, reservedMicro, sentMs: now() };
+    const call = { kind, pin, body, reservedMicro, sentMs: now(), ...(attributionMode ? { attributionMode } : {}) };
     turn.calls.push(call);
     try {
       const headers = new Headers(request.headers);
@@ -267,7 +281,8 @@ export function report(rows, complete = false) {
     }
     for (const event of r.evidence.records?.retrieval ?? []) seenRetrieval.add(event.id);
     if (r.calls.some(c => c.error)) issues.push("failed request");
-    if (r.calls.some(c => !attributed(c))) issues.push("unverified provider or revision");
+    if (r.calls.some(c => !acceptedAdaptiveAttribution(c))) issues.push("unverified provider or revision");
+    const embeddingAttributionIncomplete = r.calls.filter(c => acceptedEmbeddingAlias(c)).length;
     const ref = JSON.stringify([r.id, r.arm]);
     const memory = memoryChanges(preceding.get(ref), r);
     preceding.set(ref, r);
@@ -275,12 +290,12 @@ export function report(rows, complete = false) {
       id:r.id, arm:r.arm, step:r.index, operation:r.operation,
       firstMs:r.firstMs, lastMs:r.lastMs, readyMs:r.readyMs,
       narrator:count("narrator"), agents:count("agent"), embeddings:count("embedding"),
-      issues, diagnostics:r.evidence.diagnostics, memory, usage: usageFor(r.calls), usageByRole: usageByRole(r.calls),
+      issues, diagnostics:r.evidence.diagnostics, memory, usage: usageFor(r.calls), usageByRole: usageByRole(r.calls), embeddingAttributionIncomplete,
     };
   });
   const evidenceStatus = !complete || !calls.length || timeline.some(r => r.issues.length)
     ? "inconclusive" : "requires blind review";
-  return { evidenceStatus, privacy: "unverified by trace", timeline, blind: blind.sort((a,b) => a.ref.localeCompare(b.ref)), key, totals, allInUsd: usageFor(calls).allInUsd, usageByRole: usageByRole(calls), arms, calls: calls.length };
+  return { evidenceStatus, privacy: "unverified by trace", embeddingAttributionIncomplete: calls.filter(c => acceptedEmbeddingAlias(c)).length, timeline, blind: blind.sort((a,b) => a.ref.localeCompare(b.ref)), key, totals, allInUsd: usageFor(calls).allInUsd, usageByRole: usageByRole(calls), arms, calls: calls.length };
 }
 
 export function verifyPair(scene, rows) {
@@ -406,7 +421,7 @@ export function verifyAdaptiveTurn(scene, rows, reference = rows[0]) {
     const narrators = row.calls.filter(c => c.kind === "narrator");
     const wire = narrators[0]?.body;
     if (narrators.length !== 1 || wire?.stream !== true ||
-        row.calls.some(c => c.error || !attributed(c)) || row.visible !== row.evidence.accepted ||
+        row.calls.some(c => c.error || !acceptedAdaptiveAttribution(c)) || row.visible !== row.evidence.accepted ||
         row.evidence.reply?.meta?.stopped || rows.slice(0,index).some(r => r.evidence.reply.id === row.evidence.reply.id)) {
       throw Error("Unconfirmed adaptive request or reply");
     }

@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomInt } from "node:crypto";
-import { diagnosticRoutes } from "../sandbox/broker.mjs";
+import { diagnosticBudget, diagnosticRoutes } from "../sandbox/broker.mjs";
 import { scene as benchmark, choices, models } from "./benchmark.mjs";
 import { chooseLine, verifyTurn } from "./benchmark-run.mjs";
 import { scenes } from "./scenes.mjs";
@@ -70,9 +70,10 @@ async function live() {
   });
   mkdirSync(out, { mode: 0o700 });
   const save = (file, data) => writeFileSync(join(out,file), JSON.stringify(data,null,2), { flag: "wx", mode: 0o600 });
+  const budget = diagnosticBudget(env);
   save("plan.json", { plan, routes: diagnosticRoutes(env), revision: env.PROBE_REVISION, model: env.PROBE_MODEL,
-    reservationsMicro: [env.PROBE_NARRATOR_MICRO, env.PROBE_AGENT_MICRO, env.PROBE_EMBED_MICRO].map(Number),
-    maxRequests: Number(env.PROBE_REQUESTS), capMicro: Number(env.PROBE_CAP_MICRO), cases: selected });
+    budget, reservationsMicro: budget.roleReservationsMicro ?? null,
+    maxRequests: Number(env.PROBE_REQUESTS), capMicro: budget.capMicro, cases: selected });
   if (comparing) {
     const end = capture.hooks.end;
     capture.hooks.end = async evidence => {

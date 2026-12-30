@@ -44,15 +44,87 @@ export const PROVIDERS = Object.freeze({
 // Candidate pins supplied by a target or operator cannot authorize themselves.
 const reviewedPlans = Object.freeze([]);
 
+// D-535 candidate policy, not an approved route plan. Keep the scope explicit
+// and prices revision-reviewed. All candidates offered ZDR on 2026-12-30;
+// no general permission for non-ZDR providers or other scenes follows.
+const smallPilotApproval = "synthetic-d535-reviewed-zdr-no-logging-capped-key";
+const smallPilotPins = Object.freeze([
+  { model: "xiaomi/mimo-v2.6-pro", revision: "xiaomi/mimo-v2.6-pro-20260921", provider: "DeepInfra",
+    endpoint: "deepinfra/fp8", uniqueEndpoint: true, safetyRetention: false },
+  { model: "deepseek/deepseek-v4.1-flash", revision: "deepseek/deepseek-v4.1-flash-20260910", provider: "DeepInfra",
+    endpoint: "deepinfra/fp8", uniqueEndpoint: true, safetyRetention: false },
+  { model: "openai/text-embedding-3-small", revision: null, provider: "Azure",
+    endpoint: "azure", uniqueEndpoint: true, safetyRetention: false },
+]);
+// Microdollars per million tokens. No cache discount assumed. Price limits
+// in the provider object are USD per million tokens, not per-token dollars.
+const smallPilotRates = Object.freeze([[387000, 783000], [140000, 420000], [20000, 0]]);
+const bodyCeilings = [65536, 32768, 16384];
+
+function smallPilot(env) {
+  if (env.PROBE_APPROVAL !== smallPilotApproval) return false;
+  if (env.PROBE_SCENE !== "mimo-adaptive" || env.PROBE_KNOWN !== "no" ||
+      env.PROBE_MODEL !== smallPilotPins[0].model) throw Error("Small pilot approval is D-535 only");
+  return true;
+}
+
+const positive = value => {
+  if (!/^[1-9]\d{0,8}$/.test(value ?? "")) throw Error("Invalid diagnostic budget");
+  return Number(value);
+};
+
+export function diagnosticBudget(env) {
+  if (!smallPilot(env)) return {
+    profile: "strict-manual", capMicro: positive(env.PROBE_CAP_MICRO),
+    roleReservationsMicro: [env.PROBE_NARRATOR_MICRO, env.PROBE_AGENT_MICRO, env.PROBE_EMBED_MICRO].map(positive),
+  };
+  // Leave headroom under the $1 authorization. A key's credit limit alone
+  // may overshoot due to in-flight requests. Reserve conservatively from
+  // request bytes; never refund reservations. The actual all-in legal rate
+  // and scope still require independent review prior to activation.
+  const capMicro = env.PROBE_CAP_MICRO === undefined ? 900000 : positive(env.PROBE_CAP_MICRO);
+  if (capMicro > 900000 || [env.PROBE_NARRATOR_MICRO, env.PROBE_AGENT_MICRO, env.PROBE_EMBED_MICRO]
+      .some(v => v !== undefined)) throw Error("Small pilot uses automatic reservations and a maximum $0.90 broker cap");
+  return {
+    profile: "d535-small-synthetic-pilot", capMicro, roleRatesMicroPerMillion: smallPilotRates,
+    inputReservation: "2 * request UTF-8 bytes + 4096 tokens (conservative allowance, not a tokenizer guarantee)",
+    keyLimitMaxMicro: 900000, authorizedMaximumMicro: 1000000,
+  };
+}
+
+// Explicitly limited exception: embeddings document the model alias, but
+// not serving provider/revision. A candidate's requested leaf is not
+// attribution. Nothing here grants a call or bypasses response contradictions.
+export function isSmallPilotEmbeddingRoute(call) {
+  const pin = smallPilotPins[2];
+  return call?.kind === "embedding" && call?.attributionMode === "d535-embedding-alias" &&
+    isDeepStrictEqual(call.pin, pin) && call.body?.model === pin.model &&
+    isDeepStrictEqual(call.body.provider, pilotRouting(pin, 2));
+}
+
+function pilotRouting(pin, role) {
+  return {
+    only: [pin.endpoint], order: [pin.endpoint], allow_fallbacks: false,
+    require_parameters: true, zdr: true, data_collection: "deny",
+    max_price: { prompt: smallPilotRates[role][0] / 1e6, completion: smallPilotRates[role][1] / 1e6, request: 0 },
+  };
+}
+
 export function requireApprovedDiagnostic(env) {
   const plan = { revision: env.PROBE_REVISION, routes: diagnosticRoutes(env) };
   if (["benchmark", "tea-recall", "mimo-adaptive"].includes(env.PROBE_SCENE)) plan.scene = env.PROBE_SCENE;
+  if (smallPilot(env)) {
+    plan.budget = diagnosticBudget(env);
+    plan.maxRequests = positive(env.PROBE_REQUESTS);
+    if (plan.maxRequests > 100) throw Error("Invalid small pilot request limit");
+  }
   if (!reviewedPlans.some(approved => isDeepStrictEqual(approved, plan))) {
     throw Error("No reviewed diagnostic route plan for this revision");
   }
 }
 
 export function diagnosticRoutes(env) {
+  const pilot = smallPilot(env);
   const roles = ["narrator", "agent", "embedding"];
   const models = [env.PROBE_MODEL, "deepseek/deepseek-v4.1-flash", "openai/text-embedding-3-small"];
   return roles.map((role, i) => {
@@ -61,6 +133,11 @@ export function diagnosticRoutes(env) {
       pin = JSON.parse(env["PROBE_" + role.toUpperCase() + "_ROUTE"]);
     } catch {
       throw Error("Missing diagnostic pin for " + role);
+    }
+    if (pilot) {
+      if (!isDeepStrictEqual(pin, smallPilotPins[i])) throw Error("Invalid D-535 candidate route");
+      return { role, pin, routing: pilotRouting(pin, i),
+        ...(role === "embedding" ? { attributionMode: "d535-embedding-alias" } : {}) };
     }
     if (pin?.model !== models[i] || pin?.uniqueEndpoint !== true || pin.safetyRetention !== false ||
         typeof pin.provider !== "string" || !/^[a-z0-9][a-z0-9 ._-]{0,79}$/i.test(pin.provider) ||
@@ -97,19 +174,17 @@ export function diagnosticRoute(routes, path, payload) {
 // No response can refund that reservation. The dedicated key must also carry
 // the approved ceiling. Never substitute an ordinary account key.
 export function diagnosticPolicy(env, maxRequests) {
-  const positive = value => {
-    if (!/^[1-9]\d{0,8}$/.test(value ?? "")) throw Error("Invalid diagnostic budget");
-    return Number(value);
-  };
   const model = env.PROBE_MODEL;
-  if (env.PROBE_APPROVAL !== "synthetic-only-reviewed-zdr-no-logging-capped-key" ||
+  const pilot = smallPilot(env);
+  if ((!pilot && env.PROBE_APPROVAL !== "synthetic-only-reviewed-zdr-no-logging-capped-key") ||
       !/^[a-z0-9._-]+\/[a-z0-9._-]+$/i.test(model ?? "") ||
       model === "openai/text-embedding-3-small" ||
       !Number.isInteger(maxRequests) || maxRequests < 1 || maxRequests > 100) {
     throw Error("Missing diagnostic authorization, model or request ceiling");
   }
   const routes = diagnosticRoutes(env);
-  const limits = [env.PROBE_NARRATOR_MICRO, env.PROBE_AGENT_MICRO, env.PROBE_EMBED_MICRO].map(positive);
+  const budget = diagnosticBudget(env);
+  const limits = budget.roleReservationsMicro;
   if (model === routes[1].pin.model) {
     if (env.PROBE_SCENE !== "benchmark" || env.PROBE_KNOWN !== "no" ||
         !isDeepStrictEqual(routes[0].pin, routes[1].pin)) {
@@ -120,7 +195,7 @@ export function diagnosticPolicy(env, maxRequests) {
     limits[0] = ceiling;
     limits[1] = ceiling;
   }
-  let remaining = positive(env.PROBE_CAP_MICRO);
+  let remaining = budget.capMicro;
   let calls = maxRequests;
   return (path, body) => {
     const payload = JSON.parse(body.toString("utf8"));
@@ -128,7 +203,7 @@ export function diagnosticPolicy(env, maxRequests) {
     if (!selected) throw Error("Unapproved diagnostic request");
     const role = routes.indexOf(selected);
     const embedding = selected.role === "embedding";
-    if (body.length > [65536, 32768, 16384][role] ||
+    if (body.length > bodyCeilings[role] ||
         !isDeepStrictEqual(payload.provider, selected.routing) ||
         payload.service_tier !== (embedding ? undefined : "default") ||
         Object.keys(payload).some(k => ![
@@ -142,10 +217,14 @@ export function diagnosticPolicy(env, maxRequests) {
             payload.max_tokens < 1 || payload.max_tokens > (role === 0 ? 1024 : 600))) {
       throw Error("Unapproved diagnostic request");
     }
-    if (calls < 1 || remaining < limits[role]) throw Error("Diagnostic budget exhausted");
+    const reservation = pilot
+      ? Math.ceil(((2 * body.length + 4096) * smallPilotRates[role][0] +
+        (embedding ? 0 : payload.max_tokens) * smallPilotRates[role][1]) / 1e6)
+      : limits[role];
+    if (calls < 1 || remaining < reservation) throw Error("Diagnostic budget exhausted");
     calls--;
-    remaining -= limits[role];
-    return limits[role];
+    remaining -= reservation;
+    return reservation;
   };
 }
 
