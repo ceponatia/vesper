@@ -46,7 +46,7 @@ const reviewedPlans = Object.freeze([]);
 
 export function requireApprovedDiagnostic(env) {
   const plan = { revision: env.PROBE_REVISION, routes: diagnosticRoutes(env) };
-  if (env.PROBE_SCENE === "benchmark") plan.scene = "benchmark";
+  if (["benchmark", "tea-recall", "mimo-adaptive"].includes(env.PROBE_SCENE)) plan.scene = env.PROBE_SCENE;
   if (!reviewedPlans.some(approved => isDeepStrictEqual(approved, plan))) {
     throw Error("No reviewed diagnostic route plan for this revision");
   }

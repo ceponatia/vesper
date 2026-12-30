@@ -1,9 +1,10 @@
 // Dependency-free offline helper checks only. No app, database, credentials or network.
 import assert from "node:assert/strict";
 import { diagnosticPolicy, PROVIDERS, startBroker, requireApprovedDiagnostic } from "../sandbox/broker.mjs";
-import { instrument, knownProbe, report, verifyPair } from "./capture.mjs";
+import { instrument, knownProbe, report, verifyPair, verifyRecallPair, verifyAdaptivePair, verifyAdaptiveTurn } from "./capture.mjs";
 import { requireSandbox } from "./disposable.mjs";
 import { scenes } from "./scenes.mjs";
+import { instruction } from "./benchmark.mjs";
 import "./benchmark-check.mjs";
 
 assert.equal(new Set(scenes.map(s => s.id)).size, 15);
@@ -201,6 +202,115 @@ badDelay.at(-1).calls.find(c => c.kind === "narrator").body.messages.unshift({ro
 assert.throws(() => verifyPair(tea,badDelay), /Delay failed/);
 badDelay.at(-1).calls.find(c => c.kind === "narrator").body.messages[0] = {role:"assistant",content:"fixture"};
 assert.throws(() => verifyPair(tea,badDelay), /Delay failed/);
+// Prove the recall-only comparison report can distinguish a verified empty
+// scope from a leaky or accidentally re-used chat. Fixtures stand in for wire
+// and DB snapshots, not actual gameplay or a database mutation.
+const pairRows = structuredClone(rows.filter(r => r.arm !== "known"));
+const mimo = "xiaomi/mimo-v2.6-pro";
+for (const row of pairRows) {
+  if (row.arm === "control") row.arm = "recall-off";
+  const group = "group-" + row.arm;
+  const chatId = "chat-" + row.arm;
+  const characterId = "character-" + row.arm;
+  const messageId = row.arm + "-" + row.index;
+  const factId = "fact-" + messageId;
+  const episodeId = "episode-" + messageId;
+  const prior = pairRows.find(r => r.arm === row.arm && r.index === row.index - 1);
+  const storedFacts = [{ id: factId, text: "synthetic", status: "active", source: messageId }];
+  const storedEpisodes = [{ id: episodeId, source: messageId }];
+  if (row.arm === "vesper" && prior?.evidence.records) {
+    storedFacts.push(...prior.evidence.records.storedFacts.map(f => ({ ...f,
+      ...(row.index === 1 ? { status: "superseded", supersededBy: factId } : {}) })));
+    storedEpisodes.push(...prior.evidence.records.storedEpisodes);
+  }
+  row.evidence.records = {
+    participants:[{ characterId, memoryGroupId: group }],
+    states:[{ characterId, lastMemoryTrace: { retrievedDetail: [], retrievedFacts: [], retrievedEpisodes: [] } }],
+    storedFacts, storedEpisodes,
+    transcript:[{ id: messageId, role: "assistant", content: row.visible }],
+  };
+  row.evidence.reply = { chatId, id: messageId, content: row.visible,
+    meta:{ traceId: messageId, narratorRun: { modelId:mimo, finishReason:"stop", lane:"legacy_chat", promptSource:"production" } } };
+  if (row.arm === "recall-off") row.evidence.recallMask = {
+    emptyBeforeTurn:true, group, archiveGroup:"unused-archive",
+    facts:prior?.evidence.records?.storedFacts.map(f=>f.id) ?? [],
+    episodes:prior?.evidence.records?.storedEpisodes.map(e=>e.id) ?? [],
+  };
+  const narrator = row.calls.find(c => c.kind === "narrator");
+  if (narrator) Object.assign(narrator, {
+    body:{...narrator.body, model:mimo}, pin:{...narrator.pin, model:mimo, revision:mimo + "-v1"},
+    reportedModel:mimo + "-v1",
+  });
+}
+verifyRecallPair(tea,pairRows);
+const pairReport = report(pairRows,true);
+assert.equal(pairReport.arms["recall-off"].calls,4);
+assert.equal(pairReport.arms["recall-off"].allInUsd,0.000004);
+assert.deepEqual(pairReport.timeline.find(t=>t.arm === "vesper" && t.step === 1).memory.factStatusChanges,
+  [{id:"fact-vesper-0",from:"active",to:"superseded",supersededBy:"fact-vesper-1"}]);
+assert.deepEqual(pairReport.timeline.find(t=>t.arm === "recall-off" && t.step === 1).memory.factsMissing,[]);
+assert.deepEqual(pairReport.timeline.find(t=>t.arm === "recall-off" && t.step === 1).memory.masked.facts,["fact-recall-off-0"]);
+for (const corrupt of [
+  (r) => r.evidence.recallMask.emptyBeforeTurn = false,
+  (r) => r.evidence.recallMask.facts = [],
+  (r) => r.evidence.records.states[0].lastMemoryTrace.retrievedDetail = [{text:"leak"}],
+  (r) => r.evidence.records.states[0].lastMemoryTrace.retrievedFacts = ["leak"],
+  (r) => r.evidence.records.participants[0].memoryGroupId = "reused",
+  (r) => r.evidence.records.transcript = [],
+]) {
+  const bad = structuredClone(pairRows);
+  corrupt(bad.find(r=>r.arm === "recall-off" && r.index === 1));
+  assert.throws(()=>verifyRecallPair(tea,bad));
+}
+const costsMissing = structuredClone(pairRows);
+delete costsMissing.find(r => r.arm === "vesper").calls.find(c => c.kind === "embedding").usd;
+const priced = report(costsMissing,true);
+assert.equal(priced.allInUsd,null);
+assert.equal(priced.arms.vesper.allInUsd,null);
+assert.equal(priced.arms.vesper.byRole.embedding.totals.usd.missing,1);
+assert.equal(priced.arms.vesper.byRole.embedding.allInUsd,null);
+assert.equal(priced.arms.vesper.byRole.narrator.allInUsd,0.000004);
+assert.equal(priced.arms["recall-off"].allInUsd,0.000004);
+assert.throws(() => requireApprovedDiagnostic({...env, PROBE_SCENE:"tea-recall"}), /No reviewed/);
+
+// Two different natural player paths can still be matched as a short
+// adaptive pilot: the accepted transcript of EACH arm must actually reach MiMo.
+const adaptiveScene = {id:"mimo-adaptive",sheet:tea.sheet,steps:[],adaptiveMaxTurns:6};
+const adaptiveRows = structuredClone(pairRows.filter(r => r.index < 2));
+for (const arm of ["vesper","recall-off"]) {
+  const history = [{role:"system",content:adaptiveScene.sheet + "\n" + instruction}];
+  for (const row of adaptiveRows.filter(r=>r.arm === arm)) {
+    row.id = adaptiveScene.id;
+    row.operation = "send";
+    row.input = arm === "vesper" ? ["How's the tea?", "Actually, I'd prefer lemon."][row.index] :
+      ["What are you up to?", "Let's try some mint tea."][row.index];
+    row.visible = "Synthetic accepted response " + arm + "-" + row.index;
+    const narrator = row.calls.find(c=>c.kind === "narrator");
+    history.push({role:"user",content:row.input});
+    narrator.body.messages = structuredClone(history);
+    history.push({role:"assistant",content:row.visible});
+    row.evidence.accepted = row.visible;
+    row.evidence.reply.content = row.visible;
+    row.evidence.records.transcript[0].content = row.visible;
+  }
+}
+verifyAdaptivePair(adaptiveScene,adaptiveRows);
+verifyAdaptiveTurn(adaptiveScene,adaptiveRows.filter(r=>r.arm === "recall-off").slice(0,1));
+for (const corrupt of [
+  r=>r.evidence.reply.meta.stopped = true,
+  r=>r.visible = "different",
+  r=>r.calls.find(c=>c.kind === "narrator").body.messages.pop(),
+  r=>r.calls.find(c=>c.kind === "narrator").body.temperature = 0.5,
+  r=>r.evidence.reply.chatId = "chat-vesper",
+  r=>r.input = "x".repeat(1001),
+]) {
+  const bad = structuredClone(adaptiveRows);
+  corrupt(bad.find(r=>r.arm === "recall-off" && r.index === 1));
+  assert.throws(()=>verifyAdaptivePair(adaptiveScene,bad));
+}
+assert.throws(()=>verifyAdaptivePair(adaptiveScene,adaptiveRows.filter(r=>r.arm === "vesper")));
+assert.throws(()=>requireApprovedDiagnostic({...env,PROBE_SCENE:"mimo-adaptive"}), /No reviewed/);
+
 const ignored = instrument(env,async () => assert.fail("ignored route reached upstream"),() => {});
 ignored.hooks.start(0,"fixture");
 await assert.rejects(ignored.wrapped(origin+path,{method:"POST",body:bytes({...payload,provider:{ignore:["mock"]}})}),/unapproved/);

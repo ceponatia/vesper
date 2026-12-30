@@ -60,6 +60,82 @@ Give a separate reviewer only the combined `review.json`. Fill in each scorecard
 
 Unblind with the guide key or instrumented analysis. For traced runs follow [the evidence review](#review-in-two-passes) for first divergence, calls, missing costs, tokens and time. Report total and per-turn cost only when all calls report it. This short scene measures near-term continuity. Recent dialogue still contains the correction. Use the separate delayed tea diagnostic to investigate a memory benefit before drawing conclusions about retrieval or model ranking.
 
+## MiMo recall comparison and adaptive dialogue pilot (D-535)
+
+These are **test-only, offline-checked plans**; paid use is still disabled.
+Both designs pin MiMo as the narrator, keep the same synthetic character and
+premise, and compare two fresh, independent solo Character Chat sessions:
+
+- `vesper`: ordinary full pipeline.
+- `recall-off`: the same pipeline, except its prior facts/episodes are moved
+  into an unused memory scope before each exchange **inside the verified,
+  disposable database only**. The runner verifies the original group's sole
+  participant, transcript source IDs, the IDs moved (against the prior
+  snapshot), and empty recall before the turn. No rows are deleted. This is
+  an ablation of stored fact/episode recall, **not** a memory-off UI setting,
+  not a bare narrator, and not complete removal of the memory subsystem.
+  Extraction, query embedding, rolling summary, scene/character state,
+  plans and other mechanisms continue to operate in both arms. Prior memory
+  writes are still visible in the snapshots; the comparison cannot establish
+  memory-free operating cost.
+
+```sh
+PROBE_SCENE=mimo-adaptive PROBE_KNOWN=no node scripts/eval/chat-diagnostic/run.mjs --dry-run
+PROBE_SCENE=tea-recall PROBE_KNOWN=no node scripts/eval/chat-diagnostic/run.mjs --dry-run
+```
+
+The first is a **six-turn-per-arm maximum dialogue calibration pilot**, not a
+long-term-memory test. It reads the operator's chosen line only through the
+bounded nonce-based adaptive transport at the existing output root. The pilot
+pauses outside measured latency, gives the operator only the preceding
+confirmed reply, accepts one new synthetic player line (or explicit finish/
+abort), and stops on invalid/late input, mismatched history, mismatched model
+or scope, failed calls or exhausted request/cost reservations. Use fresh
+characters and separate player context for the two arms. Have the player
+pursue the same objectives, not reproduce the same lines. Before a next
+player line, verify the prior turn's actual wire history against the accepted
+reply and memory scope. Keep setup that diverges or was not achieved
+**untested**; a finished pilot means execution completed, not a passing score.
+Review both first transcripts for naturalness with Brian before expanding.
+The companion describes the adaptive player role and human review process.
+
+The second design repeats the fixed delayed tea probe with both arms through
+the full Character Chat pipeline (rather than the original minimal control).
+It explicitly displaces the dialogue window using the existing scripted
+filler; it does not represent 40 live interactions. Check the actual next
+prompt for other routes supplying the tea preference before attributing
+accuracy to recall. Longer adaptive play past the context window needs a
+separately reviewed plan, a larger independently approved request budget
+and possibly sandbox changes; don't make that a hidden extension of the pilot.
+
+After any authorized run, `comparison/trace.jsonl` stores exact accepted
+reply, transcript and message IDs, extraction requests/outputs, facts and
+episodes with source IDs, status and witness context, scenario and state,
+retrieved memories and actual prompts. The adaptive path additionally
+captures selected input in `comparison/selected-inputs.jsonl` before dispatch.
+The unblinded timeline includes ID-based added/changed/masked facts, new
+episodes, and unexplained disappearance; masking is not a retraction.
+A source message ID identifies evidence to inspect, not proof that the
+fact is accurate. The actual prompt remains the deciding evidence for
+information reaching the narrator. `analysis.json` separates narrator,
+agent and embedding usage and cost by arm and turn; reported sums accompanied
+by missing calls are partial, and `allInUsd` is null when any observed call
+has unknown cost. These are provider-reported charges for dispatched calls,
+not independent billing confirmation. Compare first and last server deltas
+and settlement readiness; operator wait and recall masking are deliberately
+outside timing. Use the blinded `review.json` before looking at the state
+timeline; reconcile all response attribution, call counts, and reservations
+with the trusted sandbox manifest. Do not publish raw transcripts.
+
+The MiMo pair estimates at most 12 narrator, about 48 helper and 12–36
+embedding calls for an adaptive pilot reaching its turn limit; the fixed tea
+pair estimates 8 narrator, 32 helper and 8–24 embeddings. Retries or other legs
+can exceed these estimates and must stop at the independently approved cap.
+The trusted broker's reviewed plan list is still empty; the new scene names
+are separately bound to any future reviewed plan. Follow the separate
+authorization and isolation requirements below. No deployed UI toggle, live
+provider test or actual memory benefit has been established.
+
 ## What changes between arms
 
 The control uses the app's streaming narrator with the character sheet, one ordinary writing instruction and that arm's recent dialogue. Vesper uses the same model and scripted inputs through `submitChatMessage`, from admission through stream drain, real post-turn agents, PostgreSQL and pgvector. It builds its own prompt, including the same instruction as the premise. Responses and therefore subsequent histories can differ. Arm order is randomized. Each Vesper scene has separate synthetic rows. This compares server gameplay, excluding authentication, browser rendering and job workers.
