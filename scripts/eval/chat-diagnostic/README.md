@@ -133,9 +133,9 @@ The MiMo pair estimates at most 12 narrator, about 48 helper and 12–36
 embedding calls for an adaptive pilot reaching its turn limit; the fixed tea
 pair estimates 8 narrator, 32 helper and 8–24 embeddings. Retries or other legs
 can exceed these estimates and must stop at the independently approved cap.
-The trusted broker has retired the first adaptive pilot plan after its
-initial embedding response failed attribution. One corrected retry is
-reviewed; all other live plans remain blocked. Follow the authorization and isolation
+The trusted broker has retired both attempted adaptive pilot plans after
+response attribution gaps. An independently reviewed third attempt is
+authorized; all other plans remain blocked. Follow the authorization and isolation
 requirements below. No gameplay, deployed UI toggle or actual memory
 benefit has been established.
 
@@ -163,10 +163,20 @@ self-authorize. The first run stopped after one successful embedding request
 (reported $0.00000048; $0.000096 reserved), with zero narrator/helper
 requests. That plan is retired. The owner approved one corrected retry on
 target `cebdff7c5eb5864d823999ca502affdd5ddf3417` under the same aggregate $1
-ceiling, with 96 forwarded requests and $0.90 reserved at most. Combined
-reservation ceilings are $0.900096; actual key balance must remain within
-the original cap. No top-up, reset, further repeat or different target is
-approved. Do not use this policy
+ceiling, with 96 forwarded requests and $0.90 reserved at most. That retry
+stopped after one accepted Azure embedding and one successful DeepInfra
+narrator response (reported $0.002436082; $0.018946 reserved), with no helper
+calls. The visible reply was coherent but no complete gameplay turn or
+memory comparison was measured. Both plan entries are retired. Combined
+observed reservations were $0.019042; combined reported usage cost was
+$0.002436562. These are recorded run values, not a final invoice. No top-up,
+reset or automatic repeat is approved. The owner separately approved one
+third synthetic attempt on the exact independently reviewed target
+`c74924f543aa9459984a5c96caf35e6b9d61bd4a`, six turns per arm, 96 forwarded
+requests and $0.90 reservations maximum. Combined prior reservations and
+this new ceiling are $0.919042, still within the original $1 aggregate
+authorization. The dedicated key's actual remaining cap must be rechecked
+before launch. No fourth run or different target is approved. Do not use this policy
 for delayed tea, other models, private or
 production conversations, or a later recurring benchmark without a new
 reviewed scope.
@@ -221,10 +231,32 @@ model/provider fields. The response is still labeled `embedding model matched; s
 and the timeline counts incomplete embedding attribution separately from
 privacy verification or call errors. If a provider field is present it must
 match Azure; any unknown specific revision, mismatched model, conflicting
-attribution or BYOK evidence aborts. The two chat routes still require
-matching response provider and exact revision; other scenes retain strict
-attribution. This is a limited dialogue-quality pilot, not proof of
-provider identity, ZDR compliance or retrieval quality.
+attribution or BYOK evidence aborts.
+
+The corrected retry's DeepInfra narrator reported the exact requested
+MiMo model slug `xiaomi/mimo-v2.6-pro`, not its dated serving revision.
+The [Chat Completions response schema](https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion)
+reports a model ID and [OpenRouter's response guide](https://learn.openrouter.ai/courses/first-request/read-the-response)
+describes returned model/provider identity; neither promises a separately
+dated serving revision for every endpoint. This synthetic-only policy now
+also permits the exact requested MiMo and DeepSeek helper canonical slugs
+when the response explicitly names DeepInfra, the exact pinned standard
+no-fallback request route matches, and any separately reported revision matches the pin. A matching explicit
+revision is fully attributed; omitted revision remains unverified.
+No prefix normalization or generic model alias acceptance is allowed. A
+different dated model, conflicting provider/model across chunks, explicit
+unexpected revision, explicit non-default response service tier, or BYOK
+evidence still aborts. Missing response service tier is acceptable. Fully
+matching dated responses retain their strict attribution label. Canonical
+responses with an exact affirmative revision use the same label.
+Canonical-only text responses retain the returned raw model/provider fields
+and are labeled `text model and provider matched; serving revision unverified`.
+The timeline and aggregate `textRevisionUnverified` count are independent of
+embedding attribution and privacy. Either accepted model spelling may
+occur across distinct calls under identical pinned settings, but changes
+within a single response are a contradiction. This exception is not extended
+to other scenes/models. It is not proof of a specific serving revision,
+underlying endpoint, ZDR compliance, or retrieval quality.
 
 The approved pilot limit is $1. The diagnostic broker automatically
 uses at most **$0.90 in nonrefundable reservations**. The exact reviewed
@@ -268,7 +300,7 @@ permission for additional runs.
 
 ## Authorization and isolation
 
-**Only the exact corrected D-535 retry above is admitted; all other live plans remain disabled.** Both launcher and broker refuse unapproved plans, even if all operator variables are set. The reviewed launcher must first be included in trusted main; the clean, registered target checkout must match the pinned correction revision (not the launcher commit). Recheck current routes, account controls and remaining dedicated key limit before launch. Never edit the launcher locally to enable a run. The correction has offline fixture evidence only, not CI or live gameplay evidence.
+**Only the exact independently reviewed third D-535 attempt is admitted; both prior plans are consumed.** Both launcher and broker refuse unapproved plans, even if all operator variables are set. The launcher must first be included in trusted main; the clean registered target checkout must match its pinned target revision (not the launcher commit). Recheck routes, effective account controls and remaining dedicated key limit before launch. No automatic repeat. Never edit the launcher locally to enable a run. The new text-attribution change has offline fixture evidence only, not CI or live gameplay evidence.
 
 A live run requires separate approval for the exact revision, scene, narrator, optional intervention, helper models, request limit and total dollars. Confirm zero retention, no collection, no logging or trace forwarding and compatibility for **all three** model routes, including embeddings. Check exact all-in worst-case rates, accounting for provider overhead, reasoning, caching and fees. Obtain an isolated provider key with an enforced spending ceiling no higher than the approval. Keep it outside the target as `VESPER_DIAGNOSTIC_API_KEY` on the trusted launcher side only. Never paste credentials into commands, reports or chat.
 
@@ -280,7 +312,7 @@ The broker permits only the named narrator, `deepseek/deepseek-v4.1-flash` agent
 
 [OpenRouter routing](https://openrouter.ai/docs/guides/routing/provider-selection) can match several variants under one slug. A slash or a provider name cannot establish uniqueness. After separate authorization, check current endpoint records, parameters, model version, tier, enabled account routes, private endpoints and BYOK. Require exactly one compatible leaf per role. Confirm [embedding support](https://openrouter.ai/docs/api_reference/embeddings) independently. [ZDR filtering](https://openrouter.ai/docs/guides/features/zdr) alone cannot rule out safety retention. Verify the effective account and workspace controls and endpoint policies separately. Leave the grant disabled on any uncertainty.
 
-Except for the narrowly scoped D-535 embedding alias gap described above, every request must report the pinned provider and revision, including embeddings. Missing attribution, conflicts across stream chunks, reported BYOK or a different provider or revision invalidate the comparison and stop further steps. Already dispatched concurrent calls may still finish. A matching response does not prove the underlying endpoint or privacy settings.
+Except for the narrowly scoped D-535 embedding alias and text revision gaps described above, every request must report the pinned provider and revision, including embeddings. Missing attribution, conflicts across stream chunks, reported BYOK or a different provider or revision invalidate the comparison and stop further steps. Already dispatched concurrent calls may still finish. A matching response does not prove the underlying endpoint or privacy settings.
 
 The broker reserves each attempted call's approved maximum synchronously in integer millionths of a dollar, without refunds. Both the broker and harness enforce the bounds. The approval string attests external checks. Software cannot independently verify account settings, remaining key balance or prices. If any of those are unknown, stop.
 
@@ -314,6 +346,6 @@ node scripts/eval/sandbox/run.mjs --target "$target" --provider chat-diagnostic 
 ## Review in two passes
 
 1. Give reviewers only `comparison/review.json`. For each randomized code, rate naturalness, character consistency and player agency from 1 to 5. Note what happened, the first contradiction, missing facts, false actions and unsolicited initiatives. Prefer plausible alternatives over exact phrases. For paired characters, describe differences before seeing which condition applied. Mark unachieved setups inconclusive.
-2. Unblind with `analysis.json` and compare against `plan.json`. The `complete` flag records execution only. Missing or degraded extraction, missing retrieval evidence and unapproved attribution gaps make the evidence inconclusive. The D-535-only incomplete embedding attribution must remain in the review limitations even if the dialogue pilot completes. Even a clean trace still needs manual review. Check the per-step timeline and review every missing call, diagnostic or model mismatch. An empty list of warnings cannot establish factual accuracy. In `trace.jsonl` follow the first divergence through visible text, accepted reply ID and take, agent request and output, stored facts and episodes with witnesses, state and plans, selected memories, actual next narrator messages including current input, and resulting reply. Snapshots are cumulative. Use IDs to avoid double-counting. Check both the character's access to the information and what the common narrator saw. Telemetry may arrive late. A witness stamp cannot prove perception.
+2. Unblind with `analysis.json` and compare against `plan.json`. The `complete` flag records execution only. Missing or degraded extraction, missing retrieval evidence and unapproved attribution gaps make the evidence inconclusive. The D-535-only incomplete embedding attribution and unverified text serving revision must remain in the review limitations even if the dialogue pilot completes. Even a clean trace still needs manual review. Check the per-step timeline and review every missing call, diagnostic or model mismatch. An empty list of warnings cannot establish factual accuracy. In `trace.jsonl` follow the first divergence through visible text, accepted reply ID and take, agent request and output, stored facts and episodes with witnesses, state and plans, selected memories, actual next narrator messages including current input, and resulting reply. Snapshots are cumulative. Use IDs to avoid double-counting. Check both the character's access to the information and what the common narrator saw. Telemetry may arrive late. A witness stamp cannot prove perception.
 
 Record the first failure as narration, extraction, storage, knowledge assignment, recall, prompt assembly, use of supplied facts, or insufficient evidence. Count false changes separately from omissions. Compare first and last visible server delta and readiness after stream drain, all in milliseconds from step start. Browser and network delivery to a player are unmeasured. Reconcile attempted calls and reported usage against the sandbox manifest. Missing costs or token fields are unknown. Do not interpret them as free calls. Stop after this first scene and review the evidence before extending coverage.

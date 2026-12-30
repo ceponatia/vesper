@@ -39,12 +39,12 @@ export const PROVIDERS = Object.freeze({
   }),
 });
 
-// First D-535 attempt retired after one embedding; the owner explicitly
-// approved one corrected retry under the original aggregate $1 ceiling.
-// Bind its exact corrected target and same route/request/reservation limits.
-// This is not permission for further repeats or another target.
+// Both previous D-535 attempts stopped on response attribution gaps.
+// The owner separately approved exactly one third synthetic pilot under the
+// original aggregate $1 limit. Prior reservations plus this plan's cap are
+// $0.919042; neither consumed target nor a further repeat is authorized.
 const reviewedPlans = Object.freeze([{
-  revision: "cebdff7c5eb5864d823999ca502affdd5ddf3417",
+  revision: "c74924f543aa9459984a5c96caf35e6b9d61bd4a",
   routes: [
     {
       role: "narrator",
@@ -53,6 +53,7 @@ const reviewedPlans = Object.freeze([{
       routing: { only: ["deepinfra/fp8"], order: ["deepinfra/fp8"], allow_fallbacks: false,
         require_parameters: true, zdr: true, data_collection: "deny",
         max_price: { prompt: 0.387, completion: 0.783, request: 0 } },
+      attributionMode: "d535-text-canonical",
     },
     {
       role: "agent",
@@ -61,6 +62,7 @@ const reviewedPlans = Object.freeze([{
       routing: { only: ["deepinfra/fp8"], order: ["deepinfra/fp8"], allow_fallbacks: false,
         require_parameters: true, zdr: true, data_collection: "deny",
         max_price: { prompt: 0.14, completion: 0.42, request: 0 } },
+      attributionMode: "d535-text-canonical",
     },
     {
       role: "embedding",
@@ -142,6 +144,18 @@ export function isSmallPilotEmbeddingRoute(call) {
     isDeepStrictEqual(call.body.provider, pilotRouting(pin, 2));
 }
 
+// Canonical model identity without a serving revision is admissible only in
+// these two synthetic text routes, never an arbitrary pinned chat model.
+export function isSmallPilotTextRoute(call) {
+  const role = call?.kind === "narrator" ? 0 : call?.kind === "agent" ? 1 : -1;
+  if (role < 0 || call.attributionMode !== "d535-text-canonical") return false;
+  const pin = smallPilotPins[role];
+  return isDeepStrictEqual(call.pin, pin) && call.body?.model === pin.model &&
+    call.body.service_tier === "default" &&
+    (role === 0 ? call.body.stream === true : call.body.stream === false || call.body.stream === undefined) &&
+    isDeepStrictEqual(call.body.provider, pilotRouting(pin, role));
+}
+
 // Bound the shape as well as bytes: no image/audio, tool calls, arbitrary
 // provider options, or separate unbounded reasoning token budget.
 function validPilotPayload(payload, role) {
@@ -208,7 +222,7 @@ export function diagnosticRoutes(env) {
     if (pilot) {
       if (!isDeepStrictEqual(pin, smallPilotPins[i])) throw Error("Invalid D-535 candidate route");
       return { role, pin, routing: pilotRouting(pin, i),
-        ...(role === "embedding" ? { attributionMode: "d535-embedding-alias" } : {}) };
+        attributionMode: role === "embedding" ? "d535-embedding-alias" : "d535-text-canonical" };
     }
     if (pin?.model !== models[i] || pin?.uniqueEndpoint !== true || pin.safetyRetention !== false ||
         typeof pin.provider !== "string" || !/^[a-z0-9][a-z0-9 ._-]{0,79}$/i.test(pin.provider) ||
