@@ -334,7 +334,7 @@ for (const arm of ["vesper","recall-off"]) {
 assert.throws(()=>verifyAdaptivePair(adaptiveScene,adaptiveRows.filter(r=>r.arm === "vesper")));
 assert.throws(()=>requireApprovedDiagnostic({...env,PROBE_SCENE:"mimo-adaptive"}), /No reviewed/);
 
-// Separate D-535 pilot policy: completed attempt retired, strict explicit routes,
+// Separate D-535 pilot policy: one corrected retry, strict explicit routes,
 // price filters, byte/token envelopes and bounded additive reservations with
 // headroom under the $1 authorization. These are in-process fixtures only.
 const pilotEnv = {
@@ -348,9 +348,12 @@ const pilotEnv = {
 const pilotBudget = diagnosticBudget(pilotEnv);
 assert.equal(pilotBudget.capMicro,900000);
 assert.equal(pilotBudget.authorizedMaximumMicro,1000000);
-// The previous reviewed pilot was attempted and stopped; no retry is approved.
-const approvedPilotEnv = {...pilotEnv, PROBE_REVISION:"27d36e44f7d84ced736b470875dabe4e6b56c1cb", PROBE_CAP_MICRO:"900000"};
-assert.throws(()=>requireApprovedDiagnostic(approvedPilotEnv),/No reviewed/);
+// Pure plan admission: only the corrected target is admitted, not the
+// consumed first revision or the launcher commit itself.
+const approvedPilotEnv = {...pilotEnv, PROBE_REVISION:"cebdff7c5eb5864d823999ca502affdd5ddf3417", PROBE_CAP_MICRO:"900000"};
+const consumedPilotEnv = {...approvedPilotEnv, PROBE_REVISION:"27d36e44f7d84ced736b470875dabe4e6b56c1cb"};
+assert.doesNotThrow(()=>requireApprovedDiagnostic(approvedPilotEnv));
+assert.throws(()=>requireApprovedDiagnostic(consumedPilotEnv),/No reviewed/);
 assert.throws(()=>requireApprovedDiagnostic(pilotEnv),/No reviewed/);
 for (const override of [
   {PROBE_REVISION:"0".repeat(40)}, {PROBE_SCENE:"tea-recall"}, {PROBE_SCENE:"benchmark"},
@@ -367,8 +370,10 @@ for (const key of ["PROBE_NARRATOR_ROUTE","PROBE_AGENT_ROUTE","PROBE_EMBEDDING_R
 }
 await assert.rejects(startBroker({grants:new Map([["chat-diagnostic","synthetic"]]),maxRequests:96,
   diagnosticEnv:pilotEnv}),/No reviewed/);
+await assert.rejects(startBroker({grants:new Map([["chat-diagnostic","synthetic"]]),maxRequests:96,
+  diagnosticEnv:consumedPilotEnv}),/No reviewed/);
 await assert.rejects(startBroker({grants:new Map([["chat-diagnostic","synthetic"]]),maxRequests:97,
-  diagnosticEnv:approvedPilotEnv}),/No reviewed/);
+  diagnosticEnv:approvedPilotEnv}),/request count/);
 for (const override of [
   {PROBE_SCENE:"tea-recall"}, {PROBE_KNOWN:"yes"}, {PROBE_MODEL:"not/mimo"},
   {PROBE_CAP_MICRO:"900001"}, {PROBE_NARRATOR_MICRO:"1"},

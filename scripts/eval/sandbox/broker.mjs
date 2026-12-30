@@ -39,10 +39,49 @@ export const PROVIDERS = Object.freeze({
   }),
 });
 
-// The Dec. 30 D-535 pilot stopped before any narrator or helper call.
-// Retire that authorization; the corrected target needs a separately reviewed
-// exact revision and explicit retry authorization before enabling a new plan.
-const reviewedPlans = Object.freeze([]);
+// First D-535 attempt retired after one embedding; the owner explicitly
+// approved one corrected retry under the original aggregate $1 ceiling.
+// Bind its exact corrected target and same route/request/reservation limits.
+// This is not permission for further repeats or another target.
+const reviewedPlans = Object.freeze([{
+  revision: "cebdff7c5eb5864d823999ca502affdd5ddf3417",
+  routes: [
+    {
+      role: "narrator",
+      pin: { model: "xiaomi/mimo-v2.6-pro", revision: "xiaomi/mimo-v2.6-pro-20260921",
+        provider: "DeepInfra", endpoint: "deepinfra/fp8", uniqueEndpoint: true, safetyRetention: false },
+      routing: { only: ["deepinfra/fp8"], order: ["deepinfra/fp8"], allow_fallbacks: false,
+        require_parameters: true, zdr: true, data_collection: "deny",
+        max_price: { prompt: 0.387, completion: 0.783, request: 0 } },
+    },
+    {
+      role: "agent",
+      pin: { model: "deepseek/deepseek-v4.1-flash", revision: "deepseek/deepseek-v4.1-flash-20260910",
+        provider: "DeepInfra", endpoint: "deepinfra/fp8", uniqueEndpoint: true, safetyRetention: false },
+      routing: { only: ["deepinfra/fp8"], order: ["deepinfra/fp8"], allow_fallbacks: false,
+        require_parameters: true, zdr: true, data_collection: "deny",
+        max_price: { prompt: 0.14, completion: 0.42, request: 0 } },
+    },
+    {
+      role: "embedding",
+      pin: { model: "openai/text-embedding-3-small", revision: null, provider: "Azure",
+        endpoint: "azure", uniqueEndpoint: true, safetyRetention: false },
+      routing: { only: ["azure"], order: ["azure"], allow_fallbacks: false,
+        require_parameters: true, zdr: true, data_collection: "deny",
+        max_price: { prompt: 0.02, completion: 0, request: 0 } },
+      attributionMode: "d535-embedding-alias",
+    },
+  ],
+  scene: "mimo-adaptive",
+  budget: {
+    profile: "d535-small-synthetic-pilot", capMicro: 900000,
+    roleRatesMicroPerMillion: [[387000, 783000], [140000, 420000], [20000, 0]],
+    inputReservation: "2 * request UTF-8 bytes + 4096 tokens (conservative allowance, not a tokenizer guarantee)",
+    outputReservation: "2 * max_tokens + 256 tokens for chat, zero for embeddings",
+    keyLimitMaxMicro: 900000, authorizedMaximumMicro: 1000000,
+  },
+  maxRequests: 96,
+}]);
 
 // D-535 policy is distinct from an approved plan. Keep the scope explicit
 // and prices revision-reviewed. All candidates offered ZDR on 2026-12-30;
