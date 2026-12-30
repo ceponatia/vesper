@@ -495,10 +495,22 @@ for (const body of [pilotNarrator,pilotAgent]) {
   assert.equal(summary.textRevisionUnverified,1);
   assert.equal(summary.timeline[0].textRevisionUnverified,1);
   assert.equal(summary.evidenceStatus,"requires blind review (text serving revision unverified)");
+  const revision = pilotRoutes.find(r=>r.pin.model === body.model).pin.revision;
+  for (const metadata of [
+    {revision}, {model_revision:revision}, {revision,model_revision:revision,service_tier:"default"},
+  ]) {
+    const exact = await pilotResponse({...canonical,...metadata},true,body);
+    assert.equal(exact.reportedModel,body.model);
+    assert.equal(exact.attribution,"matched provider and revision");
+    const result = report([{id:"mimo-adaptive",arm:"vesper",calls:[exact],evidence:{}}],true);
+    assert.equal(result.textRevisionUnverified,0);
+    assert.equal(result.evidenceStatus,"requires blind review");
+  }
   for (const override of [
     {model:null}, {model:body.model+"-wrong-date"}, {model:"other/model"},
     {provider:undefined}, {provider:"Other"}, {provider_name:"Other"},
-    {revision:"wrong-date"}, {model_revision:"wrong-date"},
+    {revision:"wrong-date"}, {model_revision:"wrong-date"}, {revision,model_revision:"wrong-date"},
+    {service_tier:"flex"}, {service_tier:"priority"}, {service_tier:"ultrafast"}, {service_tier:"fast"},
     {is_byok:true}, {usage:{is_byok:true}}, {openrouter_metadata:{is_byok:true}},
   ]) assert.ok((await pilotResponse({...canonical,...override},false,body)).error);
 }
@@ -506,7 +518,9 @@ const sse = (...packets)=>packets.map(p=>"data: "+JSON.stringify(p)+"\n\n").join
 const canonicalMiMo = {...chatResponse,model:mimo};
 assert.equal((await pilotResponse(sse(canonicalMiMo,{model:mimo,usage:{completion_tokens:1}}),true,pilotNarrator)).attribution,
   "text model and provider matched; serving revision unverified");
-for (const conflict of [{model:mimo+"-20260921"}, {provider:"Other"}, {revision:"wrong-date"}]) {
+assert.equal((await pilotResponse(sse(canonicalMiMo,{revision:mimo+"-20260921",service_tier:"default"}),true,pilotNarrator)).attribution,
+  "matched provider and revision");
+for (const conflict of [{model:mimo+"-20260921"}, {provider:"Other"}, {revision:"wrong-date"}, {service_tier:"priority"}]) {
   assert.ok((await pilotResponse(sse(canonicalMiMo,conflict,canonicalMiMo),false,pilotNarrator)).error);
 }
 const textAliasPair = structuredClone(adaptiveRows);
@@ -526,6 +540,8 @@ for (const corrupt of [
   c=>c.body.service_tier = "priority",
   c=>delete c.provider,
   c=>c.pin.revision = "other/revision",
+  c=>c.reportedRevision = "wrong-date",
+  c=>c.reportedServiceTier = "priority",
 ]) {
   const bad = structuredClone(textAliasPair);
   corrupt(bad.find(r=>r.index === 0).calls.find(c=>c.kind === "narrator"));

@@ -28,15 +28,26 @@ function acceptedEmbeddingAlias(call) {
     (call.provider === undefined || call.provider === call.pin.provider) && !call.identityConflict;
 }
 
+const nonDefaultTier = tier => ["flex", "priority", "ultrafast", "fast"].includes(tier);
+const textRevisionCompatible = call =>
+  [call.reportedRevision, call.reportedModelRevision].every(v => v === undefined || v === call.pin?.revision) &&
+  !nonDefaultTier(call.reportedServiceTier);
+
 function acceptedTextAlias(call) {
   return isSmallPilotTextRoute(call) && call.reportedModel === call.pin.model &&
-    call.provider === call.pin.provider && !call.identityConflict &&
-    call.reportedRevision === undefined && call.reportedModelRevision === undefined;
+    call.provider === call.pin.provider && !call.identityConflict && textRevisionCompatible(call);
 }
+
+function matchedTextRevision(call) {
+  return acceptedTextAlias(call) &&
+    [call.reportedRevision, call.reportedModelRevision].some(v => v === call.pin.revision);
+}
+const unverifiedTextRevision = call => acceptedTextAlias(call) && !matchedTextRevision(call);
 
 function acceptedAdaptiveAttribution(call) {
   if (call.attributionMode === "d535-text-canonical") {
-    return isSmallPilotTextRoute(call) && (attributed(call) || acceptedTextAlias(call));
+    return isSmallPilotTextRoute(call) && textRevisionCompatible(call) &&
+      (attributed(call) || acceptedTextAlias(call));
   }
   return attributed(call) || acceptedEmbeddingAlias(call);
 }
@@ -59,11 +70,13 @@ function observe(call, raw) {
           packet.revision != null || packet.model_revision != null)) ||
         (textAlias && ((packet.provider_name != null && packet.provider_name !== call.pin.provider) ||
           (packet.revision != null && packet.revision !== call.pin.revision) ||
-          (packet.model_revision != null && packet.model_revision !== call.pin.revision))) ||
+          (packet.model_revision != null && packet.model_revision !== call.pin.revision) ||
+          nonDefaultTier(packet.service_tier))) ||
         packet.openrouter_metadata?.is_byok === true || packet.usage?.is_byok === true || packet.is_byok === true) call.identityConflict = true;
     if (packet.model) call.reportedModel = packet.model;
     if (textAlias && typeof packet.revision === "string") call.reportedRevision = packet.revision;
     if (textAlias && typeof packet.model_revision === "string") call.reportedModelRevision = packet.model_revision;
+    if (textAlias && typeof packet.service_tier === "string") call.reportedServiceTier = packet.service_tier;
     if (packet.provider) call.provider = packet.provider;
     else if (aliasOnly && packet.provider_name) call.provider = packet.provider_name;
     if (packet.id) call.id = packet.id;
@@ -87,7 +100,7 @@ function observe(call, raw) {
       }
     }
   }
-  call.attribution = attributed(call) && acceptedAdaptiveAttribution(call) ? "matched provider and revision" :
+  call.attribution = (attributed(call) || matchedTextRevision(call)) && acceptedAdaptiveAttribution(call) ? "matched provider and revision" :
     acceptedEmbeddingAlias(call) ? "embedding model matched; serving provider and revision unverified" :
     acceptedTextAlias(call) ? "text model and provider matched; serving revision unverified" : "unverified";
   if (!acceptedAdaptiveAttribution(call)) call.error = "unverified provider or revision";
@@ -320,7 +333,7 @@ export function report(rows, complete = false) {
     if (r.calls.some(c => c.error)) issues.push("failed request");
     if (r.calls.some(c => !acceptedAdaptiveAttribution(c))) issues.push("unverified provider or revision");
     const embeddingAttributionIncomplete = r.calls.filter(c => acceptedEmbeddingAlias(c)).length;
-    const textRevisionUnverified = r.calls.filter(c => acceptedTextAlias(c)).length;
+    const textRevisionUnverified = r.calls.filter(unverifiedTextRevision).length;
     const ref = JSON.stringify([r.id, r.arm]);
     const memory = memoryChanges(preceding.get(ref), r);
     preceding.set(ref, r);
@@ -332,7 +345,7 @@ export function report(rows, complete = false) {
     };
   });
   const embeddingAttributionIncomplete = calls.filter(c => acceptedEmbeddingAlias(c)).length;
-  const textRevisionUnverified = calls.filter(c => acceptedTextAlias(c)).length;
+  const textRevisionUnverified = calls.filter(unverifiedTextRevision).length;
   const evidenceStatus = !complete || !calls.length || timeline.some(r => r.issues.length)
     ? "inconclusive" : textRevisionUnverified
       ? "requires blind review (text serving revision unverified)" : embeddingAttributionIncomplete

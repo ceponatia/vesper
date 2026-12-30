@@ -235,12 +235,14 @@ describes returned model/provider identity; neither promises a separately
 dated serving revision for every endpoint. This synthetic-only policy now
 also permits the exact requested MiMo and DeepSeek helper canonical slugs
 when the response explicitly names DeepInfra, the exact pinned standard
-no-fallback request route matches, and no separate revision is reported.
+no-fallback request route matches, and any separately reported revision matches the pin. A matching explicit
+revision is fully attributed; omitted revision remains unverified.
 No prefix normalization or generic model alias acceptance is allowed. A
 different dated model, conflicting provider/model across chunks, explicit
-unexpected revision or BYOK evidence still aborts. A canonical slug with
-separate version metadata is not treated as the documented omitted-version
-case. Fully matching dated responses retain their strict attribution label.
+unexpected revision, explicit non-default response service tier, or BYOK
+evidence still aborts. Missing response service tier is acceptable. Fully
+matching dated responses retain their strict attribution label. Canonical
+responses with an exact affirmative revision use the same label.
 Canonical-only text responses retain the returned raw model/provider fields
 and are labeled `text model and provider matched; serving revision unverified`.
 The timeline and aggregate `textRevisionUnverified` count are independent of
