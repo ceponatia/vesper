@@ -52,16 +52,76 @@ function acceptedAdaptiveAttribution(call) {
   return attributed(call) || acceptedEmbeddingAlias(call);
 }
 
-function observe(call, raw) {
+// Recorder gaps are not provider or app failures. Only the exact synthetic
+// D-535 routes can continue on incomplete capture; no other scene can.
+const pilotCapture = call => isSmallPilotEmbeddingRoute(call) || isSmallPilotTextRoute(call);
+function captureIssue(call, issue) {
+  if (pilotCapture(call)) {
+    call.captureIssues ??= [];
+    if (!call.captureIssues.includes(issue)) call.captureIssues.push(issue);
+  } else call.error ??= issue;
+}
+
+function compatiblePilotCapture(call) {
+  if (!pilotCapture(call) || call.identityConflict ||
+      (call.provider != null && call.provider !== call.pin.provider)) return false;
+  const model = call.reportedModel;
+  if (isSmallPilotTextRoute(call)) return textRevisionCompatible(call) &&
+    (model == null || model === call.pin.model || model === call.pin.revision);
+  return call.reportedRevision === undefined && call.reportedModelRevision === undefined &&
+    (model == null || model === call.pin.model || model === "text-embedding-3-small");
+}
+
+function adaptiveCaptureGap(call) {
+  return compatiblePilotCapture(call) && !call.error && call.status >= 200 && call.status < 300 &&
+    Array.isArray(call.captureIssues) && call.captureIssues.length > 0;
+}
+
+// Use body shape as a fallback for mislabelled content types; leading
+// whitespace is valid JSON. SSE data fields belong to an event, so join
+// multiple data lines. Never record raw bodies, headers or parser messages.
+function* responsePackets(raw, contentType) {
+  const trimmed = raw.trim();
+  if (!trimmed) return;
+  const type = contentType?.split(";")[0].trim().toLowerCase();
+  if (trimmed.startsWith("{") || trimmed.startsWith("[") && trimmed !== "[DONE]" ||
+      (type === "application/json" || type?.endsWith("+json")) &&
+      !/^(?:data:|:|event:|id:|retry:)/.test(trimmed)) {
+    yield trimmed;
+    return;
+  }
+  if (type !== "text/event-stream" && !/^(?:data:|:|event:|id:|retry:)/.test(trimmed)) {
+    yield trimmed; // Leads to a generic unreadable-response code, never raw output.
+    return;
+  }
+  let data = [];
+  for (const line of raw.replace(/^\uFEFF/, "").split(/\r\n|\r|\n/)) {
+    if (line === "") {
+      if (data.length) yield data.join("\n");
+      data = [];
+    } else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+  }
+  if (data.length) yield data.join("\n");
+}
+
+function observe(call, raw, contentType) {
   const aliasOnly = isSmallPilotEmbeddingRoute(call);
   const textAlias = isSmallPilotTextRoute(call);
-  const chunks = raw.startsWith("{") ? [raw] : raw.split(/\r?\n/).filter(line => line.startsWith("data:"))
-    .map(line => line.slice(5).trim()).filter(x => x && x !== "[DONE]");
-  for (const chunk of chunks) {
-    const packet = JSON.parse(chunk);
+  let packets = 0;
+  for (const chunk of responsePackets(raw, contentType)) {
+    if (!chunk.trim() || chunk.trim() === "[DONE]") continue;
+    let packet;
+    try {
+      packet = JSON.parse(chunk);
+      if (!packet || typeof packet !== "object" || Array.isArray(packet)) throw Error("Invalid packet");
+    } catch {
+      captureIssue(call, "unreadable response");
+      continue;
+    }
+    packets++;
     if (packet.error) call.error = "provider";
     const modelMatches = aliasOnly
-      ? matchesEmbeddingAlias(call, packet.model, packet.provider ?? packet.provider_name)
+      ? packet.model === call.pin.model || packet.model === "text-embedding-3-small"
       : packet.model === call.pin.revision || (textAlias && packet.model === call.pin.model);
     if ((packet.model != null && !modelMatches) ||
         ((aliasOnly || textAlias) && packet.model != null && call.reportedModel != null && packet.model !== call.reportedModel) ||
@@ -103,9 +163,14 @@ function observe(call, raw) {
   call.attribution = (attributed(call) || matchedTextRevision(call)) && acceptedAdaptiveAttribution(call) ? "matched provider and revision" :
     acceptedEmbeddingAlias(call) ? "embedding model matched; serving provider and revision unverified" :
     acceptedTextAlias(call) ? "text model and provider matched; serving revision unverified" : "unverified";
-  if (!acceptedAdaptiveAttribution(call)) call.error = "unverified provider or revision";
-  if (call.kind === "narrator" && !call.output?.trim()) call.error = "empty narrator";
-  if (!chunks.length) call.error = "empty wire response";
+  if (call.identityConflict) call.error ??= "unverified provider or revision";
+  else if (!acceptedAdaptiveAttribution(call)) captureIssue(call, "unverified provider or revision");
+  if (call.kind === "narrator" && !call.output?.trim()) captureIssue(call, "empty narrator capture");
+  if (!packets) captureIssue(call, "empty wire response");
+  if (pilotCapture(call)) {
+    if (call.kind === "narrator" && call.finish == null) captureIssue(call, "missing narrator finish");
+    if (call.inputTokens == null || call.outputTokens == null || call.usd == null) captureIssue(call, "usage unavailable");
+  }
 }
 
 export function instrument(env, upstream, write) {
@@ -196,9 +261,17 @@ export function instrument(env, upstream, write) {
         call.error = "http";
         blocked = true;
       } else {
-        pending.push(response.clone().text().then(raw => observe(call, raw))
-          .catch(() => { call.error = "unreadable response"; })
-          .finally(() => { if (call.error) blocked = true; call.finishedMs = Math.round(performance.now() - turn.started); }));
+        pending.push(Promise.resolve().then(() => response.clone().text())
+          .then(raw => observe(call, raw, response.headers.get("content-type")))
+          .catch(() => {
+            captureIssue(call, "unreadable response");
+            call.attribution ??= "unverified";
+          })
+          .finally(() => {
+            if (call.identityConflict) call.error ??= "unverified provider or revision";
+            if (call.error) blocked = true;
+            call.finishedMs = Math.round(performance.now() - turn.started);
+          }));
       }
       return response;
     } catch {
@@ -332,6 +405,8 @@ export function report(rows, complete = false) {
     for (const event of r.evidence.records?.retrieval ?? []) seenRetrieval.add(event.id);
     if (r.calls.some(c => c.error)) issues.push("failed request");
     if (r.calls.some(c => !acceptedAdaptiveAttribution(c))) issues.push("unverified provider or revision");
+    const captureIssues = r.calls.flatMap(c => (c.captureIssues ?? []).map(issue => ({role:c.kind, issue})));
+    if (captureIssues.length) issues.push("incomplete response capture");
     const embeddingAttributionIncomplete = r.calls.filter(c => acceptedEmbeddingAlias(c)).length;
     const textRevisionUnverified = r.calls.filter(unverifiedTextRevision).length;
     const ref = JSON.stringify([r.id, r.arm]);
@@ -341,7 +416,7 @@ export function report(rows, complete = false) {
       id:r.id, arm:r.arm, step:r.index, operation:r.operation,
       firstMs:r.firstMs, lastMs:r.lastMs, readyMs:r.readyMs,
       narrator:count("narrator"), agents:count("agent"), embeddings:count("embedding"),
-      issues, diagnostics:r.evidence.diagnostics, memory, usage: usageFor(r.calls), usageByRole: usageByRole(r.calls), embeddingAttributionIncomplete, textRevisionUnverified,
+      issues, captureIssues, diagnostics:r.evidence.diagnostics, memory, usage: usageFor(r.calls), usageByRole: usageByRole(r.calls), embeddingAttributionIncomplete, textRevisionUnverified,
     };
   });
   const embeddingAttributionIncomplete = calls.filter(c => acceptedEmbeddingAlias(c)).length;
@@ -390,7 +465,7 @@ export function verifyRecallPair(scene, rows) {
   verifyRecallEvidence(rows);
 }
 
-function verifyRecallEvidence(rows) {
+function verifyRecallEvidence(rows, adaptive = false) {
   const groups = new Set();
   const chats = new Set();
   let archive;
@@ -429,7 +504,8 @@ function verifyRecallEvidence(rows) {
         const assistant = exchange.find(m => m.role === "assistant");
         if (!reply.id || !traceId || reply.content !== row.visible || run?.modelId !== "xiaomi/mimo-v2.6-pro" ||
             run.lane !== "legacy_chat" || run.promptSource !== "production" || run.finishReason !== "stop" ||
-            narrator?.body.model !== run.modelId || narrator.finish !== "stop" ||
+            narrator?.body.model !== run.modelId ||
+            (narrator.finish !== "stop" && !(adaptive && narrator.finish == null && adaptiveCaptureGap(narrator))) ||
             exchange.length !== 2 || !player?.id || player.chatId !== chatId || player.speaker !== null ||
             player.content !== row.input || assistant?.id !== reply.id || assistant.chatId !== chatId ||
             assistant.speaker !== current.characterId || assistant.content !== row.visible || player.id === assistant.id) {
@@ -470,13 +546,14 @@ export function verifyAdaptiveTurn(scene, rows, reference = rows[0]) {
       rows.some((row, index) => row.id !== scene.id || row.arm !== rows[0].arm ||
         row.index !== index || row.operation !== "send" || typeof row.input !== "string" ||
         !row.input.trim() || Buffer.byteLength(row.input) > 1000)) throw Error("Invalid adaptive turns");
-  verifyRecallEvidence(rows);
+  verifyRecallEvidence(rows, true);
   const text = m => typeof m?.content === "string" ? m.content : m?.content?.map(p => p.text).join("") ?? "";
   for (const [index, row] of rows.entries()) {
     const narrators = row.calls.filter(c => c.kind === "narrator");
     const wire = narrators[0]?.body;
     if (narrators.length !== 1 || wire?.stream !== true ||
-        row.calls.some(c => c.error || !acceptedAdaptiveAttribution(c)) || row.visible !== row.evidence.accepted ||
+        row.calls.some(c => c.error || (!acceptedAdaptiveAttribution(c) && !adaptiveCaptureGap(c))) ||
+        !row.visible?.trim() || row.visible !== row.evidence.accepted ||
         row.evidence.reply?.meta?.stopped || rows.slice(0,index).some(r => r.evidence.reply.id === row.evidence.reply.id)) {
       throw Error("Unconfirmed adaptive request or reply");
     }
@@ -494,7 +571,7 @@ export function verifyAdaptiveTurn(scene, rows, reference = rows[0]) {
   const settings = row => {
     const narrator = row.calls.find(c => c.kind === "narrator");
     const { messages, ...rest } = narrator.body;
-    return { rest, provider: narrator.provider,
+    return { rest, provider: isSmallPilotTextRoute(narrator) ? narrator.pin.provider : narrator.provider,
       reportedModel: isSmallPilotTextRoute(narrator) ? narrator.pin.model : narrator.reportedModel };
   };
   if (rows.some(r => !isDeepStrictEqual(settings(r), settings(reference)))) throw Error("Unmatched adaptive narrator settings");
@@ -504,5 +581,5 @@ export function verifyAdaptivePair(scene, rows) {
   const arms = ["vesper", "recall-off"];
   if (rows.some(r => !arms.includes(r.arm))) throw Error("Unknown adaptive arm");
   for (const arm of arms) verifyAdaptiveTurn(scene, rows.filter(r => r.arm === arm), rows[0]);
-  verifyRecallEvidence(rows);
+  verifyRecallEvidence(rows, true);
 }
