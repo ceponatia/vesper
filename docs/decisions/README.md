@@ -11,6 +11,11 @@ is reserved for a decision where the rejected alternative is plausible
 enough that someone will propose it again — the ADR exists so that proposal
 can be answered by pointing at the document instead of re-arguing it.
 
+## Records
+
+- [001. Touch, smell, and taste are sibling presentation owners](001-sensory-sibling-owners.md)
+- [002. Each world owns an independent copy of its characters](002-world-character-copies.md)
+
 ## Format
 
 Each ADR is `NNN-<slug>.md`, numbered sequentially, with a `Date:` line
