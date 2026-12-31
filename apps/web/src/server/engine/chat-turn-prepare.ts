@@ -19,7 +19,7 @@ import { loadChatVisualMemory } from "./visual-memory-store";
 import { appendCallbackEntry, chatCallbackEligible } from "./chat-callback";
 import { chatSelfieOfferEligible, chatSelfieOpenerEligible, detectSelfieRequest, hasCommsSpans } from "./chat-selfie";
 import { detectChatCue, detectSensoryFocus, mentionsCharacter, replyEndsInQuestion } from "./chat-intent";
-import { retrieveChatCallback, retrieveChatMemory } from "./chat-memory";
+import { retrieveChatCallback, retrieveChatMemory, type ChatMemoryHits } from "./chat-memory";
 import { applyChatAction } from "./chat-state";
 import type { ChatScenario, ChatState } from "./chat-state/types";
 import { loadMilestonesSeenAt } from "./chat-state/store";
@@ -40,6 +40,7 @@ const describeError = (error: unknown): string => (error instanceof Error ? erro
 const INTIMATE_AROUSAL_FLOOR = 0.55;
 
 export async function prepareChatTurnRecall(args: {
+  suppressPersistentRecall: boolean;
   memoryGroupId: string;
   playerContent: string;
   driftedState: ChatState;
@@ -97,65 +98,75 @@ export async function prepareChatTurnRecall(args: {
   const recallDiagnostics = new DiagnosticCollector();
   const recallSink = teeSink(sink, recallDiagnostics);
   const queryEmbeddings = await QueryEmbeddings.embed(
-    [playerContent, ...driftedState.memoryQueries, ...activeOthers.flatMap((o) => o.state.memoryQueries)],
+    args.suppressPersistentRecall
+      ? []
+      : [playerContent, ...driftedState.memoryQueries, ...activeOthers.flatMap((o) => o.state.memoryQueries)],
     recallSink,
   );
-  const memory = await retrieveChatMemory({
-    groupId: memoryGroupId,
-    queries: driftedState.memoryQueries,
-    input: playerContent,
-    ...(legLimit !== undefined ? { limit: legLimit } : {}),
-    embeddings: queryEmbeddings,
-    sink: recallSink,
-  });
+  const memory: ChatMemoryHits = args.suppressPersistentRecall
+    ? { facts: [], episodes: [], detail: [] }
+    : await retrieveChatMemory({
+        groupId: memoryGroupId,
+        queries: driftedState.memoryQueries,
+        input: playerContent,
+        ...(legLimit !== undefined ? { limit: legLimit } : {}),
+        embeddings: queryEmbeddings,
+        sink: recallSink,
+      });
   const recallCodes = new Set(recallDiagnostics.items.map((d) => d.code));
   const queryEmbedFailed = recallCodes.has("memory.queries.embed_failed");
   const factsEmbedFailed = recallCodes.has("memory.facts.embed_failed");
   const episodesEmbedFailed = recallCodes.has("memory.episodes.embed_failed");
   exchangeTrace.coverage(
-    recallCodes.has("chat_memory.facts_failed")
-      ? { family: "memory.facts", status: "missing", reason: "chat_memory.facts_failed" }
-      : queryEmbedFailed || factsEmbedFailed
-        ? {
-            family: "memory.facts",
-            status: "degraded",
-            // The ACTUAL code that fired, not a guess: the shared per-turn embed
-            // (`memory.queries.embed_failed`) fails this leg exactly like its own
-            // fallback embed (`memory.facts.embed_failed`) would.
-            reason: queryEmbedFailed ? "memory.queries.embed_failed" : "memory.facts.embed_failed",
-            count: memory.facts.length,
-          }
-        : { family: "memory.facts", status: memory.facts.length > 0 ? "present" : "empty", count: memory.facts.length },
+    args.suppressPersistentRecall
+      ? { family: "memory.facts", status: "suppressed", reason: "policy:qa_recall_off" }
+      : recallCodes.has("chat_memory.facts_failed")
+        ? { family: "memory.facts", status: "missing", reason: "chat_memory.facts_failed" }
+        : queryEmbedFailed || factsEmbedFailed
+          ? {
+              family: "memory.facts",
+              status: "degraded",
+              // The ACTUAL code that fired, not a guess: the shared per-turn embed
+              // (`memory.queries.embed_failed`) fails this leg exactly like its own
+              // fallback embed (`memory.facts.embed_failed`) would.
+              reason: queryEmbedFailed ? "memory.queries.embed_failed" : "memory.facts.embed_failed",
+              count: memory.facts.length,
+            }
+          : { family: "memory.facts", status: memory.facts.length > 0 ? "present" : "empty", count: memory.facts.length },
   );
   exchangeTrace.coverage(
-    recallCodes.has("chat_memory.episodes_failed")
-      ? { family: "memory.episodes", status: "missing", reason: "chat_memory.episodes_failed" }
-      : queryEmbedFailed || episodesEmbedFailed
-        ? {
-            family: "memory.episodes",
-            status: "degraded",
-            reason: queryEmbedFailed ? "memory.queries.embed_failed" : "memory.episodes.embed_failed",
-            count: memory.episodes.length,
-          }
-        : { family: "memory.episodes", status: memory.episodes.length > 0 ? "present" : "empty", count: memory.episodes.length },
+    args.suppressPersistentRecall
+      ? { family: "memory.episodes", status: "suppressed", reason: "policy:qa_recall_off" }
+      : recallCodes.has("chat_memory.episodes_failed")
+        ? { family: "memory.episodes", status: "missing", reason: "chat_memory.episodes_failed" }
+        : queryEmbedFailed || episodesEmbedFailed
+          ? {
+              family: "memory.episodes",
+              status: "degraded",
+              reason: queryEmbedFailed ? "memory.queries.embed_failed" : "memory.episodes.embed_failed",
+              count: memory.episodes.length,
+            }
+          : { family: "memory.episodes", status: memory.episodes.length > 0 ? "present" : "empty", count: memory.episodes.length },
   );
-  const otherMemories = new Map(
-    await Promise.all(
-      activeOthers.map(
-        async (o) =>
-          [
-            o.characterId,
-            await retrieveChatMemory({
-              groupId: o.memoryGroupId,
-              queries: o.state.memoryQueries,
-              input: playerContent,
-              limit: legLimit ?? 3,
-              embeddings: queryEmbeddings,
-              sink,
-            }),
-          ] as const,
-      ),
-    ),
+  const otherMemories = new Map<string, ChatMemoryHits>(
+    args.suppressPersistentRecall
+      ? []
+      : await Promise.all(
+          activeOthers.map(
+            async (o) =>
+              [
+                o.characterId,
+                await retrieveChatMemory({
+                  groupId: o.memoryGroupId,
+                  queries: o.state.memoryQueries,
+                  input: playerContent,
+                  limit: legLimit ?? 3,
+                  embeddings: queryEmbeddings,
+                  sink,
+                }),
+              ] as const,
+          ),
+        ),
   );
 
   // Regex-first reads of the player's input, computed once and shared: the cue arm, the
@@ -192,6 +203,7 @@ export async function prepareChatTurnRecall(args: {
 }
 
 export async function prepareChatTurnBeats(args: {
+  suppressPersistentRecall: boolean;
   chatId: string;
   characterName: string;
   sink: DiagnosticSink;
@@ -334,6 +346,7 @@ export async function prepareChatTurnBeats(args: {
   // `empty` — this family's "nothing happened" IS a policy decision, not an
   // empty fetch.
   const callbackEligible =
+    !args.suppressPersistentRecall &&
     Boolean(playerContent) &&
     chatCallbackEligible({
       clockMinutes: scenario.clockMinutes,
@@ -393,7 +406,9 @@ export async function prepareChatTurnBeats(args: {
     exchangeTrace.coverage({
       family: "memory.callback",
       status: "suppressed",
-      reason: playerContent ? "policy:callback_ineligible" : "policy:no_player_line",
+      reason: args.suppressPersistentRecall
+        ? "policy:qa_recall_off"
+        : playerContent ? "policy:callback_ineligible" : "policy:no_player_line",
     });
   }
   // An initiative opener may
