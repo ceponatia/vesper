@@ -563,7 +563,7 @@ export const characterChats = pgTable(
     scene: jsonb("scene"),
     /** SupportingCastMember[] — recurring named side characters. */
     supportingCast: jsonb("supporting_cast").notNull().default([]),
-    /** ChatPlan[] — tracked commitments that come due on the story clock. */
+    /** Historical automatic Chat plans; preserved as raw JSON, not read or written by Character Chat. */
     plans: jsonb("plans").notNull().default([]),
     /** The chat-local game clock (the only time model) — one timeline for the roster. */
     clockMinutes: integer("clock_minutes").notNull().default(0),

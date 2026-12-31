@@ -41,8 +41,7 @@ export const milestoneKindSchema = z.enum([
   "strong_reaction",
   "secret_shared",
   "player_marked",
-  // Plans & promises: a kept/missed commitment involving the
-  // player — callback-boosted, so "remember our first real date" surfaces on its own.
+  // Historical data compatibility only; neither kind is emitted or used as a live nudge.
   "plan_kept",
   "plan_missed",
 ]);
@@ -84,7 +83,7 @@ export const STRONG_REACTION_DELTA = 4;
 export function unseenMilestoneReason(milestones: readonly Milestone[], seenAt: Date): string | null {
   for (let i = milestones.length - 1; i >= 0; i--) {
     const m = milestones[i];
-    if (!m || m.kind === "first_exchange") continue;
+    if (!m || m.kind === "first_exchange" || m.kind === "plan_kept" || m.kind === "plan_missed") continue;
     const at = new Date(m.at).getTime();
     if (Number.isFinite(at) && at > seenAt.getTime()) return m.label || null;
   }

@@ -1,5 +1,4 @@
-import { type ChatPlan, advancePlans, mergeSceneMemory, mergeSupportingCast, mergeChatPlans } from "@/contracts";
-import { newId } from "@/lib/ids";
+import { mergeSceneMemory, mergeSupportingCast } from "@/contracts";
 import type { ChatExtractionResult } from "../chat-memory";
 import type { FinalizeChatStateInput } from "./finalize-types";
 
@@ -34,22 +33,7 @@ export function foldFinalizationNarrative(
       ])
     : input.scenario.supportingCast;
 
-  // Plans: merge the archivist's struck/changed/canceled commitments
-  // (new ids via `newId`), then advance deterministically as the ticked clock passes each
-  // due-time — an overdue player plan the archivist did NOT resolve becomes `missed`, an
-  // overdue NPC↔NPC plan is assumed kept (ruling E). A degraded archivist proposes nothing
-  // but the plans still advance. Rolls back with the snapshot (ruling B).
-  const planMerge = archivist.value
-    ? mergeChatPlans(input.scenario.plans, archivist.value.plans, {
-        nowMinutes: input.scenario.clockMinutes,
-        mintId: newId,
-        calendarStart: input.scenario.calendarStart,
-      })
-    : { plans: input.scenario.plans, archivistKept: [] as ChatPlan[] };
-  const planAdvance = advancePlans(planMerge.plans, input.scenario.clockMinutes, input.playerName);
-  const plans = planAdvance.plans;
-
-  return { sceneMemory, supportingCast, plans, planMerge, planAdvance };
+  return { sceneMemory, supportingCast };
 }
 
 export type FinalizationNarrative = ReturnType<typeof foldFinalizationNarrative>;

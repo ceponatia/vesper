@@ -78,7 +78,6 @@ async function settle(args: {
 /** The character leg's full re-emitted note set — only `openLoops` varies across cases. */
 const characterNotes = (openLoops: readonly string[]) => ({
   openLoops: [...openLoops],
-  plans: [],
   driveUpdates: [],
   voiceExemplar: "",
   characterSlip: "",

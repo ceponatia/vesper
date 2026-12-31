@@ -2,7 +2,6 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   applyDriveUpdates,
-  applyMeanwhilePlanOutcomes,
   armMeanwhilePass,
   characterProfileSchema,
   chatMeanwhileSchema,
@@ -11,11 +10,8 @@ import {
   formatChatMoment,
   formatScheduleRhythm,
   mergeSupportingCast,
-  planInvolvesPlayer,
-  planOthersLabel,
   WHEREABOUTS_MAX_CHARS,
   type ChatMeanwhile,
-  type ChatPlan,
   type FactDraft,
   type MeanwhileDevelopment,
 } from "@/contracts";
@@ -49,15 +45,13 @@ import { buildChatMeanwhilePrompt, CHAT_MEANWHILE_SYSTEM } from "./prompts/chat-
  * - a named drive gets its progress notch (`applyDriveUpdates` — the fold
  *   STRIPS reveal/resolve proposals: the drives law owns reveals);
  * - supporting-cast beats accrete details/whereabouts (`mergeSupportingCast`);
- * - an open NPC↔NPC plan resolves kept/missed (replacing ruling E's blind
- *   assume-kept default);
  * - away members' whereabouts refresh, and ONE compact meanwhile note lands
  *   beside the pending skip note for the next exchange's tail.
  *
  * Idempotency + race safety: the scenario write is guarded on
  * `meanwhile_pass_at_minutes` still being the pre-pass value AND the skip note
  * still standing — if an exchange consumed the skip first, the scenario-side
- * folds are dropped whole (its own folds already advanced plans; the note
+ * folds are dropped whole (the note
  * would be stale) and only the pass marker advances. Facts and member rows
  * land either way. A generation failure degrades to an ordinary skip and the
  * gate re-arms on the next qualifying skip.
@@ -133,7 +127,7 @@ export async function runChatMeanwhile(input: z.infer<typeof meanwhilePayloadSch
     }),
   );
 
-  // The dossier: rhythm/drives/whereabouts per member, matrix pairs, cast, eligible plans.
+  // The dossier: rhythm/drives/whereabouts per member, matrix pairs and cast.
   const nameById = new Map(members.map((m) => [m.characterId, m.name]));
   const matrix = await loadChatRelationships(input.chatId);
   const pairs = matrix.flatMap((edge) => {
@@ -145,15 +139,6 @@ export async function runChatMeanwhile(input: z.infer<typeof meanwhilePayloadSch
   const castLines = scenario.supportingCast.map(
     (c) =>
       `${c.name}${c.relation ? ` (${c.relation})` : ""}${c.details.length ? ` — ${c.details.join("; ")}` : ""}${c.whereabouts ? ` — usually: ${c.whereabouts}` : ""}`,
-  );
-  // Open plans NOT involving the player whose time fell inside/behind the gap — the
-  // pass decides how they went (the fold only ever touches non-player plans anyway).
-  const eligiblePlans = scenario.plans.filter(
-    (p) =>
-      p.status === "upcoming" &&
-      !planInvolvesPlayer(p, player.name) &&
-      p.when.kind === "scheduled" &&
-      p.when.targetMinutes <= scenario.clockMinutes,
   );
   const gapLabel = `${formatChatMoment(input.prevPassAtMinutes, scenario.calendarStart)} → ${formatChatMoment(
     input.clockMinutes,
@@ -197,7 +182,6 @@ export async function runChatMeanwhile(input: z.infer<typeof meanwhilePayloadSch
       })),
       pairs,
       cast: castLines,
-      openPlans: eligiblePlans.map((p) => `"${p.what}" — ${planOthersLabel(p, player.name) || p.participants.join(", ")}`),
     }),
     modelId,
     temperature: 0,
@@ -267,10 +251,10 @@ export async function runChatMeanwhile(input: z.infer<typeof meanwhilePayloadSch
     `);
   }
 
-  // Scenario folds (cast accretion, plan outcomes, the one-shot note), guarded: only
+  // Scenario folds (cast accretion and the one-shot note), guarded: only
   // while the pass marker is untouched AND the skip note still stands (no exchange
   // consumed the gap yet). A lost guard drops these whole — the exchange's own folds
-  // already ran (overdue NPC plans took ruling E's assume-kept default) and a late
+  // already ran and a late
   // note would be stale — and the marker still advances below.
   const castProposal = result.developments.flatMap((dev: MeanwhileDevelopment) => {
     const castNames = dev.about.filter((n) => !byName.has(normalize(n)));
@@ -281,11 +265,9 @@ export async function runChatMeanwhile(input: z.infer<typeof meanwhilePayloadSch
     player.name,
     ...members.map((m) => m.name),
   ]);
-  const planFold = applyMeanwhilePlanOutcomes(scenario.plans, result.developments, player.name);
   await db().execute(sql`
     update ${characterChats} set
       supporting_cast = ${JSON.stringify(supportingCast)}::jsonb,
-      plans = ${JSON.stringify(planFold.plans)}::jsonb,
       pending_meanwhile_note = ${result.note},
       meanwhile_pass_at_minutes = ${input.clockMinutes}
     where id = ${input.chatId}

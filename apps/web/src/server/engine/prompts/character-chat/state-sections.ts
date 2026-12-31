@@ -7,7 +7,6 @@ import { deriveChatArousalRead } from "@/contracts/meters/arousal-signs";
 import { deriveMoodDescriptor, meterDefinitions, splitStateCues } from "@/contracts/meters/registry";
 import { currentScenePlace, isEmptyChatSceneMemory, type ChatSceneMemory } from "@/contracts/turns/chat-scene-memory";
 import type { SupportingCast } from "@/contracts/turns/chat-supporting-cast";
-import { planOthersLabel, type SalientPlan } from "@/contracts/turns/chat-plans";
 import type { SocialReactionCard } from "@/contracts/personality/cards";
 import { stateDispositionOverlays } from "@/contracts/personality/modulation";
 import { dispositionBands, effectiveTraitValue, traitPole, traitRegistry } from "@/contracts/personality/traits";
@@ -423,7 +422,7 @@ export function buildMemorySection(memory: NonNullable<CharacterChatPromptInput[
   }
   if (episodes.length) {
     if (lines.length) lines.push("");
-    lines.push("Earlier moments you remember (from before the recent exchanges):");
+    lines.push("Earlier moments you remember (history from before recent exchanges, not proof that a past intention remains in force):");
     for (const episode of episodes) lines.push(`- ${episode}`);
   }
   return `Your memory (things established earlier in your history together):\n${fenceUntrusted("memory", lines.join("\n"))}`;
@@ -489,96 +488,6 @@ export function buildSupportingCastSection(cast: SupportingCast, selfName: strin
     ...lines,
     `These people are real in this story: when a beat plausibly includes one — they're present, reachable by text or call, or the scene visits them — you may write their dialogue and small actions ${tagClause}, and give them initiative true to who they are: they can speak up, disagree, text, drop by, or carry their own thread. They stay supporting: never let one take over a scene, never contradict what ${player} has written for them, and never use one to speak or act FOR ${player}.`,
   ].join("\n");
-}
-
-/**
- * The compact "Plans" block: the commitments NEAR this turn,
- * each with a directive by state — anticipation before, the event when due, the fallout when
- * just missed. Only the salient plans render (the pipeline derived them against the story
- * clock); at most a couple far-upcoming plans ride along as "on the horizon". "" when nothing
- * is near — a standing list is never dumped every turn. Volatile tail (it accretes / comes
- * due), never the prefix.
- */
-export function buildPlansSection(salient: readonly SalientPlan[], player: string): string {
-  const near = salient.filter((s) => s.salience !== "upcoming");
-  const upcoming = salient.filter((s) => s.salience === "upcoming").slice(0, 2);
-  if (!near.length && !upcoming.length) return "";
-  const line = (s: SalientPlan): string => {
-    const others = planOthersLabel(s.plan, player);
-    const who = others ? ` ${others}` : "";
-    const where = s.plan.where ? ` at ${s.plan.where}` : "";
-    const when = s.whenLabel;
-    const tag =
-      s.salience === "dueNow"
-        ? "HAPPENING NOW"
-        : s.salience === "imminent"
-          ? `coming up — ${when}`
-          : s.salience === "justMissed"
-            ? "JUST MISSED"
-            : when;
-    return `- ${s.plan.what}${who}${where} — ${tag}`;
-  };
-  const directives: string[] = [];
-  if (near.some((s) => s.salience === "dueNow")) {
-    directives.push(
-      "A plan's time has arrived: let it happen in the fiction — meet it, be there, do the thing, or show honestly why it can't.",
-    );
-  }
-  if (near.some((s) => s.salience === "imminent")) {
-    directives.push(
-      "A plan is coming up soon: it can pull at the character — anticipation, a reminder, wanting to firm it up — without forcing the scene there yet.",
-    );
-  }
-  if (near.some((s) => s.salience === "justMissed")) {
-    directives.push(
-      `A plan was just missed — it did not happen when it should have. Let the fallout land honestly for the character, true to how much it mattered and to their regard for ${player} (a quiet hurt, open disappointment, or a pointed question). Never pretend it still happened.`,
-    );
-  }
-  return [
-    "Plans (commitments in play — honor the character's memory of them):",
-    ...near.map(line),
-    ...(upcoming.length
-      ? [`On the horizon: ${upcoming.map((s) => `${s.plan.what} (${s.whenLabel})`).join("; ")}.`]
-      : []),
-    ...directives,
-  ].join("\n");
-}
-
-/**
- * The ensemble arrival/exit license: a due/imminent
- * plan is the fiction's OWN reason to move a character into or out of the scene — the one
- * principled exception to the presence law's don't-teleport guard. A plan involving an AWAY
- * roster member licenses their narrated ARRIVAL (the plan is why they show up); a plan
- * happening now that does NOT involve the player, involving a PRESENT member, licenses their
- * EXIT ("her shift starts"). "" when no plan pulls anyone. Ensemble-only.
- */
-export function buildPlanPresenceLicense(
-  salient: readonly SalientPlan[],
-  presentNames: readonly string[],
-  awayNames: readonly string[],
-  player: string,
-): string {
-  const norm = (s: string): string => s.trim().toLowerCase();
-  const playerKeys = new Set([norm(player), "you", "the player", "player", "me"]);
-  const present = new Set(presentNames.map(norm));
-  const away = new Set(awayNames.map(norm));
-  const lines: string[] = [];
-  for (const s of salient) {
-    if (s.salience !== "dueNow" && s.salience !== "imminent") continue;
-    const involvesPlayer = s.plan.participants.some((p) => playerKeys.has(norm(p)));
-    for (const who of s.plan.participants.filter((p) => away.has(norm(p)))) {
-      lines.push(
-        `${who} is away, but has a plan ${s.salience === "dueNow" ? "happening now" : "coming up"} — "${s.plan.what}". That plan is reason enough for ${who} to arrive: you MAY bring ${who} into the scene with their arrival narrated (the ONE exception to not moving an away character in uninvited).`,
-      );
-    }
-    if (!involvesPlayer && s.salience === "dueNow") {
-      for (const who of s.plan.participants.filter((p) => present.has(norm(p)))) {
-        lines.push(`${who} has a commitment of their own right now — "${s.plan.what}" — so ${who} may step out of the scene for it if it fits.`);
-      }
-    }
-  }
-  if (!lines.length) return "";
-  return ["Plans in motion (the fiction's own commitments pull people into or out of the scene):", ...lines.map((l) => `- ${l}`)].join("\n");
 }
 
 /**

@@ -5,12 +5,10 @@ import {
   activeConditionSchema,
   characterProfileSchema,
   CHAT_DEFAULT_CALENDAR_START,
-  chatPlansSchema,
   deriveEmotionLabel,
   effectiveTraitValue,
   emptyCharacterProfile,
   milestoneSchema,
-  planHubReason,
   readChatMeters,
   NEUTRAL_MOOD_METER,
   regardBandForValue,
@@ -93,7 +91,6 @@ export const GET = withUser(async (user, req: NextRequest) => {
       openLoops: characterChatState.openLoops,
       milestones: characterChatState.milestones,
       milestonesSeenAt: characterChats.milestonesSeenAt,
-      plans: characterChats.plans,
       clockMinutes: characterChats.clockMinutes,
       calendarStart: characterChats.calendarStart,
       // Successor lane marker: the hub's delete confirm must say the WORLD goes
@@ -132,7 +129,7 @@ export const GET = withUser(async (user, req: NextRequest) => {
     .orderBy(desc(characterChats.lastMessageAt))
     .limit(LIST_LIMIT);
 
-  const chats = rows.map(({ profile, regard, meters, lastSleepEndedAtMinutes, conditions, openLoops, milestones, milestonesSeenAt, plans, clockMinutes, calendarStart, engineAuthority, ...rest }) => {
+  const chats = rows.map(({ profile, regard, meters, lastSleepEndedAtMinutes, conditions, openLoops, milestones, milestonesSeenAt, clockMinutes, calendarStart, engineAuthority, ...rest }) => {
     // A successor chat owns a whole simulated world that dies with it (E20-1) —
     // one boolean so the hub's confirm dialog can say so.
     const isSuccessor = engineAuthority !== "legacy_chat";
@@ -142,7 +139,6 @@ export const GET = withUser(async (user, req: NextRequest) => {
     // last OPENED the chat (the seen-cursor, stamped by the conversation mount).
     const loops = parseOr(listLoopsSchema, openLoops ?? [], [], undefined, "character_chat_state.open_loops");
     const parsedMilestones = parseOr(listMilestonesSchema, milestones ?? [], [], undefined, "character_chat_state.milestones");
-    const parsedPlans = parseOr(chatPlansSchema, plans ?? [], [], undefined, "character_chats.plans");
     const parsedCalendarStart = parseOr(
       calendarStartSchema,
       calendarStart,
@@ -151,7 +147,6 @@ export const GET = withUser(async (user, req: NextRequest) => {
       "character_chats.calendar_start",
     );
     const say =
-      planHubReason(parsedPlans, clockMinutes ?? 0, parsedCalendarStart) ||
       loops[0]?.trim() ||
       (unseenMilestoneReason(parsedMilestones, milestonesSeenAt ?? new Date()) ?? "");
     if (regard === null) return { ...rest, regardBand: null, emotion: null, say, isSuccessor };

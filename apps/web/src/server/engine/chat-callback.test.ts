@@ -25,7 +25,6 @@ const gate = (overrides: Partial<ChatCallbackGateInput> = {}): ChatCallbackGateI
   hasAttachments: false,
   narratorInput: false,
   photoBeat: false,
-  planSalient: false,
   ...overrides,
 });
 
@@ -99,6 +98,13 @@ describe("selectChatCallback", () => {
       [milestone],
     );
     expect(chosen?.ref).toBe(callbackRef("marked"));
+  });
+
+  it("does not revive old plan milestones as callbacks", () => {
+    const old: Milestone = { at: "", kind: "plan_missed", label: "Old plan missed", messageId: "old-plan" };
+    const historical = candidate({ id: "historical", turnNumber: 1, sourceMessageId: "old-plan" });
+    expect(select([historical], [old])).toBeNull();
+    expect(select([historical, candidate({ id: "ordinary", turnNumber: 12 })], [old])?.ref).toBe(callbackRef("ordinary"));
   });
 
   it("drops echoes of the current topic and never repeats a used ref", () => {

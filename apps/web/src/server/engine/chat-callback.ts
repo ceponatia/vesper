@@ -79,12 +79,6 @@ export interface ChatCallbackGateInput {
    * to be made BEFORE the ring burns — see `chatCallbackEligible`.
    */
   photoBeat: boolean;
-  /**
-   * A commitment is near this turn: a plan due now, imminent, or
-   * just-missed owns the beat — the Plans block's directive is what the reply is about, so
-   * a "remember when" aside would compete with it.
-   */
-  planSalient: boolean;
 }
 
 /**
@@ -112,7 +106,6 @@ export function chatCallbackEligible(input: ChatCallbackGateInput): boolean {
   if (input.hasAttachments) return false;
   if (input.narratorInput) return false;
   if (input.photoBeat) return false;
-  if (input.planSalient) return false;
   const last = input.callbackHistory.at(-1);
   if (last && input.clockMinutes - last.atClockMinutes < CHAT_CALLBACK_MIN_GAP_MINUTES) return false;
   return true;
@@ -140,11 +133,9 @@ export interface ChatCallback {
  * carry no embedding or clock of their own, so the episode is the selection unit and
  * the milestone is its boost — the plan's "episodes + milestones" pool, refined.)
  */
-const MILESTONE_BOOST: Record<MilestoneKind, number> = {
+const MILESTONE_BOOST: Partial<Record<MilestoneKind, number>> = {
   player_marked: 0.5,
   secret_shared: 0.5,
-  plan_kept: 0.5,
-  plan_missed: 0.45,
   strong_reaction: 0.45,
   stage_up: 0.4,
   stage_down: 0.4,
@@ -167,9 +158,11 @@ export function selectChatCallback(input: {
 }): ChatCallback | null {
   const used = new Set(input.usedRefs);
   const boostByMessage = new Map<string, number>();
+  const historicalPlanMessages = new Set(input.milestones.filter((m) => m.kind === "plan_kept" || m.kind === "plan_missed").map((m) => m.messageId));
   for (const m of input.milestones) {
     if (!m.messageId) continue;
     const boost = MILESTONE_BOOST[m.kind];
+    if (boost === undefined) continue;
     boostByMessage.set(m.messageId, Math.max(boostByMessage.get(m.messageId) ?? 0, boost));
   }
   let best: CallbackCandidate | null = null;
@@ -177,6 +170,7 @@ export function selectChatCallback(input: {
   for (const c of input.candidates) {
     const summary = c.summary.trim();
     if (!summary) continue;
+    if (c.sourceMessageId && historicalPlanMessages.has(c.sourceMessageId)) continue;
     if (used.has(callbackRef(c.id))) continue;
     if (c.similarity >= CHAT_CALLBACK_ECHO_MAX) continue;
     const age = input.latestTurn > 0 ? (input.latestTurn - c.turnNumber) / input.latestTurn : 0;

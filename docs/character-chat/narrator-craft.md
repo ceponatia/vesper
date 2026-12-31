@@ -41,13 +41,6 @@ lives in the scenario's `scene_memory` (see [scene-memory.md](scene-memory.md)).
   at most one fresh accent"; just changed ⇒ "establish the new scene in 1–2 paragraphs —
   sight plus one other sense — then leave it alone". `buildSceneSection`; "" when the memory
   is empty and nothing changed.
-- **Plans block (volatile tail).** A compact `Plans` block rendered from the conversation's
-  tracked commitments (`character_chats.plans`), showing only what is NEAR this turn — each
-  with a **directive per state**: anticipation before, the event when due, the fallout when
-  just missed (`buildPlansSection` over `derivePlanSalience` vs the story clock). In the
-  **ensemble** frame a due plan also drives `buildPlanPresenceLicense` — arrival/exit
-  licenses ([multi-character.md](multi-character.md)). See [plans.md](plans.md) §Plans &
-  promises.
 - **Response-shape + mood-pin line (volatile tail).** A deterministic per-turn steer:
   respond to the player's input, no unrequested topics, keep the scale proportionate, pin
   the reply's tone to the derived mood descriptor (`deriveMoodDescriptor`).

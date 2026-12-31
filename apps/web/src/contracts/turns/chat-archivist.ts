@@ -19,7 +19,6 @@ export type AttributeChange = z.infer<typeof attributeChangeSchema>;
 import { DRIVES_MAX, driveUpdateSchema } from "../personality/drives";
 import { chatSceneProposalSchema } from "./chat-scene-memory";
 import { chatCastProposalSchema } from "./chat-supporting-cast";
-import { chatPlanProposalSchema } from "./chat-plans";
 import {
   garmentMutationLaneSchema,
   garmentOperationProposalListSchema,
@@ -91,7 +90,7 @@ export const chatArchivistSchema = z.object({
     .array(factDraftSchema)
     .catch([])
     .default([])
-    .transform((facts) => facts.slice(0, CHAT_ARCHIVIST_MAX_FACTS)),
+    .transform((facts) => facts.filter((fact) => fact.kind !== "commitment").slice(0, CHAT_ARCHIVIST_MAX_FACTS)),
   memoryQueries: z
     .array(z.string().trim().min(1))
     .catch([])
@@ -317,16 +316,6 @@ export const chatArchivistSchema = z.object({
    */
   cast: chatCastProposalSchema,
   /**
-   * Plans & promises: commitments the fiction STRUCK,
-   * CHANGED, or CANCELED this exchange — a concrete who + roughly-when commitment ("come
-   * over Friday", "dinner at the pier tonight"). Merged via `mergeChatPlans` (upsert by
-   * normalized `what`, `when` resolved against the clock, caps). The archivist may mark a
-   * plan `kept`/`canceled` but NEVER `missed` (deterministic). A concrete commitment files
-   * here; `openLoops` keeps only fuzzy unfinished business — never both for one beat.
-   * Lenient; [] is the common no-new-commitment case.
-   */
-  plans: chatPlanProposalSchema,
-  /**
    * Voice-exemplar pick (character-fidelity slice 8): ONE distinctly in-voice line
    * from the character's reply this exchange — verbatim — worth keeping past the
    * events-only summary horizon as a "How you sound" few-shot. "" when nothing this
@@ -373,7 +362,6 @@ export function degradedChatArchivist(): ChatArchivist {
     driveUpdates: [],
     presence: [],
     cast: [],
-    plans: [],
     voiceExemplar: "",
     characterSlip: "",
     traitShifts: [],
@@ -465,7 +453,6 @@ export function degradedChatContinuity(): ChatContinuity {
 export const chatCharacterNotesSchema = chatArchivistSchema.pick({
   openLoops: true,
   driveUpdates: true,
-  plans: true,
   voiceExemplar: true,
   characterSlip: true,
   traitShifts: true,
@@ -474,8 +461,8 @@ export type ChatCharacterNotes = z.infer<typeof chatCharacterNotesSchema>;
 
 /** Degraded default: the character-tracker leg's fields alone (a pick of `degradedChatArchivist()`). */
 export function degradedChatCharacterNotes(): ChatCharacterNotes {
-  const { openLoops, driveUpdates, plans, voiceExemplar, characterSlip, traitShifts } = degradedChatArchivist();
-  return { openLoops, driveUpdates, plans, voiceExemplar, characterSlip, traitShifts };
+  const { openLoops, driveUpdates, voiceExemplar, characterSlip, traitShifts } = degradedChatArchivist();
+  return { openLoops, driveUpdates, voiceExemplar, characterSlip, traitShifts };
 }
 
 /**

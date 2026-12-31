@@ -116,7 +116,7 @@ that fails is reported rather than failing the request.
 `?characterId=` targets any roster member on the state routes — the per-character sheet.
 `ChatStateEdit` is ONE patch surface: per-character fields write the target's row, chat-wide
 fields write the scenario (`premise` / `activeSocialCards` / `sceneMemory` /
-`supportingCast` / `plans` — the Plans panel's whole-list save — and `calendarStart`, the
+`supportingCast` and `calendarStart`, the
 clock card's "story starts on…" editor, which rebases every derived date).
 
 A **time skip** advances the SHARED scenario clock and stamps the skip note (worded by the

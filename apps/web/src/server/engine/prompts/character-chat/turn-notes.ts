@@ -69,7 +69,7 @@ function skipToneForBand(bandId: string): string {
  */
 export function chatSkipNote(amount: ChatSkipAmount, regardBandId: string, landing?: string): string {
   const arrived = landing ? ` It is now ${landing}.` : "";
-  return `${SKIP_LEADS[amount]}${arrived} ${skipToneForBand(regardBandId)} You may weave in ONE line about what you were doing meanwhile — grounded in your daily rhythm, what you want, the people in your life, and any plans you had, never invented strangers — then let the scene move on; don't dwell on the gap.`;
+  return `${SKIP_LEADS[amount]}${arrived} ${skipToneForBand(regardBandId)} You may weave in ONE line about what you were doing meanwhile — grounded in your daily rhythm, what you want, the people in your life; never invented strangers — then let the scene move on; don't dwell on the gap.`;
 }
 
 /**

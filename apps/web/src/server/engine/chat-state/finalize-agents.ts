@@ -2,14 +2,10 @@ import {
   resolveTraits,
   traitRegistry,
   hasVoiceAnchors,
-  type ChatPlan,
-  planOthersLabel,
-  describePlanWhen,
   currentScenePlace,
   buildGarmentHandleTable,
   garmentActorForCharacter,
   GARMENT_PLAYER_ACTOR,
-  advancePlans,
 } from "@/contracts";
 import { lifeStageForAge, lifeStageThirdPersonLine } from "@/contracts/world/life-stage";
 import { runChatPulse } from "./pulse-agent";
@@ -64,17 +60,6 @@ export async function runFinalizationAgents(
         }
       : undefined;
 
-  // Plans coming due: the DETERMINISTIC transitions are knowable from
-  // the already-ticked clock before the fan-out, so the pulse — which runs in PARALLEL with
-  // the archivist — can see a just-missed commitment and propose the hurt (consequences stay
-  // model-mediated, ruling C: no deterministic regard penalty). The real fold below re-runs
-  // the advance AFTER the archivist's kept/canceled land (which may spare an overdue plan).
-  const planLabelCtx = { nowMinutes: input.scenario.clockMinutes, calendarStart: input.scenario.calendarStart };
-  const planPhrase = (p: ChatPlan): string => {
-    const others = planOthersLabel(p, input.playerName);
-    const when = describePlanWhen(p.when, planLabelCtx);
-    return `"${p.what}"${others ? ` ${others}` : ""}${when ? ` (${when})` : ""}`;
-  };
   // The grounded wardrobe lane: the exact
   // garment/part handles this exchange may address. Built from the store as it
   // stands BEFORE the fan-out, because that is what the extractor's prompt shows.
@@ -111,12 +96,6 @@ export async function runFinalizationAgents(
     ...(scenePlaceName === undefined ? {} : { placeName: scenePlaceName }),
   });
 
-  const preAdvance = advancePlans(input.scenario.plans, input.scenario.clockMinutes, input.playerName);
-  const commitmentsDue =
-    input.skipPulse || preAdvance.justMissed.length === 0
-      ? undefined
-      : { missed: preAdvance.justMissed.map(planPhrase), kept: [] as string[] };
-
   // The post-turn fan-out: the reaction pulse ‖ the three extraction legs (the memory
   // scribe, the continuity tracker, the character tracker), all in flight
   // together after the reply has already flushed.
@@ -131,7 +110,6 @@ export async function runFinalizationAgents(
           exchange: input.exchange,
           activeSocialCards: input.scenario.activeSocialCards,
           scope: input.pulseScope,
-          commitmentsDue,
           trace: { chatId: input.chatId, messageId: input.assistantMessageId, traceId: input.traceId },
           sink: input.sink,
           // P1 minor fence (#301 review): the SAME determination already made
@@ -148,10 +126,6 @@ export async function runFinalizationAgents(
       roster: input.roster,
       ...(input.roommateShootPlayerInput !== undefined ? { roommateShootContext: roommateShootEvidenceContext(input.scenario.roommateShoot) } : {}),
       supportingCast: input.scenario.supportingCast.map((m) => ({ name: m.name, relation: m.relation })),
-      // Open commitments the archivist can mark kept/canceled.
-      openPlans: input.scenario.plans
-        .filter((p) => p.status === "upcoming")
-        .map((p) => ({ what: p.what, who: p.participants.join(", "), when: describePlanWhen(p.when, planLabelCtx) })),
       developableTraits,
       voiceReference,
       // The in-scope garment handles — present ⇒ the

@@ -20,7 +20,7 @@ import { CONTENT_FRAMING, ENSEMBLE_MINOR_CAST_LINE, narratorBehaviorSlot, narrat
 import { buildBioSection, excerpt } from "../profile-sections";
 import type { CharacterChatPromptInput, CharacterChatPromptNodes, CharacterChatPromptParts, EnsembleMemberInput, EnsemblePairInput, EnsemblePromptExtras } from "./types";
 import { buildAttachmentsSection, buildResponseShapeLine, buildTurnNotes, chatSelfieLine, ensembleCallbackLine, narratorInputNote } from "./turn-notes";
-import { buildChatIntimateSection, buildPlanPresenceLicense, buildPlansSection, buildPlayerSections, buildPlayerStateLine, buildSceneSection, buildSupportingCastSection, characterIntimateNote, feelingPhrase } from "./state-sections";
+import { buildChatIntimateSection, buildPlayerSections, buildPlayerStateLine, buildSceneSection, buildSupportingCastSection, characterIntimateNote, feelingPhrase } from "./state-sections";
 import { attributePhrase, buildSensoryFocusSection, hairOcclusionConstraint, withholdHairAttributes } from "./sensory-sections";
 import { context, sectionGroup } from "./composition";
 
@@ -166,16 +166,6 @@ export function buildEnsembleChatPromptNodes(
     ? buildSceneSection(input.state.sceneMemory, input.sceneChanged ?? false)
     : "";
   const castSection = buildSupportingCastSection(input.state?.supportingCast ?? [], null, player);
-  // The plans block reads the PRIMARY's state (plans are chat-wide, shared by the roster).
-  const plansSection = buildPlansSection(input.state?.plans ?? [], player);
-  // The arrival/exit license (Slice 3): a due plan pulls an away member IN or a present
-  // member OUT — the presence law's one principled exception.
-  const planPresenceLicense = buildPlanPresenceLicense(
-    input.state?.plans ?? [],
-    present.map((m) => m.name),
-    away.map((m) => m.name),
-    player,
-  );
   const skipNote = input.state?.skipNote?.trim();
   // Away members carry their whereabouts phrase, so
   // "where is everyone" stops being narrator guesswork.
@@ -322,8 +312,6 @@ export function buildEnsembleChatPromptNodes(
     ),
     context("scene_memory", sceneSection),
     context("supporting_cast", castSection),
-    context("plans", plansSection),
-    context("plan_presence_license", planPresenceLicense),
     promptUnit("turn_notes", "runtime_invariant", turnNotes),
     context(
       "response_directive",

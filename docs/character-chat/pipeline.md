@@ -122,7 +122,7 @@ exchange:
    transaction. Lazily seeds from the authored defaults when no row exists.
    A qualifying skip (cumulative ≥ one story day since the last pass) also fires the
    detached **meanwhile pass** (`chat_meanwhile` job): one call proposing the
-   cast's off-screen developments, folded into facts / drives / cast / plans /
+   cast's off-screen developments, folded into facts / drives / cast /
    whereabouts + the one-shot meanwhile note. Fire-and-forget: the next exchange
    proceeds on grounded improvisation if it hasn't landed.
 5. **RAG recall.** `retrieveChatMemory` — fused retrieval over the participant's

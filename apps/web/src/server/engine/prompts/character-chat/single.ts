@@ -18,7 +18,7 @@ import { attributionTagNode, cameraViewpointNode, contentFramingNode, intimateCr
 import { buildBioSection, buildMicroExemplarsSection, buildPreferencesSection, buildVoiceAnchorsSection, isIntimatePreference } from "../profile-sections";
 import type { CharacterChatPromptInput, CharacterChatPromptNodes, CharacterChatPromptParts } from "./types";
 import { buildAttachmentsSection, buildResponseShapeLine, buildTurnNotes, chatCallbackLine, chatSelfieLine, narratorInputNote } from "./turn-notes";
-import { buildChatIntimateSection, buildDisinhibitionSection, buildDrivesSection, buildMemorySection, buildPlansSection, buildPlayerSections, buildPlayerStateLine, buildRelationshipSection, buildSceneSection, buildSlipCorrectionLine, buildSocialFramingSection, buildStateSection, buildSupportingCastSection, buildTransientAppearanceSection, buildVoiceReanchorLine, buildVoiceRingSection, characterIntimateNote } from "./state-sections";
+import { buildChatIntimateSection, buildDisinhibitionSection, buildDrivesSection, buildMemorySection, buildPlayerSections, buildPlayerStateLine, buildRelationshipSection, buildSceneSection, buildSlipCorrectionLine, buildSocialFramingSection, buildStateSection, buildSupportingCastSection, buildTransientAppearanceSection, buildVoiceReanchorLine, buildVoiceRingSection, characterIntimateNote } from "./state-sections";
 import { FOOT_SCENT_ATTRIBUTE_ID, attributePhrase, buildSensoryFocusSection, buildSensorySection, chatSensoryAllowanceLine, hairOcclusionConstraint, sensoryCues, withholdHairAttributes } from "./sensory-sections";
 import { context, sectionGroup } from "./composition";
 import { renderChatAppearance } from "./appearance";
@@ -436,8 +436,6 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
     displayName,
     playerName ?? "the player",
   );
-  // The compact plans block — the commitments near this turn.
-  const plansSection = buildPlansSection(input.state?.plans ?? [], playerName ?? "the player");
   // The activity decision already owns sensory direction this turn. Legacy focus
   // would separately instruct the narrator to open the reply with a sensation.
   const focusHint = input.sensoryFocus;
@@ -583,7 +581,6 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
     ),
     context("scene_memory", sceneSection),
     context("supporting_cast", castSection),
-    context("plans", plansSection),
     // Daily rhythm: one compact standing line so time-of-day
     // texture and meanwhile beats ground in the character's actual routine.
     context(

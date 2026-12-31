@@ -982,7 +982,7 @@ describe("primary progression", () => {
       selfie: { requested: true, offerEligible: false },
     }, { state: pulseState, degraded: false }, {
       value: null, degraded: true, legs: { memory: true, continuity: true, character: true },
-    }, false, { plans: [], archivistKept: [] }, { plans: [], justMissed: [], justKept: [] });
+    }, false);
     expect(next.familiarity).toBeGreaterThan(state.familiarity);
     expect(next.relationshipHistory).toHaveLength(1);
     expect(next.relationshipHistory[0]?.familiarity).toBe(next.familiarity);

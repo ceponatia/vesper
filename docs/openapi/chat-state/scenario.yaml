@@ -30,7 +30,6 @@ paths:
                 sceneAuto: { type: string, enum: [off, milestones] }
                 sceneModel: { type: string }
                 supportingCast: { type: array, items: { type: object, additionalProperties: true } }
-                plans: { type: array, items: { type: object, additionalProperties: true } }
                 calendarStart: { type: object, additionalProperties: true }
               additionalProperties: false
       responses:
