@@ -16,6 +16,10 @@ values, select fields and apply. Cancel leaves both copies unchanged.
 A field containing a list or object replaces the whole authored group.
 Importing an outfit or relationship definition never dresses the actor or
 changes earned regard. Portrait references remain those of the initial copy.
+A group chat converted to a world keeps its relationship matrix under world
+actor IDs. The ordinary chat matrix editor cannot overwrite world state.
+If several conversations point at the same world, deleting the last one
+releases its character history.
 
 The server verifies the account owns the chat and Library source, binds
 the preview to both revisions, and rechecks the selection under the

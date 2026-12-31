@@ -38,7 +38,11 @@ authored fields cannot be reconstructed. An absent or unreadable source
 leaves an unavailable profile with the existing actor identity. Narration
 omits that profile, and the profile API reports the problem. A later
 Library edit never repairs or replaces a copy implicitly. Migration 0173
-preserves stored state while changing its ownership key.
+preserves stored state while changing its ownership key. Migration 0174
+copies directed relationships between members of converted group chats
+to `world_chat_relationships`. Both ends refer to the world roster, so
+Library deletion cannot erase an edge. Extra roster members can import
+profile changes without becoming new actors in the material simulation.
 
 For a populated rollout, quiesce writes on the old application before the
 release migration. The state backfill updates existing rows and validates

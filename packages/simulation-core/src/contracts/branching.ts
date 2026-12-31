@@ -234,6 +234,8 @@ export const worldCharacterProfileImportedEventSchema = createEventEnvelopeSchem
     actorId: worldCharacterIdSchema,
     previousName: simulationMaterialActorSchema.shape.name,
     name: simulationMaterialActorSchema.shape.name,
+    /** Secondary members migrated from a chat roster have no simulated actor. */
+    rosterOnly: z.literal(true).optional(),
   }),
 );
 

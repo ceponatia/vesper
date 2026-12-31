@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import {
   DEFAULT_ENGINE_AUTHORITY,
   chatEngineAuthorityStateSchema,
@@ -6,7 +6,7 @@ import {
   type EngineAuthority,
 } from "@vesper/simulation-core/contracts/authority";
 import { parseOr } from "@/lib/parse";
-import { characterChats, events, db, type Db } from "@/server/db";
+import { characterChats, events, db, simBranches, simCharacters, simWorlds, worldChatMembers, type Db } from "@/server/db";
 
 /**
  * The one seam a chat's engine authority is
@@ -149,5 +149,49 @@ export async function setChatEngineAuthority(
       },
     });
     return { before, after };
+  });
+}
+
+/** Validate manual links under the same locks as the audited authority flip. */
+export async function setAdminChatEngineAuthority(
+  input: SetChatEngineAuthorityInput,
+): Promise<SetChatEngineAuthorityResult | "incomplete_world_link" | "world_identity_conflict" | null> {
+  return db().transaction(async (tx) => {
+    const [row] = await tx.select().from(characterChats)
+      .where(and(eq(characterChats.id, input.chatId), eq(characterChats.ownerId, input.byUserId)))
+      .for("update");
+    if (!row) return null;
+    const current = chatAuthorityStateFromRow(row);
+    const next = { ...current, ...input };
+    const routed = next.authority === "successor_authoritative" || next.authority === "successor_narrative_view";
+    const [member] = await tx.select({ id: worldChatMembers.actorId }).from(worldChatMembers)
+      .where(eq(worldChatMembers.chatId, input.chatId)).limit(1);
+    if (member && (!routed || next.simPrimaryActorId !== current.simPrimaryActorId
+      || next.simPlayerActorId !== current.simPlayerActorId || next.simBranchId !== current.simBranchId)) {
+      return "world_identity_conflict";
+    }
+
+    const { simBranchId, simPrimaryActorId, simPlayerActorId } = next;
+    if (routed && !simBranchId) return "incomplete_world_link";
+    if (!member && simBranchId) {
+      // A shadow link also counts as a branch anchor for command authorization.
+      // Serialize competing manual links and deny conflicting owners across forks.
+      const [world] = await tx.select({ id: simWorlds.id }).from(simWorlds)
+        .innerJoin(simBranches, eq(simBranches.worldId, simWorlds.id))
+        .where(eq(simBranches.id, simBranchId)).for("update", { of: simWorlds });
+      if (!world) return null;
+      const [foreign] = await tx.select({ id: characterChats.id }).from(characterChats)
+        .innerJoin(simBranches, eq(characterChats.simBranchId, simBranches.id))
+        .where(and(eq(simBranches.worldId, world.id), ne(characterChats.ownerId, input.byUserId))).limit(1);
+      if (foreign) return null;
+      if (routed) {
+        if (!simPrimaryActorId || !simPlayerActorId) return "incomplete_world_link";
+        const actors = await tx.select({ id: simCharacters.characterId }).from(simCharacters).where(and(
+          eq(simCharacters.branchId, simBranchId), inArray(simCharacters.characterId, [simPrimaryActorId, simPlayerActorId]),
+        ));
+        if (actors.length !== 2) return "incomplete_world_link";
+      }
+    }
+    return setChatEngineAuthority(input, tx);
   });
 }

@@ -1219,6 +1219,13 @@
       "when": 1798758051402,
       "tag": "0173_world_chat_state",
       "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1798758851803,
+      "tag": "0174_world_chat_relationships",
+      "breakpoints": true
     }
   ]
 }

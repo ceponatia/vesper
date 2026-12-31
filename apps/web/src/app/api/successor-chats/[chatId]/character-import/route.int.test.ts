@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import type {
   ApplyWorldCharacterImport,
@@ -6,7 +6,12 @@ import type {
   WorldCharacterImportValues,
 } from "@/contracts/world/character-import";
 import { characterProfileSchema } from "@/contracts/world/profile";
-import { characterChatState, characters, db, simRelationshipLedger, simWorlds, worldCharacterRevisions } from "@/server/db";
+import { newId } from "@/lib/ids";
+import {
+  characterChats, characterChatState, characters, chatParticipants, db, simRelationshipLedger, simWorlds,
+  worldCharacterRevisions, worldChatMembers,
+} from "@/server/db";
+import { forkBranch, readDurableBranchState, rebuildDurableBranchProjection } from "@/server/engine";
 import {
   apiRequest, bindAuthUser, endTestPool, expectApiError, expectJson, probeIntegrationDb,
   purgeOwnerRows, routeCtx, seedTestUser,
@@ -23,11 +28,11 @@ vi.mock("@/server/auth", async () => (await import("@/server/test-support")).rou
 
 const ready = await probeIntegrationDb("world-character-import.int.test", "world_character_revisions");
 const ownerIds: string[] = [];
-let worldId: string | undefined;
+const worldIds: string[] = [];
 
 afterAll(async () => {
   if (ready) {
-    if (worldId) await db().delete(simWorlds).where(eq(simWorlds.id, worldId));
+    if (worldIds.length > 0) await db().delete(simWorlds).where(inArray(simWorlds.id, worldIds));
     if (ownerIds.length > 0) await purgeOwnerRows(ownerIds);
   }
   await endTestPool();
@@ -55,7 +60,7 @@ describe.runIf(ready)("World character import API", () => {
       }), routeCtx()),
       201,
     );
-    worldId = world.worldId;
+    worldIds.push(world.worldId);
 
     const revisions = () => db().select().from(worldCharacterRevisions)
       .where(eq(worldCharacterRevisions.branchId, world.branchId)).orderBy(asc(worldCharacterRevisions.sequence));
@@ -167,5 +172,115 @@ describe.runIf(ready)("World character import API", () => {
     const [savedSource] = await db().select({ name: characters.name, profile: characters.profile })
       .from(characters).where(eq(characters.id, character.id));
     expect(savedSource).toMatchObject({ name: "Iris Gold", profile: { ...edited, voice: finalVoice } });
+  });
+
+  it("imports a migrated secondary member with branch history and preserves every linked chat seed", async () => {
+    const owner = await seedTestUser("world-import-roster");
+    ownerIds.push(owner.id);
+    bindAuthUser(authState, owner);
+    const starterRelationship = { familiarity: "close", regard: "warm", history: "Studied together for years." };
+    const primaryId = newId();
+    const secondaryId = newId();
+    await db().insert(characters).values([
+      { id: primaryId, ownerId: owner.id, name: "Mira" },
+      {
+        id: secondaryId, ownerId: owner.id, name: "Lena",
+        profile: { voice: "Measured.", playerRelationship: starterRelationship },
+      },
+    ]);
+    const world = await expectJson<{ id: string; worldId: string; branchId: string }>(
+      await provisionWorld(apiRequest("/api/successor-chats", {
+        body: { characterId: primaryId, requestId: "converted-group-world" },
+      }), routeCtx()),
+      201,
+    );
+    worldIds.push(world.worldId);
+
+    // Reuse the shipped migration routine to map a legacy group member to a
+    // World roster entry. It deliberately creates no simulation actor.
+    await db().insert(chatParticipants).values({
+      chatId: world.id, characterId: secondaryId, sort: 1, memoryGroupId: newId(),
+    });
+    await db().execute(sql`SELECT seed_world_character(${world.id})`);
+    const members = await db().select().from(worldChatMembers)
+      .where(eq(worldChatMembers.chatId, world.id)).orderBy(asc(worldChatMembers.sort));
+    const [primary, secondary] = members;
+    if (!primary || !secondary) throw new Error("Expected a migrated two-member roster.");
+    const actorId = secondary.actorId;
+    const originalState = await readDurableBranchState(world.branchId);
+    expect(originalState.projection.actors.map((actor) => actor.id)).not.toContain(actorId);
+
+    const [routing] = await db().select({ playerActorId: characterChats.simPlayerActorId })
+      .from(characterChats).where(eq(characterChats.id, world.id));
+    if (!routing?.playerActorId) throw new Error("Expected the world's player actor.");
+    const aliasId = newId();
+    await db().insert(characterChats).values({
+      id: aliasId, ownerId: owner.id, title: "Another view of the same world",
+      engineAuthority: "successor_narrative_view", simBranchId: world.branchId,
+      simPrimaryActorId: primary.actorId, simPlayerActorId: routing.playerActorId,
+    });
+    await db().insert(worldChatMembers).values(members.map((member) => ({
+      ...member, chatId: aliasId, memoryGroupId: newId(),
+    })));
+
+    const nextRelationship = { familiarity: "strangers", regard: "neutral", history: "Just met." };
+    await db().update(characters).set({
+      name: "Lena Vale", profile: { voice: "Brisk.", playerRelationship: nextRelationship },
+    }).where(eq(characters.id, secondaryId));
+    const path = `/api/successor-chats/${world.id}/character-import`;
+    const ctx = routeCtx({ chatId: world.id });
+    const preview = await expectJson<WorldCharacterImportPreview>(
+      await previewImport(apiRequest(path, { query: { actorId } }), ctx),
+    );
+    if (preview.status !== "ready") throw new Error("Expected an import preview for the secondary member.");
+    expect(preview).toMatchObject({ actorId, characterName: "Lena" });
+    expect(await expectJson(await confirmImport(apiRequest(path, {
+      body: {
+        actorId, fields: ["name", "voice", "playerRelationship"],
+        previewToken: preview.previewToken, requestId: "apply-secondary-profile",
+      },
+    }), ctx))).toEqual({ status: "applied" });
+
+    const seeded = await db().select({ chatId: characterChatState.chatId, relationship: characterChatState.relationshipRecord })
+      .from(characterChatState)
+      .where(and(inArray(characterChatState.chatId, [world.id, aliasId]), eq(characterChatState.characterId, actorId)));
+    expect(seeded).toEqual(expect.arrayContaining([world.id, aliasId].map((chatId) => ({
+      chatId, relationship: expect.objectContaining({ history: starterRelationship.history }),
+    }))));
+    expect(seeded).toHaveLength(2);
+
+    const importedState = await readDurableBranchState(world.branchId);
+    expect(importedState.projection.actors).toEqual(originalState.projection.actors);
+    expect(importedState.events.at(-1)).toMatchObject({
+      type: "world_character_profile_imported", actorIds: [],
+      payload: { actorId, rosterOnly: true, previousName: "Lena", name: "Lena Vale" },
+    });
+
+    for (const [state, name, voice] of [
+      [originalState, "Lena", "Measured."],
+      [importedState, "Lena Vale", "Brisk."],
+    ] as const) {
+      const { childBranchId } = await forkBranch({
+        parentBranchId: world.branchId, childBranchId: newId(), atSequence: state.projection.headSequence,
+        principal: { kind: "player", principalId: owner.id }, reason: "retake",
+      });
+      await db().update(characterChats).set({ simBranchId: childBranchId }).where(eq(characterChats.id, aliasId));
+      const copy = await expectJson<WorldCharacterImportValues>(
+        await readProfile(apiRequest(`/api/successor-chats/${aliasId}/character-profile`, { query: { actorId } }),
+          routeCtx({ chatId: aliasId })),
+      );
+      expect(copy).toMatchObject({ name, profile: { voice } });
+      expect(await rebuildDurableBranchProjection(childBranchId)).toMatchObject({ matches: true });
+    }
+
+    // An invalid primary mapping cannot use the exception for secondary
+    // members, even when it points at an otherwise valid roster-only copy.
+    await db().delete(worldChatMembers).where(and(eq(worldChatMembers.chatId, aliasId), eq(worldChatMembers.sort, 0)));
+    await db().update(worldChatMembers).set({ sort: 0 })
+      .where(and(eq(worldChatMembers.chatId, aliasId), eq(worldChatMembers.actorId, actorId)));
+    await db().update(characterChats).set({ simPrimaryActorId: actorId }).where(eq(characterChats.id, aliasId));
+    await expectApiError(await previewImport(apiRequest(`/api/successor-chats/${aliasId}/character-import`, {
+      query: { actorId },
+    }), routeCtx({ chatId: aliasId })), 404, "not_found");
   });
 });

@@ -3369,6 +3369,26 @@ export const worldChatMembers = pgTable("world_chat_members", {
   unique("world_chat_member_order").on(t.chatId, t.sort),
 ]);
 
+/** Preserve both ends of a directed edge when a group conversation becomes a world. */
+export const worldChatRelationships = pgTable("world_chat_relationships", {
+  chatId: text("chat_id").notNull(),
+  fromActorId: text("from_actor_id").notNull(),
+  toActorId: text("to_actor_id").notNull(),
+  record: jsonb("record").notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.chatId, t.fromActorId, t.toActorId] }),
+  foreignKey({
+    name: "world_relationship_from_member_fk",
+    columns: [t.chatId, t.fromActorId],
+    foreignColumns: [worldChatMembers.chatId, worldChatMembers.actorId],
+  }).onDelete("cascade"),
+  foreignKey({
+    name: "world_relationship_to_member_fk",
+    columns: [t.chatId, t.toActorId],
+    foreignColumns: [worldChatMembers.chatId, worldChatMembers.actorId],
+  }).onDelete("cascade"),
+]);
+
 /** Immutable, branch-local revisions. A fork inherits parent revisions through its fork sequence. */
 export const worldCharacterRevisions = pgTable("world_character_revisions", {
   branchId: text("branch_id").notNull().references(() => simBranches.id, { onDelete: "cascade" }),

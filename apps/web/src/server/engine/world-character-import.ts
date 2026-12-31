@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import {
   applyWorldCharacterImportSchema, applyWorldCharacterProfileFields, diffWorldCharacterProfile,
   type ApplyWorldCharacterImport, type WorldCharacterImportPreview,
@@ -20,11 +20,26 @@ const fingerprint = (...values: unknown[]) => createHash("sha256").update(JSON.s
 async function resolveDestination(tx: SimTx, input: Destination) {
   const [chat] = await tx.select({
     branchId: characterChats.simBranchId, actorId: worldChatMembers.actorId,
+    primaryActorId: characterChats.simPrimaryActorId, sort: worldChatMembers.sort,
   }).from(characterChats).innerJoin(worldChatMembers, eq(worldChatMembers.chatId, characterChats.id))
     .where(and(eq(characterChats.id, input.chatId), eq(characterChats.ownerId, input.ownerId),
-      worldChatCondition, input.actorId === undefined ? eq(worldChatMembers.sort, 0) : eq(worldChatMembers.actorId, input.actorId)))
-    .for("share");
+      worldChatCondition, input.actorId === undefined ? eq(worldChatMembers.sort, 0) : eq(worldChatMembers.actorId, input.actorId)));
   if (!chat?.branchId) return null;
+
+  // Lock the chat anchors before the branch, matching deletion order. An
+  // import changes the profile for every chat attached to this actor on the
+  // same branch, and each chat must keep its own starting/earned state.
+  const anchors = await tx.select({
+    chatId: characterChats.id, primaryActorId: characterChats.simPrimaryActorId, sort: worldChatMembers.sort,
+  }).from(characterChats).innerJoin(worldChatMembers, eq(worldChatMembers.chatId, characterChats.id))
+    .where(and(eq(characterChats.ownerId, input.ownerId), eq(characterChats.simBranchId, chat.branchId),
+      eq(worldChatMembers.actorId, chat.actorId), worldChatCondition))
+    .orderBy(asc(characterChats.id))
+    .for("share", { of: [characterChats, worldChatMembers] });
+  const target = anchors.find((anchor) => anchor.chatId === input.chatId);
+  if (!target || target.primaryActorId !== chat.primaryActorId || target.sort !== chat.sort) return null;
+  const isPrimary = target.sort === 0;
+  if (isPrimary !== (target.primaryActorId === chat.actorId)) return null;
   const [branch] = await tx.select({
     id: simBranches.id, worldId: simBranches.worldId, headSequence: simBranches.headSequence,
     version: simBranches.version, storySecond: simBranches.storySecond, worldTypeId: simWorlds.worldTypeId,
@@ -36,10 +51,14 @@ async function resolveDestination(tx: SimTx, input: Destination) {
   const [actor] = await tx.select({ id: simCharacters.characterId }).from(simCharacters).where(and(
     eq(simCharacters.branchId, branch.id), eq(simCharacters.characterId, chat.actorId),
   ));
-  if (!actor) return null;
+  // Migration 0172 retains secondary chat participants as roster members,
+  // with a stable member-* ID but no simulated actor. Never admit a missing
+  // primary actor, even if a roster row and profile revision exist for it.
+  const rosterOnly = !actor;
+  if (rosterOnly && (target.sort <= 0 || !/^member-[0-9a-f]{32}$/.test(chat.actorId))) return null;
   const auth = await authorizeSimulationCommand({ branchId: branch.id, commandId: input.chatId,
     type: "import_world_character", principal: { kind: "player", principalId: input.ownerId } }, tx);
-  return auth.allowed ? { branch, actorId: chat.actorId } : null;
+  return auth.allowed ? { branch, actorId: chat.actorId, rosterOnly, anchors } : null;
 }
 
 async function comparison(tx: SimTx, input: Destination, branchId: string, actorId: string) {
@@ -91,12 +110,19 @@ export async function applyWorldCharacterImport(input: Destination & ApplyWorldC
     if (!fields.every((key) => changes.has(key))) return { status: "mismatch" };
 
     const { current, incoming } = result;
-    // The compatibility state can be absent until the first turn. Materialize
-    // its original authored seed before the new profile becomes visible, and
-    // preserve any existing state, including one created by a concurrent turn.
-    await upsertChatState(chatId, actorId, seedChatState(current.profile), undefined, tx, { preserveExisting: true });
+    // Compatibility state can be absent until a chat's first turn. Materialize
+    // the old authored seed for all chats sharing this actor and branch, while
+    // preserving any state they already hold.
+    const seed = seedChatState(current.profile);
+    for (const anchor of dest.anchors) {
+      await upsertChatState(anchor.chatId, actorId, seed, undefined, tx, { preserveExisting: true });
+    }
     const values = applyWorldCharacterProfileFields(current, incoming, fields);
-    const sequence = await recordWorldCharacterImport(tx, dest.branch, { actorId, name: values.name });
+    const sequence = await recordWorldCharacterImport(tx, dest.branch, {
+      actorId,
+      name: values.name,
+      ...(dest.rosterOnly ? { rosterOnly: { previousName: current.name } } : {}),
+    });
     await tx.insert(worldCharacterRevisions).values({
       ...values, branchId, actorId, sequence, ownerId, sourceId: incoming.id, requestId, requestHash,
       provenance: "import", avatarImageId: current.avatarImageId, acceptedAvatarImageId: current.acceptedAvatarImageId,

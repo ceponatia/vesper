@@ -801,8 +801,12 @@ export function applyMaterialEvent(
       return next;
     }
     case "world_character_profile_imported": {
-      const { actorId, previousName, name } = event.payload;
+      const { actorId, previousName, name, rosterOnly } = event.payload;
       const actor = projection.actors.find((candidate) => candidate.id === actorId);
+      if (rosterOnly) {
+        if (actor) throw new Error("Roster-only profile import refers to a simulated actor");
+        return materialsProjectionSchema.parse(bumped);
+      }
       if (!actor || actor.name !== previousName) {
         throw new Error("Character profile import replay name precondition failed");
       }

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/ids";
-import { characterChatMessages, characters, db, images, simWorlds, worldCharacterRevisions } from "@/server/db";
+import { characterChatMessages, characterChats, characters, db, images, simWorlds, worldCharacterRevisions } from "@/server/db";
 import { deleteNonGalleryCharacterImages } from "@/server/images";
 import {
   apiRequest, bindAuthUser, endTestPool, expectJson, probeIntegrationDb, purgeOwnerRows, routeCtx, seedTestUser,
@@ -91,6 +91,20 @@ describe.runIf(ready)("world character retention", () => {
       character: { id: primary.id, name: "Helen", avatarImageId: portrait },
       messages: [{ speakerCharacterId: primary.id, content: "Look at this map." }],
     });
+    // A second conversation explicitly linked to the same branch must not
+    // take that world's profile or portrait with it when it goes away.
+    const sibling = newId();
+    const [link] = await db().select({ simPlayerActorId: characterChats.simPlayerActorId })
+      .from(characterChats).where(eq(characterChats.id, b.id));
+    if (!link?.simPlayerActorId) throw new Error("Expected a linked player");
+    await db().insert(characterChats).values({ id: sibling, ownerId, title: "Another view" });
+    await db().update(characterChats).set({
+      simBranchId: b.branchId, simPlayerActorId: link.simPlayerActorId,
+      simPrimaryActorId: primary.id, engineAuthority: "successor_narrative_view",
+    }).where(eq(characterChats.id, sibling));
+    expect(await loadWorldPrimary(sibling)).toEqual(primary);
+    await deleteChat(sibling, ownerId);
+    expect(await loadWorldPrimary(b.id)).toEqual(primary);
     await deleteChat(b.id, ownerId);
     expect(await db().select().from(images).where(eq(images.id, portrait))).toHaveLength(0);
   });
@@ -98,6 +112,7 @@ describe.runIf(ready)("world character retention", () => {
   it("runs the shipped upgrade on populated pre-copy tables and never refreshes a recovered profile", async () => {
     const migration = await readFile("drizzle/0172_world_characters.sql", "utf8");
     const stateMigration = await readFile("drizzle/0173_world_chat_state.sql", "utf8");
+    const edgeMigration = await readFile("drizzle/0174_world_chat_relationships.sql", "utf8");
     const schema = `test_upgrade_${newId()}`;
     // An isolated schema is rolled back even on assertion failure. Only the
     // generated FK target namespaces differ from the actual release SQL.
@@ -114,6 +129,8 @@ describe.runIf(ready)("world character retention", () => {
         create table character_chat_messages (chat_id text, speaker_character_id text);
         create table characters (id text primary key, owner_id text, name text, profile jsonb, tags jsonb, avatar_image_id text,
           accepted_avatar_image_id text, chat_model text);
+        create table character_chat_relationships (chat_id text, from_character_id text references characters(id) on delete cascade,
+          to_character_id text references characters(id) on delete cascade, record jsonb);
         create table character_chat_state (chat_id text, character_id text, mind_note text,
           constraint character_chat_state_character_id_characters_id_fk foreign key (character_id) references characters(id));
         insert into sim_branches values ('root',null), ('fork','root'), ('lost',null), ('bad',null), ('late',null);
@@ -121,8 +138,10 @@ describe.runIf(ready)("world character retention", () => {
         insert into character_chats select id,'owner',id,'primary','player','successor_authoritative',now()
           from sim_branches where id in ('fork','lost','bad');
         insert into characters values ('first','owner','Renamed','{"bio":"Original profile"}','[]','portrait',null,''),
+          ('second','owner','Rin','{}','[]',null,null,''),
           ('invalid','owner','Invalid','[]','[]',null,null,'');
-        insert into chat_participants values ('fork','first','memory',0), ('bad','invalid','memory-b',0);
+        insert into chat_participants values ('fork','first','memory',0), ('fork','second','memory2',1), ('bad','invalid','memory-b',0);
+        insert into character_chat_relationships values ('fork','first','second','{"history":"Taught me to sail."}');
         insert into character_chat_state values ('fork','first','History'), ('ordinary','first','Legacy');
         insert into character_chat_messages values ('fork','first');
       `));
@@ -132,12 +151,16 @@ describe.runIf(ready)("world character retention", () => {
       for (const stmt of stateMigration.split("--> statement-breakpoint")) {
         await tx.execute(sql.raw(stmt.replaceAll('"public".', `"${schema}".`)));
       }
+      for (const stmt of edgeMigration.split("--> statement-breakpoint")) {
+        await tx.execute(sql.raw(stmt.replaceAll('"public".', `"${schema}".`)));
+      }
       const rows = async () => (await tx.execute(sql.raw(
-        "select branch_id, actor_id, name, profile, provenance from world_character_revisions order by branch_id",
+        "select branch_id, actor_id, name, profile, provenance from world_character_revisions order by branch_id, actor_id",
       ))).rows;
       expect(await rows()).toEqual([
         expect.objectContaining({ branch_id: "bad", provenance: "unavailable" }),
         expect.objectContaining({ branch_id: "lost", provenance: "unavailable" }),
+        expect.objectContaining({ branch_id: "root", actor_id: expect.stringMatching(/^member-/), name: "Rin", provenance: "backfill" }),
         { branch_id: "root", actor_id: "primary", name: "Original", profile: { bio: "Original profile" }, provenance: "backfill" },
       ]);
       expect((await tx.execute(sql.raw("select speaker_world_actor_id from character_chat_messages"))).rows)
@@ -147,7 +170,8 @@ describe.runIf(ready)("world character retention", () => {
       // An older app instance links a chat after the migration and before rollout finishes.
       await tx.execute(sql.raw(`
         insert into character_chats values ('late','owner',null,null,null,'legacy_chat',now());
-        insert into chat_participants values ('late','first','memory-late',0);
+        insert into chat_participants values ('late','first','memory-late',0), ('late','second','memory-other',1);
+        insert into character_chat_relationships values ('late','second','first','{"history":"Won a race."}');
         update character_chats set sim_branch_id='late', sim_primary_actor_id='primary', sim_player_actor_id='player',
           engine_authority='successor_narrative_view' where id='late';
       `));
@@ -155,6 +179,10 @@ describe.runIf(ready)("world character retention", () => {
       await tx.execute(sql.raw("delete from characters where id='first'"));
       expect((await tx.execute(sql.raw("select character_id, world_actor_id, mind_note from character_chat_state"))).rows)
         .toEqual([{ character_id: "primary", world_actor_id: "primary", mind_note: "History" }]);
+      expect((await tx.execute(sql.raw("select * from world_chat_relationships order by chat_id"))).rows).toEqual([
+        { chat_id: "fork", from_actor_id: "primary", to_actor_id: expect.stringMatching(/^member-/), record: { history: "Taught me to sail." } },
+        { chat_id: "late", from_actor_id: expect.stringMatching(/^member-/), to_actor_id: "primary", record: { history: "Won a race." } },
+      ]);
       throw rollback;
     })).rejects.toBe(rollback);
   });

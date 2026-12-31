@@ -218,6 +218,7 @@ describe("resource-route authorization guardrail", () => {
     const migratedChatRoutes = [
       ["route.ts", ["GET", "POST", "PATCH", "DELETE"]],
       ["participants/route.ts", ["POST"]],
+      ["relationships/route.ts", ["GET", "PUT"]],
       ["participants/[characterId]/route.ts", ["PATCH", "DELETE"]],
     ] as const;
     for (const [suffix, methods] of migratedChatRoutes) {

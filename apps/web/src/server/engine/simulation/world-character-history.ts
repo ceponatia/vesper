@@ -50,11 +50,14 @@ export async function readWorldCharacterRevision(
 export async function recordWorldCharacterImport(
   tx: SimTx,
   branch: LockedBranchView,
-  { actorId, name }: { actorId: string; name: string },
+  target: { actorId: string; name: string; rosterOnly?: { previousName: string } },
 ): Promise<number> {
+  const { actorId, name, rosterOnly } = target;
   const actorKey = and(eq(simCharacters.branchId, branch.id), eq(simCharacters.characterId, actorId));
   const [actor] = await tx.select({ name: simCharacters.name }).from(simCharacters).where(actorKey);
-  if (!actor) throw new Error("Cannot import a profile for a missing world actor");
+  if (rosterOnly && actor) throw new Error("Cannot record a roster-only import for a simulated actor");
+  const previousName = actor?.name ?? rosterOnly?.previousName;
+  if (previousName === undefined) throw new Error("Cannot import a profile for a missing world actor");
 
   const sequence = branch.headSequence + 1;
   // Distinct command IDs let replay advance the version for each import,
@@ -71,14 +74,14 @@ export async function recordWorldCharacterImport(
     rulesetVersion: branch.rulesetVersion,
     commandId,
     correlationId: commandId,
-    actorIds: [actorId],
+    actorIds: rosterOnly ? [] : [actorId],
     entityIds: [],
     recordedAtWallClock: new Date().toISOString(),
-    payload: { actorId, previousName: actor.name, name },
+    payload: { actorId, previousName, name, ...(rosterOnly ? { rosterOnly: true } : {}) },
   });
 
   await appendSimulationEvent(tx, event);
-  if (event.payload.name !== actor.name) {
+  if (actor && event.payload.name !== actor.name) {
     await tx.update(simCharacters).set({ name: event.payload.name }).where(actorKey);
   }
   await advanceLockedBranch(tx, branch, event.sequence);

@@ -31,10 +31,10 @@ import { deleteChatMemory } from "./chat-memory";
  * references it** — shared-history siblings keep the relationship's memory
  * alive.
  *
- * A SUCCESSOR chat takes its whole simulated world with it
- * (owner ruling): the front door is
- * 1:1 chat↔world and nothing else can ever reach that world again, so the
- * `sim_worlds` row is deleted in the same transaction. One statement suffices —
+ * A successor chat takes its whole simulated world with it when no chat
+ * can reach it again. Normal provisioning is 1:1. An admin-linked chat or
+ * fork can still reference the same world. The final chat releases the
+ * `sim_worlds` row in the same transaction. One statement suffices —
  * `sim_branches` cascades from `sim_worlds` and every branch-scoped table
  * cascades from `sim_branches` — and the chat-side FK's `set null` never fires
  * because the chat row dies in the same tx. Every delete confirm dialog (Worlds
@@ -133,8 +133,14 @@ export async function deleteChat(chatId: string, ownerId: string): Promise<void>
         );
     }
     await tx.delete(characterChats).where(eq(characterChats.id, chat.id));
-    // E20-1: the world graph goes with the chat that owned it.
-    if (simWorldId !== null) await tx.delete(simWorlds).where(eq(simWorlds.id, simWorldId));
+    // Serialize the last-reference check across chats sharing a world.
+    if (simWorldId !== null) {
+      await tx.select({ id: simWorlds.id }).from(simWorlds).where(eq(simWorlds.id, simWorldId)).for("update");
+      const survivingChat = tx.select({ id: characterChats.id }).from(characterChats)
+        .innerJoin(simBranches, eq(simBranches.id, characterChats.simBranchId))
+        .where(eq(simBranches.worldId, simWorldId));
+      await tx.delete(simWorlds).where(and(eq(simWorlds.id, simWorldId), notExists(survivingChat)));
+    }
     // #197: retire this chat's SUCCESSFUL provisioning records in the same tx, so
     // a re-POST of the original request id cannot replay a 201 naming ids that
     // just died. The front door re-checks the graph anyway; this is the belt —
