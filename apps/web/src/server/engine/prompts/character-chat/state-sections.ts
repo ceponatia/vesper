@@ -270,7 +270,7 @@ export function buildStateSection(
   const loops = (state.openLoops ?? []).map((l) => l.trim()).filter(Boolean);
   if (loops.length) {
     lines.push(
-      `- Unfinished business between you: ${loops.join("; ")}. Consider these possible conversation threads only against the latest dialogue. A past appointment or ordinary promise is not an active obligation or reminder unless the current dialogue confirms it. Never recite the list.`,
+      `- Unfinished business between you: ${loops.join("; ")}. Consider these possible conversation threads only against the latest dialogue. A past appointment or ordinary promise is not an active obligation or reminder unless the current dialogue confirms it — never recite the list.`,
     );
   }
   const outfit = state.outfit?.trim();
