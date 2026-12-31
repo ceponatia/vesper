@@ -100,11 +100,14 @@ describe("selectChatCallback", () => {
     expect(chosen?.ref).toBe(callbackRef("marked"));
   });
 
-  it("does not revive old plan milestones as callbacks", () => {
+  it("old plan milestones add no boost without stripping ordinary historical episodes", () => {
     const old: Milestone = { at: "", kind: "plan_missed", label: "Old plan missed", messageId: "old-plan" };
-    const historical = candidate({ id: "historical", turnNumber: 1, sourceMessageId: "old-plan" });
-    expect(select([historical], [old])).toBeNull();
-    expect(select([historical, candidate({ id: "ordinary", turnNumber: 12 })], [old])?.ref).toBe(callbackRef("ordinary"));
+    const historical = candidate({ id: "historical", turnNumber: 18, sourceMessageId: "old-plan" });
+    const ordinary = candidate({ id: "ordinary", turnNumber: 2 });
+    expect(select([historical], [old])?.ref).toBe(callbackRef("historical"));
+    expect(select([historical, ordinary], [old])?.ref).toBe(callbackRef("ordinary"));
+    const coOccurring: Milestone = { at: "", kind: "secret_shared", label: "Shared a secret", messageId: "old-plan" };
+    expect(select([historical, ordinary], [old, coOccurring])?.ref).toBe(callbackRef("historical"));
   });
 
   it("drops echoes of the current topic and never repeats a used ref", () => {

@@ -321,7 +321,7 @@ describe.runIf(ready)("POST /api/chats/:chatId — send", () => {
     expect((await statePatch(stateReq(chat.id, { regard: 12 }), ctx(chat.id))).status).toBe(200);
     const historicMilestone = { at: new Date().toISOString(), kind: "plan_missed", label: "Historical chess promise missed" };
     await db().update(characterChats).set({ plans: historicalPlans, milestonesSeenAt: new Date(0) }).where(eq(characterChats.id, chat.id));
-    await db().update(characterChatState).set({ milestones: [historicMilestone], openLoops: [] })
+    await db().update(characterChatState).set({ milestones: [historicMilestone], openLoops: ["Historical chess promise"] })
       .where(and(eq(characterChatState.chatId, chat.id), eq(characterChatState.characterId, ids.character)));
     plantedGroups.push(chat.memoryGroupId);
     // Even an anomalously pinned automatic commitment must not reach live recall.
@@ -334,7 +334,12 @@ describe.runIf(ready)("POST /api/chats/:chatId — send", () => {
     expect(recall.facts).not.toContain("Historical chess promise");
 
     const initial = await expectJson<{ chats: Array<{ id: string; say: string }> }>(await chatsGet(apiRequest("/api/chats"), routeCtx()));
-    expect(initial.chats.find((c) => c.id === chat.id)?.say).toBe("");
+    expect(initial.chats.find((c) => c.id === chat.id)?.say).toBe("Something left to talk about");
+    // Without a generic conversation thread, the historic plan milestone alone cannot summon a nudge.
+    await db().update(characterChatState).set({ openLoops: [] })
+      .where(and(eq(characterChatState.chatId, chat.id), eq(characterChatState.characterId, ids.character)));
+    const emptyHub = await expectJson<{ chats: Array<{ id: string; say: string }> }>(await chatsGet(apiRequest("/api/chats"), routeCtx()));
+    expect(emptyHub.chats.find((c) => c.id === chat.id)?.say).toBe("");
     const sent = await chatSend(postReq(chat.id, { content: "Rain check? Let's leave chess for another day." }), ctx(chat.id));
     expect(sent.status).toBe(200);
     await drainStream(sent);

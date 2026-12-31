@@ -120,12 +120,12 @@ export function chatCallbackLine(summary: string, regard: number, name: string, 
   const band = regardBandForValue(regard).id;
   const memory = `"${summary.trim()}"`;
   if (CALLBACK_WARM_BANDS.has(band)) {
-    return `A shared memory drifts near this turn: ${memory} If the moment invites it, let it surface as one warm aside in your own voice — a "remember when" between you and ${player}, not a recap — then let it go. If the scene is moving, skip it entirely.`;
+    return `A shared memory drifts near this turn: ${memory} This is a past moment, not a currently due appointment. If the moment invites it, let it surface as one warm aside in your own voice — a "remember when" between you and ${player}, not a recap — then let it go. If the scene is moving, skip it entirely.`;
   }
   if (CALLBACK_COLD_BANDS.has(band)) {
-    return `A shared memory sits between you and ${player} this turn: ${memory} If it surfaces, it carries an edge — a point to make, a wound, evidence of how things used to be — never warmth ${name} doesn't feel. One pointed aside at most; if the scene is moving, let it pass unsaid.`;
+    return `A shared memory sits between you and ${player} this turn: ${memory} This is a past moment, not a currently due appointment. If it surfaces, it carries an edge — a point to make, a wound, evidence of how things used to be — never warmth ${name} doesn't feel. One pointed aside at most; if the scene is moving, let it pass unsaid.`;
   }
-  return `You might find yourself remembering: ${memory} Mention it only if it fits the beat naturally — one brief aside at most, never a recap — otherwise let it pass.`;
+  return `You might find yourself remembering: ${memory} This is a past moment, not a currently due appointment. Mention it only if it fits the beat naturally — one brief aside at most, never a recap — otherwise let it pass.`;
 }
 
 /**
@@ -137,12 +137,12 @@ export function ensembleCallbackLine(summary: string, regard: number, name: stri
   const band = regardBandForValue(regard).id;
   const memory = `"${summary.trim()}"`;
   if (CALLBACK_WARM_BANDS.has(band)) {
-    return `A shared memory drifts near ${name} this turn: ${memory} If the moment invites it, let it surface as one warm aside in ${name}'s own voice — a "remember when" between ${name} and ${player}, not a recap — then let it go. If the scene is moving, skip it entirely.`;
+    return `A shared memory drifts near ${name} this turn: ${memory} This is a past moment, not a currently due appointment. If the moment invites it, let it surface as one warm aside in ${name}'s own voice — a "remember when" between ${name} and ${player}, not a recap — then let it go. If the scene is moving, skip it entirely.`;
   }
   if (CALLBACK_COLD_BANDS.has(band)) {
-    return `A shared memory sits between ${name} and ${player} this turn: ${memory} If it surfaces, it carries an edge — a point to make, a wound, evidence of how things used to be — never warmth ${name} doesn't feel. One pointed aside at most; if the scene is moving, let it pass unsaid.`;
+    return `A shared memory sits between ${name} and ${player} this turn: ${memory} This is a past moment, not a currently due appointment. If it surfaces, it carries an edge — a point to make, a wound, evidence of how things used to be — never warmth ${name} doesn't feel. One pointed aside at most; if the scene is moving, let it pass unsaid.`;
   }
-  return `${name} might find themselves remembering: ${memory} Let ${name} mention it only if it fits the beat naturally — one brief aside at most, never a recap — otherwise let it pass.`;
+  return `${name} might find themselves remembering: ${memory} This is a past moment, not a currently due appointment. Let ${name} mention it only if it fits the beat naturally — one brief aside at most, never a recap — otherwise let it pass.`;
 }
 
 /**

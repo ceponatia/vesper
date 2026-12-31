@@ -158,7 +158,6 @@ export function selectChatCallback(input: {
 }): ChatCallback | null {
   const used = new Set(input.usedRefs);
   const boostByMessage = new Map<string, number>();
-  const historicalPlanMessages = new Set(input.milestones.filter((m) => m.kind === "plan_kept" || m.kind === "plan_missed").map((m) => m.messageId));
   for (const m of input.milestones) {
     if (!m.messageId) continue;
     const boost = MILESTONE_BOOST[m.kind];
@@ -170,7 +169,6 @@ export function selectChatCallback(input: {
   for (const c of input.candidates) {
     const summary = c.summary.trim();
     if (!summary) continue;
-    if (c.sourceMessageId && historicalPlanMessages.has(c.sourceMessageId)) continue;
     if (used.has(callbackRef(c.id))) continue;
     if (c.similarity >= CHAT_CALLBACK_ECHO_MAX) continue;
     const age = input.latestTurn > 0 ? (input.latestTurn - c.turnNumber) / input.latestTurn : 0;

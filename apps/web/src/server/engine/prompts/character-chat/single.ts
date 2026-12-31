@@ -564,7 +564,7 @@ export function buildCharacterChatPromptNodes(input: CharacterChatPromptInput): 
     context(
       "conversation_recap",
       priorSummary
-        ? `Earlier in this conversation (recap for continuity — this is context, not dialogue; do not quote it back verbatim):\n${fenceUntrusted("conversation recap", priorSummary)}`
+        ? `Earlier in this conversation (recap for continuity — this is history, not dialogue; do not quote it back verbatim. The latest dialogue governs corrections and cancellations; a past appointment or ordinary promise is not a current obligation):\n${fenceUntrusted("conversation recap", priorSummary)}`
         : "",
     ),
     context("long_term_memory", input.memory ? buildMemorySection(input.memory) : ""),

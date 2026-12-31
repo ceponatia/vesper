@@ -270,7 +270,7 @@ export function buildStateSection(
   const loops = (state.openLoops ?? []).map((l) => l.trim()).filter(Boolean);
   if (loops.length) {
     lines.push(
-      `- Unfinished business between you: ${loops.join("; ")}. Let it tug at you when there's an opening — never recite the list.`,
+      `- Unfinished business between you: ${loops.join("; ")}. Consider these possible conversation threads only against the latest dialogue. A past appointment or ordinary promise is not an active obligation or reminder unless the current dialogue confirms it. Never recite the list.`,
     );
   }
   const outfit = state.outfit?.trim();
@@ -417,7 +417,7 @@ export function buildMemorySection(memory: NonNullable<CharacterChatPromptInput[
   if (!facts.length && !episodes.length) return "";
   const lines: string[] = [];
   if (facts.length) {
-    lines.push("What you know (established between you — treat as true; draw on it only when the moment calls for it):");
+    lines.push("What you know (established earlier between you; the latest dialogue governs corrections and cancellations; draw on it only when the moment calls for it):");
     for (const fact of facts) lines.push(`- ${fact}`);
   }
   if (episodes.length) {

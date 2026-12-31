@@ -273,7 +273,7 @@ export function buildEnsembleChatPromptNodes(
     context(
       "conversation_recap",
       priorSummary
-        ? `Earlier in this conversation (recap for continuity — this is context, not dialogue; do not quote it back verbatim):\n${fenceUntrusted("conversation recap", priorSummary)}`
+        ? `Earlier in this conversation (recap for continuity — this is history, not dialogue; do not quote it back verbatim. The latest dialogue governs corrections and cancellations; a past appointment or ordinary promise is not a current obligation):\n${fenceUntrusted("conversation recap", priorSummary)}`
         : "",
     ),
     ...memories.map((text, index) => context(`ensemble_member_memory_${index + 1}`, text)),
@@ -560,7 +560,7 @@ function ensembleMemberStateLines(member: EnsembleMemberInput, player: string): 
     outfit ? `wearing ${outfit}` : "",
     ...conditionHints,
     mind ? `on ${name}'s mind: ${mind}` : "",
-    loops.length ? `unfinished with ${player}: ${loops.join("; ")}` : "",
+    loops.length ? `unfinished with ${player}: ${loops.join("; ")} (possible conversation threads; a past appointment or promise is not an active obligation unless current dialogue confirms it)` : "",
     rhythm ? `usual rhythm: ${rhythm}` : "",
   ].filter(Boolean);
   return bits.length ? `- ${name}: ${bits.join(" · ")}` : "";
@@ -573,12 +573,12 @@ function ensembleMemberMemory(name: string, memory: NonNullable<CharacterChatPro
   if (!facts.length && !episodes.length) return "";
   const lines: string[] = [];
   if (facts.length) {
-    lines.push(`What ${name} knows (treat as true; draw on it only when the moment calls for it):`);
+    lines.push(`What ${name} knows (established earlier; the latest dialogue governs corrections and cancellations; draw on it only when the moment calls for it):`);
     for (const fact of facts) lines.push(`- ${fact}`);
   }
   if (episodes.length) {
     if (lines.length) lines.push("");
-    lines.push(`Moments ${name} remembers (from before the recent exchanges):`);
+    lines.push(`Moments ${name} remembers (history from before recent exchanges, not proof that a past intention remains in force):`);
     for (const episode of episodes) lines.push(`- ${episode}`);
   }
   return `${name}'s memory:\n${fenceUntrusted("memory", lines.join("\n"))}`;

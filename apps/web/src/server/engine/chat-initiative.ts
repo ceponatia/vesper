@@ -79,7 +79,7 @@ export function buildInitiativeCue(input: InitiativeCueInput): string {
   const material = [
     // What actually happened off-screen LEADS (dedupe rule F): improvisation yields to canon.
     ...(meanwhile ? [`what actually happened while you were apart (true — draw from this, don't invent a different beat): "${meanwhile}"`] : []),
-    ...loops.map((l) => `unfinished business: "${l}"`),
+    ...loops.map((l) => `possible unfinished business: "${l}" (check the latest dialogue; a past appointment or promise alone is not reason to pursue it)`),
     ...wants.map((w) => `something you want: "${w}"`),
     ...(shift ? [`what just shifted between you: "${shift}" — still fresh for you`] : []),
     ...(cast ? [`people in your life (they're who your days actually contain): ${cast}`] : []),

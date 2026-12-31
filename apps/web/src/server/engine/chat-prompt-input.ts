@@ -113,7 +113,6 @@ export function promptStateSlice(
     whereabouts: state.whereabouts,
     sceneMemory: scenario.sceneMemory,
     supportingCast: scenario.supportingCast,
-    // Plans near this turn: derived against the ticked story clock.
     feeling: state.feeling,
     drives: state.drives,
   };

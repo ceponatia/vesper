@@ -134,8 +134,8 @@ export const GET = withUser(async (user, req: NextRequest) => {
     // one boolean so the hub's confirm dialog can say so.
     const isSuccessor = engineAuthority !== "legacy_chat";
     // "Has something to say": a pure read-time derivation — never a job, never the
-    // wall clock. An imminent / just-missed PLAN leads (a commitment coming due is the
-    // strongest pull), then the top open loop, then a milestone unseen since the player
+    // wall clock. An open loop is a conversational cue, not an appointment reminder;
+    // otherwise use a milestone unseen since the player
     // last OPENED the chat (the seen-cursor, stamped by the conversation mount).
     const loops = parseOr(listLoopsSchema, openLoops ?? [], [], undefined, "character_chat_state.open_loops");
     const parsedMilestones = parseOr(listMilestonesSchema, milestones ?? [], [], undefined, "character_chat_state.milestones");
@@ -147,7 +147,7 @@ export const GET = withUser(async (user, req: NextRequest) => {
       "character_chats.calendar_start",
     );
     const say =
-      loops[0]?.trim() ||
+      (loops.some((loop) => loop.trim()) ? (isSuccessor ? loops[0]?.trim() : "Something left to talk about") : "") ||
       (unseenMilestoneReason(parsedMilestones, milestonesSeenAt ?? new Date()) ?? "");
     if (regard === null) return { ...rest, regardBand: null, emotion: null, say, isSuccessor };
     const parsedMeters = parseOr(listMetersSchema, meters ?? {}, {}, undefined, "character_chat_state.meters");

@@ -1112,8 +1112,6 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
             openLoops: driftedState.openLoops,
             drives: driftedState.drives,
             skipPending: Boolean(scenario.pendingSkipNote.trim()),
-            // Plans near this turn LEAD the opener material: "is
-            // tonight still on?" / the cold open after being stood up.
             // The unseen shift + the authored daily rhythm.
             recentShift,
             rhythm: formatScheduleRhythm(profile.schedule),
