@@ -19,7 +19,7 @@ next_count() {
 
 pr_json() {
   local head=$1
-  printf '{"state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","headRefOid":"%s","url":"https://example.test/pr/1","title":"fixture","reviewRequests":[],"assignees":[]}\n' "$head"
+  printf '{"state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","headRefOid":"%s","headRefName":"fixture","headRepository":{"nameWithOwner":"ceponatia/vesper"},"number":1,"url":"https://example.test/pr/1","title":"fixture","reviewRequests":[],"assignees":[]}\n' "$head"
 }
 
 if [ "$1 $2" = "pr view" ]; then
@@ -39,10 +39,10 @@ if [ "$1 $2" = "pr checks" ]; then
     wait-pending)
       count=$(next_count checks)
       if [ "$count" -eq 1 ]; then
-        printf '[{"name":"verify","workflow":"CI","bucket":"pending","state":"IN_PROGRESS","event":"pull_request","link":"https://example.test/run/1"}]\n'
+        printf '[{"name":"verify","workflow":"CI","bucket":"pending","state":"IN_PROGRESS","event":"pull_request","link":"https://example.test/run/1/job/10"}]\n'
         exit 8
       fi
-      printf '[{"name":"verify","workflow":"CI","bucket":"pass","state":"SUCCESS","event":"pull_request","link":"https://example.test/run/1"}]\n'
+      printf '[{"name":"verify","workflow":"CI","bucket":"pass","state":"SUCCESS","event":"pull_request","link":"https://example.test/run/1/job/10"}]\n'
       ;;
     wait-failing|wait-stale)
       if [ "$scenario" = wait-stale ] && [ "$(next_count checks)" -eq 1 ]; then
@@ -52,11 +52,25 @@ if [ "$1 $2" = "pr checks" ]; then
       printf '[{"name":"verify","workflow":"CI","bucket":"fail","state":"FAILURE","event":"pull_request","link":"https://example.test/run/new"}]\n'
       exit 1
       ;;
+    wait-superseded|wait-cancelled|wait-rerun-old-green)
+      count=$(next_count checks)
+      if [ "$scenario" = wait-rerun-old-green ]; then
+        printf '[{"name":"verify","workflow":"CI","bucket":"pass","state":"SUCCESS","event":"pull_request","link":"https://example.test/run/1/job/10"}]\n'
+        exit 0
+      fi
+      old='{"name":"verify","workflow":"CI","bucket":"cancel","state":"CANCELLED","event":"pull_request","link":"https://example.test/run/1/job/10"}'
+      if [ "$scenario" = wait-superseded ] && [ "$count" -gt 1 ]; then
+        printf '[%s,{"name":"verify","workflow":"CI","bucket":"pass","state":"SUCCESS","event":"pull_request","link":"https://example.test/run/2/job/20"}]\n' "$old"
+      else
+        printf '[%s]\n' "$old"
+      fi
+      exit 1
+      ;;
     wait-unrelated)
-      printf '[{"name":"documentation checks","workflow":"CI","bucket":"pass","state":"SUCCESS","event":"pull_request","link":"https://example.test/run/1"}]\n'
+      printf '[{"name":"documentation checks","workflow":"CI","bucket":"pass","state":"SUCCESS","event":"pull_request","link":"https://example.test/run/1/job/10"}]\n'
       ;;
     wait-required-peer-fail)
-      printf '[{"name":"verify","workflow":"CI","bucket":"pass","state":"SUCCESS","event":"pull_request","link":"https://example.test/run/1"},{"name":"security","workflow":"Security","bucket":"fail","state":"FAILURE","event":"pull_request","link":"https://example.test/run/2"}]\n'
+      printf '[{"name":"verify","workflow":"CI","bucket":"pass","state":"SUCCESS","event":"pull_request","link":"https://example.test/run/1/job/10"},{"name":"security","workflow":"Security","bucket":"fail","state":"FAILURE","event":"pull_request","link":"https://example.test/run/2"}]\n'
       exit 1
       ;;
     wait-no-checks)
@@ -74,6 +88,41 @@ if [ "$1 $2" = "pr checks" ]; then
       printf '[{"name":"verify","workflow":"CI","bucket":"pass","state":"SUCCESS"}]\n'
       ;;
   esac
+  exit 0
+fi
+
+ci_run() {
+  printf '{"id":%s,"run_number":%s,"run_attempt":%s,"status":"%s","conclusion":"%s","head_sha":"%s","head_branch":"fixture","head_repository":{"full_name":"ceponatia/vesper"},"event":"pull_request","pull_requests":[]}\n' \
+    "$1" "$1" "$2" "$3" "$4" "$head_a"
+}
+
+if [ "$1" = api ] && [[ " $* " == *"/actions/workflows/ci.yml/runs "* ]]; then
+  case "$scenario" in
+    wait-pending)
+      if [ "$(cat "$state_dir/checks")" -eq 1 ]; then run=$(ci_run 1 1 in_progress none)
+      else run=$(ci_run 1 1 completed success); fi
+      ;;
+    wait-failing) run=$(ci_run 1 1 completed failure) ;;
+    wait-cancelled) run=$(ci_run 1 1 completed cancelled) ;;
+    wait-rerun-old-green) run=$(ci_run 1 2 in_progress none) ;;
+    wait-superseded)
+      if [ "$(cat "$state_dir/checks")" -eq 1 ]; then newer=$(ci_run 2 1 queued none)
+      else newer=$(ci_run 2 1 completed success); fi
+      # Deliberately place the obsolete run first; source ordering alone is
+      # not evidence that a check belongs to the newest run.
+      printf '{"total_count":2,"workflow_runs":[%s,%s]}\n' "$(ci_run 1 1 completed cancelled)" "$newer"
+      exit 0
+      ;;
+    *) echo "unexpected CI run fixture: $scenario" >&2; exit 97 ;;
+  esac
+  printf '{"total_count":1,"workflow_runs":[%s]}\n' "$run"
+  exit 0
+fi
+
+if [ "$1" = api ] && [[ " $*" =~ /actions/runs/([12])/attempts/1/jobs ]]; then
+  id=${BASH_REMATCH[1]}
+  printf '{"total_count":1,"jobs":[{"name":"verify","run_id":%s,"run_attempt":1,"status":"completed","conclusion":"success","head_sha":"%s","html_url":"https://example.test/run/%s/job/%s0"}]}\n' \
+    "$id" "$head_a" "$id" "$id"
   exit 0
 fi
 

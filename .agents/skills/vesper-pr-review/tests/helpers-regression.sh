@@ -44,6 +44,11 @@ run_review() {
 # Valid JSON remains authoritative even with gh's documented rc=8/rc=1.
 run_case wait-pending 0 'GREEN: required CI/verify succeeded for head aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' wait-ci.sh 1
 run_case wait-failing 1 'FAILED for head aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' wait-ci.sh 0
+# Only the authoritative same-head run/attempt can decide the aggregate.
+run_case wait-superseded 0 'run 2 attempt 1' wait-ci.sh 1
+grep -Fxq '2' "$TMP/wait-superseded/checks" # the old cancellation did not stop polling
+run_case wait-cancelled 1 'run 1 attempt 1 ended cancelled' wait-ci.sh 0
+run_case wait-rerun-old-green 2 'CI run 1 attempt 2 is in_progress' wait-ci.sh 0
 # An unrelated successful check cannot satisfy the required aggregate.
 run_case wait-unrelated 2 'CI/verify is absent' wait-ci.sh 0
 run_case wait-no-checks 2 'no required checks registered' wait-ci.sh 0
