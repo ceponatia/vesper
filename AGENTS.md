@@ -27,6 +27,17 @@
   use [vesper-skill-maintenance](.agents/skills/vesper-skill-maintenance/SKILL.md).
   Change canonical sources and regenerate Codex role files with `rolesync sync`.
 
+## Protect architectural decisions
+
+- For important design decisions, state what must stay true and why in the
+  owning reference or [decision record](docs/decisions/README.md). Where
+  future edits could break the rule, add or reuse a link to that reference
+  in the nearest relevant scoped `AGENTS.md`.
+- Where practical, make violations fail in CI. Use the narrowest reliable
+  safeguard, such as a type constraint, an import boundary, or a regression
+  test that exercises the behavior. Reuse existing checks. If a rule still
+  depends on review, note what the reviewer must verify and why.
+
 ## Verification and delivery boundaries
 
 - GitHub Actions owns application verification. Before the first code push,
