@@ -11,6 +11,7 @@ import { isActivityAdult, lifeStageForAge } from "@/contracts/world/life-stage";
 import { roommateShootActive } from "@/contracts/turns/roommate-shoot";
 import { roommateShootPrompt } from "./roommate-shoot";
 import { DEFAULT_ENGINE_AUTHORITY } from "@vesper/simulation-core/contracts/authority";
+import { chatQaRecallSuppressed } from "./chat-qa-recall";
 import { prepareChatTurnRecall, prepareChatTurnBeats, prepareChatTurnPresentation } from "./chat-turn-prepare";
 import { commitChatTurnRecognition, commitChatTurnVisualCues, settleChatTurnMembers } from "./chat-turn-settle";
 import type { ChatExchangeKind, SubmitChatMessageInput, SubmitChatMessageResult } from "./chat-turn-types";
@@ -844,7 +845,9 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
         )
       : [];
 
+    const suppressPersistentRecall = chatQaRecallSuppressed(owner, chatId);
     const { queryEmbeddings, memory, otherMemories, cueHint, intimateBeat, recentReplies, sensoryFocus, sensoryFocusMember, primarySensoryFocus, firstExchange } = await exchangeTrace.time("prepare.recall", "prepare", () => prepareChatTurnRecall({
+      suppressPersistentRecall,
       memoryGroupId,
       playerContent,
       driftedState,
@@ -861,6 +864,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
     }));
 
     const { driftedState: beatState, syntheticCue: beatCue, selfieRequested, selfieTargetOther, selfieOfferEligible, initiativeOpener, openerSelfieEligible, callback, ensembleCallback, recentShift } = await exchangeTrace.time("prepare.beats", "prepare", () => prepareChatTurnBeats({
+      suppressPersistentRecall,
       chatId,
       characterName,
       sink,

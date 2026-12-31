@@ -35,6 +35,7 @@ import { buildChatPhysicalGuidancePreview, type PhysicalGuidancePreview } from "
 import { loadChatVisualMemory } from "./visual-memory-store";
 import { detectSensoryFocus } from "./chat-intent";
 import { retrieveChatMemory } from "./chat-memory";
+import { chatQaRecallSuppressed } from "./chat-qa-recall";
 import { driftChatState } from "./chat-state/time";
 import { seedChatScenario, seedChatState } from "./chat-state/seed";
 import { loadChatScenario, loadChatState } from "./chat-state/store";
@@ -506,12 +507,14 @@ export async function previewChatPrompt(input: {
   const cut = await loadChatPreviewCut({ chatId: input.chatId, character: input.character, sink });
   const { profile, owner, scenario, state, player, wardrobe, playerWardrobe } = cut;
   const summaryState = await loadChatSummary(input.chatId);
-  const memory = await retrieveChatMemory({
-    groupId: input.memoryGroupId,
-    queries: state.memoryQueries,
-    input: "",
-    sink,
-  });
+  const memory = chatQaRecallSuppressed(owner, input.chatId)
+    ? { facts: [], episodes: [], detail: [] }
+    : await retrieveChatMemory({
+        groupId: input.memoryGroupId,
+        queries: state.memoryQueries,
+        input: "",
+        sink,
+      });
   // The inspector must show exactly what the live turn would build, garment
   // blocks included (slice 6) — same builder, same flag, one place to be wrong.
   const previewPlaceName = currentScenePlace(scenario.sceneMemory)?.name;

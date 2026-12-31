@@ -144,6 +144,20 @@ exchange:
    on the **pre-reply** path the player actually waits on. A failed embed degrades each leg
    exactly as its own would (facts → pinned-only, episodes → `[]`, callback → none). A
    caller that passes no cache still embeds internally, unchanged (the eval harness).
+
+   **Operator QA recall-off control (legacy Character Chat only).** Set both
+   `CHAT_QA_RECALL_OFF_OWNER_ID` and `CHAT_QA_RECALL_OFF_CHAT_ID` in the server
+   environment to the stored owner and chat IDs of one synthetic QA conversation.
+   Both exact matches are required; an absent or mismatched setting preserves
+   normal recall. No browser setting or HTTP mutation controls this experiment.
+   For that conversation only, primary and ensemble fact/episode retrieval
+   (including pinned facts), query embedding, and the callback picker are skipped.
+   The prompt preview applies the same gate; live exchange coverage records
+   `suppressed` with reason `policy:qa_recall_off` for all three memory families.
+   The existing rolling summary, dialogue window, state, extraction and writes
+   remain active. This is not a memory deletion or a memory-free narrator mode.
+   Remove both environment settings to restore normal recall. Keep the target
+   fixed during a paired run and use fresh, synthetic chats.
 6. **Physical legs.** The optional contact, constraint-guidance and romantic-permission
    legs run here, between recall and the prompt build — each behind its own flag, and
    none of them ever writing another's state. [physical-legs.md](physical-legs.md).
