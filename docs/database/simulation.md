@@ -20,6 +20,34 @@ character-chat rows. Their behavior is [../engine/README.md](../engine/README.md
   `(branch_id, sequence)` unique.
 - **`sim_characters`** — minimum actor identity facts.
 
+## Character revisions
+
+`world_character_revisions` keys each complete authored profile by branch,
+actor and event sequence. The root's sequence-zero row is the starting
+copy. `source_id` is optional provenance. Reads follow the same ancestry
+bounds as [event replay](../engine/operations.md). `world_chat_members`
+keeps the roster, sort order and memory group independent of Library
+membership. World messages keep their actor in `speaker_world_actor_id`.
+The state identity trigger binds ordinary state to its Library FK and
+World state to its chat and world actor FK. Deleting the chat releases
+its roster, and deleting the world releases all its revisions.
+
+Migration 0172 takes a one-time copy of the owned Library values available
+at upgrade. It prefers the stored simulation name. Earlier versions of
+authored fields cannot be reconstructed. An absent or unreadable source
+leaves an unavailable profile with the existing actor identity. Narration
+omits that profile, and the profile API reports the problem. A later
+Library edit never repairs or replaces a copy implicitly. Migration 0173
+preserves stored state while changing its ownership key.
+
+For a populated rollout, quiesce writes on the old application before the
+release migration. The state backfill updates existing rows and validates
+both foreign keys. Allow time for the table locks. Keep old writers
+drained until every reader understands the new roster, event and deletion
+semantics. If deployment fails after migration, keep writes paused and
+roll forward with compatible readers. A legacy release cannot consume
+import events or preserve World portraits on Library deletion.
+
 ## Material items
 
 - **`sim_items`** — stable branch-local item identity plus authored material facts:

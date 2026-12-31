@@ -28,7 +28,6 @@ const SOLO_CUT_OPEN_CODES = new Set(["participants_not_co_located", "participant
 export async function runSimTurn(input: {
   chatId: string;
   userId: string;
-  speakerCharacterId: string;
   mode: "send" | "continue" | "open";
   message?: string;
   inputMode?: "player" | "narrator";
@@ -121,7 +120,6 @@ export async function runSimTurn(input: {
     return runSimAccompanyTurn({
       chatId,
       userId: input.userId,
-      speakerCharacterId: input.speakerCharacterId,
       mode: input.mode,
       message,
       ctx,
@@ -148,7 +146,6 @@ export async function runSimTurn(input: {
     return runSimDepartureTurn({
       chatId,
       userId: input.userId,
-      speakerCharacterId: input.speakerCharacterId,
       mode: input.mode,
       message,
       ctx,
@@ -169,7 +166,6 @@ export async function runSimTurn(input: {
     return runSimSoloTurn({
       chatId,
       userId: input.userId,
-      speakerCharacterId: input.speakerCharacterId,
       mode: input.mode,
       message,
       narratorInput,
@@ -214,7 +210,6 @@ export async function runSimTurn(input: {
   return runCoPresentTurn({
     chatId,
     userId: input.userId,
-    speakerCharacterId: input.speakerCharacterId,
     mode: input.mode,
     message,
     narratorInput,

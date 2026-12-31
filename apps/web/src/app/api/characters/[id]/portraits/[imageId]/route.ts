@@ -1,7 +1,6 @@
-import fs from "node:fs/promises";
 import { and, eq } from "drizzle-orm";
-import { characters, db, images } from "@/server/db";
-import { absoluteImagePath, invalidateIdentityPackForSource } from "@/server/images";
+import { characters, db } from "@/server/db";
+import { deleteOwnedImage, invalidateIdentityPackForSource, PORTRAIT_IMAGE_KINDS } from "@/server/images";
 import { jsonError, jsonOk, withAuthorizedResource } from "@/server/api";
 import { findOwnedCharacter } from "../../owned";
 import { findPortrait } from "../owned";
@@ -40,12 +39,7 @@ export const DELETE = withAuthorizedResource<Params, OwnedCharacter>(
     const row = await findPortrait(user.id, id, imageId);
     if (!row) return jsonError("not_found", "portrait not found", 404);
 
-    // Retire first, delete second: this route deletes the row itself rather than
-    // going through `deleteOwnedImage`, so it owns the ordering `purgeImagesWhere`
-    // owns for every other path. The pack's `source_image_id` is a `set null` FK,
-    // so after the delete no query can still match the pack by this id and it would
-    // keep reporting `ready` over a source that is gone. Contained, because
-    // maintenance must not fail a portrait delete the owner asked for.
+    // Retire the Library identity even when a world retains this image.
     await invalidateIdentityPackForSource({ sourceImageIds: [imageId] }).catch(() => undefined);
     // a deleted canonical portrait leaves the character avatar-less, never dangling;
     // owner predicate direct, not just via findPortrait
@@ -62,8 +56,7 @@ export const DELETE = withAuthorizedResource<Params, OwnedCharacter>(
       .where(
         and(eq(characters.id, id), eq(characters.ownerId, user.id), eq(characters.acceptedAvatarImageId, imageId)),
       );
-    await db().delete(images).where(and(eq(images.id, imageId), eq(images.ownerId, user.id)));
-    void fs.unlink(absoluteImagePath(row)).catch(() => undefined); // sweep reconciles stragglers
+    await deleteOwnedImage(imageId, user.id, { kinds: PORTRAIT_IMAGE_KINDS });
     return jsonOk({ ok: true });
   },
 );

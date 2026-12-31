@@ -800,6 +800,18 @@ export function applyMaterialEvent(
       assertMaterialsProjectionInvariants(next);
       return next;
     }
+    case "world_character_profile_imported": {
+      const { actorId, previousName, name } = event.payload;
+      const actor = projection.actors.find((candidate) => candidate.id === actorId);
+      if (!actor || actor.name !== previousName) {
+        throw new Error("Character profile import replay name precondition failed");
+      }
+      if (name === previousName) return materialsProjectionSchema.parse(bumped);
+      return materialsProjectionSchema.parse({
+        ...bumped,
+        actors: projection.actors.map((candidate) => candidate.id === actorId ? { ...candidate, name } : candidate),
+      });
+    }
     case "trigger_scheduled":
     case "journey_planned":
     case "actor_departed":

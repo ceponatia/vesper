@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { narrativeCutSchema, type NarrativeCut } from "@vesper/simulation-core/contracts/narrative";
 import type { SoloCutContext } from "@vesper/simulation-core/solo-cut";
 import {
@@ -7,6 +7,7 @@ import {
   type NarratorPromptNode,
 } from "@/contracts/narrator-prompts";
 import { characterProfileSchema, type CharacterProfile } from "@/contracts/world/profile";
+import { expectFenced } from "@/server/test-support";
 import {
   beatHandlesForCut,
   buildPresentationStateBlock,
@@ -123,7 +124,7 @@ const BASE_CONTEXT: SimRenderContext = {
     voice: "Warm and unhurried.",
     intimacy: "Responds to being pursued rather than pursuing.",
   },
-  primary: { name: "Nora", profile: profileOfAge("29") },
+  primary: { scope: "world", name: "Nora", profile: profileOfAge("29") },
   playerUtterance: '"Morning, Nora."',
   conversationSummary: "They have circled the same unspoken thing for weeks.",
   memory: ["[observed] Brian left a bigger tip than usual yesterday."],
@@ -136,6 +137,21 @@ const BASE_CONTEXT: SimRenderContext = {
 const RAW_IDS = ["actor-nora", "actor-brian", "zone-home", "event-a", "event-b", "armed-x", "commit-1", "belief-1"];
 
 describe("buildSimRenderPrompt (successor narrator)", () => {
+  it("accepts only world-owned primary profiles", () => {
+    expectTypeOf<{ name: string; profile: CharacterProfile }>()
+      .not.toExtend<NonNullable<SimRenderContext["primary"]>>();
+  });
+
+  it("fences the authored voice field in the world canon", () => {
+    const voice = "Quiet and precise.";
+    const { prompt } = buildSimRenderPrompt(richCut(), {
+      ...BASE_CONTEXT,
+      primary: { scope: "world", name: "Nora", profile: { ...profileOfAge("29"), voice } },
+    });
+    expectFenced(prompt, "character voice");
+    expect(prompt).toContain(voice);
+  });
+
   it("renders the full adult prompt with the six blocks and never a raw id", () => {
     const { system, prompt } = buildSimRenderPrompt(richCut(), BASE_CONTEXT);
 
@@ -185,7 +201,7 @@ describe("buildSimRenderPrompt (successor narrator)", () => {
   });
 
   it("renders the minor variant with the fence and every intimate surface removed", () => {
-    const context: SimRenderContext = { ...BASE_CONTEXT, primary: { name: "Nora", profile: profileOfAge("15") } };
+    const context: SimRenderContext = { ...BASE_CONTEXT, primary: { scope: "world", name: "Nora", profile: profileOfAge("15") } };
     const { prompt } = buildSimRenderPrompt(richCut(), context);
 
     expect(prompt).toContain("This character is a minor");

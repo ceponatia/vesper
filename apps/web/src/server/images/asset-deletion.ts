@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
-import { and, eq, inArray, notInArray, type SQL } from "drizzle-orm";
-import { characters, db, images, items, locations } from "../db";
+import { and, eq, inArray, notInArray, notExists, or, sql, type SQL } from "drizzle-orm";
+import { characters, db, images, items, locations, worldCharacterRevisions } from "../db";
 import { log } from "@/server/log";
 import { absoluteImagePath } from "./paths";
 import { type ImageKind, type ImageFileRef, GALLERY_IMAGE_KINDS, HIDDEN_IMAGE_KINDS } from "./asset-storage";
@@ -32,10 +32,16 @@ export async function purgeImagesWhere(where: SQL | undefined): Promise<number> 
     log.warn("images", "purgeImagesWhere refused an unguarded predicate");
     return 0;
   }
+  // A ready image is immutable. Every world revision keeps its references
+  // pinned independently of changes to either Library portrait pointer.
+  const unpinned = notExists(db().select({ one: sql`1` }).from(worldCharacterRevisions).where(or(
+    eq(worldCharacterRevisions.avatarImageId, images.id),
+    eq(worldCharacterRevisions.acceptedAvatarImageId, images.id),
+  )));
   const rows = await db()
     .select({ id: images.id, ownerId: images.ownerId, path: images.path, kind: images.kind })
     .from(images)
-    .where(where);
+    .where(and(where, unpinned));
   if (rows.length === 0) return 0;
   // Hidden kinds are derived state themselves, never a pack's source — skipping
   // them spares the pack service's own crop reclamation a guaranteed-no-op
@@ -48,7 +54,7 @@ export async function purgeImagesWhere(where: SQL | undefined): Promise<number> 
   // claimed back to `pending`, say) keeps both its row and its file.
   const removed = await db()
     .delete(images)
-    .where(where)
+    .where(and(where, unpinned))
     .returning({ id: images.id, ownerId: images.ownerId, path: images.path });
   await Promise.all(removed.map((row) => unlinkImageFile(row)));
   return removed.length;

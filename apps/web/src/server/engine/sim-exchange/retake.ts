@@ -11,7 +11,7 @@ import type { ExchangeTrace } from "../chat-exchange-trace";
 import { readBranchClock } from "../sim-beats";
 import { emptyReplyTakes, pushReplyTake, replyTakesSchema } from "../chat-reply-store";
 import { renderCommittedCut } from "../sim-narrator";
-import { latestCutIdForEngagement } from "../simulation";
+import { latestCutIdForEngagement, loadPersistedCut } from "../simulation";
 import { classifyNarratorRender } from "./dialogue";
 import { findStandingEngagement } from "./engagements";
 import {
@@ -19,6 +19,7 @@ import {
   loadSimDialogueTail,
   loadSimConversationContext,
   loadSimPresentationInputs,
+  loadSimPrimaryProfile,
   simContextCoverage,
 } from "./context";
 import type { SimChatExchangeResult } from "./types";
@@ -37,7 +38,7 @@ export async function runSimRetake(input: {
   exchangeTrace: ExchangeTrace;
 }): Promise<SimChatExchangeResult> {
   const { chatId, ctx, exchangeTrace } = input;
-  const { branchId, playerActorId, primaryActorId, actorNames, playerName } = ctx;
+  const { branchId, playerActorId, primaryActorId, playerName } = ctx;
 
   // The target is the last assistant reply (regenerate targets it directly; a
   // rerun of the latest exchange resolves to the same row).
@@ -104,7 +105,13 @@ export async function runSimRetake(input: {
   const lastTailLine = dialogueTail.at(-1);
   const priorUtterance =
     lastTailLine && lastTailLine.speaker.startsWith("PLAYER") ? lastTailLine.text : "";
-  const clock = await readBranchClock(branchId);
+  const [clock, cut] = await Promise.all([readBranchClock(branchId), loadPersistedCut(branchId, cutId)]);
+  const primary = await loadSimPrimaryProfile({ chatId, branchId, primaryActorId, throughSequence: cut.throughSequence });
+  // The current copy may have been renamed since the cut. Remove that name
+  // from the retake so the historical copy and the actor map agree.
+  const actorNames = { ...ctx.actorNames };
+  if (primary) actorNames[primaryActorId] = primary.name;
+  else if (ctx.primary) delete actorNames[primaryActorId];
   const [{ memory, conversationSummary }, presentation] = await exchangeTrace.time("sim.context", "prepare", () =>
     Promise.all([
       loadSimConversationContext({
@@ -115,7 +122,7 @@ export async function runSimRetake(input: {
         ragEligibility: ctx.ragEligibility,
         atStorySecond: clock?.storySecond ?? 0,
       }),
-      loadSimPresentationInputs({ chatId, userId: input.userId, branchId, primaryActorId, actorNames, playerName }),
+      loadSimPresentationInputs({ chatId, userId: input.userId, branchId, primary, playerName }),
     ]),
   );
   for (const entry of simContextCoverage({

@@ -12,6 +12,7 @@ import {
   type ResolvedSimExchange,
   loadSimConversationContext,
   loadSimPresentationInputs,
+  loadSimPrimaryProfile,
   simContextCoverage,
 } from "./context";
 import type { AdmissionOutcome } from "./admission";
@@ -50,7 +51,6 @@ export function classifyNarratorRender(rendered: RenderedCut): {
 export async function runCoPresentTurn(input: {
   chatId: string;
   userId: string;
-  speakerCharacterId: string;
   mode: "send" | "continue" | "open";
   message: string;
   narratorInput: boolean;
@@ -101,7 +101,8 @@ export async function runCoPresentTurn(input: {
         ragEligibility: ctx.ragEligibility,
         atStorySecond: clock?.storySecond ?? 0,
       }),
-      loadSimPresentationInputs({ chatId, userId: input.userId, branchId, primaryActorId, actorNames, playerName }),
+      loadSimPrimaryProfile({ chatId, branchId, primaryActorId, throughSequence: turn.cut.throughSequence })
+        .then((primary) => loadSimPresentationInputs({ chatId, userId: input.userId, branchId, primary, playerName })),
     ]),
   );
   for (const entry of simContextCoverage({
@@ -115,6 +116,9 @@ export async function runCoPresentTurn(input: {
   })) {
     exchangeTrace.coverage(entry);
   }
+  const cutActorNames = { ...actorNames };
+  if (presentation.primary) cutActorNames[primaryActorId] = presentation.primary.name;
+  else if (ctx.primary) delete cutActorNames[primaryActorId];
   const directiveText = admission?.executed ?? admission?.failure?.publicReason;
   exchangeTrace.coverage({
     family: "directives",
@@ -139,7 +143,7 @@ export async function runCoPresentTurn(input: {
           ...(input.narratorInput ? { narratorInput: true } : {}),
           dialogueTail: input.dialogueTail,
           viewpointIsPlayer: true,
-          actorNames,
+          actorNames: cutActorNames,
           calendarStart: clock?.calendarStart ?? null,
           ...(admission?.executed === undefined ? {} : { admittedAction: admission.executed }),
           ...(conversationSummary === "" ? {} : { conversationSummary }),
@@ -190,7 +194,7 @@ export async function runCoPresentTurn(input: {
     persistAssistantReply({
       id: assistantMessageId,
       chatId,
-      speakerCharacterId: input.speakerCharacterId,
+      speakerWorldActorId: primaryActorId,
       promptMessageId: input.userMessageId,
       content: prose,
       meta: successorReplyMeta({

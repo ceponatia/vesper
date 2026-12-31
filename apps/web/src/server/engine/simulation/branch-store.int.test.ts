@@ -17,6 +17,7 @@ import {
   successorGarmentBlueprint,
   successorWornSlotKey,
 } from "@/contracts";
+import { emptyCharacterProfile } from "@/contracts/world/profile";
 import { newId } from "@/lib/ids";
 import {
   db,
@@ -27,6 +28,8 @@ import {
   simItems,
   simSnapshots,
   simTriggers,
+  simWorlds,
+  worldCharacterRevisions,
 } from "@/server/db";
 import { explainItemPlacement } from "./audit-store";
 import {
@@ -34,6 +37,7 @@ import {
   readDurableBranchState,
 } from "./branch-store";
 import { submitDurableTransferItem } from "./material-store";
+import { readWorldCharacterRevision, recordWorldCharacterImport } from "./world-character-history";
 import { consumeNextItemTransferOutbox, rebuildItemTransferFeed } from "./outbox-store";
 import {
   advanceBranchStoryTime,
@@ -853,5 +857,105 @@ describe.runIf(harness.ready)("#295 — the garment blueprint is a fork-copied s
     // `garmentBlueprint` through would land on a different hash here.
     expect(rebuild.replayedEventCount).toBe(1);
     expect(rebuild.matches).toBe(true);
+  });
+});
+
+describe.runIf(harness.ready)("world character profile history", () => {
+  it("replays consecutive imports and bounds inherited profiles at the chosen fork point", async () => {
+    const ids = makeIds();
+    await seedCase(ids);
+    const ownerId = player.forkPrincipal().principalId;
+    const sourceId = newId();
+    const original = { ...emptyCharacterProfile(), voice: "Formal and brief" };
+    await db().insert(worldCharacterRevisions).values({
+      branchId: ids.branchId,
+      actorId: ids.actorId,
+      ownerId,
+      sequence: 0,
+      sourceId,
+      provenance: "creation",
+      name: "Mara",
+      profile: original,
+    });
+
+    async function importProfile(branchId: string, name: string, voice: string) {
+      return db().transaction(async (tx) => {
+        const [branch] = await tx
+          .select({
+            id: simBranches.id,
+            worldId: simBranches.worldId,
+            worldTypeId: simWorlds.worldTypeId,
+            headSequence: simBranches.headSequence,
+            version: simBranches.version,
+            storySecond: simBranches.storySecond,
+            rulesetVersion: simWorlds.rulesetVersion,
+          })
+          .from(simBranches)
+          .innerJoin(simWorlds, eq(simWorlds.id, simBranches.worldId))
+          .where(eq(simBranches.id, branchId))
+          .for("update", { of: simBranches });
+        if (!branch) throw new Error("Expected a seeded world branch");
+
+        const sequence = await recordWorldCharacterImport(tx, branch, { actorId: ids.actorId, name });
+        await tx.insert(worldCharacterRevisions).values({
+          branchId,
+          actorId: ids.actorId,
+          ownerId,
+          sequence,
+          sourceId,
+          provenance: "import",
+          name,
+          profile: { ...original, voice },
+        });
+        return sequence;
+      });
+    }
+
+    const first = await importProfile(ids.branchId, "Marin", "Curious and quick");
+    await captureBranchSnapshot(ids.branchId);
+    const second = await importProfile(ids.branchId, "Maren", "Blunt and direct");
+    expect(second).toBe(first + 1);
+    expect((await readDurableBranchState(ids.branchId)).projection).toMatchObject({
+      headSequence: second,
+      version: 2,
+      storySecond: SEED_STORY_SECOND,
+      actors: [{ id: ids.actorId, name: "Maren" }],
+    });
+
+    for (const [atSequence, name, voice] of [
+      [0, "Mara", "Formal and brief"],
+      [first, "Marin", "Curious and quick"],
+      [second, "Maren", "Blunt and direct"],
+    ] as const) {
+      const historical = await readWorldCharacterRevision(db(), ids.branchId, ids.actorId, atSequence);
+      expect(historical).toMatchObject({ sequence: atSequence, name, profile: { voice }, sourceId });
+      const { childBranchId } = await fork(ids, atSequence);
+      expect(await readWorldCharacterRevision(db(), childBranchId, ids.actorId)).toEqual(historical);
+      expect((await readDurableBranchState(childBranchId)).projection.actors).toEqual([{ id: ids.actorId, name }]);
+    }
+
+    const { childBranchId } = await fork(ids, first);
+    expect(await importProfile(childBranchId, "Mirai", "Quiet and warm")).toBe(second);
+    expect(await readWorldCharacterRevision(db(), childBranchId, ids.actorId)).toMatchObject({
+      branchId: childBranchId,
+      sequence: second,
+      name: "Mirai",
+      profile: { voice: "Quiet and warm" },
+    });
+    expect(await readWorldCharacterRevision(db(), ids.branchId, ids.actorId)).toMatchObject({
+      branchId: ids.branchId,
+      sequence: second,
+      name: "Maren",
+      profile: { voice: "Blunt and direct" },
+    });
+
+    expect(await rebuildDurableBranchProjection(childBranchId)).toMatchObject({
+      matches: true,
+      replayedEventCount: 2,
+    });
+    expect(await rebuildDurableBranchProjection(ids.branchId, { source: "snapshot" })).toMatchObject({
+      matches: true,
+      replayedEventCount: 1,
+    });
   });
 });

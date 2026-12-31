@@ -778,6 +778,8 @@ export const characterChatMessages = pgTable(
       .notNull()
       .references(() => characterChats.id, { onDelete: "cascade" }),
     /** Which participant spoke an assistant line (multi-character headroom; null on user lines). */
+    /** Stable simulation actor. Independent of the optional Library speaker FK. */
+    speakerWorldActorId: text("speaker_world_actor_id"),
     speakerCharacterId: text("speaker_character_id").references(() => characters.id, { onDelete: "set null" }),
     role: text("role", { enum: ["user", "assistant"] }).notNull(),
     content: text("content").notNull(),
@@ -844,9 +846,10 @@ export const characterChatState = pgTable(
     chatId: text("chat_id")
       .notNull()
       .references(() => characterChats.id, { onDelete: "cascade" }),
-    characterId: text("character_id")
-      .notNull()
-      .references(() => characters.id, { onDelete: "cascade" }),
+    /** Stable world actor or ordinary Library id. The DB binds exactly one FK for each lane. */
+    characterId: text("character_id").notNull(),
+    libraryCharacterId: text("library_character_id").references(() => characters.id, { onDelete: "cascade" }),
+    worldActorId: text("world_actor_id"),
     /**
      * Snapshot of the ChatState as it stood BEFORE the last exchange's drift +
      * fan-out applied — the rollback
@@ -1028,7 +1031,16 @@ export const characterChatState = pgTable(
     bodySurface: jsonb("body_surface"),
     updatedAt: updatedAt(),
   },
-  (t) => [primaryKey({ columns: [t.chatId, t.characterId] })],
+  (t) => [
+    foreignKey({
+      name: "chat_state_world_member_fk",
+      columns: [t.chatId, t.worldActorId],
+      foreignColumns: [worldChatMembers.chatId, worldChatMembers.actorId],
+    }).onDelete("cascade"),
+    check("chat_state_character_identity", sql`num_nonnulls(${t.libraryCharacterId}, ${t.worldActorId}) = 1
+      and ${t.characterId} = coalesce(${t.worldActorId}, ${t.libraryCharacterId})`),
+    primaryKey({ columns: [t.chatId, t.characterId] }),
+  ],
 );
 
 /**
@@ -3345,6 +3357,41 @@ export const simEvents = pgTable(
     check("sim_events_schema_version_positive", sql`${t.schemaVersion} > 0`),
   ],
 );
+
+/** World membership survives deletion of a Library character and its legacy participant row. */
+export const worldChatMembers = pgTable("world_chat_members", {
+  chatId: text("chat_id").notNull().references(() => characterChats.id, { onDelete: "cascade" }),
+  actorId: text("actor_id").notNull(),
+  memoryGroupId: text("memory_group_id").notNull(),
+  sort: integer("sort").notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.chatId, t.actorId] }),
+  unique("world_chat_member_order").on(t.chatId, t.sort),
+]);
+
+/** Immutable, branch-local revisions. A fork inherits parent revisions through its fork sequence. */
+export const worldCharacterRevisions = pgTable("world_character_revisions", {
+  branchId: text("branch_id").notNull().references(() => simBranches.id, { onDelete: "cascade" }),
+  actorId: text("actor_id").notNull(),
+  sequence: bigint("sequence", { mode: "number" }).notNull(),
+  ownerId: text("owner_id").notNull(),
+  sourceId: text("source_id"),
+  name: text("name").notNull(),
+  profile: jsonb("profile").notNull().default({}),
+  tags: jsonb("tags").notNull().default([]),
+  avatarImageId: text("avatar_image_id"),
+  acceptedAvatarImageId: text("accepted_avatar_image_id"),
+  chatModel: text("chat_model").notNull().default(""),
+  provenance: text("provenance", { enum: ["creation", "backfill", "import", "unavailable"] }).notNull().default("creation"),
+  requestId: text("request_id"),
+  requestHash: text("request_hash"),
+  createdAt: createdAt(),
+}, (t) => [
+  primaryKey({ name: "world_character_revision_pk", columns: [t.branchId, t.actorId, t.sequence] }),
+  unique("world_character_import_request").on(t.branchId, t.requestId),
+  index("world_character_portrait").on(t.avatarImageId),
+  index("world_character_identity").on(t.acceptedAvatarImageId),
+]);
 
 /** Minimum character facts needed by the simulation's actor-registry stores. */
 export const simCharacters = pgTable(

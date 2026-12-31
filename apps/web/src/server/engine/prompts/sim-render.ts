@@ -11,6 +11,7 @@ import { humanizeActivity, humanizeId } from "@vesper/simulation-core/humanize";
 import { lifeStageForAge } from "@/contracts/world/life-stage";
 import { formatAge, type CharacterProfile } from "@/contracts/world/profile";
 import { speciesLorePhrase } from "@/contracts/species";
+import type { WorldCharacter } from "../world-characters";
 import type { NarrativeCut } from "@vesper/simulation-core/contracts/narrative";
 import {
   renderNarratorPrompt,
@@ -122,8 +123,8 @@ export interface SimRenderContext {
   conversationSummary?: string;
   /** Viewpoint-scoped recall lines, already perception-partitioned and epistemic-labeled. */
   memory?: readonly string[];
-  /** The primary character's authored profile — the source of the AUTHORED CANON block. */
-  primary?: { name: string; profile: CharacterProfile };
+  /** World-owned authored profile for the AUTHORED CANON block. */
+  primary?: Pick<WorldCharacter, "scope" | "name" | "profile">;
   /** The resolved persona the player is playing as (no wardrobe/exposure in v1). */
   player?: { name: string; persona?: string; voice?: string; intimacy?: string };
   /** The sim wardrobe projection (`readSimChatOutfit`), pre-formatted; "" ⇒ no line. */
@@ -307,6 +308,10 @@ export function buildCanonBlock(args: {
       .join(" ");
     sections.push(identity);
     sections.push(buildBioSection(profile.bio));
+    const voice = profile.voice?.trim();
+    if (voice) {
+      sections.push(`Character voice:\n${fenceUntrusted("character voice", voice)}`);
+    }
 
     // Disposition bands (the shared `dispositionBands` renderer, third-person heading
     // like the ensemble sheet). Intimate bands are minor-fenced.

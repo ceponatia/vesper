@@ -3,6 +3,27 @@
 The HTTP routes under `/api/chats` and the diagnostic codes the lane emits. Ownership
 resolves through the chat row (`chats/owned.ts` `loadOwnedChat`) on every route below.
 
+## Worlds and character imports
+
+`POST /api/successor-chats` creates the first profile revision in the
+transaction that creates the simulation branch. Retrying uses the
+existing copy. Starting garments and relationship history are seed inputs.
+
+In a world, open a character from the conversation menu or roster and
+choose **Import from Library**. The [profile and import endpoints](../openapi/chats.yaml)
+scope the preview to that chat and actor. Review the current and incoming
+values, select fields and apply. Cancel leaves both copies unchanged.
+A field containing a list or object replaces the whole authored group.
+Importing an outfit or relationship definition never dresses the actor or
+changes earned regard. Portrait references remain those of the initial copy.
+
+The server verifies the account owns the chat and Library source, binds
+the preview to both revisions, and rechecks the selection under the
+branch lock. A stale preview requires a fresh review. Retrying the same
+confirmation returns its recorded success. The transcript, roster and
+character view use the [world actor](../database/simulation.md#character-revisions).
+Ordinary conversations keep their existing Library behavior.
+
 ## Conversations and the transcript
 
 - **`GET /api/chats?characterId=&archived=1` · `POST /api/chats`** — list conversations ·

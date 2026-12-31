@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, notExists } from "drizzle-orm";
 import { PROVISIONING_STALE_AFTER_DELETE } from "@vesper/simulation-core/provisioning";
 import {
   characterChats,
@@ -10,9 +10,12 @@ import {
   simBranches,
   simProvisioningRequests,
   simWorlds,
+  worldCharacterRevisions,
+  worldChatMembers,
+  characters,
 } from "../db";
 import { deleteChatAssets } from "../images";
-import { unlinkImageFile } from "../images/asset-deletion";
+import { purgeImagesWhere, unlinkImageFile } from "../images/asset-deletion";
 import { log } from "../log";
 import { deleteChatMemory } from "./chat-memory";
 
@@ -91,6 +94,16 @@ export async function deleteChat(chatId: string, ownerId: string): Promise<void>
     .from(chatParticipants)
     .where(eq(chatParticipants.chatId, chat.id));
 
+  const cast = await db().select({ characterId: worldChatMembers.actorId, memoryGroupId: worldChatMembers.memoryGroupId })
+    .from(worldChatMembers).where(eq(worldChatMembers.chatId, chat.id));
+  for (const member of cast) {
+    if (!participants.some((p) => p.memoryGroupId === member.memoryGroupId)) participants.push(member);
+  }
+  const portraits = simWorldId === null ? [] : await db().selectDistinct({
+    avatar: worldCharacterRevisions.avatarImageId, identity: worldCharacterRevisions.acceptedAvatarImageId,
+  }).from(worldCharacterRevisions).innerJoin(simBranches, eq(simBranches.id, worldCharacterRevisions.branchId))
+    .where(and(eq(simBranches.worldId, simWorldId), eq(worldCharacterRevisions.ownerId, chat.ownerId)));
+
   await deleteChatAssets(chat.id, ["chat_upload"]);
 
   const removedAnchors = await db().transaction(async (tx) => {
@@ -164,7 +177,9 @@ export async function deleteChat(chatId: string, ownerId: string): Promise<void>
         .from(chatParticipants)
         .where(and(eq(chatParticipants.memoryGroupId, p.memoryGroupId), ne(chatParticipants.chatId, chat.id)))
         .limit(1);
-      if (!survivor) {
+      const [worldSurvivor] = await tx.select({ id: worldChatMembers.chatId }).from(worldChatMembers)
+        .where(eq(worldChatMembers.memoryGroupId, p.memoryGroupId)).limit(1);
+      if (!survivor && !worldSurvivor) {
         await deleteChatMemory(p.memoryGroupId, tx);
         // Observer visual memory is memory-group-scoped too (slice 7), so it goes
         // on exactly the same condition: the group's last conversation is gone.
@@ -182,4 +197,13 @@ export async function deleteChat(chatId: string, ownerId: string): Promise<void>
     return anchors;
   });
   await Promise.all(removedAnchors.map(unlinkImageFile));
+  // Only the final pin may release a former Library avatar. Gallery assets
+  // retain their ordinary lifetime even after all their worlds are gone.
+  const ids = portraits.flatMap(({ avatar, identity }) => [avatar, identity]).filter((id) => id !== null);
+  if (ids.length) {
+    await purgeImagesWhere(and(eq(images.ownerId, chat.ownerId), inArray(images.id, ids),
+      eq(images.kind, "avatar"), eq(images.entityKind, "character"),
+      notExists(db().select({ id: characters.id }).from(characters).where(eq(characters.id, images.entityId))),
+    ));
+  }
 }

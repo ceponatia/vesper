@@ -148,3 +148,9 @@ export {
 
 export { findPlaytestFixture, listPlaytestFixtures } from "./chat-playtest-fixtures";
 export { startPlaytest } from "./chat-playtests";
+
+export { applyWorldCharacterImport, previewWorldCharacterImport } from "./world-character-import";
+export { resolveWorldSeed, saveWorldSeed } from "./world-character-source";
+export {
+  loadWorldPrimary, loadWorldRoster, readWorldCharacterProfile, worldCardAvatar, worldCardName, worldChatCondition,
+} from "./world-characters";

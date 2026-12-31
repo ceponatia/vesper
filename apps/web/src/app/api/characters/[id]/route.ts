@@ -1,9 +1,9 @@
-import { and, desc, eq, notInArray } from "drizzle-orm";
+import { worldChatCondition, deleteChat } from "@/server/engine";
+import { and, desc, eq, not, notInArray } from "drizzle-orm";
 import {
   projectPortraitAcceptance,
 } from "@/contracts";
 import { characterChats, characters, chatParticipants, db, images } from "@/server/db";
-import { deleteChat } from "@/server/engine";
 import { deleteNonGalleryCharacterImages, HIDDEN_IMAGE_KINDS, UNSHAREABLE_IMAGE_KINDS } from "@/server/images";
 import {
   characterPatchSchema,
@@ -91,7 +91,7 @@ export const DELETE = withAuthorizedResource(
   async (user, params: Params) => (await findOwnedCharacter(params.id, user.id)) ?? null,
   async (user, existing) => {
     const id = existing.id;
-    // Deleting a character deletes every chat it participated in, through `deleteChat`
+    // Deleting a character deletes ordinary chats it participated in, through `deleteChat`
     // (deletion-leak audit, 2026-07-10) — multi-character chats included: removing a
     // participant from a chat's cast invalidates the transcript (every remaining line
     // was said to or in front of a character who is no longer there), so the chat goes
@@ -109,7 +109,7 @@ export const DELETE = withAuthorizedResource(
       .select({ id: characterChats.id })
       .from(chatParticipants)
       .innerJoin(characterChats, eq(characterChats.id, chatParticipants.chatId))
-      .where(and(eq(chatParticipants.characterId, id), eq(characterChats.ownerId, user.id)));
+      .where(and(eq(chatParticipants.characterId, id), eq(characterChats.ownerId, user.id), not(worldChatCondition)));
     for (const chat of chats) {
       await deleteChat(chat.id, user.id);
     }

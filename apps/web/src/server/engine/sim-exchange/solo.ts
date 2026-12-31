@@ -184,7 +184,6 @@ async function buildSoloCutContext(input: {
 export async function runSimSoloTurn(input: {
   chatId: string;
   userId: string;
-  speakerCharacterId: string;
   mode: "send" | "continue" | "open";
   message: string;
   narratorInput: boolean;
@@ -258,7 +257,7 @@ export async function runSimSoloTurn(input: {
           ragEligibility: ctx.ragEligibility,
           atStorySecond,
         }),
-        loadSimPresentationInputs({ chatId, userId: input.userId, branchId, primaryActorId, actorNames, playerName }),
+        loadSimPresentationInputs({ chatId, userId: input.userId, branchId, primary: ctx.primary, playerName }),
         buildSoloCutContext({
           chatId,
           branchId,
@@ -392,7 +391,7 @@ export async function runSimSoloTurn(input: {
     persistAssistantReply({
       id: assistantMessageId,
       chatId,
-      speakerCharacterId: input.speakerCharacterId,
+      speakerWorldActorId: primaryActorId,
       promptMessageId: input.userMessageId,
       content: prose,
       meta: successorReplyMeta({

@@ -148,7 +148,7 @@ export interface BranchAncestry {
 
 /** Walk the parent chain (R4). Every branch-scoped read starts here. */
 export async function loadBranchAncestry(
-  executor: SimTx,
+  executor: Pick<SimTx, "select">,
   rawBranchId: string,
 ): Promise<BranchAncestry> {
   const branchId = worldBranchIdSchema.parse(rawBranchId);
@@ -379,6 +379,15 @@ export function seedProjectionForReplay(input: {
       .filter((event) => event.type === "actor_materialized_from_aggregate")
       .map((event) => event.payload.actorId),
   );
+  // Actor names are mutable once a player imports a change. The first
+  // such event records the original seed name, just as the first move
+  // records an item's original locus. Forward replay applies later names.
+  const seedActorNames = new Map<string, string>();
+  for (const event of input.state.events) {
+    if (event.type === "world_character_profile_imported" && !seedActorNames.has(event.payload.actorId)) {
+      seedActorNames.set(event.payload.actorId, event.payload.previousName);
+    }
+  }
   const preExistingItems = projection.items.filter((item) => !promotedItemIds.has(item.id));
   const currentHoldings = new Map(preExistingItems.map((item) => [item.id, item.locus]));
   const seedHoldings = itemHoldingsAtSequence(currentHoldings, input.state.events, 0);
@@ -390,7 +399,9 @@ export function seedProjectionForReplay(input: {
       version: 0,
       headSequence: 0,
       storySecond: input.state.ancestry.rootOriginStorySecond,
-      actors: projection.actors.filter((actor) => !materializedActorIds.has(actor.id)),
+      actors: projection.actors
+        .filter((actor) => !materializedActorIds.has(actor.id))
+        .map((actor) => ({ ...actor, name: seedActorNames.get(actor.id) ?? actor.name })),
       items: preExistingItems.map((item) => ({
         ...item,
         locus: seedHoldings.get(item.id) ?? item.locus,

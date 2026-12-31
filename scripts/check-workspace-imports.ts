@@ -3,6 +3,7 @@ import { builtinModules } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { checkWorldCharacterAccess } from "./check-world-character-access";
 
 /**
  * Workspace import integrity — the authoritative monorepo boundary check.
@@ -108,7 +109,8 @@ export type BoundaryRule =
   | "published-entry-wildcard"
   | "package-dynamic-import"
   | "universal-runtime-dependency"
-  | "universal-runtime-global";
+  | "universal-runtime-global"
+  | "world-character-access";
 
 export interface BoundaryViolation {
   /** Repository-relative, POSIX-separated. */
@@ -1073,7 +1075,7 @@ export function checkWorkspaceImports(
     }
   }
 
-  violations.push(...findGraphCycles(edges, repoRoot));
+  violations.push(...findGraphCycles(edges, repoRoot), ...checkWorldCharacterAccess(repoRoot));
   return violations.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 }
 
@@ -1142,7 +1144,7 @@ function main(): void {
     console.log("Workspace import integrity: OK");
     return;
   }
-  console.error(`Workspace boundary violations (${violations.length}):`);
+  console.error(`Import boundary violations (${violations.length}):`);
   console.error(formatViolations(violations));
   console.error(
     "\nWorkspaces communicate only through declared public APIs.",

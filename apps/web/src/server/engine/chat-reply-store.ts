@@ -470,18 +470,20 @@ export async function currentReplyTakes(chatId: string, messageId: string): Prom
 export async function persistAssistantReply(args: {
   id: string;
   chatId: string;
-  speakerCharacterId: string;
   promptMessageId: string | null;
   content: string;
   meta?: ChatMessageMeta;
-}, client: Pick<DbWriter, "execute"> = db()): Promise<void> {
+} & (
+  | { speakerCharacterId: string; speakerWorldActorId?: never }
+  | { speakerWorldActorId: string; speakerCharacterId?: never }
+), client: Pick<DbWriter, "execute"> = db()): Promise<void> {
   const meta = JSON.stringify(args.meta === undefined ? {} : serializeChatMessageMeta(args.meta));
   const guard = args.promptMessageId
     ? sql`exists (select 1 from ${characterChatMessages} where id = ${args.promptMessageId} and chat_id = ${args.chatId} and role = 'user')`
     : sql`true`;
   await client.execute(sql`
-    insert into ${characterChatMessages} (id, chat_id, speaker_character_id, role, content, meta)
-    select ${args.id}, ${args.chatId}, ${args.speakerCharacterId}, 'assistant', ${args.content}, ${meta}::jsonb
+    insert into ${characterChatMessages} (id, chat_id, speaker_character_id, speaker_world_actor_id, role, content, meta)
+    select ${args.id}, ${args.chatId}, ${args.speakerCharacterId ?? null}, ${args.speakerWorldActorId ?? null}, 'assistant', ${args.content}, ${meta}::jsonb
     where ${guard}
   `);
 }

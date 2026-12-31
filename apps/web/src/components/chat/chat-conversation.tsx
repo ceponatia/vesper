@@ -35,6 +35,7 @@ import { ChatRosterPanel } from "@/components/chat/chat-roster-panel";
 import { ChatSupportingCastPanel } from "@/components/chat/chat-supporting-cast-panel";
 import { ChatClockCard } from "@/components/chat/chat-clock-card";
 import { ChatWorldCard } from "@/components/chat/chat-world-card";
+import { WorldCharacterDialog } from "@/components/chat/world-character-dialog";
 import { scenesByAnchor } from "@/components/chat/chat-scene-moments";
 import { ChatScenarioModal } from "@/components/characters/chat-scenario-modal";
 import { SceneStrip } from "@/components/characters/chat-scene-strip";
@@ -186,6 +187,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
   // Roster sheet — the phone-width path to the roster panel; desktop also gets it
   // inline in the aside.
   const [rosterOpen, setRosterOpen] = useState(PER_CHAT_DEFAULTS.rosterOpen);
+  const [worldProfileActorId, setWorldProfileActorId] = useState(PER_CHAT_DEFAULTS.worldProfileActorId);
   // Per-character sheet: tapping a roster member opens THEIR
   // sheet — their state fetched fresh on open, edited via characterId targeting.
   const [sheetMember, setSheetMember] = useState(PER_CHAT_DEFAULTS.sheetMember);
@@ -294,6 +296,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
       toolsOpen: () => setToolsOpen(atRest.toolsOpen),
       worldOpen: () => setWorldOpen(atRest.worldOpen),
       rosterOpen: () => setRosterOpen(atRest.rosterOpen),
+      worldProfileActorId: () => setWorldProfileActorId(atRest.worldProfileActorId),
       renameOpen: () => setRenameOpen(atRest.renameOpen),
       deleteOpen: () => setDeleteOpen(atRest.deleteOpen),
       deleting: () => setDeleting(atRest.deleting),
@@ -441,7 +444,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
    */
   const saveChatModel = (modelId: string) => {
     const characterId = character?.id;
-    if (!characterId) return;
+    if (!characterId || bootstrapChat?.id !== chatId || simRouted) return;
     setChatModel(modelId);
     const gen = ++chatModelGenRef.current;
     chatModelChainRef.current = chatModelChainRef.current.then(async () => {
@@ -717,7 +720,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
       mobileActions={mobileActions}
       timeSkipLanding={isMobile && chatState ? timeSkipLanding : undefined}
       chatModel={chatModel}
-      onChatModelChange={saveChatModel}
+      onChatModelChange={simRouted ? undefined : saveChatModel}
       narratorPromptControl={isAdmin ? <NarratorPromptSelect selection={narratorPrompt} /> : undefined}
       agentReasoningControl={isAdmin ? <AgentReasoningSelect chatId={chatId} /> : undefined}
       sceneComposerControl={isAdmin ? <SceneComposerSelect chatId={chatId} /> : undefined}
@@ -744,6 +747,9 @@ export function ChatConversation({ chatId }: { chatId: string }) {
       }
       onPermissions={isAdmin ? menuAction(() => setPermissionsOpen(true)) : undefined}
       onRoster={menuAction(() => setRosterOpen(true))}
+      onWorldProfile={simRouted && character
+        ? menuAction(() => setWorldProfileActorId(character.id))
+        : undefined}
       privacyMode={privacyMode}
       onTogglePrivacy={() => setPrivacyMode(!privacyMode)}
     />
@@ -934,22 +940,26 @@ export function ChatConversation({ chatId }: { chatId: string }) {
               chatId={chatId}
               roster={roster}
               fixedRoster={hasAuthoredScenario}
+              managedByWorld={simRouted}
               archived={archived}
               onChanged={() => { bootstrap.reload({ silent: true }); void transcript.refreshActivity(); }}
               onOpenSheet={(member) => {
                 setRosterOpen(false);
-                setSheetMember(member);
+                if (simRouted) setWorldProfileActorId(member.characterId);
+                else setSheetMember(member);
               }}
               privacyMode={privacyMode}
             />
           ) : null}
-          <ChatSupportingCastPanel
-            chatId={chatId}
-            cast={chatState?.supportingCast ?? []}
-            archived={archived}
-            onSaved={(snapshot) => { setChatState(snapshot); void transcript.refreshActivity(); }}
-          />
-          {rosterOpen && roster.length > 1 ? <ChatRelationshipsEditor chatId={chatId} archived={archived} /> : null}
+          {!simRouted ? (
+            <ChatSupportingCastPanel
+              chatId={chatId}
+              cast={chatState?.supportingCast ?? []}
+              archived={archived}
+              onSaved={(snapshot) => { setChatState(snapshot); void transcript.refreshActivity(); }}
+            />
+          ) : null}
+          {!simRouted && rosterOpen && roster.length > 1 ? <ChatRelationshipsEditor chatId={chatId} archived={archived} /> : null}
         </div>
       </Sheet>
 
@@ -1054,20 +1064,26 @@ export function ChatConversation({ chatId }: { chatId: string }) {
                 chatId={chatId}
                 roster={roster}
                 fixedRoster={hasAuthoredScenario}
+                managedByWorld={simRouted}
                 archived={archived}
                 onChanged={() => { bootstrap.reload({ silent: true }); void transcript.refreshActivity(); }}
-                onOpenSheet={(member) => setSheetMember(member)}
+                onOpenSheet={(member) => {
+                  if (simRouted) setWorldProfileActorId(member.characterId);
+                  else setSheetMember(member);
+                }}
                 privacyMode={privacyMode}
               />
             ) : null}
             {/* Supporting cast: recurring side characters,
                 below "In this story" — the dev-visible add/edit/remove surface. */}
-            <ChatSupportingCastPanel
-              chatId={chatId}
-              cast={chatState?.supportingCast ?? []}
-              archived={archived}
-              onSaved={(snapshot) => { setChatState(snapshot); void transcript.refreshActivity(); }}
-            />
+            {!simRouted ? (
+              <ChatSupportingCastPanel
+                chatId={chatId}
+                cast={chatState?.supportingCast ?? []}
+                archived={archived}
+                onSaved={(snapshot) => { setChatState(snapshot); void transcript.refreshActivity(); }}
+              />
+            ) : null}
           </aside>
         ) : null}
         <ChatTranscriptView
@@ -1258,6 +1274,23 @@ export function ChatConversation({ chatId }: { chatId: string }) {
           onSaved={(next) => {
             setChatState(next);
             stageRef.current = next.regardBand.label;
+          }}
+        />
+      ) : null}
+
+      {simRouted && worldProfileActorId !== null ? (
+        <WorldCharacterDialog
+          key={chatId}
+          chatId={chatId}
+          members={roster}
+          initialActorId={worldProfileActorId}
+          onClose={() => setWorldProfileActorId(null)}
+          onImported={() => {
+            if (!isCurrent()) return;
+            bootstrap.reload({ silent: true });
+            world.reload({ silent: true });
+            void refreshState();
+            toast.push({ title: "World character updated", tone: "success" });
           }}
         />
       ) : null}

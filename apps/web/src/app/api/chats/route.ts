@@ -1,5 +1,6 @@
+import { findPlaytestFixture, startPlaytest, hasOwnedWardrobeItems, editChatState, saveChatScenario, seedChatRelationships, seedChatScenario, worldCardAvatar, worldCardName, worldChatCondition } from "@/server/engine";
 import type { NextRequest } from "next/server";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, not, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   activeConditionSchema,
@@ -24,7 +25,6 @@ import { newId } from "@/lib/ids";
 import { parseOr } from "@/lib/parse";
 import { jsonError, jsonOk, readBody, withUser } from "@/server/api";
 import { characterChats, characterChatState, characters, chatParticipants, chatScenarioPresets, db } from "@/server/db";
-import { findPlaytestFixture, startPlaytest, hasOwnedWardrobeItems, editChatState, saveChatScenario, seedChatRelationships, seedChatScenario } from "@/server/engine";
 import { loadOwnedRoster, resolveChatMemoryGroupId } from "./owned";
 
 /**
@@ -80,9 +80,9 @@ export const GET = withUser(async (user, req: NextRequest) => {
       title: characterChats.title,
       archivedAt: characterChats.archivedAt,
       lastMessageAt: characterChats.lastMessageAt,
-      characterId: characters.id,
-      characterName: characters.name,
-      avatarImageId: characters.avatarImageId,
+      characterId: sql<string>`case when ${worldChatCondition} then ${characterChats.simPrimaryActorId} else ${characters.id} end`,
+      characterName: sql<string>`case when ${worldChatCondition} then ${worldCardName} else ${characters.name} end`,
+      avatarImageId: sql<string | null>`case when ${worldChatCondition} then ${worldCardAvatar} else ${characters.avatarImageId} end`,
       profile: characters.profile,
       regard: characterChatState.regard,
       meters: characterChatState.meters,
@@ -105,8 +105,8 @@ export const GET = withUser(async (user, req: NextRequest) => {
     .from(characterChats)
     // One list row per chat: the card shows the PRIMARY participant (sort 0);
     // a multi-character roster must not fan the list out per participant.
-    .innerJoin(chatParticipants, and(eq(chatParticipants.chatId, characterChats.id), eq(chatParticipants.sort, 0)))
-    .innerJoin(characters, eq(characters.id, chatParticipants.characterId))
+    .leftJoin(chatParticipants, and(not(worldChatCondition), eq(chatParticipants.chatId, characterChats.id), eq(chatParticipants.sort, 0)))
+    .leftJoin(characters, eq(characters.id, chatParticipants.characterId))
     .leftJoin(
       characterChatState,
       and(
@@ -117,11 +117,12 @@ export const GET = withUser(async (user, req: NextRequest) => {
     .where(
       and(
         eq(characterChats.ownerId, user.id),
+        or(worldChatCondition, sql`${characters.id} is not null`),
         archived ? sql`${characterChats.archivedAt} is not null` : isNull(characterChats.archivedAt),
         // Membership filter checks the whole roster, not just the primary.
         ...(characterId
           ? [
-              sql`exists (select 1 from chat_participants cp where cp.chat_id = ${characterChats.id} and cp.character_id = ${characterId})`,
+              sql`case when ${worldChatCondition} then exists (select 1 from world_chat_members wm where wm.chat_id = ${characterChats.id} and wm.actor_id = ${characterId}) else exists (select 1 from chat_participants cp where cp.chat_id = ${characterChats.id} and cp.character_id = ${characterId}) end`,
             ]
           : []),
       ),

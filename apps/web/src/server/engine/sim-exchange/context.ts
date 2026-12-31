@@ -1,10 +1,9 @@
-import { characterProfileSchema, DiagnosticCollector, emptyCharacterProfile } from "@/contracts";
+import { DiagnosticCollector } from "@/contracts";
 import type { NarratorInstructionSource } from "@/contracts/narrator-prompts";
-import type { CharacterProfile } from "@/contracts/world/profile";
 import { fnv1aHex } from "@/lib/hash";
-import { parseOr } from "@/lib/parse";
-import { characterChatMessages, characters, chatParticipants, db, simCharacters, simZones } from "@/server/db";
-import { asc, desc, eq } from "drizzle-orm";
+import { characterChatMessages, db, simCharacters, simZones } from "@/server/db";
+import { loadWorldPrimary, type WorldCharacter } from "../world-characters";
+import { desc, eq } from "drizzle-orm";
 import type { EngineAuthority } from "@vesper/simulation-core/contracts/authority";
 import { embedText, embedTexts } from "@/server/ai";
 import { resolveChatPersona } from "../../players";
@@ -103,6 +102,7 @@ export interface ResolvedSimExchange {
   /** World-truth display names by actor id — ids never read well in prose. */
   actorNames: Record<string, string>;
   playerName: string;
+  primary: WorldCharacter | undefined;
   ragEligibility: boolean;
   /**
    * The ONE narrator instruction source this exchange runs on, resolved once under
@@ -157,7 +157,11 @@ export async function resolveSimExchange(
   // production instructions and files the reason, which is then carried on the
   // turn's diagnostics so a silently-degraded experiment is visible.
   const instructions = new DiagnosticCollector();
-  const instructionSource = await resolveNarratorInstructionSource(ownerId, chatId, instructions);
+  const [instructionSource, primary] = await Promise.all([
+    resolveNarratorInstructionSource(ownerId, chatId, instructions),
+    loadSimPrimaryProfile({ chatId, branchId, primaryActorId: authority.simPrimaryActorId }),
+  ]);
+  if (primary) actorNames[primary.id] = primary.name;
   return {
     ok: true,
     ctx: {
@@ -167,6 +171,7 @@ export async function resolveSimExchange(
       primaryActorId: authority.simPrimaryActorId,
       actorNames,
       playerName: actorNames[playerActorId] ?? "the player",
+      primary,
       ragEligibility: authority.ragEligibility,
       instructionSource,
       instructionDiagnostics: instructions.items.map((item) =>
@@ -251,7 +256,7 @@ export async function loadSimConversationContext(input: {
  * carries (world-truth, no load); the narration shape is a pure lookup.
  */
 interface SimPresentationInputs {
-  primary?: { name: string; profile: CharacterProfile };
+  primary?: WorldCharacter;
   player: { name: string; persona?: string; voice?: string; intimacy?: string };
   outfitLine?: string;
   /** #297's structured clothing read — renders INSTEAD of `outfitLine` when structured. */
@@ -266,30 +271,24 @@ export function simLoadWarn(chatId: string, what: string, error: unknown): void 
   log.warn("engine.sim", what, { chatId, error: error instanceof Error ? error.message : String(error) });
 }
 
-/**
- * The primary's authored `CharacterProfile` from the chat's primary participant
- * (sort 0) — the AUTHORED CANON block's source, parsed with the degraded empty
- * default. A query failure narrows the prompt (no canon block), never fails it.
- */
-async function loadSimPrimaryProfile(
-  chatId: string,
-  primaryName: string | undefined,
-): Promise<{ name: string; profile: CharacterProfile } | undefined> {
+/** Resolve the world's own profile at the requested cut. Missing or invalid copies omit authored canon. */
+export async function loadSimPrimaryProfile(input: {
+  chatId: string;
+  branchId: string;
+  primaryActorId: string;
+  throughSequence?: number;
+}): Promise<WorldCharacter | undefined> {
   try {
-    const [row] = await db()
-      .select({ name: characters.name, profile: characters.profile })
-      .from(chatParticipants)
-      .innerJoin(characters, eq(characters.id, chatParticipants.characterId))
-      .where(eq(chatParticipants.chatId, chatId))
-      .orderBy(asc(chatParticipants.sort))
-      .limit(1);
-    if (!row) return undefined;
-    const profile = parseOr(characterProfileSchema, row.profile ?? {}, emptyCharacterProfile(), undefined, "characters.profile");
-    return { name: primaryName ?? row.name, profile };
+    const primary = await loadWorldPrimary(
+      input.chatId,
+      input.throughSequence === undefined ? undefined : { throughSequence: input.throughSequence },
+    );
+    if (primary?.available && primary.id === input.primaryActorId && primary.branchId === input.branchId) return primary;
+    simLoadWarn(input.chatId, "world character profile unavailable", "world_character.profile_unavailable");
   } catch (error) {
-    simLoadWarn(chatId, "primary profile load degraded to absent", error);
-    return undefined;
+    simLoadWarn(input.chatId, "world character profile load failed", error);
   }
+  return undefined;
 }
 
 /** The player persona's charter fields (persona/voice/intimacy); {} degrades to name-only. */
@@ -338,12 +337,10 @@ export async function loadSimPresentationInputs(input: {
   chatId: string;
   userId: string;
   branchId: string;
-  primaryActorId: string;
-  actorNames: Record<string, string>;
+  primary: WorldCharacter | undefined;
   playerName: string;
 }): Promise<SimPresentationInputs> {
-  const [primary, personaFields, outfit, garments, relationship, zoneNames] = await Promise.all([
-    loadSimPrimaryProfile(input.chatId, input.actorNames[input.primaryActorId]),
+  const [personaFields, outfit, garments, relationship, zoneNames] = await Promise.all([
     loadSimPlayerPersonaFields(input.userId, input.chatId),
     // All three reads self-degrade to `null` with their own per-seam diagnostic
     // (the sim-surfaces guards), so no local `.catch` wrapper is needed here.
@@ -356,7 +353,7 @@ export async function loadSimPresentationInputs(input: {
   ]);
   const outfitLine = outfit?.trim();
   return {
-    ...(primary ? { primary } : {}),
+    ...(input.primary ? { primary: input.primary } : {}),
     player: { name: input.playerName, ...personaFields },
     ...(outfitLine ? { outfitLine } : {}),
     ...(garments ? { garments } : {}),

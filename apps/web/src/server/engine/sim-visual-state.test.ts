@@ -19,7 +19,7 @@ const BASE_CONTEXT: SimVisualStateShadowContext = {
   primaryActorId: "actor-primary",
   cutId: "cut-1",
   storySecond: 1_000,
-  primary: { name: "Nora", profile: emptyCharacterProfile() },
+  primary: { scope: "world", profile: emptyCharacterProfile() },
 };
 
 function exposureOf(garments: SimChatGarments | undefined): Record<string, string> {

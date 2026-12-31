@@ -41,6 +41,16 @@ export const PATCH = withOwnerAdminOwnedChat<Params, OwnedChat>(ownedChat, async
   const body = await readBody(req, patchBodySchema);
   if (!body.ok) return body.response;
 
+  if (owned.chat.worldScoped) {
+    const current = await readChatEngineAuthority(owned.chat.id);
+    if ((body.value.simPrimaryActorId !== undefined && body.value.simPrimaryActorId !== current?.simPrimaryActorId)
+      || (body.value.simBranchId !== undefined && body.value.simBranchId !== current?.simBranchId)
+      || body.value.simPlayerActorId === null || body.value.authority === "legacy_chat"
+      || body.value.authority === "successor_shadow") {
+      return jsonError("world_identity_conflict", "A linked world must retain its character roster.", 409);
+    }
+  }
+
   const result = await setChatEngineAuthority({
     chatId: owned.chat.id,
     byUserId: user.id,

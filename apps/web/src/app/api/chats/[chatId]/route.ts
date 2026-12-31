@@ -23,7 +23,6 @@ import {
   readBody,
   userRateLimitRejection,
   withOwnedChat,
-  withUser,
 } from "@/server/api";
 import { characterChats, characterChatMessages, characterChatState, db } from "@/server/db";
 import {
@@ -135,10 +134,10 @@ const patchBodySchema = z
  * `hasMore`/`nextBefore` for the "Load earlier" affordance
  * (docs/streaming-api.md §Pagination).
  */
-export const GET = withUser<Params>(async (user, req: NextRequest, ctx) => {
-  const { chatId } = await ctx.params;
-  const owned = await loadOwnedChat(chatId, user.id);
-  if (!owned) return jsonError("not_found", "chat not found", 404);
+export const GET = withOwnedChat<Params, NonNullable<Awaited<ReturnType<typeof loadOwnedChat>>>>(
+  (user, params) => loadOwnedChat(params.chatId, user.id),
+  async (_user, owned, req: NextRequest) => {
+  const chatId = owned.chat.id;
 
   // Keyset cursor: the id of the oldest already-loaded message; pages are the
   // rows strictly before it in (createdAt, id) order.
@@ -162,6 +161,7 @@ export const GET = withUser<Params>(async (user, req: NextRequest, ctx) => {
     .select({
       id: characterChatMessages.id,
       role: characterChatMessages.role,
+      speakerCharacterId: sql<string | null>`coalesce(${characterChatMessages.speakerWorldActorId}, ${characterChatMessages.speakerCharacterId})`,
       content: characterChatMessages.content,
       takes: characterChatMessages.takes,
       // Never serialize either participant's private activity history, even if malformed.
@@ -540,13 +540,13 @@ export const POST = withOwnedChat<Params, NonNullable<Awaited<ReturnType<typeof 
 );
 
 /** PATCH /api/chats/:chatId — rename, archive, or restore. */
-export const PATCH = withUser<Params>(async (user, req: NextRequest, ctx) => {
-  const { chatId } = await ctx.params;
+export const PATCH = withOwnedChat<Params, NonNullable<Awaited<ReturnType<typeof loadOwnedChat>>>>(
+  (user, params) => loadOwnedChat(params.chatId, user.id),
+  async (_user, owned, req: NextRequest) => {
+  const chatId = owned.chat.id;
   const body = await readBody(req, patchBodySchema);
   if (!body.ok) return body.response;
 
-  const owned = await loadOwnedChat(chatId, user.id);
-  if (!owned) return jsonError("not_found", "chat not found", 404);
 
   await db()
     .update(characterChats)
@@ -560,10 +560,9 @@ export const PATCH = withUser<Params>(async (user, req: NextRequest, ctx) => {
 });
 
 /** DELETE /api/chats/:chatId — hard delete (see engine `deleteChat`). */
-export const DELETE = withUser<Params>(async (user, _req, ctx) => {
-  const { chatId } = await ctx.params;
-  const owned = await loadOwnedChat(chatId, user.id);
-  if (!owned) return jsonError("not_found", "chat not found", 404);
+export const DELETE = withOwnedChat<Params, NonNullable<Awaited<ReturnType<typeof loadOwnedChat>>>>(
+  (user, params) => loadOwnedChat(params.chatId, user.id),
+  async (user, owned) => {
   await deleteChat(owned.chat.id, user.id);
   return jsonOk({ deleted: true });
 });

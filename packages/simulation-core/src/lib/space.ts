@@ -832,6 +832,7 @@ export function applySpaceEvent(
         ],
       });
     }
+    case "world_character_profile_imported":
     case "item_transferred":
     case "item_destroyed":
     case "item_consumed":

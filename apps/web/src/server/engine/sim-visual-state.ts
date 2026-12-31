@@ -1,17 +1,13 @@
-import { asc, eq } from "drizzle-orm";
 import {
   affordancePerceptionView,
-  characterProfileSchema,
   DiagnosticCollector,
-  emptyCharacterProfile,
+  diag,
   type AffordanceExposure,
   type RegionCoverage,
   exposureRegionLocations,
   exposureRegionOrder,
 } from "@/contracts";
-import type { CharacterProfile } from "@/contracts/world/profile";
-import { parseOr } from "@/lib/parse";
-import { characters, chatParticipants, db } from "@/server/db";
+import { loadWorldPrimary, type WorldCharacter } from "./world-characters";
 import {
   degradedVisualStatePreviewPayload,
   safeBuildVisualStateShadow,
@@ -86,7 +82,7 @@ export interface SimVisualStateShadowContext {
   readonly cutId: string;
   readonly storySecond: number;
   /** The primary's authored profile; absent ⇒ nothing to project, shadow skipped. */
-  readonly primary?: { readonly name: string; readonly profile: CharacterProfile } | undefined;
+  readonly primary?: Pick<WorldCharacter, "scope" | "profile"> | undefined;
   /** #297's structured garment read; absent or non-structured/unreliable ⇒ the fail-closed empty exposure. */
   readonly garments?: SimChatGarments | undefined;
 }
@@ -160,26 +156,6 @@ export async function runSimVisualStateShadow(context: SimVisualStateShadowConte
 }
 
 /**
- * The primary participant's authored profile — the same sort-0 query
- * `sim-exchange/context.ts` runs for its canon block. The preview retains its
- * own read and failure handling; it does not resolve an exchange context.
- */
-async function loadSimPreviewProfile(
-  chatId: string,
-): Promise<{ name: string; profile: CharacterProfile } | undefined> {
-  const [row] = await db()
-    .select({ name: characters.name, profile: characters.profile })
-    .from(chatParticipants)
-    .innerJoin(characters, eq(characters.id, chatParticipants.characterId))
-    .where(eq(chatParticipants.chatId, chatId))
-    .orderBy(asc(chatParticipants.sort))
-    .limit(1);
-  if (!row) return undefined;
-  const profile = parseOr(characterProfileSchema, row.profile ?? {}, emptyCharacterProfile(), undefined, "characters.profile");
-  return { name: row.name, profile };
-}
-
-/**
  * The read-only visual-state inspector payload for one SUCCESSOR chat: the same
  * shadow build the flagged live turn runs, recomputed on demand from the
  * branch's current clock and the primary's authored profile. Stores nothing and
@@ -192,13 +168,17 @@ export async function previewSimVisualState(input: {
   primaryActorId: string;
 }): Promise<VisualStatePreviewPayload> {
   const sink = new DiagnosticCollector();
-  const [primary, clock, garments] = await Promise.all([
-    loadSimPreviewProfile(input.chatId),
+  const [worldPrimary, clock, garments] = await Promise.all([
+    loadWorldPrimary(input.chatId),
     readBranchClock(input.branchId),
     // Self-degrading (sim-surfaces' own guard); `null` reads as "absent" below,
     // same as every other optional field this preview assembles.
     readSimChatGarments(input.chatId),
   ]);
+  const primary = worldPrimary?.available && worldPrimary.branchId === input.branchId && worldPrimary.id === input.primaryActorId
+    ? worldPrimary
+    : undefined;
+  if (!primary) sink.push(diag("warn", "world_character.profile_unavailable", "The world character profile is unavailable."));
   const shadowInput = simVisualStateShadowInput({
     chatId: input.chatId,
     branchId: input.branchId,

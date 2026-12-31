@@ -136,12 +136,18 @@ identity: the same command ID replayed on a causally isolated branch cannot
 collide in the global event catalog. Every branch-scoped mutable row carries
 its `WorldBranchId`.
 
-`CharacterTemplateId` is reserved. It has no template table, instantiation
-path or editing flow. [ADR 002](../decisions/002-world-character-copies.md)
-defines the required separation between a Library character and each world
-copy. World creation seeds garments and relationship history, while
-`sim-exchange/context.ts` still loads the primary character's Library profile
-for narration. Full profile isolation and manual imports are design requirements.
+`CharacterTemplateId` remains reserved. A Library character enters a world
+as a [world-owned revision](../database/simulation.md#character-revisions)
+under a stable simulation actor ID. [ADR 002](../decisions/002-world-character-copies.md)
+defines the ownership rule. Current play reads the branch revision, and
+rerendering a committed cut resolves the copy at its sequence.
+
+A confirmed import appends a `world_character_profile_imported` event and
+a new revision at one sequence under the branch lock. The event carries
+the previous and next names so the actor projection can replay. The
+profile stays in the private revision store. No story time passes and
+no item, relationship or memory event is emitted. A fork inherits only
+the revisions visible at its fork sequence.
 
 Numeric causal primitives follow the same discipline: story time and branch
 versions are nonnegative safe integers, event sequence and schema version are

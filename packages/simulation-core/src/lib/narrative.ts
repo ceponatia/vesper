@@ -273,6 +273,7 @@ function beatDisposition(event: SimulationBranchEvent): BeatDisposition {
     case "routine_policy_resolved":
     case "cohort_created":
     case "cohort_adjusted":
+    case "world_character_profile_imported":
     case "actor_materialized_from_aggregate":
       // The routine decision (E6.2) is engine bookkeeping; its chosen
       // outcome's own events (a condition onset, later an activity) are the
