@@ -1,11 +1,12 @@
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { engineAuthoritySchema } from "@vesper/simulation-core/contracts/authority";
 import { jsonError, jsonOk, readBody, withOwnerAdminOwnedChat } from "@/server/api";
-import { readChatEngineAuthority, setChatEngineAuthority } from "@/server/engine";
-import { loadOwnedChat } from "@/app/api/chats/owned";
+import { readChatEngineAuthority, setAdminChatEngineAuthority } from "@/server/engine";
+import { characterChats, db } from "@/server/db";
 
 type Params = { chatId: string };
-type OwnedChat = NonNullable<Awaited<ReturnType<typeof loadOwnedChat>>>;
+type OwnedChat = NonNullable<Awaited<ReturnType<typeof ownedChat>>>;
 
 const patchBodySchema = z
   .object({
@@ -27,11 +28,18 @@ const patchBodySchema = z
     { message: "Nothing to change" },
   );
 
-const ownedChat = (user: { id: string }, params: Params) => loadOwnedChat(params.chatId, user.id);
+// An owner must be able to repair an incomplete old mapping even when a
+// gameplay roster cannot resolve. Never consult the Library for that check.
+async function ownedChat(user: { id: string }, params: Params) {
+  const [row] = await db().select({ id: characterChats.id })
+    .from(characterChats)
+    .where(and(eq(characterChats.id, params.chatId), eq(characterChats.ownerId, user.id)));
+  return row ?? null;
+}
 
 /** Read the engine-authority dial for an owner-admin's own chat only. */
 export const GET = withOwnerAdminOwnedChat<Params, OwnedChat>(ownedChat, async (_user, owned) => {
-  const state = await readChatEngineAuthority(owned.chat.id);
+  const state = await readChatEngineAuthority(owned.id);
   if (!state) return jsonError("not_found", "chat not found", 404);
   return jsonOk(state);
 });
@@ -41,8 +49,8 @@ export const PATCH = withOwnerAdminOwnedChat<Params, OwnedChat>(ownedChat, async
   const body = await readBody(req, patchBodySchema);
   if (!body.ok) return body.response;
 
-  const result = await setChatEngineAuthority({
-    chatId: owned.chat.id,
+  const result = await setAdminChatEngineAuthority({
+    chatId: owned.id,
     byUserId: user.id,
     ...(body.value.authority === undefined ? {} : { authority: body.value.authority }),
     ...(body.value.ragEligibility === undefined ? {} : { ragEligibility: body.value.ragEligibility }),
@@ -53,5 +61,11 @@ export const PATCH = withOwnerAdminOwnedChat<Params, OwnedChat>(ownedChat, async
       : { simPrimaryActorId: body.value.simPrimaryActorId }),
   });
   if (!result) return jsonError("not_found", "chat not found", 404);
+  if (result === "incomplete_world_link") {
+    return jsonError(result, "Select a world branch with a player and a companion before switching.", 409);
+  }
+  if (result === "world_identity_conflict") {
+    return jsonError(result, "A linked world must retain its character roster.", 409);
+  }
   return jsonOk(result);
 });

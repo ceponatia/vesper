@@ -1,6 +1,7 @@
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, not } from "drizzle-orm";
 import { characterChats, characters, chatParticipants, chatPlaytestRuns, db } from "@/server/db";
 import {
+  loadLegacyChatRoster, loadWorldRoster, worldChatCondition,
   CHAT_LOCK_LABEL_REPAIR,
   CHAT_LOCK_LABEL_WORLD,
   chatExchangeLockKey,
@@ -31,6 +32,7 @@ export interface OwnedChat {
     archivedAt: Date | null;
     lastMessageAt: Date;
     hasAuthoredScenario: boolean;
+    worldScoped?: boolean;
     /** ChatReplyFailure | null (raw column) — why the last exchange produced no reply. */
     lastReplyFailure: unknown;
   };
@@ -43,29 +45,24 @@ export interface OwnedChat {
 }
 
 export async function loadOwnedChat(chatId: string, userId: string): Promise<OwnedChat | null> {
-  const rows = await db()
+  const [world] = await db()
     .select({
-      chatId: characterChats.id,
-      scenarioChatId: chatPlaytestRuns.chatId,
-      ownerId: characterChats.ownerId,
-      title: characterChats.title,
-      archivedAt: characterChats.archivedAt,
-      lastMessageAt: characterChats.lastMessageAt,
-      lastReplyFailure: characterChats.lastReplyFailure,
-      memoryGroupId: chatParticipants.memoryGroupId,
-      sort: chatParticipants.sort,
-      characterId: characters.id,
-      characterName: characters.name,
-      profile: characters.profile,
-      avatarImageId: characters.avatarImageId,
-      chatModel: characters.chatModel,
-    })
-    .from(characterChats)
-    .innerJoin(chatParticipants, eq(chatParticipants.chatId, characterChats.id))
-    .innerJoin(characters, eq(characters.id, chatParticipants.characterId))
-    .leftJoin(chatPlaytestRuns, eq(chatPlaytestRuns.chatId, characterChats.id))
-    .where(and(eq(characterChats.id, chatId), eq(characterChats.ownerId, userId)))
-    .orderBy(asc(chatParticipants.sort));
+      id: characterChats.id, ownerId: characterChats.ownerId, title: characterChats.title,
+      archivedAt: characterChats.archivedAt, lastMessageAt: characterChats.lastMessageAt,
+      lastReplyFailure: characterChats.lastReplyFailure, branchId: characterChats.simBranchId,
+    }).from(characterChats)
+    .where(and(eq(characterChats.id, chatId), eq(characterChats.ownerId, userId), worldChatCondition));
+  if (world?.branchId) {
+    const roster = await loadWorldRoster(chatId, userId, world.branchId);
+    const [primary] = roster;
+    if (!primary || primary.sort !== 0) return null;
+    return {
+      chat: { ...world, hasAuthoredScenario: false, worldScoped: true },
+      participant: { characterId: primary.characterId, memoryGroupId: primary.memoryGroupId },
+      character: primary.character, roster,
+    };
+  }
+  const rows = await loadLegacyChatRoster(chatId, userId);
   const [primary] = rows;
   if (!primary) return null;
   const roster: OwnedChatMember[] = rows.map((row) => ({
@@ -152,7 +149,7 @@ export async function resolveChatMemoryGroupId(
     .from(chatParticipants)
     .innerJoin(characterChats, eq(characterChats.id, chatParticipants.chatId))
     .leftJoin(chatPlaytestRuns, eq(chatPlaytestRuns.chatId, characterChats.id))
-    .where(and(eq(characterChats.ownerId, userId), eq(chatParticipants.characterId, characterId), isNull(chatPlaytestRuns.chatId)))
+    .where(and(eq(characterChats.ownerId, userId), eq(chatParticipants.characterId, characterId), not(worldChatCondition), isNull(chatPlaytestRuns.chatId)))
     .orderBy(desc(characterChats.createdAt))
     .limit(1);
   return existing?.memoryGroupId ?? newGroupId;

@@ -1,5 +1,6 @@
+import { findPlaytestFixture, startPlaytest, hasOwnedWardrobeItems, editChatState, saveChatScenario, seedChatRelationships, seedChatScenario, loadWorldPrimary, worldCardAvatar, worldCardName, worldChatCondition } from "@/server/engine";
 import type { NextRequest } from "next/server";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   activeConditionSchema,
@@ -24,7 +25,6 @@ import { newId } from "@/lib/ids";
 import { parseOr } from "@/lib/parse";
 import { jsonError, jsonOk, readBody, withUser } from "@/server/api";
 import { characterChats, characterChatState, characters, chatParticipants, chatScenarioPresets, db } from "@/server/db";
-import { findPlaytestFixture, startPlaytest, hasOwnedWardrobeItems, editChatState, saveChatScenario, seedChatRelationships, seedChatScenario } from "@/server/engine";
 import { loadOwnedRoster, resolveChatMemoryGroupId } from "./owned";
 
 /**
@@ -80,9 +80,9 @@ export const GET = withUser(async (user, req: NextRequest) => {
       title: characterChats.title,
       archivedAt: characterChats.archivedAt,
       lastMessageAt: characterChats.lastMessageAt,
-      characterId: characters.id,
-      characterName: characters.name,
-      avatarImageId: characters.avatarImageId,
+      characterId: sql<string>`case when ${worldChatCondition} then ${characterChats.simPrimaryActorId} else ${characters.id} end`,
+      characterName: sql<string>`case when ${worldChatCondition} then ${worldCardName} else ${characters.name} end`,
+      avatarImageId: sql<string | null>`case when ${worldChatCondition} then ${worldCardAvatar} else ${characters.avatarImageId} end`,
       profile: characters.profile,
       regard: characterChatState.regard,
       meters: characterChatState.meters,
@@ -105,23 +105,28 @@ export const GET = withUser(async (user, req: NextRequest) => {
     .from(characterChats)
     // One list row per chat: the card shows the PRIMARY participant (sort 0);
     // a multi-character roster must not fan the list out per participant.
-    .innerJoin(chatParticipants, and(eq(chatParticipants.chatId, characterChats.id), eq(chatParticipants.sort, 0)))
-    .innerJoin(characters, eq(characters.id, chatParticipants.characterId))
+    .leftJoin(chatParticipants, and(
+      inArray(characterChats.engineAuthority, ["legacy_chat", "successor_shadow"]),
+      eq(chatParticipants.chatId, characterChats.id), eq(chatParticipants.sort, 0),
+    ))
+    .leftJoin(characters, eq(characters.id, chatParticipants.characterId))
     .leftJoin(
       characterChatState,
       and(
         eq(characterChatState.chatId, characterChats.id),
-        eq(characterChatState.characterId, chatParticipants.characterId),
+        eq(characterChatState.characterId,
+          sql`case when ${worldChatCondition} then ${characterChats.simPrimaryActorId} else ${chatParticipants.characterId} end`),
       ),
     )
     .where(
       and(
         eq(characterChats.ownerId, user.id),
+        or(worldChatCondition, sql`${characters.id} is not null`),
         archived ? sql`${characterChats.archivedAt} is not null` : isNull(characterChats.archivedAt),
         // Membership filter checks the whole roster, not just the primary.
         ...(characterId
           ? [
-              sql`exists (select 1 from chat_participants cp where cp.chat_id = ${characterChats.id} and cp.character_id = ${characterId})`,
+              sql`case when ${worldChatCondition} then exists (select 1 from world_chat_members wm where wm.chat_id = ${characterChats.id} and wm.actor_id = ${characterId}) else exists (select 1 from chat_participants cp where cp.chat_id = ${characterChats.id} and cp.character_id = ${characterId}) end`,
             ]
           : []),
       ),
@@ -129,7 +134,7 @@ export const GET = withUser(async (user, req: NextRequest) => {
     .orderBy(desc(characterChats.lastMessageAt))
     .limit(LIST_LIMIT);
 
-  const chats = rows.map(({ profile, regard, meters, lastSleepEndedAtMinutes, conditions, openLoops, milestones, milestonesSeenAt, clockMinutes, calendarStart, engineAuthority, ...rest }) => {
+  const chats = await Promise.all(rows.map(async ({ profile, regard, meters, lastSleepEndedAtMinutes, conditions, openLoops, milestones, milestonesSeenAt, clockMinutes, calendarStart, engineAuthority, ...rest }) => {
     // A successor chat owns a whole simulated world that dies with it (E20-1) —
     // one boolean so the hub's confirm dialog can say so.
     const isSuccessor = engineAuthority !== "legacy_chat";
@@ -152,7 +157,10 @@ export const GET = withUser(async (user, req: NextRequest) => {
     if (regard === null) return { ...rest, regardBand: null, emotion: null, say, isSuccessor };
     const parsedMeters = parseOr(listMetersSchema, meters ?? {}, {}, undefined, "character_chat_state.meters");
     const parsedConditions = parseOr(listConditionsSchema, conditions ?? [], [], undefined, "character_chat_state.conditions");
-    const prof = parseOr(characterProfileSchema, profile ?? {}, emptyCharacterProfile(), undefined, "characters.profile");
+    // Only rows with state need schedule and temperament for mood chips.
+    const prof = engineAuthority === "successor_narrative_view" || engineAuthority === "successor_authoritative"
+      ? (await loadWorldPrimary(rest.id))?.profile ?? emptyCharacterProfile()
+      : parseOr(characterProfileSchema, profile ?? {}, emptyCharacterProfile(), undefined, "characters.profile");
     const band = regardBandForValue(regard);
     // Mirrors chatStateSnapshot's mood-chip inputs: the meters through the one
     // derived-read path (energy against the character's own sleep pressure); chat
@@ -181,7 +189,7 @@ export const GET = withUser(async (user, req: NextRequest) => {
       say,
       isSuccessor,
     };
-  });
+  }));
 
   return jsonOk({ chats });
 });

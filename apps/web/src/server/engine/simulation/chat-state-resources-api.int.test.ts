@@ -270,6 +270,7 @@ describe.runIf(ready)("focused chat-state resources", () => {
   it("successor authority rejects incompatible calendar, relationship, and wardrobe shadow writes", async () => {
     const worldId = newId();
     const branchId = newId();
+    const actorId = "chat-state-test-primary";
     await db()
       .insert(simWorlds)
       .values({ id: worldId, worldTypeId: "chat-state-resources", seed: "chat-state-resources", rulesetVersion: "test" });
@@ -282,7 +283,7 @@ describe.runIf(ready)("focused chat-state resources", () => {
           engineAuthority: "successor_narrative_view",
           simBranchId: branchId,
           simPlayerActorId: "chat-state-test-player",
-          simPrimaryActorId: "chat-state-test-primary",
+          simPrimaryActorId: actorId,
         })
         .where(and(eq(characterChats.id, chatId), eq(characterChats.ownerId, ownerId)));
 
@@ -296,22 +297,28 @@ describe.runIf(ready)("focused chat-state resources", () => {
         "sim_calendar_managed_by_world",
       );
 
-      const current = await participantGet(
+      // After conversion the Library id no longer addresses a world participant.
+      const original = await participantGet(
         req(`/api/chats/${chatId}/participants/${characterId}/state`),
         participantCtx(),
       );
+      expect(original.status).toBe(404);
+      const current = await participantGet(
+        req(`/api/chats/${chatId}/participants/${actorId}/state`),
+        participantCtx(actorId),
+      );
       const currentState = await expectJson<{ regard: number }>(current, 200);
       const relationship = await participantPatch(
-        req(`/api/chats/${chatId}/participants/${characterId}/state`, { regard: currentState.regard + 1 }),
-        participantCtx(),
+        req(`/api/chats/${chatId}/participants/${actorId}/state`, { regard: currentState.regard + 1 }),
+        participantCtx(actorId),
       );
       expect((await expectJson<{ error: { code: string } }>(relationship, 409)).error.code).toBe(
         "sim_participant_state_managed_by_world",
       );
 
       const wardrobe = await wardrobePatch(
-        req(`/api/chats/${chatId}/participants/${characterId}/wardrobe`, { wornItemIds: ["test-coat-reference"] }),
-        participantCtx(),
+        req(`/api/chats/${chatId}/participants/${actorId}/wardrobe`, { wornItemIds: ["test-coat-reference"] }),
+        participantCtx(actorId),
       );
       expect((await expectJson<{ error: { code: string } }>(wardrobe, 409)).error.code).toBe(
         "sim_wardrobe_managed_by_world",

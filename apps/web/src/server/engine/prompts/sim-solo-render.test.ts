@@ -45,7 +45,7 @@ function context(overrides: Partial<SimSoloRenderContext> = {}): SimSoloRenderCo
     storySecond: NOW,
     calendarStart: null,
     actorNames: { "actor-player": "Bri", "actor-primary": "Nora" },
-    primary: { name: "Nora", profile: profile() },
+    primary: { scope: "world", name: "Nora", profile: profile() },
     player: { name: "Bri" },
     solo: SOLO,
     playerUtterance: "I look around the square.",

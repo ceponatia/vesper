@@ -10,8 +10,8 @@ import {
 } from "@/contracts";
 import { parseOr } from "@/lib/parse";
 import { characterChatState, db } from "@/server/db";
-import { jsonError, jsonOk, readBody, withUser } from "@/server/api";
-import { editChatState, loadChatRelationships, upsertChatRelationship } from "@/server/engine";
+import { jsonError, jsonOk, readBody, withOwnedChat } from "@/server/api";
+import { editChatState, loadChatRelationships, loadWorldChatRelationships, upsertChatRelationship } from "@/server/engine";
 import { chatBusyResponse, loadOwnedChat, type OwnedChat } from "../../owned";
 
 type Params = { chatId: string };
@@ -73,11 +73,12 @@ async function loadPlayerEdges(owned: OwnedChat) {
   });
 }
 
-export const GET = withUser<Params>(async (user, _req, ctx) => {
-  const { chatId } = await ctx.params;
-  const owned = await loadOwnedChat(chatId, user.id);
-  if (!owned) return jsonError("not_found", "chat not found", 404);
-  const edges = await loadChatRelationships(chatId);
+const ownedChat = (user: { id: string }, params: Params) => loadOwnedChat(params.chatId, user.id);
+
+export const GET = withOwnedChat<Params, OwnedChat>(ownedChat, async (_user, owned) => {
+  const edges = owned.chat.worldScoped
+    ? await loadWorldChatRelationships(owned.chat.id)
+    : await loadChatRelationships(owned.chat.id);
   return jsonOk({
     edges,
     playerEdges: await loadPlayerEdges(owned),
@@ -85,10 +86,11 @@ export const GET = withUser<Params>(async (user, _req, ctx) => {
   });
 });
 
-export const PUT = withUser<Params>(async (user, req: NextRequest, ctx) => {
-  const { chatId } = await ctx.params;
-  const owned = await loadOwnedChat(chatId, user.id);
-  if (!owned) return jsonError("not_found", "chat not found", 404);
+export const PUT = withOwnedChat<Params, OwnedChat>(ownedChat, async (user, owned, req: NextRequest) => {
+  const chatId = owned.chat.id;
+  if (owned.chat.worldScoped) {
+    return jsonError("world_relationships", "This world manages its own relationships.", 409);
+  }
   if (owned.chat.archivedAt) return jsonError("chat_archived", "restore this conversation to edit relationships", 409);
   const body = await readBody(req, putBodySchema);
   if (!body.ok) return body.response;

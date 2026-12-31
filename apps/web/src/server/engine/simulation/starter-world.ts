@@ -22,7 +22,7 @@ import {
 } from "./body-store";
 import { submitDurableCreateCommitment } from "./commitment-store";
 import { submitDurableAssignActorLod } from "./lod-store";
-import { seedDurableMaterialBranch } from "./material-store";
+import { seedDurableMaterialBranch, type MaterialSeedOptions } from "./material-store";
 import { seedAuthoredLoreDocuments } from "./memory-index-store";
 import { seedDurableSpaceTopology, type SpaceTopologySeed } from "./space-store";
 
@@ -89,6 +89,7 @@ export interface StarterWorldResult {
 }
 
 export interface StarterWorldSeedInput {
+  seedCharacters?: NonNullable<MaterialSeedOptions["seedCharacters"]>;
   /** Key-derived world identity — the same stamp must produce the same world. */
   stamp: string;
   playerName: string;
@@ -446,7 +447,13 @@ export async function provisionStarterWorld(
     database.select({ id: simBranches.id }).from(simBranches).where(eq(simBranches.id, branchId)).limit(1),
   );
   if (!materialSeeded) {
-    await seedDurableMaterialBranch(plan.material, { database });
+    await seedDurableMaterialBranch(plan.material, {
+      database, ...(input.seedCharacters ? { seedCharacters: input.seedCharacters } : {}),
+    });
+  } else if (input.seedCharacters) {
+    // A pre-upgrade process could have committed the branch without the
+    // character revision. The seed is insert-only on every resume.
+    await database.transaction(input.seedCharacters);
   }
 
   // Stage 2 — topology. `seedDurableSpaceTopology` refuses a branch whose head

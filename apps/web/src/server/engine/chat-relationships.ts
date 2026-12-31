@@ -7,7 +7,7 @@ import {
 } from "@/contracts";
 import { parseOr } from "@/lib/parse";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
-import { characterChatRelationships, characterRelationships, db } from "../db";
+import { characterChatRelationships, characterRelationships, db, worldChatRelationships } from "../db";
 
 /**
  * The per-conversation relationship matrix: directed NPC↔NPC records, seeded
@@ -70,6 +70,16 @@ export async function loadChatRelationships(chatId: string, sink?: DiagnosticSin
     fromCharacterId: row.fromCharacterId,
     toCharacterId: row.toCharacterId,
     record: parseOr(relationshipRecordSchema, row.record, relationshipRecordSchema.parse({}), sink, "character_chat_relationships.record"),
+  }));
+}
+
+/** Migrated group chats retain their directed edges under stable world actor IDs. */
+export async function loadWorldChatRelationships(chatId: string): Promise<ChatRelationshipEdge[]> {
+  const rows = await db().select().from(worldChatRelationships).where(eq(worldChatRelationships.chatId, chatId));
+  return rows.map(({ fromActorId, toActorId, record }) => ({
+    fromCharacterId: fromActorId,
+    toCharacterId: toActorId,
+    record: parseOr(relationshipRecordSchema, record, relationshipRecordSchema.parse({}), undefined, "world_chat_relationships.record"),
   }));
 }
 

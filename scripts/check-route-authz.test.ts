@@ -215,7 +215,20 @@ describe("resource-route authorization guardrail", () => {
     expect(migratedItemImage?.source).toMatch(/export const GET = withAuthorizedResource/);
     expect(migratedItemImage?.source).toMatch(/export const POST = withAuthorizedResource/);
     expect(migratedItemImage?.source).not.toMatch(BARE_WITH_USER_CALL);
-    expect(candidates.length + 1).toBeGreaterThanOrEqual(30);
+    const migratedChatRoutes = [
+      ["route.ts", ["GET", "POST", "PATCH", "DELETE"]],
+      ["participants/route.ts", ["POST"]],
+      ["relationships/route.ts", ["GET", "PUT"]],
+      ["participants/[characterId]/route.ts", ["PATCH", "DELETE"]],
+    ] as const;
+    for (const [suffix, methods] of migratedChatRoutes) {
+      const route = resources.find(({ path }) => path === `apps/web/src/app/api/chats/[chatId]/${suffix}`);
+      for (const method of methods) {
+        expect(route?.source).toContain(`export const ${method} = withOwnedChat`);
+      }
+      expect(route?.source).not.toMatch(BARE_WITH_USER_CALL);
+    }
+    expect(candidates.length + 1 + migratedChatRoutes.length).toBeGreaterThanOrEqual(30);
 
     const unsafe = candidates
       .filter(({ path: routePath, source }) => !resourceRouteHasAuthorizationEvidence(routePath, source))

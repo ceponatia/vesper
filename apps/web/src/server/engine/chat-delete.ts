@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, notExists, or } from "drizzle-orm";
 import { PROVISIONING_STALE_AFTER_DELETE } from "@vesper/simulation-core/provisioning";
 import {
   characterChats,
@@ -10,9 +10,12 @@ import {
   simBranches,
   simProvisioningRequests,
   simWorlds,
+  worldCharacterRevisions,
+  worldChatMembers,
+  characters,
 } from "../db";
 import { deleteChatAssets } from "../images";
-import { unlinkImageFile } from "../images/asset-deletion";
+import { purgeImagesWhere, unlinkImageFile } from "../images/asset-deletion";
 import { log } from "../log";
 import { deleteChatMemory } from "./chat-memory";
 
@@ -28,10 +31,10 @@ import { deleteChatMemory } from "./chat-memory";
  * references it** — shared-history siblings keep the relationship's memory
  * alive.
  *
- * A SUCCESSOR chat takes its whole simulated world with it
- * (owner ruling): the front door is
- * 1:1 chat↔world and nothing else can ever reach that world again, so the
- * `sim_worlds` row is deleted in the same transaction. One statement suffices —
+ * A successor chat takes its whole simulated world with it when no chat
+ * can reach it again. Normal provisioning is 1:1. An admin-linked chat or
+ * fork can still reference the same world. The final chat releases the
+ * `sim_worlds` row in the same transaction. One statement suffices —
  * `sim_branches` cascades from `sim_worlds` and every branch-scoped table
  * cascades from `sim_branches` — and the chat-side FK's `set null` never fires
  * because the chat row dies in the same tx. Every delete confirm dialog (Worlds
@@ -91,6 +94,16 @@ export async function deleteChat(chatId: string, ownerId: string): Promise<void>
     .from(chatParticipants)
     .where(eq(chatParticipants.chatId, chat.id));
 
+  const cast = await db().select({ characterId: worldChatMembers.actorId, memoryGroupId: worldChatMembers.memoryGroupId })
+    .from(worldChatMembers).where(eq(worldChatMembers.chatId, chat.id));
+  for (const member of cast) {
+    if (!participants.some((p) => p.memoryGroupId === member.memoryGroupId)) participants.push(member);
+  }
+  const portraits = simWorldId === null ? [] : await db().selectDistinct({
+    avatar: worldCharacterRevisions.avatarImageId, identity: worldCharacterRevisions.acceptedAvatarImageId,
+  }).from(worldCharacterRevisions).innerJoin(simBranches, eq(simBranches.id, worldCharacterRevisions.branchId))
+    .where(and(eq(simBranches.worldId, simWorldId), eq(worldCharacterRevisions.ownerId, chat.ownerId)));
+
   await deleteChatAssets(chat.id, ["chat_upload"]);
 
   const removedAnchors = await db().transaction(async (tx) => {
@@ -120,8 +133,14 @@ export async function deleteChat(chatId: string, ownerId: string): Promise<void>
         );
     }
     await tx.delete(characterChats).where(eq(characterChats.id, chat.id));
-    // E20-1: the world graph goes with the chat that owned it.
-    if (simWorldId !== null) await tx.delete(simWorlds).where(eq(simWorlds.id, simWorldId));
+    // Serialize the last-reference check across chats sharing a world.
+    if (simWorldId !== null) {
+      await tx.select({ id: simWorlds.id }).from(simWorlds).where(eq(simWorlds.id, simWorldId)).for("update");
+      const survivingChat = tx.select({ id: characterChats.id }).from(characterChats)
+        .innerJoin(simBranches, eq(simBranches.id, characterChats.simBranchId))
+        .where(eq(simBranches.worldId, simWorldId));
+      await tx.delete(simWorlds).where(and(eq(simWorlds.id, simWorldId), notExists(survivingChat)));
+    }
     // #197: retire this chat's SUCCESSFUL provisioning records in the same tx, so
     // a re-POST of the original request id cannot replay a 201 naming ids that
     // just died. The front door re-checks the graph anyway; this is the belt —
@@ -164,7 +183,9 @@ export async function deleteChat(chatId: string, ownerId: string): Promise<void>
         .from(chatParticipants)
         .where(and(eq(chatParticipants.memoryGroupId, p.memoryGroupId), ne(chatParticipants.chatId, chat.id)))
         .limit(1);
-      if (!survivor) {
+      const [worldSurvivor] = await tx.select({ id: worldChatMembers.chatId }).from(worldChatMembers)
+        .where(eq(worldChatMembers.memoryGroupId, p.memoryGroupId)).limit(1);
+      if (!survivor && !worldSurvivor) {
         await deleteChatMemory(p.memoryGroupId, tx);
         // Observer visual memory is memory-group-scoped too (slice 7), so it goes
         // on exactly the same condition: the group's last conversation is gone.
@@ -182,4 +203,17 @@ export async function deleteChat(chatId: string, ownerId: string): Promise<void>
     return anchors;
   });
   await Promise.all(removedAnchors.map(unlinkImageFile));
+  // Only the final pin may release a former Library avatar. Gallery assets
+  // retain their ordinary lifetime even after all their worlds are gone.
+  const ids = portraits.flatMap(({ avatar, identity }) => [avatar, identity]).filter((id) => id !== null);
+  if (ids.length) {
+    await purgeImagesWhere(and(eq(images.ownerId, chat.ownerId), inArray(images.id, ids),
+      eq(images.kind, "avatar"),
+      or(
+        and(eq(images.entityKind, "world"), isNull(images.entityId)),
+        and(eq(images.entityKind, "character"),
+          notExists(db().select({ id: characters.id }).from(characters).where(eq(characters.id, images.entityId)))),
+      ),
+    ));
+  }
 }

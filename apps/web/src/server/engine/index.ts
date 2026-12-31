@@ -61,6 +61,7 @@ export { voiceExemplarsSchema } from "./chat-voice";
 export type { VoiceExemplar } from "./chat-voice";
 export * from "./chat-vision";
 export * from "./chat-summary";
+export { loadLegacyChatRoster } from "./chat-legacy-participants";
 export * from "./chat-affordances";
 export * from "./chat-garment-affordances";
 export * from "./chat-affordance-preview";
@@ -148,3 +149,9 @@ export {
 
 export { findPlaytestFixture, listPlaytestFixtures } from "./chat-playtest-fixtures";
 export { startPlaytest } from "./chat-playtests";
+
+export { applyWorldCharacterImport, previewWorldCharacterImport } from "./world-character-import";
+export { resolveWorldSeed, saveWorldSeed } from "./world-character-source";
+export {
+  loadWorldPrimary, loadWorldRoster, readWorldCharacterProfile, worldCardAvatar, worldCardName, worldChatCondition,
+} from "./world-characters";

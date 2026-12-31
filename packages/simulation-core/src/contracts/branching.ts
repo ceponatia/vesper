@@ -94,7 +94,7 @@ import {
   type ApplyGarmentOperationCommand,
   type ApplyGarmentOperationCommandResult,
 } from "./garments";
-import { commandPrincipalSchema, principalKindSchema } from "./envelopes";
+import { commandPrincipalSchema, createEventEnvelopeSchema, principalKindSchema } from "./envelopes";
 import {
   branchHeadSequenceSchema,
   branchSequenceSchema,
@@ -109,6 +109,7 @@ import {
   storySecondSchema,
   triggerIdSchema,
   worldBranchIdSchema,
+  worldCharacterIdSchema,
   worldIdSchema,
 } from "./identity";
 import {
@@ -118,6 +119,7 @@ import {
   itemOwnershipSetEventSchema,
   itemTransferredEventSchema,
   materialsProjectionSchema,
+  simulationMaterialActorSchema,
   type ConsumeItemCommand,
   type ConsumeItemCommandResult,
   type DestroyItemCommand,
@@ -221,6 +223,23 @@ import {
 } from "./space";
 
 /**
+ * An explicit player import is an authoring change at one branch boundary.
+ * Full authored data stays in the app's immutable, branch-scoped revision row
+ * at this sequence. The actor's name is the only field in the core projection.
+ */
+export const worldCharacterProfileImportedEventSchema = createEventEnvelopeSchema(
+  "world_character_profile_imported",
+  1,
+  z.strictObject({
+    actorId: worldCharacterIdSchema,
+    previousName: simulationMaterialActorSchema.shape.name,
+    name: simulationMaterialActorSchema.shape.name,
+    /** Secondary members migrated from a chat roster have no simulated actor. */
+    rosterOnly: z.literal(true).optional(),
+  }),
+);
+
+/**
  * Every event family a branch's ordered stream can contain. Branch-scoped
  * reads and replay parse rows through this union rather than assuming one
  * family, so adding an event type is a contract edit, not a read-path hunt.
@@ -291,6 +310,7 @@ export const simulationBranchEventSchema = z.discriminatedUnion("type", [
   cohortCreatedEventSchema,
   cohortAdjustedEventSchema,
   actorMaterializedFromAggregateEventSchema,
+  worldCharacterProfileImportedEventSchema,
 ]);
 
 export type SimulationBranchEvent = z.infer<typeof simulationBranchEventSchema>;

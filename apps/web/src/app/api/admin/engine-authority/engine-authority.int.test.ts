@@ -1,7 +1,8 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { characterChats, characters, db, events } from "@/server/db";
+import { newId } from "@/lib/ids";
+import { characterChats, characters, db, events, simBranches, simWorlds } from "@/server/db";
 
 const authState = vi.hoisted(() => ({
   user: { id: "", email: "", name: "Authority Int", role: "admin" as const },
@@ -66,6 +67,11 @@ describe.runIf(ready)("R1 engine-authority dial", () => {
       simPrimaryActorId: null,
     });
 
+    const incomplete = await authorityPatch(
+      patchReq(authorityPath(ids.chat), { authority: "successor_narrative_view" }),
+      routeCtx({ chatId: ids.chat }),
+    );
+    expect(await expectJson(incomplete, 409)).toMatchObject({ error: { code: "incomplete_world_link" } });
     const flipped = await authorityPatch(
       patchReq(authorityPath(ids.chat), { authority: "successor_shadow" }),
       routeCtx({ chatId: ids.chat }),
@@ -108,6 +114,30 @@ describe.runIf(ready)("R1 engine-authority dial", () => {
 
     const empty = await authorityPatch(patchReq(authorityPath(ids.chat), {}), routeCtx({ chatId: ids.chat }));
     expect(empty.status).toBe(400);
+  });
+
+  it("cannot claim another owner's world through a shadow link", async () => {
+    const other = await seedTestUser("authority-shadow-anchor");
+    const worldId = newId();
+    const branchId = newId();
+    try {
+      await db().insert(simWorlds).values({ id: worldId, worldTypeId: "shadow", seed: "anchor", rulesetVersion: "test" });
+      await db().insert(simBranches).values({ id: branchId, worldId });
+      await db().insert(characterChats).values({
+        id: newId(), title: "Foreign shadow", ownerId: other.id,
+        engineAuthority: "successor_shadow", simBranchId: branchId,
+      });
+      const denied = await authorityPatch(
+        patchReq(authorityPath(ids.chat), { authority: "successor_shadow", simBranchId: branchId }),
+        routeCtx({ chatId: ids.chat }),
+      );
+      expect(denied.status).toBe(404);
+      const current = await authorityGet(getReq(authorityPath(ids.chat)), routeCtx({ chatId: ids.chat }));
+      expect(await expectJson(current, 200)).toMatchObject({ simBranchId: null });
+    } finally {
+      await db().delete(simWorlds).where(eq(simWorlds.id, worldId));
+      await purgeOwnerRows([other.id]);
+    }
   });
 
   it("hides itself from non-admins, the old namespace, and unknown chats", async () => {

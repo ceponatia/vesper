@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { newId } from "@/lib/ids";
-import { jsonError, jsonOk, readBody, withUser } from "@/server/api";
+import { jsonError, jsonOk, readBody, withOwnedChat } from "@/server/api";
 import { characters, chatParticipants, db } from "@/server/db";
 import { seedChatRelationships } from "@/server/engine";
 import { chatBusyResponse, loadOwnedChat, resolveChatMemoryGroupId } from "../../owned";
@@ -26,10 +26,11 @@ const addBodySchema = z.object({
  * mid-stream (`chat_busy`), over the cap, on an archived chat, and for an
  * already-present member.
  */
-export const POST = withUser<Params>(async (user, req: NextRequest, ctx) => {
+export const POST = withOwnedChat<Params, NonNullable<Awaited<ReturnType<typeof loadOwnedChat>>>>(
+  (user, params) => loadOwnedChat(params.chatId, user.id),
+  async (user, owned, req: NextRequest, ctx) => {
   const { chatId } = await ctx.params;
-  const owned = await loadOwnedChat(chatId, user.id);
-  if (!owned) return jsonError("not_found", "chat not found", 404);
+  if (owned.chat.worldScoped) return jsonError("fixed_roster", "Manage this character in its world.", 409);
   if (owned.chat.archivedAt) return jsonError("chat_archived", "restore this conversation to change its roster", 409);
   if (owned.chat.hasAuthoredScenario) return jsonError("fixed_roster", "An authored scenario uses the character you started with.", 409);
   const busy = chatBusyResponse(chatId);

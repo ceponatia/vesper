@@ -127,6 +127,8 @@ function injectCrash(
 }
 
 export interface MaterialSeedOptions {
+  /** Persist authored actors in the transaction that first creates their branch. */
+  seedCharacters?: (tx: SimTx) => Promise<void>;
   database?: Db;
 }
 
@@ -237,6 +239,7 @@ export async function seedDurableMaterialBranch(
         })),
       );
     }
+    await options.seedCharacters?.(tx);
     if (seed.items.length > 0) {
       await tx.insert(simItems).values(
         seed.items.map((item) => ({

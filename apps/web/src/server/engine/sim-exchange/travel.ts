@@ -44,7 +44,6 @@ import { runSimSoloTurn } from "./solo";
 export async function runSimDepartureTurn(input: {
   chatId: string;
   userId: string;
-  speakerCharacterId: string;
   mode: "send" | "continue" | "open";
   message: string;
   ctx: ResolvedSimExchange;
@@ -67,7 +66,6 @@ export async function runSimDepartureTurn(input: {
   const soloArgs = {
     chatId,
     userId: input.userId,
-    speakerCharacterId: input.speakerCharacterId,
     mode: input.mode,
     message: input.message,
     narratorInput: false,
@@ -151,7 +149,6 @@ export async function runSimDepartureTurn(input: {
       return runCoPresentTurn({
         chatId,
         userId: input.userId,
-        speakerCharacterId: input.speakerCharacterId,
         mode: input.mode,
         message: input.message,
         narratorInput: false,
@@ -411,7 +408,6 @@ export async function runAccompanyTogether(input: {
 export async function runSimAccompanyTurn(input: {
   chatId: string;
   userId: string;
-  speakerCharacterId: string;
   mode: "send" | "continue" | "open";
   message: string;
   ctx: ResolvedSimExchange;
@@ -452,7 +448,6 @@ export async function runSimAccompanyTurn(input: {
     return runCoPresentTurn({
       chatId,
       userId: input.userId,
-      speakerCharacterId: input.speakerCharacterId,
       mode: input.mode,
       message: input.message,
       narratorInput: false,
@@ -469,7 +464,6 @@ export async function runSimAccompanyTurn(input: {
   const soloArgs = {
     chatId,
     userId: input.userId,
-    speakerCharacterId: input.speakerCharacterId,
     mode: input.mode,
     message: input.message,
     narratorInput: false,
@@ -509,7 +503,6 @@ export async function runSimAccompanyTurn(input: {
   return runCoPresentTurn({
     chatId,
     userId: input.userId,
-    speakerCharacterId: input.speakerCharacterId,
     mode: input.mode,
     message: input.message,
     narratorInput: false,

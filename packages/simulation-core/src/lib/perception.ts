@@ -254,6 +254,7 @@ export function deriveEventObservations(
     case "routine_policy_resolved":
     case "cohort_created":
     case "cohort_adjusted":
+    case "world_character_profile_imported":
     case "actor_materialized_from_aggregate":
       // Aggregate cohort bookkeeping (E6.3) is likewise not perceptible: a
       // crowd's ebb reaches a viewpoint through the analytic presence READ,

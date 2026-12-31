@@ -69,6 +69,7 @@ export interface PerChatState {
   toolsOpen: boolean;
   worldOpen: boolean;
   rosterOpen: boolean;
+  worldProfileActorId: string | null;
   renameOpen: boolean;
   deleteOpen: boolean;
   deleting: boolean;
@@ -124,6 +125,7 @@ export const PER_CHAT_DEFAULTS: PerChatState = {
   toolsOpen: false,
   worldOpen: false,
   rosterOpen: false,
+  worldProfileActorId: null,
   renameOpen: false,
   deleteOpen: false,
   deleting: false,

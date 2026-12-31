@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { authoredRecordToLive, characterProfileSchema, emptyCharacterProfile } from "@/contracts";
+import { authoredRecordToLive } from "@/contracts";
 import { newId } from "@/lib/ids";
 import { parseOr } from "@/lib/parse";
 import {
@@ -13,8 +13,7 @@ import {
 import { jsonError, jsonOk, readBody, withUser } from "@/server/api";
 import {
   characterChats,
-  characters,
-  chatParticipants,
+  worldChatMembers,
   db,
   simBranches,
   simProvisioningPendingStates,
@@ -22,6 +21,8 @@ import {
 } from "@/server/db";
 import { log } from "@/server/log";
 import {
+  resolveWorldSeed, saveWorldSeed,
+  worldCardName,
   deleteSimWorldGraph,
   loadChatWardrobeWithStatus,
   provisionStarterWorld,
@@ -425,11 +426,13 @@ async function runProvisioning(input: ProvisionInput): Promise<Response> {
     resumeOnLive = liveReady;
   }
 
-  const [character] = await db()
-    .select({ id: characters.id, name: characters.name, profile: characters.profile })
-    .from(characters)
-    .where(and(eq(characters.id, input.characterId), eq(characters.ownerId, ownerId)));
-  if (!character) return jsonError("not_found", "that character is not in your library", 404);
+  const stamp = deriveProvisioningStamp(ownerId, requestId);
+  const branchId = `stw-${stamp}-branch`;
+  const actorId = `stw-${stamp}-primary`;
+  const seed = await resolveWorldSeed(ownerId, input.characterId, branchId, actorId);
+  if (seed.status === "source_missing") return jsonError("not_found", "that character is not in your library", 404);
+  if (seed.status === "source_invalid") return jsonError("invalid_profile", "Review the character profile before creating a world.", 409);
+  const { character } = seed;
 
   if (record) {
     if (resumeOnLive) {
@@ -475,7 +478,7 @@ async function runProvisioning(input: ProvisionInput): Promise<Response> {
   // R5: the character's authored default outfit becomes WORN world
   // items at birth — resolved through the same wardrobe seam the character-chat
   // seed uses, so the outfit chip shows the same clothes, now from world truth.
-  const profile = parseOr(characterProfileSchema, character.profile ?? {}, emptyCharacterProfile(), undefined, "characters.profile");
+  const { profile } = character;
 
   try {
     // --- Step 1: the world. Idempotent on the derived stamp, so this both
@@ -484,7 +487,7 @@ async function runProvisioning(input: ProvisionInput): Promise<Response> {
     // `provisionStarterWorld` can persist an empty/partial outfit forever.
     const wornIds = seedChatState(profile).wornItemIds;
     let primaryGarments: SuccessorWardrobeSeedGarment[] = [];
-    if (reached < STATE_RANK.world_created && wornIds.length > 0) {
+    if (character.scope === "library" && reached < STATE_RANK.world_created && wornIds.length > 0) {
       const load = await loadChatWardrobeWithStatus(ownerId, wornIds);
       const seed = successorWardrobeSeed(load);
       if (!seed.ok) {
@@ -495,7 +498,8 @@ async function runProvisioning(input: ProvisionInput): Promise<Response> {
       primaryGarments = seed.garments;
     }
     const world = await provisionStarterWorld({
-      stamp: deriveProvisioningStamp(ownerId, requestId),
+      stamp,
+      seedCharacters: (tx) => saveWorldSeed(tx, ownerId, branchId, actorId, character),
       playerName: (input.ownerName || "").split(/\s+/)[0] ?? "",
       primaryName: character.name,
       primaryGarments,
@@ -525,8 +529,8 @@ async function runProvisioning(input: ProvisionInput): Promise<Response> {
         });
         // Fresh memory island: successor chats never join shared character-chat history.
         await tx
-          .insert(chatParticipants)
-          .values({ chatId: newChatId, characterId: character.id, memoryGroupId: newId(), sort: 0 });
+          .insert(worldChatMembers)
+          .values({ chatId: newChatId, actorId: world.primaryActorId, memoryGroupId: newId(), sort: 0 });
         await tx
           .update(simProvisioningRequests)
           .set({ state: "chat_created", chatId: newChatId })
@@ -664,6 +668,7 @@ export const GET = withUser(async (user) => {
       id: characterChats.id,
       title: characterChats.title,
       authority: characterChats.engineAuthority,
+      characterName: worldCardName,
       simBranchId: characterChats.simBranchId,
       lastMessageAt: characterChats.lastMessageAt,
     })
@@ -681,19 +686,11 @@ export const GET = withUser(async (user) => {
         .where(inArray(simBranches.id, branchIds))
     : [];
   const clocks = new Map(branches.map((branch) => [branch.id, branch.storySecond]));
-  const primaries = await db()
-    .select({ chatId: chatParticipants.chatId, sort: chatParticipants.sort, name: characters.name })
-    .from(chatParticipants)
-    .innerJoin(characters, eq(characters.id, chatParticipants.characterId))
-    .where(inArray(chatParticipants.chatId, rows.map((row) => row.id)));
-  const primaryName = new Map<string, string>();
-  for (const row of primaries.sort((a, b) => b.sort - a.sort)) primaryName.set(row.chatId, row.name);
-
   return jsonOk({
     chats: rows.map((row) => ({
       id: row.id,
       title: row.title,
-      characterName: primaryName.get(row.id) ?? "",
+      characterName: row.characterName ?? "",
       authority: row.authority,
       storySecond: row.simBranchId === null ? null : (clocks.get(row.simBranchId) ?? null),
       lastMessageAt: row.lastMessageAt instanceof Date ? row.lastMessageAt.toISOString() : String(row.lastMessageAt),

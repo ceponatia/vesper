@@ -45,7 +45,8 @@ function simModeToExchangeOperation(mode: SimChatExchangeMode): ExchangeOperatio
 export async function runSimChatExchange(input: {
   chatId: string;
   userId: string;
-  speakerCharacterId: string;
+  /** Legacy caller argument. Successor replies identify their speaker by world actor ID. */
+  speakerCharacterId?: string;
   /** The primary character's display name — labels the dialogue tail. */
   speakerName?: string;
   /** Defaults to "send". */
@@ -100,7 +101,6 @@ export async function runSimChatExchange(input: {
     return await runSimTurn({
       chatId: input.chatId,
       userId: input.userId,
-      speakerCharacterId: input.speakerCharacterId,
       mode,
       message: input.message,
       ...(input.inputMode === undefined ? {} : { inputMode: input.inputMode }),

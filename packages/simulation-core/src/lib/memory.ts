@@ -133,6 +133,7 @@ function eventKindPhrase(kind: SimulationBranchEvent["type"]): string {
     case "routine_policy_resolved":
     case "cohort_created":
     case "cohort_adjusted":
+    case "world_character_profile_imported":
     case "actor_materialized_from_aggregate":
       // An actor materializing from a cohort (E6.4) is a
       // RESOLUTION change, not a story fact: the person was already there in

@@ -22,6 +22,7 @@ export function ChatRosterPanel({
   roster,
   archived,
   fixedRoster = false,
+  managedByWorld = false,
   onChanged,
   onOpenSheet,
   privacyMode,
@@ -30,6 +31,7 @@ export function ChatRosterPanel({
   roster: ChatRosterMember[];
   archived: boolean;
   fixedRoster?: boolean;
+  managedByWorld?: boolean;
   /** Refetch the conversation envelope after a roster mutation. */
   onChanged: () => void;
   /** Open THIS member's character sheet. */
@@ -118,22 +120,24 @@ export function ChatRosterPanel({
               ) : null}
             </span>
           </button>
-          <button
-            type="button"
-            disabled={archived || busyId !== null}
-            onClick={() => void flipPresence(member)}
-            aria-pressed={member.presence === "present"}
-            title={member.presence === "present" ? "Sharing the scene — tap to send away" : "Away, living their life — tap to bring back"}
-            className={cx(
-              "shrink-0 cursor-pointer rounded-full border px-2 py-0.5 text-[10px] transition-colors disabled:cursor-default",
-              member.presence === "present"
-                ? "border-accent-500/60 bg-accent-500/10 text-accent-300"
-                : "border-ink-500 text-paper-500 hover:text-paper-300",
-            )}
-          >
-            {member.presence === "present" ? "Present" : "Away"}
-          </button>
-          {roster.length > 1 && !archived ? (
+          {!managedByWorld ? (
+            <button
+              type="button"
+              disabled={archived || busyId !== null}
+              onClick={() => void flipPresence(member)}
+              aria-pressed={member.presence === "present"}
+              title={member.presence === "present" ? "Sharing the scene — tap to send away" : "Away, living their life — tap to bring back"}
+              className={cx(
+                "shrink-0 cursor-pointer rounded-full border px-2 py-0.5 text-[10px] transition-colors disabled:cursor-default",
+                member.presence === "present"
+                  ? "border-accent-500/60 bg-accent-500/10 text-accent-300"
+                  : "border-ink-500 text-paper-500 hover:text-paper-300",
+              )}
+            >
+              {member.presence === "present" ? "Present" : "Away"}
+            </button>
+          ) : null}
+          {!managedByWorld && roster.length > 1 && !archived ? (
             <button
               type="button"
               disabled={busyId !== null}
@@ -146,7 +150,7 @@ export function ChatRosterPanel({
           ) : null}
         </div>
       ))}
-      {!archived && !fixedRoster && roster.length < MAX_ROSTER ? (
+      {!managedByWorld && !archived && !fixedRoster && roster.length < MAX_ROSTER ? (
         <button
           type="button"
           onClick={() => setPickerOpen(true)}
@@ -155,18 +159,20 @@ export function ChatRosterPanel({
           + Add character
         </button>
       ) : null}
-      <EntityPickerDialog
-        open={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        title="Add to the conversation"
-        search={searchCharacters}
-        onPick={(entry) => {
-          setPickerOpen(false);
-          void addMember(entry.id);
-        }}
-        disabledIds={new Set(roster.map((m) => m.characterId))}
-        emptyText="No characters match."
-      />
+      {!managedByWorld ? (
+        <EntityPickerDialog
+          open={pickerOpen}
+          onClose={() => setPickerOpen(false)}
+          title="Add to the conversation"
+          search={searchCharacters}
+          onPick={(entry) => {
+            setPickerOpen(false);
+            void addMember(entry.id);
+          }}
+          disabledIds={new Set(roster.map((m) => m.characterId))}
+          emptyText="No characters match."
+        />
+      ) : null}
     </div>
   );
 }

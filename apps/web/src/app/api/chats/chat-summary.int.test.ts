@@ -1,6 +1,6 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { characterChatMessages, characterChatState, characterChatSummaries, characters, db, jobs } from "@/server/db";
+import { characterChatMessages, characterChatState, characterChatSummaries, characters, db, jobs, worldCharacterRevisions } from "@/server/db";
 
 // Rolling chat-summary integration suite (re-keyed on the conversation). The DB-bound
 // fold: processChatSummary, the watermark window, the enqueue guard, and the chat
@@ -27,6 +27,7 @@ import { resetRateLimits } from "@/server/api";
 import {
   chatExchangeLockKey,
   chatSummaryLockKey,
+  deleteChat,
   enqueueChatSummary,
   loadChatSummary,
   loadVerbatimWindow,
@@ -46,6 +47,7 @@ import {
   routeCtx,
   seedTestUser,
 } from "@/server/test-support";
+import { POST as worldsCreate } from "../successor-chats/route";
 import { POST as chatsCreate } from "./route";
 import { DELETE as chatDelete } from "./[chatId]/route";
 import { DELETE as msgDelete, PATCH as msgPatch } from "./[chatId]/messages/[messageId]/route";
@@ -151,6 +153,49 @@ describe.runIf(ready)("processChatSummary — the fold", () => {
     expect(await loadChatSummary(ids.chat)).toBeNull();
     expect(generateCheckedBounded).not.toHaveBeenCalled();
   });
+});
+
+describe.runIf(ready)("processChatSummary World character ownership", () => {
+  it.each(["source deleted", "copy missing"] as const)(
+    "uses only the saved world character with %s",
+    async (caseName) => {
+      const ownerId = authState.user.id;
+      const [source] = await db().insert(characters).values({ ownerId, name: "World Mara" }).returning();
+      if (!source) throw new Error("Expected a Library character");
+      try {
+        const world = await expectJson<{ id: string; branchId: string }>(
+          await worldsCreate(apiRequest("/api/successor-chats", {
+            body: { requestId: source.id, characterId: source.id },
+          }), routeCtx()),
+          201,
+        );
+        try {
+          await seed(world.id, 80);
+          await db().update(characters).set({ name: "Library Renamed" }).where(eq(characters.id, source.id));
+          vi.mocked(generateCheckedBounded).mockResolvedValue({
+            value: { summary: "A world recap" }, degraded: false,
+          });
+          if (caseName === "source deleted") {
+            await db().delete(characters).where(eq(characters.id, source.id));
+            await processChatSummary({ chatId: world.id });
+            expect(generateCheckedBounded).toHaveBeenCalledWith(expect.objectContaining({
+              prompt: expect.stringContaining("Character: World Mara"),
+            }), expect.anything());
+            expect(await loadChatSummary(world.id)).toMatchObject({ summary: "A world recap" });
+          } else {
+            await db().delete(worldCharacterRevisions).where(eq(worldCharacterRevisions.branchId, world.branchId));
+            await processChatSummary({ chatId: world.id });
+            expect(generateCheckedBounded).not.toHaveBeenCalled();
+            expect(await loadChatSummary(world.id)).toBeNull();
+          }
+        } finally {
+          await deleteChat(world.id, ownerId);
+        }
+      } finally {
+        await db().delete(characters).where(eq(characters.id, source.id));
+      }
+    },
+  );
 });
 
 describe.runIf(ready)("enqueueChatSummary — the guard", () => {

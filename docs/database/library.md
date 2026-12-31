@@ -11,6 +11,10 @@ The owner-scoped definition rows: who the account is, and the reusable entities 
   signed session tokens, credential and OAuth links, one-time tokens. Owned by the library and
   authored by hand in `schema.ts`, never via Better Auth's own CLI
   ([../auth/README.md](../auth/README.md)).
+- [World copies](simulation.md#character-revisions) keep the authored
+  identity and pin the candidate and accepted portrait assets. Library
+  edits or deletion cannot withdraw these references. Character Chat
+  continues to use the Library and its own memory groups.
 - **`characters`** — `owner_id`, `name`, `profile` JSONB (`CharacterProfile`: bio, personality,
   voice, speciesId, bodyPlanId, `attributes` (`AttributeValue[]`), aliases, defaultOutfit item
   ids, schedule), `tags` JSONB, `avatar_image_id` (the portrait **candidate**),

@@ -132,6 +132,7 @@ export function applyItemGarmentStateEvent(
     case "routine_policy_resolved":
     case "cohort_created":
     case "cohort_adjusted":
+    case "world_character_profile_imported":
     case "actor_materialized_from_aggregate":
       // Non-garment families advance the boundary without touching this projection.
       // An item MOVING is deliberately included: a doff or a hand-off changes

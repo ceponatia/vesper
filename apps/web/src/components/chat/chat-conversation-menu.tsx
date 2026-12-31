@@ -35,13 +35,14 @@ export function ConversationMenu({
   onInspector,
   onPermissions,
   onRoster,
+  onWorldProfile,
   privacyMode,
   onTogglePrivacy,
 }: {
   mobileActions?: ReactNode;
   timeSkipLanding?: (amount: ChatSkipAmount) => string;
   chatModel: string;
-  onChatModelChange: (modelId: string) => void;
+  onChatModelChange?: (modelId: string) => void;
   /** Owner-admin-only narrator-prompt experiment picker; absent for ordinary users. */
   narratorPromptControl?: ReactNode;
   /** Owner-admin-only experiment selector; absent for ordinary users. */
@@ -67,6 +68,7 @@ export function ConversationMenu({
   onPermissions?: () => void;
   /** The roster panel: add/remove members, presence toggles. */
   onRoster: () => void;
+  onWorldProfile?: () => void;
   /** Privacy mode: the phone-menu path to the same
    *  toggle the desktop standing portrait carries — hides the portrait, feed
    *  avatars, and all scene imagery. */
@@ -76,16 +78,18 @@ export function ConversationMenu({
   return (
     <div className="flex flex-col p-2">
       {mobileActions}
-      <label className="flex flex-col gap-1 px-2 pt-1 pb-2">
-        <span className="text-xs font-medium tracking-wide text-paper-400 uppercase">Narrator model</span>
-        <ModelSelect
-          ariaLabel="Narrator model"
-          models={NARRATIVE_MODELS}
-          value={chatModel}
-          onChange={onChatModelChange}
-          className="h-8 text-xs"
-        />
-      </label>
+      {onChatModelChange ? (
+        <label className="flex flex-col gap-1 px-2 pt-1 pb-2">
+          <span className="text-xs font-medium tracking-wide text-paper-400 uppercase">Narrator model</span>
+          <ModelSelect
+            ariaLabel="Narrator model"
+            models={NARRATIVE_MODELS}
+            value={chatModel}
+            onChange={onChatModelChange}
+            className="h-8 text-xs"
+          />
+        </label>
+      ) : null}
       {/* The narrator experiments sit together: which model narrates, then which
           instructions it narrates by. */}
       {narratorPromptControl}
@@ -102,6 +106,7 @@ export function ConversationMenu({
         Character sheet
       </MenuItem>
       <MenuItem onClick={onRoster}>Roster</MenuItem>
+      {onWorldProfile ? <MenuItem onClick={onWorldProfile}>World character profile</MenuItem> : null}
       {/* Privacy mode (ruling 4): the phone path to the toggle — desktop also has
           the standing-portrait affordance, but that column is hidden below lg. */}
       <MenuItem onClick={onTogglePrivacy} pressed={privacyMode}>

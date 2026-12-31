@@ -335,6 +335,89 @@ paths:
         '500': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
 
+  /api/successor-chats/{chatId}/character-profile:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+    get:
+      tags: [Successor Worlds]
+      summary: Read an owned world actor's profile
+      x-vesper-source: apps/web/src/app/api/successor-chats/[chatId]/character-profile/route.ts
+      parameters:
+        - { in: query, name: actorId, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The world character's name, tags and authored profile.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, tags, profile]
+                properties:
+                  name: { type: string }
+                  tags: { type: array, items: { type: string } }
+                  profile: { type: object, additionalProperties: true }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: world_profile_unavailable }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/successor-chats/{chatId}/character-import:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+    get:
+      tags: [Successor Worlds]
+      summary: Preview authored changes from the actor's Library source
+      x-vesper-source: apps/web/src/app/api/successor-chats/[chatId]/character-import/route.ts
+      parameters:
+        - { in: query, name: actorId, schema: { type: string, minLength: 1, maxLength: 256 } }
+      responses:
+        '200':
+          description: Ready with field differences and a preview token, or unavailable with a reason.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { enum: [ready, unavailable] }
+                  actorId: { type: string }
+                  characterName: { type: string }
+                  previewToken: { type: string }
+                  differences: { type: array, items: { type: object, required: [field, label] } }
+                  reason: { enum: [source_missing, source_invalid, copy_missing] }
+        '400': { description: invalid_actor }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Successor Worlds]
+      summary: Confirm selected changes from this preview for one actor
+      x-vesper-source: apps/web/src/app/api/successor-chats/[chatId]/character-import/route.ts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [actorId, previewToken, fields, requestId]
+              properties:
+                actorId: { type: string, minLength: 1, maxLength: 256 }
+                previewToken: { type: string, minLength: 1, maxLength: 256 }
+                fields: { type: array, items: { type: string }, minItems: 1, uniqueItems: true }
+                requestId: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Import recorded or safely replayed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { enum: [applied, replayed] }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: "world_import_stale, world_import_mismatch or world_import_unavailable" }
+        default: { $ref: '#/components/responses/Error' }
+
   /api/successor-chats/{chatId}:
     parameters:
       - $ref: '#/components/parameters/ChatId'
