@@ -375,7 +375,7 @@ jobs:
       - name: Require every applicable gate
         if: ${{ always() }}
         env:
-          RUN_CANCELLED: ${{ cancelled() }}
+          RUN_CANCELLED: ${{ job.status == 'cancelled' }}
           DRAFT_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
           EVIDENCE_RESULT: ${{ steps.evidence.outcome || 'skipped' }}
           CHANGES_RESULT: ${{ needs.changes.result }}

@@ -55,6 +55,13 @@ const docsOnly = {
 };
 
 describe("CI final gate", () => {
+  it("reads cancellation in an allowed workflow expression context", () => {
+    const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
+    // GitHub status-check functions are available in if expressions, not env.
+    // Outside if, Actions documents the job.status context instead.
+    expect(workflow).toContain("RUN_CANCELLED: ${{ job.status == 'cancelled' }}");
+  });
+
   it("accepts both fully verified changes and a verified docs-only change", () => {
     expect(runGate(allGreen).status).toBe(0);
     expect(runGate(docsOnly).status).toBe(0);
