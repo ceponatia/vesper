@@ -176,7 +176,8 @@ function observe(call, raw, contentType) {
 export function instrument(env, upstream, write) {
   const reserve = diagnosticPolicy(env, Number(env.PROBE_REQUESTS));
   const routes = diagnosticRoutes(env);
-  const smallPilot = diagnosticBudget(env).profile === "d535-small-synthetic-pilot";
+  const budget = diagnosticBudget(env);
+  const smallPilot = budget.profile === "d535-small-synthetic-pilot";
   let current;
   let pending = [];
   let blocked = false;
@@ -232,7 +233,14 @@ export function instrument(env, upstream, write) {
       return new Response('{"error":{"message":"synthetic failed reply"}}', { status: 400, headers: { "content-type": "application/json" } });
     }
     if (kind !== "embedding") {
-      body.max_tokens = Math.min(body.max_tokens ?? 1024, kind === "narrator" ? 1024 : 600);
+      // The D-535 smoke test should keep native explicit output/reasoning
+      // budgets; only an absent cap needs a bounded fallback. An explicit
+      // cap above the reviewed ceiling is refused by reserve, not clipped.
+      if (smallPilot) {
+        if (body.max_tokens === undefined) body.max_tokens = budget.roleOutputTokenCeilings[kind === "narrator" ? 0 : 1];
+      } else {
+        body.max_tokens = Math.min(body.max_tokens ?? 1024, kind === "narrator" ? 1024 : 600);
+      }
       body.service_tier = "default";
       body.usage = { include: true };
       if (body.stream) body.stream_options = { include_usage: true };

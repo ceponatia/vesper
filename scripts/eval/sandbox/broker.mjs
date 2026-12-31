@@ -39,50 +39,8 @@ export const PROVIDERS = Object.freeze({
   }),
 });
 
-// Three prior D-535 plans are retired. Owner approved one live synthetic
-// recall comparison after the recorder correction passed CI. Prior reserved
-// amounts plus this plan cap total $0.919138 under the $1 test ceiling.
-const reviewedPlans = Object.freeze([{
-  revision: "89cc8364e45bf55b3ff4326b7877762d331a9a81",
-  routes: [
-    {
-      role: "narrator",
-      pin: { model: "xiaomi/mimo-v2.6-pro", revision: "xiaomi/mimo-v2.6-pro-20260921",
-        provider: "DeepInfra", endpoint: "deepinfra/fp8", uniqueEndpoint: true, safetyRetention: false },
-      routing: { only: ["deepinfra/fp8"], order: ["deepinfra/fp8"], allow_fallbacks: false,
-        require_parameters: true, zdr: true, data_collection: "deny",
-        max_price: { prompt: 0.387, completion: 0.783, request: 0 } },
-      attributionMode: "d535-text-canonical",
-    },
-    {
-      role: "agent",
-      pin: { model: "deepseek/deepseek-v4.1-flash", revision: "deepseek/deepseek-v4.1-flash-20260910",
-        provider: "DeepInfra", endpoint: "deepinfra/fp8", uniqueEndpoint: true, safetyRetention: false },
-      routing: { only: ["deepinfra/fp8"], order: ["deepinfra/fp8"], allow_fallbacks: false,
-        require_parameters: true, zdr: true, data_collection: "deny",
-        max_price: { prompt: 0.14, completion: 0.42, request: 0 } },
-      attributionMode: "d535-text-canonical",
-    },
-    {
-      role: "embedding",
-      pin: { model: "openai/text-embedding-3-small", revision: null, provider: "Azure",
-        endpoint: "azure", uniqueEndpoint: true, safetyRetention: false },
-      routing: { only: ["azure"], order: ["azure"], allow_fallbacks: false,
-        require_parameters: true, zdr: true, data_collection: "deny",
-        max_price: { prompt: 0.02, completion: 0, request: 0 } },
-      attributionMode: "d535-embedding-alias",
-    },
-  ],
-  scene: "mimo-adaptive",
-  budget: {
-    profile: "d535-small-synthetic-pilot", capMicro: 900000,
-    roleRatesMicroPerMillion: [[387000, 783000], [140000, 420000], [20000, 0]],
-    inputReservation: "2 * request UTF-8 bytes + 4096 tokens (conservative allowance, not a tokenizer guarantee)",
-    outputReservation: "2 * max_tokens + 256 tokens for chat, zero for embeddings",
-    keyLimitMaxMicro: 900000, authorizedMaximumMicro: 1000000,
-  },
-  maxRequests: 96,
-}]);
+// All four D-535 plans are consumed. No further live plan is approved.
+const reviewedPlans = Object.freeze([]);
 
 // D-535 policy is distinct from an approved plan. Keep the scope explicit
 // and prices revision-reviewed. All candidates offered ZDR on 2026-12-30;
@@ -100,6 +58,8 @@ const smallPilotPins = Object.freeze([
 // in the provider object are USD per million tokens, not per-token dollars.
 const smallPilotRates = Object.freeze([[387000, 783000], [140000, 420000], [20000, 0]].map(Object.freeze));
 const bodyCeilings = [65536, 32768, 16384];
+// D-535 only: bound otherwise uncapped chat calls without clipping native budgets.
+const smallPilotOutputCeilings = Object.freeze([8192, 8192, 0]);
 
 function smallPilot(env) {
   if (env.PROBE_APPROVAL !== smallPilotApproval) return false;
@@ -127,6 +87,7 @@ export function diagnosticBudget(env) {
       .some(v => v !== undefined)) throw Error("Small pilot uses automatic reservations and a maximum $0.90 broker cap");
   return {
     profile: "d535-small-synthetic-pilot", capMicro, roleRatesMicroPerMillion: smallPilotRates,
+    roleOutputTokenCeilings: smallPilotOutputCeilings,
     inputReservation: "2 * request UTF-8 bytes + 4096 tokens (conservative allowance, not a tokenizer guarantee)",
     outputReservation: "2 * max_tokens + 256 tokens for chat, zero for embeddings",
     keyLimitMaxMicro: 900000, authorizedMaximumMicro: 1000000,
@@ -301,7 +262,7 @@ export function diagnosticPolicy(env, maxRequests) {
         ].includes(k)) ||
         (embedding ? !Array.isArray(payload.input) || !payload.input.every(x => typeof x === "string")
           : !Array.isArray(payload.messages) || !Number.isInteger(payload.max_tokens) ||
-            payload.max_tokens < 1 || payload.max_tokens > (role === 0 ? 1024 : 600)) ||
+            payload.max_tokens < 1 || payload.max_tokens > (pilot ? budget.roleOutputTokenCeilings[role] : role === 0 ? 1024 : 600)) ||
         (pilot && !validPilotPayload(payload, role))) {
       throw Error("Unapproved diagnostic request");
     }

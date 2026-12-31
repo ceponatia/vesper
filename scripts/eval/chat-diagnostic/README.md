@@ -133,7 +133,7 @@ The MiMo pair estimates at most 12 narrator, about 48 helper and 12–36
 embedding calls for an adaptive pilot reaching its turn limit; the fixed tea
 pair estimates 8 narrator, 32 helper and 8–24 embeddings. Retries or other legs
 can exceed these estimates and must stop at the independently approved cap.
-The trusted broker has retired all three attempted adaptive pilot plans.
+The trusted broker has retired all four attempted adaptive pilot plans.
 No further live attempt is authorized. Follow the authorization and isolation
 requirements below. No gameplay, deployed UI toggle or actual memory
 benefit has been established.
@@ -178,8 +178,19 @@ usage and attribution unrecorded), with zero narrator/helper requests.
 Total observed reservations across the three attempts were $0.019138;
 the third cost is unknown, so $0.002436562 remains only the earlier known
 reported subtotal, not a combined bill. No complete gameplay turn or memory
-comparison has been measured. The third plan is retired. No fourth run or
-different target is approved. Do not use this policy
+comparison had been measured. The third plan is retired. The owner then
+approved a fourth attempt on target revision
+`89cc8364e45bf55b3ff4326b7877762d331a9a81` after the recorder correction
+passed CI. Both forwarded requests returned HTTP 200: the embedding was
+accepted, and the narrator exhausted the diagnostic's 1,024-token cap
+(1,023 reasoning tokens of 1,024 completion tokens, zero visible reply,
+finish reason `length`). The application rejected the turn; there was no
+helper call or accepted gameplay turn. Reported usage cost was $0.002468247
+and reserved cost was $0.018963. Across all four attempts, reservations
+were $0.038101 and the known reported usage subtotal was $0.004904809; the
+third attempt's cost was not captured, so this is not a complete bill.
+All four plans are consumed. No additional run or different target is
+approved. Do not use this policy
 for delayed tea, other models, private or
 production conversations, or a later recurring benchmark without a new
 reviewed scope.
@@ -298,7 +309,7 @@ strict response-evidence requirements.
 The approved pilot limit is $1. The diagnostic broker automatically
 uses at most **$0.90 in nonrefundable reservations**. The exact reviewed
 plan fixes that cap and the 96-call limit, price assumptions, scene, route
-pins and clean target revision; a changed cap is not admitted. The trusted launcher
+pins, exact role output ceilings and clean target revision; a changed cap is not admitted. The trusted launcher
 keeps its own dedicated, non-resetting key with no more than $0.90
 remaining and no BYOK usage; verify its actual limits independently before
 the launch. Do not use an ordinary account key or top up/refill/retry if
@@ -310,9 +321,18 @@ Automatic reservations use integer microdollars and the approved price
 ceilings, with a conservative input allowance of twice the serialized
 request bytes plus 4,096 tokens, and chat output allowance of twice the
 requested `max_tokens` plus 256 tokens (embeddings have zero output
-allowance). The byte ceiling (64/32/16 KiB), generated token ceiling
-(1,024/600/0), strict text-only request shape and routing price filters stay
-enforced. A request can never reserve against a lower-cost role by changing
+allowance). The byte ceiling (64/32/16 KiB), D-535 finite generated token ceiling
+(8,192/8,192/0, recorded as `roleOutputTokenCeilings` in the exact reviewed
+plan), strict text-only request shape and routing price filters stay
+enforced. The revised test-only transport preserves explicit native narrator
+and helper caps (including reasoning allowances) within that ceiling. An
+absent cap receives the reviewed 8,192-token fallback; an explicit cap above
+the ceiling is refused before dispatch, never silently lowered. MiMo's
+ordinary narrator request has no explicit cap; the application helper budget
+can exceed the previous 600-token diagnostic limit (for example, a reasoning
+profile can multiply its native budget). This finite fallback is a spend
+safeguard, not a guarantee of identical unlimited completions. Non-D-535
+scenarios retain their original 1,024/600/0 diagnostic policy. A request can never reserve against a lower-cost role by changing
 its streaming flag or adding images, tools or an independent uncapped
 reasoning budget. All dispatched calls including concurrent and failed
 ones consume their reservation without refunds. The trusted launcher manifest
@@ -337,7 +357,7 @@ permission for additional runs.
 
 ## Authorization and isolation
 
-**Only one newly approved live D-535 recall comparison is admitted, at target revision `89cc8364e45bf55b3ff4326b7877762d331a9a81`.** All three prior attempts are consumed. Both launcher and broker refuse any unapproved plan even if all operator variables are set. The launcher must first be included in trusted main; the clean registered target checkout must match its pinned target revision (not the launcher commit). Recheck routes, effective account controls and remaining dedicated key limit before launch. No automatic repeat. Never edit the launcher locally to enable a run. PR #831 passed applicable CI; a completed live gameplay pair is still unverified.
+**No live D-535 comparison is currently admitted.** All four attempts are consumed. Both launcher and broker refuse any unapproved plan even if all operator variables are set. The next exact reviewed plan must include the revised role output ceilings. The launcher must first be included in trusted main; the clean registered target checkout must match its pinned target revision (not the launcher commit). Recheck routes, effective account controls and remaining dedicated key limit before launch. No automatic repeat. Never edit the launcher locally to enable a run. PR #831 passed applicable CI; a completed live gameplay pair is still unverified.
 
 A live run requires separate approval for the exact revision, scene, narrator, optional intervention, helper models, request limit and total dollars. Confirm zero retention, no collection, no logging or trace forwarding and compatibility for **all three** model routes, including embeddings. Check exact all-in worst-case rates, accounting for provider overhead, reasoning, caching and fees. Obtain an isolated provider key with an enforced spending ceiling no higher than the approval. Keep it outside the target as `VESPER_DIAGNOSTIC_API_KEY` on the trusted launcher side only. Never paste credentials into commands, reports or chat.
 
@@ -345,7 +365,7 @@ Use [the reviewed sandbox launcher](../sandbox/README.md) from main with the ded
 
 The runner refuses ambient database settings and creates a new Unix-socket-only cluster in private tmpfs, applies the repository migrations, verifies identity and empty tables, and discards that cluster on exit. Running this local live evaluation includes database initialization and needs explicit authorization for that step under the repository testing rules. Never supply a database URL.
 
-The broker permits only the named narrator, `deepseek/deepseek-v4.1-flash` agents and `openai/text-embedding-3-small`. It requires the ZDR filter, collection denied, required parameters, fallback disabled, identical one-element `only` and `order` lists for each role, and the default service tier for chat. A strict-plan candidate pin is a JSON object with the exact requested `model`, returned `revision`, reported `provider`, full `endpoint` slug, `uniqueEndpoint: true` and `safetyRetention: false`. See the synthetic pins in [check.mjs](check.mjs). The D-535 pilot above has a deliberately separate, narrower policy; only the exact newly reviewed plan above is admitted.
+The broker permits only the named narrator, `deepseek/deepseek-v4.1-flash` agents and `openai/text-embedding-3-small`. It requires the ZDR filter, collection denied, required parameters, fallback disabled, identical one-element `only` and `order` lists for each role, and the default service tier for chat. A strict-plan candidate pin is a JSON object with the exact requested `model`, returned `revision`, reported `provider`, full `endpoint` slug, `uniqueEndpoint: true` and `safetyRetention: false`. See the synthetic pins in [check.mjs](check.mjs). The D-535 pilot above has a deliberately separate, narrower policy; no plan is currently admitted.
 
 [OpenRouter routing](https://openrouter.ai/docs/guides/routing/provider-selection) can match several variants under one slug. A slash or a provider name cannot establish uniqueness. After separate authorization, check current endpoint records, parameters, model version, tier, enabled account routes, private endpoints and BYOK. Require exactly one compatible leaf per role. Confirm [embedding support](https://openrouter.ai/docs/api_reference/embeddings) independently. [ZDR filtering](https://openrouter.ai/docs/guides/features/zdr) alone cannot rule out safety retention. Verify the effective account and workspace controls and endpoint policies separately. Leave the grant disabled on any uncertainty.
 
@@ -353,11 +373,11 @@ Except for the narrowly scoped D-535 embedding alias and text revision gaps desc
 
 The broker reserves each attempted call's approved maximum synchronously in integer millionths of a dollar, without refunds. Both the broker and harness enforce the bounds. The approval string attests external checks. Software cannot independently verify account settings, remaining key balance or prices. If any of those are unknown, stop.
 
-| Request | Serialized request limit | Maximum generated tokens |
-| --- | ---: | ---: |
-| Narrator | 64 KiB | 1,024 |
-| Agent | 32 KiB | 600 |
-| Embedding batch | 16 KiB | 0 |
+| Request | Serialized request limit | Maximum generated tokens (strict) | D-535 only |
+| --- | ---: | ---: | ---: |
+| Narrator | 64 KiB | 1,024 | 8,192 |
+| Agent | 32 KiB | 600 | 8,192 |
+| Embedding batch | 16 KiB | 0 | 0 |
 
 The proposed tea comparison with the separate intervention uses nine narrator calls, normally sixteen agent calls and four to twelve embedding requests. Allow up to 40 total. Use the smaller of the native and diagnostic output limits. The ordinary schedule allows at most 18,816 output tokens using the diagnostic ceilings. For planning only, assume roughly 2–10k input tokens per narrator call, 1–4k per agent call and 20–300 per embedding batch, or about 34–158k input overall. These estimates are not enforcement limits. The request byte bounds are distinct from token counts. Verify the worst case per role before choosing reservations.
 

@@ -348,9 +348,10 @@ const pilotEnv = {
 const pilotBudget = diagnosticBudget(pilotEnv);
 assert.equal(pilotBudget.capMicro,900000);
 assert.equal(pilotBudget.authorizedMaximumMicro,1000000);
-// All three prior targets are consumed; no fourth plan is admitted.
+assert.deepEqual(pilotBudget.roleOutputTokenCeilings,[8192,8192,0]);
+// All four prior targets are consumed; no further plan is admitted.
 const approvedPilotEnv = {...pilotEnv, PROBE_REVISION:"c74924f543aa9459984a5c96caf35e6b9d61bd4a", PROBE_CAP_MICRO:"900000"};
-const consumedPilotEnvs = ["27d36e44f7d84ced736b470875dabe4e6b56c1cb","cebdff7c5eb5864d823999ca502affdd5ddf3417"]
+const consumedPilotEnvs = ["27d36e44f7d84ced736b470875dabe4e6b56c1cb","cebdff7c5eb5864d823999ca502affdd5ddf3417","89cc8364e45bf55b3ff4326b7877762d331a9a81"]
   .map(PROBE_REVISION=>({...approvedPilotEnv,PROBE_REVISION}));
 assert.throws(()=>requireApprovedDiagnostic(approvedPilotEnv),/No reviewed/);
 for (const consumed of consumedPilotEnvs) assert.throws(()=>requireApprovedDiagnostic(consumed),/No reviewed/);
@@ -402,7 +403,7 @@ const allowance = pilotTokenAllowance(bytes(pilotNarrator).length,pilotNarrator.
 const expectedReservation = Math.ceil((allowance.input*387000+allowance.output*783000)/1e6);
 const reservePilot = diagnosticPolicy({...pilotEnv,PROBE_CAP_MICRO:String(expectedReservation)},96);
 for (const change of [
-  {stream:false}, {input:["extra"]}, {max_tokens:1025},
+  {stream:false}, {input:["extra"]}, {max_tokens:8193},
   {reasoning:{max_tokens:1024}}, {messages:[{role:"user",content:[{type:"image_url",image_url:{url:"https://example.invalid"}}]}]},
   {provider:{...pilotNarrator.provider,allow_fallbacks:true}},
   {provider:{...pilotNarrator.provider,zdr:false}},
@@ -519,6 +520,36 @@ for (const body of [pilotNarrator,pilotAgent]) {
     {service_tier:"flex"}, {service_tier:"priority"}, {service_tier:"ultrafast"}, {service_tier:"fast"},
     {is_byok:true}, {usage:{is_byok:true}}, {openrouter_metadata:{is_byok:true}},
   ]) assert.ok((await pilotResponse({...canonical,...override},false,body)).error);
+}
+// Preserve app-native budgets (including helper reasoning allowance); when
+// absent, insert the exact reviewed finite ceiling. Refusals must never be
+// silently clipped or forwarded, and reserve the entire resulting budget.
+for (const body of [pilotNarrator,pilotAgent]) {
+  const role = body.stream ? 0 : 1;
+  const rates = pilotBudget.roleRatesMicroPerMillion[role];
+  for (const explicit of [undefined, 400, 4000, 8192]) {
+    const sent = await pilotResponse({...chatResponse,model:body.model},true,
+      {...body,max_tokens:explicit,...(explicit === 4000 ? {reasoning:{enabled:true,effort:"high",exclude:true}} : {})});
+    const expected = explicit ?? 8192;
+    assert.equal(sent.body.max_tokens,expected);
+    const tokens = pilotTokenAllowance(bytes(sent.body).length,expected,false);
+    assert.equal(sent.reservedMicro,Math.ceil((tokens.input*rates[0]+tokens.output*rates[1])/1e6));
+    assert.equal(sent.tokenAllowance.output,2*expected+256);
+  }
+  const budgetBody = {...body,max_tokens:8192};
+  const tokens = pilotTokenAllowance(bytes(budgetBody).length,8192,false);
+  const fullReservation = Math.ceil((tokens.input*rates[0]+tokens.output*rates[1])/1e6);
+  const bounded = diagnosticPolicy({...pilotEnv,PROBE_CAP_MICRO:String(fullReservation)},96);
+  assert.throws(()=>bounded(path,bytes({...budgetBody,max_tokens:8193})),/Unapproved/);
+  assert.equal(bounded(path,bytes(budgetBody)),fullReservation);
+  assert.throws(()=>bounded(path,bytes(budgetBody)),/budget exhausted/);
+  for (const invalid of [8193,null,0]) {
+    let forwarded = 0;
+    const p = instrument(pilotEnv,async()=>{forwarded++;throw Error("unexpected forward");},()=>{});
+    p.hooks.start(0,"fixture");
+    await assert.rejects(p.wrapped(origin+path,{method:"POST",body:bytes({...body,max_tokens:invalid})}),/before unapproved request/);
+    assert.equal(forwarded,0);
+  }
 }
 // Regression: app JSON parsing accepts leading whitespace; the recorder must
 // also parse it and preserve real provider metadata without logging vectors.
