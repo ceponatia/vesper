@@ -24,7 +24,6 @@ interface Host extends ContextualKey {
   content: string;
   facts: ChatIntimateFacts;
   regard: number;
-  due: boolean;
   present: boolean;
   place: string;
   moved: boolean;
@@ -46,7 +45,7 @@ export async function prepareContextualTurn(host: Host, pilot: ContextualPilot) 
   const c = previous?.commitment;
   const place = versionOf(host.place);
   const reset = host.moved || (!!prior && prior.place !== place);
-  const occupied = pilot.occupied || facts.occupied || host.due;
+  const occupied = pilot.occupied || facts.occupied;
   const scene = { present: host.present, permitted: pilot.permitted, access: pilot.access, occupied };
   let state: ContextualState;
   let speech: ContextualSpeech | undefined;

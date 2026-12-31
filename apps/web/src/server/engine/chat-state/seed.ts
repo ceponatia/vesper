@@ -10,7 +10,6 @@ import {
   emptyChatPlayerState,
   emptyChatPulseTrace,
   emptyChatSceneMemory,
-  emptyChatPlans,
   emptySceneState,
   emptySupportingCast,
   initialMeters,
@@ -100,7 +99,6 @@ export function seedChatScenario(profile: CharacterProfile, premise?: string): C
     // every scene read answers `unresolved` until an adapter states a fact.
     scene: emptySceneState(),
     supportingCast: emptySupportingCast(),
-    plans: emptyChatPlans(),
     clockMinutes: 0,
     calendarStart: CHAT_DEFAULT_CALENDAR_START,
     pendingSkipNote: "",

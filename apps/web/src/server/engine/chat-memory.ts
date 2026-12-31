@@ -411,7 +411,6 @@ function describeCharacter(v: ChatCharacterNotes): AgentRunDescription {
   return {
     summary: joinParts([
       v.openLoops.length ? plural(v.openLoops.length, "loop") : "",
-      v.plans.length ? plural(v.plans.length, "plan") : "",
       v.driveUpdates.length ? `${v.driveUpdates.length} drive` : "",
       v.voiceExemplar.trim() ? "voice line" : "",
       v.characterSlip.trim() ? "slip noted" : "",
@@ -419,7 +418,6 @@ function describeCharacter(v: ChatCharacterNotes): AgentRunDescription {
     ]),
     details: compact([
       loopSection(v.openLoops),
-      v.plans.length ? { label: `Plans (${v.plans.length})`, items: v.plans.map((p) => `${p.what}${p.status ? ` [${p.status}]` : ""}`) } : null,
       driveSection(v.driveUpdates),
       v.voiceExemplar.trim() ? { label: "Voice line", items: [v.voiceExemplar.trim()] } : null,
       v.characterSlip.trim() ? { label: "Character slip", items: [v.characterSlip.trim()] } : null,

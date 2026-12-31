@@ -128,8 +128,7 @@ The opener is an ordinary continue exchange: the clock ticks, the archivist is o
 
 ### What the cue draws on
 
-- **Near plans lead** — an imminent commitment ("is tonight still on?") or the cold
-  open after being stood up — then top open loops and unresolved non-secret wants.
+- **Top open loops and unresolved non-secret wants lead.**
   Withheld secrets never leak into the cue; the drives tail law owns them
   ([state.md](state.md) §Drives).
 - **The "a life meanwhile" license.** Instead of a separate life-event agent, the cue
@@ -153,13 +152,11 @@ The opener is an ordinary continue exchange: the clock ticks, the archivist is o
 ### The hub marker and its seen-cursor
 
 The hub's "has something to say" derivation (`GET /api/chats`) is read-time-pure.
-An **imminent or just-missed PLAN outranks open
-loops** (`planHubReason` over the chat's `plans` + `clock_minutes` — a
-commitment coming due is the strongest pull); with no near plan the top open
-loop leads, and with no loops the reason is the **newest
+An open loop supplies a generic conversational marker rather than presenting a historic free-text
+appointment as an active obligation. With no loops the reason is the **newest
 milestone unseen since the player last opened the conversation**
 (`unseenMilestoneReason`, `contracts/relationships/history.ts` —
-`first_exchange` never fires it).
+`first_exchange` and historical plan milestones never fire it).
 
 "Seen" is the `character_chats.milestones_seen_at` cursor (migration 0043), stamped
 **only on conversation open** (`PATCH …/:chatId {seen: true}`, fired by the page's mount

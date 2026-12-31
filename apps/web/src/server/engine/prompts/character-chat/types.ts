@@ -5,7 +5,6 @@ import type { ActiveCondition } from "@/contracts/conditions/condition";
 import type { HairOcclusion } from "@/contracts/items/hair-occlusion";
 import type { ChatSceneMemory } from "@/contracts/turns/chat-scene-memory";
 import type { SupportingCast } from "@/contracts/turns/chat-supporting-cast";
-import type { SalientPlan } from "@/contracts/turns/chat-plans";
 import type { SocialReactionCard } from "@/contracts/personality/cards";
 import type { TraitValue } from "@/contracts/personality/traits/value";
 import type { ChatDrive } from "@/contracts/personality/drives";
@@ -258,14 +257,6 @@ export interface CharacterChatPromptInput {
      * owner ruling 2026-07-11). Absent/empty ⇒ no block.
      */
     drives?: ChatDrive[];
-    /**
-     * Plans & promises: the commitments NEAR this turn —
-     * due now / imminent / just-missed, plus at most a couple upcoming — already derived
-     * against the story clock (`derivePlanSalience`). Rendered as the compact "Plans"
-     * block with per-state directives (anticipation / the event / the fallout). Absent or
-     * all-far ⇒ no block; a standing list is never dumped every turn.
-     */
-    plans?: readonly SalientPlan[];
   };
   /**
    * Opening beat ("Prompt Character"): the

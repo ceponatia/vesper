@@ -6,7 +6,6 @@ import type {
   ChatEnvironment,
   ChatGarmentStore,
   ChatMemoryTrace,
-  ChatPlan,
   ChatPlayerState,
   ChatPulseTrace,
   ChatSceneMemory,
@@ -101,8 +100,6 @@ export interface ChatScenario {
   scene: SceneState;
   /** Recurring named side characters — one cast for the roster. */
   supportingCast: SupportingCast;
-  /** Tracked commitments that come due on the story clock. */
-  plans: ChatPlan[];
   clockMinutes: number;
   /** The story-calendar anchor: minute 0 = this date+time. Author-editable. */
   calendarStart: CalendarStart;
@@ -308,7 +305,7 @@ export interface ChatStateSnapshot {
   lastPulseTrace: ChatPulseTrace;
   /** Last-turn RAG debug trace (retrieved + extracted) for the chat inspector. */
   lastMemoryTrace: ChatMemoryTrace;
-  /** Read-only chat clock (the only time model) — the clock card + plan salience read it. */
+  /** Read-only chat clock (the only time model) — the clock card reads it. */
   clockMinutes: number;
   /** The story-calendar anchor — the clock card formats + edits it. */
   calendarStart: CalendarStart;
@@ -320,8 +317,6 @@ export interface ChatStateSnapshot {
   sceneMemory: ChatSceneMemory;
   /** Recurring named side characters — the Supporting Cast panel's data. */
   supportingCast: SupportingCast;
-  /** Tracked plans & promises — the Plans panel's data (salience derived client-side vs clockMinutes). */
-  plans: ChatPlan[];
   /** Memory-callback ring — for the state-tools/inspector view. */
   callbackHistory: CallbackEntry[];
   /** Emotional weather — the persistent feeling + bruise, for the strip/state tools. */

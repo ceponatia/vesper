@@ -61,8 +61,7 @@ generation anchors.
 **How you sound** voice-exemplar ring (`voice_exemplars`: recent distinctly-in-voice lines
 kept past the events-only summary horizon), "Current state", the **What you want** drives
 block, the **Scene** block, the **Supporting cast** block
-([supporting-cast.md](supporting-cast.md)), the **Plans** block (near commitments +
-per-state directives), **what the player is wearing** + the **exposure-earned Intimate
+([supporting-cast.md](supporting-cast.md)), **what the player is wearing** + the **exposure-earned Intimate
 disposition** block ([perception-gates.md](perception-gates.md) §The chat intimate gate —
 both move with state, so neither may ride the prefix), and the disinhibition +
 transient-appearance override blocks (state-derived overrides of the prefix's own

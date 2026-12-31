@@ -7,7 +7,6 @@ import {
   CHAT_MIND_NOTE_MAX_CHARS,
   CHAT_PREMISE_MAX_CHARS,
   chatDrivesSchema,
-  chatPlansSchema,
   DiagnosticCollector,
   effectiveTraitValue,
   emptyCharacterProfile,
@@ -86,7 +85,6 @@ const editBodySchema = z.object({
     return z.NEVER;
   }).optional(),
   supportingCast: supportingCastSchema.optional(),
-  plans: chatPlansSchema.optional(),
   calendarStart: calendarStartSchema.optional(),
   whereabouts: z.string().trim().max(120).optional(),
 }).strict();

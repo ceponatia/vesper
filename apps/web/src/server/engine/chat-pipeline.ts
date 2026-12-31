@@ -33,7 +33,6 @@ import {
   affordanceSubjectId,
   characterProfileSchema,
   contactMarkProposals,
-  derivePlanSalience,
   DiagnosticCollector,
   diag,
   effectiveTraitValue,
@@ -1058,8 +1057,6 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
           retake: !!regenerateTarget, retakeTrace: regenerateTarget?.meta.traceId, sink,
           content: playerContent, facts, regard: driftedState.regard,
           present: conversationPresence === "present" && !actorStateDegraded,
-          due: derivePlanSalience(scenario.plans, scenario.clockMinutes, scenario.calendarStart)
-            .some(plan => plan.salience === "dueNow"),
           place: nextSceneMemory.current ?? "", moved: sceneChanged || !!withinPlaceMove,
           question: conversation?.priorQuestion, conversationUnavailable: !conversationCut,
         }, pilot);
@@ -1115,9 +1112,6 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
             openLoops: driftedState.openLoops,
             drives: driftedState.drives,
             skipPending: Boolean(scenario.pendingSkipNote.trim()),
-            // Plans near this turn LEAD the opener material: "is
-            // tonight still on?" / the cold open after being stood up.
-            openPlans: derivePlanSalience(scenario.plans, scenario.clockMinutes, scenario.calendarStart),
             // The unseen shift + the authored daily rhythm.
             recentShift,
             rhythm: formatScheduleRhythm(profile.schedule),

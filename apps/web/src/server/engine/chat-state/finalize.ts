@@ -53,7 +53,7 @@ export async function finalizeChatState(input: FinalizeChatStateInput): Promise<
     profile: input.profile,
     assistantMessageId: input.assistantMessageId,
   }, archivist);
-  const { sceneMemory, supportingCast, plans, planMerge, planAdvance } = foldFinalizationNarrative({
+  const { sceneMemory, supportingCast } = foldFinalizationNarrative({
     scenario: input.scenario,
     playerName: input.playerName,
     characterName: input.characterName,
@@ -94,7 +94,7 @@ export async function finalizeChatState(input: FinalizeChatStateInput): Promise<
     profile: input.profile,
     sink: input.sink,
     selfie: input.selfie,
-  }, pulse, archivist, minor, planMerge, planAdvance);
+  }, pulse, archivist, minor);
   const lastMemoryTrace: ChatMemoryTrace = {
     retrievedFacts: input.retrieved?.facts ?? [],
     retrievedEpisodes: input.retrieved?.episodes ?? [],
@@ -179,7 +179,6 @@ export async function finalizeChatState(input: FinalizeChatStateInput): Promise<
     ...(roommateShoot ? { roommateShoot } : {}),
     sceneMemory,
     supportingCast,
-    plans,
     playerState,
     // The transfer's layer owner is the credited half of the same equation as
     // `bodySurface` above; the two must come from ONE settlement or conservation

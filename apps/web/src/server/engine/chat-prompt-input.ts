@@ -1,6 +1,5 @@
 import { eq } from "drizzle-orm";
 import {
-  derivePlanSalience,
   exposureIsIntimate,
   formatScheduleRhythm,
   formatStoryMoment,
@@ -114,8 +113,6 @@ export function promptStateSlice(
     whereabouts: state.whereabouts,
     sceneMemory: scenario.sceneMemory,
     supportingCast: scenario.supportingCast,
-    // Plans near this turn: derived against the ticked story clock.
-    plans: derivePlanSalience(scenario.plans, scenario.clockMinutes, scenario.calendarStart),
     feeling: state.feeling,
     drives: state.drives,
   };

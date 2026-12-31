@@ -20,7 +20,7 @@ import { CONTENT_FRAMING, ENSEMBLE_MINOR_CAST_LINE, narratorBehaviorSlot, narrat
 import { buildBioSection, excerpt } from "../profile-sections";
 import type { CharacterChatPromptInput, CharacterChatPromptNodes, CharacterChatPromptParts, EnsembleMemberInput, EnsemblePairInput, EnsemblePromptExtras } from "./types";
 import { buildAttachmentsSection, buildResponseShapeLine, buildTurnNotes, chatSelfieLine, ensembleCallbackLine, narratorInputNote } from "./turn-notes";
-import { buildChatIntimateSection, buildPlanPresenceLicense, buildPlansSection, buildPlayerSections, buildPlayerStateLine, buildSceneSection, buildSupportingCastSection, characterIntimateNote, feelingPhrase } from "./state-sections";
+import { buildChatIntimateSection, buildPlayerSections, buildPlayerStateLine, buildSceneSection, buildSupportingCastSection, characterIntimateNote, feelingPhrase } from "./state-sections";
 import { attributePhrase, buildSensoryFocusSection, hairOcclusionConstraint, withholdHairAttributes } from "./sensory-sections";
 import { context, sectionGroup } from "./composition";
 
@@ -166,16 +166,6 @@ export function buildEnsembleChatPromptNodes(
     ? buildSceneSection(input.state.sceneMemory, input.sceneChanged ?? false)
     : "";
   const castSection = buildSupportingCastSection(input.state?.supportingCast ?? [], null, player);
-  // The plans block reads the PRIMARY's state (plans are chat-wide, shared by the roster).
-  const plansSection = buildPlansSection(input.state?.plans ?? [], player);
-  // The arrival/exit license (Slice 3): a due plan pulls an away member IN or a present
-  // member OUT — the presence law's one principled exception.
-  const planPresenceLicense = buildPlanPresenceLicense(
-    input.state?.plans ?? [],
-    present.map((m) => m.name),
-    away.map((m) => m.name),
-    player,
-  );
   const skipNote = input.state?.skipNote?.trim();
   // Away members carry their whereabouts phrase, so
   // "where is everyone" stops being narrator guesswork.
@@ -283,7 +273,7 @@ export function buildEnsembleChatPromptNodes(
     context(
       "conversation_recap",
       priorSummary
-        ? `Earlier in this conversation (recap for continuity — this is context, not dialogue; do not quote it back verbatim):\n${fenceUntrusted("conversation recap", priorSummary)}`
+        ? `Earlier in this conversation (recap for continuity — this is history, not dialogue; do not quote it back verbatim. The latest dialogue governs corrections and cancellations; a past appointment or ordinary promise is not a current obligation):\n${fenceUntrusted("conversation recap", priorSummary)}`
         : "",
     ),
     ...memories.map((text, index) => context(`ensemble_member_memory_${index + 1}`, text)),
@@ -322,8 +312,6 @@ export function buildEnsembleChatPromptNodes(
     ),
     context("scene_memory", sceneSection),
     context("supporting_cast", castSection),
-    context("plans", plansSection),
-    context("plan_presence_license", planPresenceLicense),
     promptUnit("turn_notes", "runtime_invariant", turnNotes),
     context(
       "response_directive",
@@ -572,7 +560,7 @@ function ensembleMemberStateLines(member: EnsembleMemberInput, player: string): 
     outfit ? `wearing ${outfit}` : "",
     ...conditionHints,
     mind ? `on ${name}'s mind: ${mind}` : "",
-    loops.length ? `unfinished with ${player}: ${loops.join("; ")}` : "",
+    loops.length ? `unfinished with ${player}: ${loops.join("; ")} (possible conversation threads; a past appointment or promise is not an active obligation unless current dialogue confirms it)` : "",
     rhythm ? `usual rhythm: ${rhythm}` : "",
   ].filter(Boolean);
   return bits.length ? `- ${name}: ${bits.join(" · ")}` : "";
@@ -585,12 +573,12 @@ function ensembleMemberMemory(name: string, memory: NonNullable<CharacterChatPro
   if (!facts.length && !episodes.length) return "";
   const lines: string[] = [];
   if (facts.length) {
-    lines.push(`What ${name} knows (treat as true; draw on it only when the moment calls for it):`);
+    lines.push(`What ${name} knows (established earlier; the latest dialogue governs corrections and cancellations; draw on it only when the moment calls for it):`);
     for (const fact of facts) lines.push(`- ${fact}`);
   }
   if (episodes.length) {
     if (lines.length) lines.push("");
-    lines.push(`Moments ${name} remembers (from before the recent exchanges):`);
+    lines.push(`Moments ${name} remembers (history from before recent exchanges, not proof that a past intention remains in force):`);
     for (const episode of episodes) lines.push(`- ${episode}`);
   }
   return `${name}'s memory:\n${fenceUntrusted("memory", lines.join("\n"))}`;

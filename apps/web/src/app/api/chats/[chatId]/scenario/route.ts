@@ -5,7 +5,6 @@ import {
   emptyCharacterProfile,
   socialReactionCardSchema,
   supportingCastSchema,
-  chatPlansSchema,
   CHAT_PREMISE_MAX_CHARS,
 } from "@/contracts";
 import { isDefaultImageProfileSelection } from "@/contracts/images/image-model-catalog";
@@ -31,7 +30,6 @@ const patchSchema = z.object({
   sceneAuto: z.enum(["off", "milestones"]).optional(),
   sceneModel: z.string().trim().max(64).optional(),
   supportingCast: supportingCastSchema.optional(),
-  plans: chatPlansSchema.optional(),
   calendarStart: calendarStartSchema.optional(),
 }).refine((value) => Object.keys(value).length > 0, "at least one scenario field is required");
 

@@ -41,13 +41,6 @@ export interface ChatPulseInput {
    * the full fold.
    */
   scope?: "full" | "opener";
-  /**
-   * Commitments that just came due this exchange: so the
-   * feeling proposal is informed — a just-missed plan is a hurt that lingers, a just-kept
-   * one is warm. Model-mediated only; the curve/regard never move off this (no deterministic
-   * penalty). Absent when nothing came due (the common case).
-   */
-  commitmentsDue?: { missed: readonly string[]; kept: readonly string[] };
   /** Failure telemetry only (agent-failure.ts) — never reaches the prompt. */
   trace?: AgentLegTrace;
   sink?: DiagnosticSink;
@@ -167,7 +160,6 @@ export async function runChatPulse(input: ChatPulseInput): Promise<{ state: Chat
     // The standing feeling, so the model can judge resolution ("neutral" clears)
     // instead of proposing blind.
     feeling: state.feeling.current,
-    commitmentsDue: input.commitmentsDue,
     exchange: input.exchange,
   });
   const modelId = agentModelId();

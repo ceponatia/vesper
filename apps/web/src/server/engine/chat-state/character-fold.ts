@@ -6,7 +6,6 @@ import {
   regardBandForValue,
   deriveExchangeMilestones,
   applyDriveUpdates,
-  planInvolvesPlayer,
   appendMilestones,
   type Milestone,
 } from "@/contracts";
@@ -16,7 +15,6 @@ import { appendSelfieEntry } from "../chat-selfie";
 import type { ChatExtractionResult } from "../chat-memory";
 import type { FinalizeChatStateInput } from "./finalize-types";
 import type { FinalizationAgents } from "./finalize-agents";
-import type { FinalizationNarrative } from "./narrative-fold";
 import { chatMeterReads } from "./readout";
 
 type FoldPrimaryPersonalFieldsInput = Pick<
@@ -87,8 +85,6 @@ export function foldPrimaryProgression(
   pulse: FinalizationAgents["pulse"],
   archivist: ChatExtractionResult,
   minor: boolean,
-  planMerge: FinalizationNarrative["planMerge"],
-  planAdvance: FinalizationNarrative["planAdvance"],
 ) {
   // The familiarity ratchet (owner ruling: moments + time). One trickle tick per
   // exchange (bounded by the acquainted ceiling), plus a moment tick when the
@@ -133,17 +129,6 @@ export function foldPrimaryProgression(
   appendSecretMilestones(exchangeMilestones, driveResult.revealed, {
     at, characterName: input.characterName, messageId: input.assistantMessageId,
   });
-  // Plan resolutions land milestones: a kept/missed plan
-  // INVOLVING THE PLAYER mints `plan_kept`/`plan_missed` — callback-boosted like
-  // `secret_shared`, so "remember our first real date" emerges from the callback system.
-  // NPC↔NPC keeps (assume-kept) carry no player milestone (they reach the story as facts).
-  for (const kept of planMerge.archivistKept) {
-    if (!planInvolvesPlayer(kept, input.playerName)) continue;
-    exchangeMilestones.push({ at, kind: "plan_kept", label: `Kept a plan — ${kept.what}`, messageId: input.assistantMessageId });
-  }
-  for (const missed of planAdvance.justMissed) {
-    exchangeMilestones.push({ at, kind: "plan_missed", label: `Missed a plan — ${missed.what}`, messageId: input.assistantMessageId });
-  }
   const milestones = appendMilestones(input.driftedState.milestones, exchangeMilestones);
   // Bounded personality evolution (slice 10): apply the archivist's developable-trait
   // nudges ONLY when a relationship milestone landed this exchange (first_exchange is
@@ -218,7 +203,7 @@ export function foldRelationshipArc(input: {
   return { relationshipHistory, exchangeMilestones };
 }
 
-/** Append revealed-drive milestones after arc milestones, before plan resolutions. */
+/** Append revealed-drive milestones after arc milestones. */
 export function appendSecretMilestones(
   milestones: Milestone[],
   revealed: ReturnType<typeof applyDriveUpdates>["revealed"],
