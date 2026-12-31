@@ -136,12 +136,12 @@ identity: the same command ID replayed on a causally isolated branch cannot
 collide in the global event catalog. Every branch-scoped mutable row carries
 its `WorldBranchId`.
 
-`CharacterTemplateId` is declared in the identity vocabulary and **is not wired
-to anything**: no template table, no instantiation path, no editing flow. Treat
-it as reserved rather than as a described mechanism. The separation it anticipates
-— authored input distinct from the historical identity that plays it out, so
-editing an author's template never silently rewrites an instantiated character's
-past — is a contract intent, not current behavior.
+`CharacterTemplateId` is reserved. It has no template table, instantiation
+path or editing flow. [ADR 002](../decisions/002-world-character-copies.md)
+defines the required separation between a Library character and each world
+copy. World creation seeds garments and relationship history, while
+`sim-exchange/context.ts` still loads the primary character's Library profile
+for narration. Full profile isolation and manual imports are design requirements.
 
 Numeric causal primitives follow the same discipline: story time and branch
 versions are nonnegative safe integers, event sequence and schema version are
