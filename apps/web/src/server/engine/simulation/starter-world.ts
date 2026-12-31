@@ -447,7 +447,13 @@ export async function provisionStarterWorld(
     database.select({ id: simBranches.id }).from(simBranches).where(eq(simBranches.id, branchId)).limit(1),
   );
   if (!materialSeeded) {
-    await seedDurableMaterialBranch(plan.material, { database, ...(input.seedCharacters ? { seedCharacters: input.seedCharacters } : {}) });
+    await seedDurableMaterialBranch(plan.material, {
+      database, ...(input.seedCharacters ? { seedCharacters: input.seedCharacters } : {}),
+    });
+  } else if (input.seedCharacters) {
+    // A pre-upgrade process could have committed the branch without the
+    // character revision. The seed is insert-only on every resume.
+    await database.transaction(input.seedCharacters);
   }
 
   // Stage 2 — topology. `seedDurableSpaceTopology` refuses a branch whose head

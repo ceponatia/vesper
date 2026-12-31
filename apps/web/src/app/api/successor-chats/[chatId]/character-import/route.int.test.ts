@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import type {
   ApplyWorldCharacterImport,
@@ -6,11 +6,12 @@ import type {
   WorldCharacterImportValues,
 } from "@/contracts/world/character-import";
 import { characterProfileSchema } from "@/contracts/world/profile";
-import { characters, db, simRelationshipLedger, simWorlds, worldCharacterRevisions } from "@/server/db";
+import { characterChatState, characters, db, simRelationshipLedger, simWorlds, worldCharacterRevisions } from "@/server/db";
 import {
   apiRequest, bindAuthUser, endTestPool, expectApiError, expectJson, probeIntegrationDb,
   purgeOwnerRows, routeCtx, seedTestUser,
 } from "@/server/test-support";
+import { GET as readState } from "../../../chats/[chatId]/state/route";
 import { POST as provisionWorld } from "../../route";
 import { GET as readProfile } from "../character-profile/route";
 import { GET as previewImport, POST as confirmImport } from "./route";
@@ -68,6 +69,10 @@ describe.runIf(ready)("World character import API", () => {
     const preview = (target = actorId) => previewImport(apiRequest(importPath, { query: { actorId: target } }), ctx);
     const apply = (body: ApplyWorldCharacterImport) => confirmImport(apiRequest(importPath, { body }), ctx);
 
+    const stateScope = and(eq(characterChatState.chatId, world.id), eq(characterChatState.characterId, actorId));
+    const stateRows = () => db().select().from(characterChatState).where(stateScope);
+    expect(await stateRows()).toEqual([]);
+
     const initialLedger = await db().select().from(simRelationshipLedger)
       .where(eq(simRelationshipLedger.branchId, world.branchId)).orderBy(asc(simRelationshipLedger.entryId));
     expect(initialLedger.some((entry) => entry.kind === "authored_prior")).toBe(true);
@@ -111,7 +116,12 @@ describe.runIf(ready)("World character import API", () => {
 
     const updated = await expectJson<WorldCharacterImportPreview>(await preview());
     if (updated.status !== "ready") throw new Error("Expected a refreshed import preview.");
-    const finalRequest = { ...request, previewToken: updated.previewToken, requestId: "reviewed-second-voice" };
+    const finalRequest = {
+      ...request,
+      fields: ["voice", "playerRelationship", "outfits"],
+      previewToken: updated.previewToken,
+      requestId: "reviewed-second-voice",
+    };
     await expectApiError(await apply({ ...finalRequest, fields: ["age"] }), 409, "world_import_mismatch");
 
     const confirmations = await Promise.all([apply(finalRequest), apply(finalRequest)]);
@@ -122,9 +132,36 @@ describe.runIf(ready)("World character import API", () => {
     const after = await revisions();
     expect(after).toHaveLength(2);
     expect(after[0]).toEqual(founding);
+    const imported = {
+      ...original, voice: finalVoice, playerRelationship: edited.playerRelationship, outfits: edited.outfits,
+    };
     expect(await expectJson<WorldCharacterImportValues>(await profile())).toEqual({
-      name: "Iris", tags: [], profile: JSON.parse(JSON.stringify({ ...original, voice: finalVoice })),
+      name: "Iris", tags: [], profile: JSON.parse(JSON.stringify(imported)),
     });
+
+    // Even the first state load sees the original starting conditions.
+    const state = await expectJson<{
+      persisted: boolean;
+      outfitPresetId: string;
+      relationship: { history: string };
+    }>(await readState(apiRequest(`/api/chats/${world.id}/state`), ctx), 200);
+    expect(state).toMatchObject({
+      persisted: true,
+      outfitPresetId: "",
+      relationship: { history: original.playerRelationship.history },
+    });
+
+    const [earned] = await db().update(characterChatState).set({
+      mindNote: "Trust earned by returning the sealed letter.",
+      relationshipRecord: { kind: "", history: "Returned the sealed letter.", looming: false },
+    }).where(stateScope).returning();
+    if (!earned) throw new Error("Expected the world actor's compatibility state.");
+    const next = await expectJson<WorldCharacterImportPreview>(await preview());
+    if (next.status !== "ready") throw new Error("Expected an import preview after playing.");
+    expect(await expectJson(await apply({
+      actorId, fields: ["bio"], previewToken: next.previewToken, requestId: "reviewed-biography",
+    }), 200)).toEqual({ status: "applied" });
+    expect(await stateRows()).toEqual([earned]);
     expect(await db().select().from(simRelationshipLedger)
       .where(eq(simRelationshipLedger.branchId, world.branchId)).orderBy(asc(simRelationshipLedger.entryId))).toEqual(initialLedger);
     const [savedSource] = await db().select({ name: characters.name, profile: characters.profile })

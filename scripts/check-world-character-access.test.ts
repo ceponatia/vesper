@@ -82,6 +82,38 @@ describe("World character access boundary", () => {
     })]));
   });
 
+  it.each(["world/route.ts", "sim-command/route.ts", "sim-turn/route.ts", "sim-shared.ts"])(
+    "guards the World chat entry %s",
+    (entry) => {
+      const file = "app/api/chats/[chatId]/" + entry;
+      expect(fixture({
+        [file]: 'import { characters as library } from "@/server/db"; export const handle = () => library;',
+      })).toEqual(expect.arrayContaining([expect.objectContaining({
+        file: "apps/web/src/" + file,
+        specifier: "characters",
+      })]));
+    },
+  );
+
+  it("allows only the shared legacy dispatcher to read the legacy participants", () => {
+    const owned = "app/api/chats/owned.ts";
+    const helper = engine + "chat-legacy-participants.ts";
+    const files = {
+      [owned]: 'import { loadLegacyChatRoster } from "@/server/engine"; export const owned = () => loadLegacyChatRoster();',
+      [helper]: 'import { characters } from "@/server/db"; export function loadLegacyChatRoster() { return characters; }',
+      [engine + "index.ts"]: 'export { loadLegacyChatRoster } from "./chat-legacy-participants";',
+      ["app/api/chats/[chatId]/sim-shared.ts"]: 'import { owned } from "../owned"; export const requireSim = () => owned();',
+    };
+    expect(fixture(files)).toEqual([]);
+    expect(fixture({
+      ...files,
+      [worldPlay]: 'import { loadLegacyChatRoster } from "./index"; export const play = () => loadLegacyChatRoster();',
+    })).toEqual(expect.arrayContaining([expect.objectContaining({
+      file: "apps/web/src/" + worldPlay,
+      specifier: "loadLegacyChatRoster",
+    })]));
+  });
+
   it.each([
     ["world-character-source", source, 'export function read() {}'],
     ["world-character-import", importer, 'export function read() {}'],

@@ -12,9 +12,17 @@ export interface WorldCharacterAccessViolation {
 
 const engine = "server/engine/";
 const successorRoute = "app/api/successor-chats/";
+const worldChatRoute = "app/api/chats/[chatId]/";
 const sourceFilePath = engine + "world-character-source.ts";
 const importFilePath = engine + "world-character-import.ts";
+const legacyParticipants = engine + "chat-legacy-participants.ts";
+const legacyReaders = new Map([
+  ["loadLegacyChatRoster", "app/api/chats/owned.ts"],
+  ["loadLegacyChatPrimaryName", engine + "chat-summary.ts"],
+]);
 const allowedOwners = new Map([
+  // The shared routes' ordinary-chat branches use this SQL-bounded reader.
+  [legacyParticipants, new Set(legacyReaders.values())],
   [sourceFilePath, new Set([successorRoute + "route.ts", importFilePath])],
   [importFilePath, new Set([successorRoute + "[chatId]/character-import/route.ts"])],
   // A gameplay dependency cannot call these HTTP entry points as helpers.
@@ -30,6 +38,7 @@ const testSource = /(?:\.(?:test|spec|d)\.[cm]?[jt]sx?$|(?:^|\/)(?:__tests__|tes
 
 function isWorldEntry(path: string): boolean {
   return path.startsWith(successorRoute)
+    || ["world/route.ts", "sim-command/route.ts", "sim-turn/route.ts", "sim-shared.ts"].some((route) => path === worldChatRoute + route)
     || /^(?:server\/engine\/(?:sim-|simulation\/|world-character|prompts\/sim-))/.test(path);
 }
 
@@ -117,7 +126,7 @@ export function checkWorldCharacterAccess(repoRoot: string): WorldCharacterAcces
     // Shadow comparison reads the ordinary chat membership solely for its
     // legacy baseline. It must never read an authored character.
     if (file === "server/db/schema.ts" && name === "chatParticipants" && from === engine + "sim-shadow.ts") return false;
-    if (file === "server/db/schema.ts" && librarySymbols.has(name) && from !== sourceFilePath) {
+    if (file === "server/db/schema.ts" && librarySymbols.has(name) && from !== sourceFilePath && from !== legacyParticipants) {
       report(node, name, `World play reads the Library table "${name}".`);
       return true;
     }
@@ -138,7 +147,13 @@ export function checkWorldCharacterAccess(repoRoot: string): WorldCharacterAcces
     const target = declarationOf(symbol);
     if (target === undefined || !isLocal(target.getSourceFile().fileName)) return;
     const file = rel(target.getSourceFile().fileName);
-    if (blocksModule(node, file, symbol.getName())) return;
+    const name = symbol.getName();
+    if (blocksModule(node, file, name)) return;
+    const caller = rel(node.getSourceFile().fileName);
+    if (file === legacyParticipants && caller !== file && legacyReaders.get(name) !== caller) {
+      report(node, name, `The shared chat dependency calls "${name}" outside its designated ordinary-chat dispatcher.`);
+      return;
+    }
     if (!traverse || file === "server/db/client.ts" || file === "server/db/schema.ts") return;
     if (ts.isSourceFile(target)) {
       visitExports(node, target);

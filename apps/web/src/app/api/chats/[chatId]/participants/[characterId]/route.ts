@@ -1,10 +1,10 @@
 import type { NextRequest } from "next/server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, exists } from "drizzle-orm";
 import { z } from "zod";
 import { characterProfileSchema, emptyCharacterProfile } from "@/contracts";
 import { parseOr } from "@/lib/parse";
 import { jsonError, jsonOk, readBody, withOwnedChat } from "@/server/api";
-import { chatParticipants, db } from "@/server/db";
+import { characterChats, chatParticipants, db } from "@/server/db";
 import { editChatState } from "@/server/engine";
 import { chatBusyResponse, loadOwnedChat } from "../../../owned";
 
@@ -62,7 +62,7 @@ export const PATCH = withOwnedChat<Params, NonNullable<Awaited<ReturnType<typeof
  */
 export const DELETE = withOwnedChat<Params, NonNullable<Awaited<ReturnType<typeof loadOwnedChat>>>>(
   (user, params) => loadOwnedChat(params.chatId, user.id),
-  async (_user, owned, _req, ctx) => {
+  async (user, owned, _req, ctx) => {
   const { chatId, characterId } = await ctx.params;
   if (owned.chat.worldScoped) return jsonError("fixed_roster", "Manage this character in its world.", 409);
   if (owned.chat.archivedAt) return jsonError("chat_archived", "restore this conversation to change its roster", 409);
@@ -78,16 +78,20 @@ export const DELETE = withOwnedChat<Params, NonNullable<Awaited<ReturnType<typeo
 
   const remaining = owned.roster.filter((m) => m.characterId !== characterId);
   await db().transaction(async (tx) => {
+    const ownsChat = (ownerId: string) => exists(
+      tx.select({ id: characterChats.id }).from(characterChats)
+        .where(and(eq(characterChats.id, chatId), eq(characterChats.ownerId, ownerId))),
+    );
     await tx
       .delete(chatParticipants)
-      .where(and(eq(chatParticipants.chatId, chatId), eq(chatParticipants.characterId, characterId)));
+      .where(and(ownsChat(user.id), eq(chatParticipants.chatId, chatId), eq(chatParticipants.characterId, characterId)));
     // Close sort gaps so sort 0 always exists (the list join + primary resolution).
     for (const [sort, member] of remaining.entries()) {
       if (member.sort !== sort) {
         await tx
           .update(chatParticipants)
           .set({ sort })
-          .where(and(eq(chatParticipants.chatId, chatId), eq(chatParticipants.characterId, member.characterId)));
+          .where(and(ownsChat(user.id), eq(chatParticipants.chatId, chatId), eq(chatParticipants.characterId, member.characterId)));
       }
     }
   });

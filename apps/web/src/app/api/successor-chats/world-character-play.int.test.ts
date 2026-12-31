@@ -143,7 +143,8 @@ async function expectDisplayedCopy(world: CreatedWorld, actorId: string, presenc
   expect(visual.features).toEqual(expect.arrayContaining([
     expect.objectContaining({
       kindId: "appearance.attribute",
-      value: expect.objectContaining({ text: expect.stringMatching(/crooked nose/i) }),
+      source: "appearance:attribute:nose.shape",
+      value: "crooked",
     }),
   ]));
 }

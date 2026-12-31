@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, inArray, isNull, not } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, not } from "drizzle-orm";
 import { characterChats, characters, chatParticipants, chatPlaytestRuns, db } from "@/server/db";
 import {
-  loadWorldRoster, worldChatCondition,
+  loadLegacyChatRoster, loadWorldRoster, worldChatCondition,
   CHAT_LOCK_LABEL_REPAIR,
   CHAT_LOCK_LABEL_WORLD,
   chatExchangeLockKey,
@@ -62,29 +62,7 @@ export async function loadOwnedChat(chatId: string, userId: string): Promise<Own
       character: primary.character, roster,
     };
   }
-  const rows = await db()
-    .select({
-      chatId: characterChats.id,
-      scenarioChatId: chatPlaytestRuns.chatId,
-      ownerId: characterChats.ownerId,
-      title: characterChats.title,
-      archivedAt: characterChats.archivedAt,
-      lastMessageAt: characterChats.lastMessageAt,
-      lastReplyFailure: characterChats.lastReplyFailure,
-      memoryGroupId: chatParticipants.memoryGroupId,
-      sort: chatParticipants.sort,
-      characterId: characters.id,
-      characterName: characters.name,
-      profile: characters.profile,
-      avatarImageId: characters.avatarImageId,
-      chatModel: characters.chatModel,
-    })
-    .from(characterChats)
-    .innerJoin(chatParticipants, eq(chatParticipants.chatId, characterChats.id))
-    .innerJoin(characters, eq(characters.id, chatParticipants.characterId))
-    .leftJoin(chatPlaytestRuns, eq(chatPlaytestRuns.chatId, characterChats.id))
-    .where(and(eq(characterChats.id, chatId), eq(characterChats.ownerId, userId), not(worldChatCondition)))
-    .orderBy(asc(chatParticipants.sort));
+  const rows = await loadLegacyChatRoster(chatId, userId);
   const [primary] = rows;
   if (!primary) return null;
   const roster: OwnedChatMember[] = rows.map((row) => ({

@@ -8,7 +8,7 @@ import { deleteNonGalleryCharacterImages } from "@/server/images";
 import {
   apiRequest, bindAuthUser, endTestPool, expectJson, probeIntegrationDb, purgeOwnerRows, routeCtx, seedTestUser,
 } from "@/server/test-support";
-import { DELETE as removePortrait } from "../characters/[id]/portraits/[imageId]/route";
+import { DELETE as removePortrait, GET as readPortrait } from "../characters/[id]/portraits/[imageId]/route";
 import { POST as addParticipant } from "../chats/[chatId]/participants/route";
 import { DELETE as removeSource } from "../characters/[id]/route";
 import { GET as chatList } from "../chats/route";
@@ -65,6 +65,9 @@ describe.runIf(ready)("world character retention", () => {
     const drop = await removePortrait(apiRequest(`/api/characters/${sourceId}/portraits/${portrait}`, { method: "DELETE" }),
       routeCtx({ id: sourceId, imageId: portrait }));
     expect(drop.status).toBe(200);
+    const retired = await readPortrait(apiRequest(`/api/characters/${sourceId}/portraits/${portrait}`),
+      routeCtx({ id: sourceId, imageId: portrait }));
+    expect(retired.status).toBe(404);
     expect(await db().select().from(images).where(eq(images.id, portrait))).toHaveLength(1);
     const removed = await removeSource(apiRequest(`/api/characters/${sourceId}`, { method: "DELETE" }), routeCtx({ id: sourceId }));
     expect(removed.status).toBe(200);

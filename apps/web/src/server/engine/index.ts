@@ -61,6 +61,7 @@ export { voiceExemplarsSchema } from "./chat-voice";
 export type { VoiceExemplar } from "./chat-voice";
 export * from "./chat-vision";
 export * from "./chat-summary";
+export { loadLegacyChatRoster } from "./chat-legacy-participants";
 export * from "./chat-affordances";
 export * from "./chat-garment-affordances";
 export * from "./chat-affordance-preview";

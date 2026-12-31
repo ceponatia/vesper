@@ -419,6 +419,8 @@ export async function loadChatState(
  * `writer` defaults to the root client, so every ordinary caller keeps its own
  * autocommitted statement; pass a `db().transaction` handle to run the upsert
  * inside a caller's atomic settlement (`persistSurfaceTransferSettlement`).
+ * Set `preserveExisting` when a caller only needs to materialize the initial
+ * state. The conflict guard preserves any row a concurrent writer created.
  */
 export async function upsertChatState(
   chatId: string,
@@ -426,6 +428,7 @@ export async function upsertChatState(
   state: ChatState,
   guardMessageId?: string,
   writer: DbWriter = db(),
+  { preserveExisting = false }: { preserveExisting?: boolean } = {},
 ): Promise<void> {
   const meters = JSON.stringify(state.meters);
   const conditions = JSON.stringify(state.conditions);
@@ -453,13 +456,8 @@ export async function upsertChatState(
   // clock as of THIS write — read in the same statement, so a caller's
   // transaction sees its own advanced clock.
   const metersAtMinutes = sql`coalesce(${state.metersAtMinutes}::integer, (select clock_minutes from ${characterChats} where id = ${chatId}), 0)`;
-  await writer.execute(sql`
-    insert into ${characterChatState}
-      (chat_id, character_id, meters, meters_at_minutes, last_sleep_ended_at_minutes, regard, familiarity, familiarity_scene_gain, relationship_record, conditions, mind_note, last_pulse_trace, surfaced_cues, memory_queries, open_loops, attribute_overlays, trait_overlays, voice_exemplars, last_memory_trace, worn_item_ids, wardrobe_known, outfit_preset_id, outfit, outfit_exposed, relationship_history, milestones, callback_history, feeling, selfie_history, drives, body_surface, presence, whereabouts, quiet_exchanges, updated_at)
-    select ${chatId}, ${characterId}, ${meters}::jsonb, ${metersAtMinutes}, ${state.lastSleepEndedAtMinutes}::integer, ${state.regard}, ${state.familiarity}, ${state.familiaritySceneGain}, ${relationshipRecord}::jsonb, ${conditions}::jsonb, ${state.mindNote},
-           ${trace}::jsonb, ${surfacedCues}::jsonb, ${memoryQueries}::jsonb, ${openLoops}::jsonb, ${attributeOverlays}::jsonb, ${traitOverlays}::jsonb, ${voiceExemplars}::jsonb, ${memoryTrace}::jsonb, ${wornItemIds}::jsonb, ${state.wardrobeKnown === true}, ${state.outfitPresetId}, ${state.outfit}, ${state.outfitExposed}, ${relationshipHistory}::jsonb, ${milestones}::jsonb, ${callbackHistory}::jsonb, ${feeling}::jsonb, ${selfieHistory}::jsonb, ${drives}::jsonb, ${bodySurface}::jsonb, ${state.presence}, ${state.whereabouts}, ${state.quietExchanges}, now()
-    where ${guard}
-    on conflict (chat_id, character_id) do update set
+  const conflictAction = preserveExisting ? sql`nothing` : sql`
+    update set
       meters = excluded.meters,
       meters_at_minutes = excluded.meters_at_minutes,
       last_sleep_ended_at_minutes = excluded.last_sleep_ended_at_minutes,
@@ -493,6 +491,14 @@ export async function upsertChatState(
       whereabouts = excluded.whereabouts,
       quiet_exchanges = excluded.quiet_exchanges,
       updated_at = now()
+  `;
+  await writer.execute(sql`
+    insert into ${characterChatState}
+      (chat_id, character_id, meters, meters_at_minutes, last_sleep_ended_at_minutes, regard, familiarity, familiarity_scene_gain, relationship_record, conditions, mind_note, last_pulse_trace, surfaced_cues, memory_queries, open_loops, attribute_overlays, trait_overlays, voice_exemplars, last_memory_trace, worn_item_ids, wardrobe_known, outfit_preset_id, outfit, outfit_exposed, relationship_history, milestones, callback_history, feeling, selfie_history, drives, body_surface, presence, whereabouts, quiet_exchanges, updated_at)
+    select ${chatId}, ${characterId}, ${meters}::jsonb, ${metersAtMinutes}, ${state.lastSleepEndedAtMinutes}::integer, ${state.regard}, ${state.familiarity}, ${state.familiaritySceneGain}, ${relationshipRecord}::jsonb, ${conditions}::jsonb, ${state.mindNote},
+           ${trace}::jsonb, ${surfacedCues}::jsonb, ${memoryQueries}::jsonb, ${openLoops}::jsonb, ${attributeOverlays}::jsonb, ${traitOverlays}::jsonb, ${voiceExemplars}::jsonb, ${memoryTrace}::jsonb, ${wornItemIds}::jsonb, ${state.wardrobeKnown === true}, ${state.outfitPresetId}, ${state.outfit}, ${state.outfitExposed}, ${relationshipHistory}::jsonb, ${milestones}::jsonb, ${callbackHistory}::jsonb, ${feeling}::jsonb, ${selfieHistory}::jsonb, ${drives}::jsonb, ${bodySurface}::jsonb, ${state.presence}, ${state.whereabouts}, ${state.quietExchanges}, now()
+    where ${guard}
+    on conflict (chat_id, character_id) do ${conflictAction}
   `);
 }
 

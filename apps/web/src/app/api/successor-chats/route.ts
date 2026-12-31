@@ -505,10 +505,6 @@ async function runProvisioning(input: ProvisionInput): Promise<Response> {
       primaryGarments,
     });
     built.worldId = world.worldId;
-    // A branch left at stage one by a pre-upgrade process has no revision yet.
-    if (character.scope === "library") {
-      await db().transaction((tx) => saveWorldSeed(tx, ownerId, world.branchId, world.primaryActorId, character));
-    }
     if (reached < STATE_RANK.world_created) {
       await updateRecord(ownerId, requestId, {
         state: "world_created",

@@ -97,7 +97,7 @@ function ImportComparison({ difference, selected, onToggle }: {
 
 type ImportDialogActions = { onCancel: () => void; onImported: () => void };
 
-function ConfirmWorldCharacterImport({ chatId, preview, onCancel, onImported, onReload }: ImportDialogActions & {
+function WorldCharacterImportReview({ chatId, preview, onCancel, onImported, onReload }: ImportDialogActions & {
   chatId: string;
   preview: Extract<WorldCharacterImportPreview, { status: "ready" }>;
   onReload: () => void;
@@ -190,7 +190,7 @@ function WorldCharacterImportDialog({ chatId, actorId, onCancel, onImported }: I
   const data = preview.data;
   if (!preview.loading && !preview.error && data?.status === "ready" && data.actorId === actorId) {
     return (
-      <ConfirmWorldCharacterImport
+      <WorldCharacterImportReview
         key={data.previewToken}
         chatId={chatId}
         preview={data}

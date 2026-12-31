@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { characters, db } from "@/server/db";
+import { characters, db, images } from "@/server/db";
 import { deleteOwnedImage, invalidateIdentityPackForSource, PORTRAIT_IMAGE_KINDS } from "@/server/images";
 import { jsonError, jsonOk, withAuthorizedResource } from "@/server/api";
 import { findOwnedCharacter } from "../../owned";
@@ -56,7 +56,14 @@ export const DELETE = withAuthorizedResource<Params, OwnedCharacter>(
       .where(
         and(eq(characters.id, id), eq(characters.ownerId, user.id), eq(characters.acceptedAvatarImageId, imageId)),
       );
-    await deleteOwnedImage(imageId, user.id, { kinds: PORTRAIT_IMAGE_KINDS });
+    const removed = await deleteOwnedImage(imageId, user.id, { kinds: PORTRAIT_IMAGE_KINDS });
+    if (!removed) {
+      // A saved revision pins the bytes. Retire the Library and Gallery
+      // listing now, then let the final world release the retained avatar.
+      await db().update(images).set({ entityKind: "world", entityId: null, kind: "avatar" })
+        .where(and(eq(images.ownerId, user.id), eq(images.id, imageId), eq(images.kind, row.kind),
+          eq(images.entityKind, "character"), eq(images.entityId, id)));
+    }
     return jsonOk({ ok: true });
   },
 );

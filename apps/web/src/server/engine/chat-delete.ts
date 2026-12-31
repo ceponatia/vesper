@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne, notExists } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, notExists, or } from "drizzle-orm";
 import { PROVISIONING_STALE_AFTER_DELETE } from "@vesper/simulation-core/provisioning";
 import {
   characterChats,
@@ -202,8 +202,12 @@ export async function deleteChat(chatId: string, ownerId: string): Promise<void>
   const ids = portraits.flatMap(({ avatar, identity }) => [avatar, identity]).filter((id) => id !== null);
   if (ids.length) {
     await purgeImagesWhere(and(eq(images.ownerId, chat.ownerId), inArray(images.id, ids),
-      eq(images.kind, "avatar"), eq(images.entityKind, "character"),
-      notExists(db().select({ id: characters.id }).from(characters).where(eq(characters.id, images.entityId))),
+      eq(images.kind, "avatar"),
+      or(
+        and(eq(images.entityKind, "world"), isNull(images.entityId)),
+        and(eq(images.entityKind, "character"),
+          notExists(db().select({ id: characters.id }).from(characters).where(eq(characters.id, images.entityId)))),
+      ),
     ));
   }
 }

@@ -5,6 +5,8 @@ import {
   type ApplyWorldCharacterImport, type WorldCharacterImportPreview,
 } from "@/contracts/world/character-import";
 import { characterChats, db, simBranches, simCharacters, simWorlds, worldCharacterRevisions, worldChatMembers } from "@/server/db";
+import { seedChatState } from "./chat-state/seed";
+import { upsertChatState } from "./chat-state/store";
 import { chatExchangeLockKey, withKeyedLock } from "./keyed-lock";
 import { authorizeSimulationCommand } from "./simulation/command-authz";
 import type { SimTx } from "./simulation/trigger-projector";
@@ -89,6 +91,10 @@ export async function applyWorldCharacterImport(input: Destination & ApplyWorldC
     if (!fields.every((key) => changes.has(key))) return { status: "mismatch" };
 
     const { current, incoming } = result;
+    // The compatibility state can be absent until the first turn. Materialize
+    // its original authored seed before the new profile becomes visible, and
+    // preserve any existing state, including one created by a concurrent turn.
+    await upsertChatState(chatId, actorId, seedChatState(current.profile), undefined, tx, { preserveExisting: true });
     const values = applyWorldCharacterProfileFields(current, incoming, fields);
     const sequence = await recordWorldCharacterImport(tx, dest.branch, { actorId, name: values.name });
     await tx.insert(worldCharacterRevisions).values({

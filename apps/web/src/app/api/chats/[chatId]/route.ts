@@ -542,11 +542,10 @@ export const POST = withOwnedChat<Params, NonNullable<Awaited<ReturnType<typeof 
 /** PATCH /api/chats/:chatId — rename, archive, or restore. */
 export const PATCH = withOwnedChat<Params, NonNullable<Awaited<ReturnType<typeof loadOwnedChat>>>>(
   (user, params) => loadOwnedChat(params.chatId, user.id),
-  async (_user, owned, req: NextRequest) => {
+  async (user, owned, req: NextRequest) => {
   const chatId = owned.chat.id;
   const body = await readBody(req, patchBodySchema);
   if (!body.ok) return body.response;
-
 
   await db()
     .update(characterChats)
@@ -555,7 +554,7 @@ export const PATCH = withOwnedChat<Params, NonNullable<Awaited<ReturnType<typeof
       ...(body.value.archived !== undefined ? { archivedAt: body.value.archived ? new Date() : null } : {}),
       ...(body.value.seen ? { milestonesSeenAt: new Date() } : {}),
     })
-    .where(eq(characterChats.id, chatId));
+    .where(and(eq(characterChats.id, chatId), eq(characterChats.ownerId, user.id)));
   return jsonOk({ id: chatId });
 });
 

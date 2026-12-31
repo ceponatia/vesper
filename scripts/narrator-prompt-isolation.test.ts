@@ -321,7 +321,8 @@ const PINNED_USE_SITES: Readonly<Record<string, readonly string[]>> = {
     "import { :: type NarratorInstructionSource,",
   ],
   "apps/web/src/server/engine/sim-exchange/context.ts": [
-    "const instructionSource = await resolveNarratorInstructionSource(ownerId, chatId, instructions);",
+    "const [instructionSource, primary] = await Promise.all( :: resolveNarratorInstructionSource(ownerId, chatId, instructions),",
+    "const [instructionSource, primary] = await Promise.all([",
     "export interface ResolvedSimExchange { :: instructionSource: NarratorInstructionSource;",
     'import type { NarratorInstructionSource } from "@/contracts/narrator-prompts";',
     'import { resolveNarratorInstructionSource } from "@/server/narrator-prompts";',

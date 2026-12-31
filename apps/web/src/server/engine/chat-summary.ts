@@ -11,12 +11,14 @@ import {
 import { parseOrNull } from "@/lib/parse";
 import { log } from "@/server/log";
 import { generateCheckedBounded } from "../ai";
-import { characterChatMessages, characterChatSummaries, characters, chatParticipants, db, hasLiveChatJob } from "../db";
+import { characterChatMessages, characterChatSummaries, db, hasLiveChatJob } from "../db";
 import type { ChatTurn } from "./character-chat";
+import { loadLegacyChatPrimaryName } from "./chat-legacy-participants";
 import { CHARACTER_CHAT_HISTORY_TURNS, CHARACTER_CHAT_SUMMARIZE_AT, CHARACTER_CHAT_VERBATIM_KEEP } from "./constants";
 import { enqueueJob, registerJobHandler } from "./jobs";
 import { chatSummaryLockKey, withKeyedLock } from "./keyed-lock";
 import { buildChatSummaryFoldPrompt, CHAT_SUMMARY_SYSTEM } from "./prompts/chat-summary";
+import { loadWorldPrimary } from "./world-characters";
 
 /**
  * The rolling chat-summary engine. A detached `chat_summary` background job
@@ -205,17 +207,12 @@ export async function processChatSummary(payload: ChatSummaryJobPayload, jobId?:
   const sink = new DiagnosticCollector();
   const { chatId } = payload;
 
-  // The PRIMARY participant (sort 0) names the fold prompt's character; a chat
-  // deleted mid-flight is a logged no-op, never a crash loop.
-  const [character] = await db()
-    .select({ name: characters.name })
-    .from(chatParticipants)
-    .innerJoin(characters, eq(characters.id, chatParticipants.characterId))
-    .where(eq(chatParticipants.chatId, chatId))
-    .orderBy(asc(chatParticipants.sort))
-    .limit(1);
-  if (!character) {
-    log.warn("chat_summary", "chat/participant missing; fold dropped", { chatId, jobId });
+  const world = await loadWorldPrimary(chatId);
+  const characterName = world
+    ? (world.available ? world.name : undefined)
+    : await loadLegacyChatPrimaryName(chatId);
+  if (characterName === undefined) {
+    log.warn("chat_summary", "chat/participant missing or unavailable; fold dropped", { chatId, jobId });
     return;
   }
 
@@ -261,7 +258,7 @@ export async function processChatSummary(payload: ChatSummaryJobPayload, jobId?:
     {
       schema: chatSummaryFoldSchema,
       system: CHAT_SUMMARY_SYSTEM,
-      prompt: buildChatSummaryFoldPrompt({ characterName: character.name, priorSummary, chunk }),
+      prompt: buildChatSummaryFoldPrompt({ characterName, priorSummary, chunk }),
       temperature: 0.2,
       maxOutputTokens: CHAT_SUMMARY_MAX_OUTPUT_TOKENS,
       code: "chat_summary.fold",
