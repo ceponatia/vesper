@@ -1,9 +1,7 @@
 import {
   currentScenePlace,
-  derivePlanSalience,
   DiagnosticCollector,
   garmentActorForCharacter,
-  hasSalientPlan,
   teeSink,
   unseenMilestoneReason,
   type CharacterProfile,
@@ -363,8 +361,6 @@ export async function prepareChatTurnBeats(args: {
       hasAttachments: Boolean(attachmentDescriptions?.length),
       narratorInput,
       photoBeat: selfieRequested || selfieOfferEligible || openerSelfieEligible,
-      // A commitment near this turn owns the beat — the callback yields.
-      planSalient: hasSalientPlan(derivePlanSalience(scenario.plans, scenario.clockMinutes, scenario.calendarStart)),
     });
   if (callbackEligible) {
     const callbackDiagnostics = new DiagnosticCollector();

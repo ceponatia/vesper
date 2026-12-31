@@ -5,7 +5,7 @@ import { fenceUntrusted } from "./untrusted";
  * The meanwhile pass's prompt: ONE archivist-class
  * call over the whole ensemble at a qualifying time skip. The dossier is everything
  * the story already tracks — each member's rhythm, drives, whereabouts, the
- * relationship matrix, the supporting cast, and the open NPC↔NPC plans — fenced,
+ * relationship matrix, the supporting cast — fenced,
  * so proposals BUILD ON canon instead of contradicting it or minting strangers.
  */
 
@@ -14,8 +14,8 @@ export const CHAT_MEANWHILE_SYSTEM = [
   ``,
   `Reply with ONE JSON object: { "developments": [...], "whereabouts": [...], "note": "..." }.`,
   ``,
-  `"developments": 1-${MEANWHILE_MAX_DEVELOPMENTS} entries, each { "about": ["<name>"] or ["<name>", "<name>"], "event": "<one concrete past-tense sentence>", "driveWant": "<exact want it progresses, if any>", "driveProgress": "<fresh progress note, when driveWant is set>", "castDetail": "<durable supporting-cast detail, if about includes one>", "planWhat": "<exact open plan it resolves, if any>", "planOutcome": "kept" | "missed" }. Omit unused optional fields.`,
-  `- Ground every development in the dossier: a beat consistent with someone's daily rhythm ("closed the café alone Tuesday; the espresso machine died"), a step on a listed drive ("heard back about the commission"), a supporting-cast beat ("Mira started her new job"), two names = something they did TOGETHER (grounded in their listed relationship), or the outcome of a listed open plan.`,
+  `"developments": 1-${MEANWHILE_MAX_DEVELOPMENTS} entries, each { "about": ["<name>"] or ["<name>", "<name>"], "event": "<one concrete past-tense sentence>", "driveWant": "<exact want it progresses, if any>", "driveProgress": "<fresh progress note, when driveWant is set>", "castDetail": "<durable supporting-cast detail, if about includes one>" }. Omit unused optional fields.`,
+  `- Ground every development in the dossier: a beat consistent with someone's daily rhythm ("closed the café alone Tuesday; the espresso machine died"), a step on a listed drive ("heard back about the commission"), a supporting-cast beat ("Mira started her new job"), two names = something they did TOGETHER (grounded in their listed relationship).`,
   `- NEVER put the player in a development — this is what happened while the player was away, off-screen.`,
   `- Names must be copied exactly from the dossier. Never invent new people.`,
   `- A development may quietly progress a drive marked SECRET, but its "event" and the "note" must never state or expose the secret itself.`,
@@ -44,8 +44,6 @@ export interface ChatMeanwhilePromptInput {
   pairs: readonly string[];
   /** "Name (relation) — details; usually: whereabouts" lines. */
   cast: readonly string[];
-  /** Open plans NOT involving the player whose time falls inside/behind the gap: "what — who — when". */
-  openPlans: readonly string[];
 }
 
 /** The user message: the skip context + the fenced ensemble dossier. PURE. */
@@ -64,9 +62,6 @@ export function buildChatMeanwhilePrompt(input: ChatMeanwhilePromptInput): strin
     ...memberBlocks,
     input.pairs.length ? `Relationships between them:\n${input.pairs.map((p) => `- ${p}`).join("\n")}` : "",
     input.cast.length ? `Supporting cast (minor recurring people):\n${input.cast.map((c) => `- ${c}`).join("\n")}` : "",
-    input.openPlans.length
-      ? `Open plans among the cast (the player is NOT part of these — decide how each went if its time passed):\n${input.openPlans.map((p) => `- ${p}`).join("\n")}`
-      : "",
   ]
     .filter(Boolean)
     .join("\n\n");

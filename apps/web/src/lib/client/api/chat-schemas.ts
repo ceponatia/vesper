@@ -41,8 +41,6 @@ import {
   type SocialReactionCard,
   supportingCastSchema,
   type SupportingCastMember,
-  chatPlansSchema,
-  type ChatPlan,
 } from "@/contracts";
 
 import {
@@ -296,8 +294,6 @@ export const chatStateSnapshotSchema = z.object({
   sceneModel: z.string().catch(""),
   // Recurring named side characters — the Supporting Cast panel's data.
   supportingCast: supportingCastSchema.catch([]),
-  // Tracked plans & promises — the Plans panel's data.
-  plans: chatPlansSchema.catch([]),
   // Emotional weather: the persistent feeling + bruise —
   // read by the reply-pacing hold and shown in the state tools. Degrades to empty.
   feeling: z
@@ -341,8 +337,6 @@ export interface ChatStateEdit {
   sceneModel?: string;
   /** Recurring named side characters — whole-list replacement. */
   supportingCast?: SupportingCastMember[];
-  /** Tracked plans & promises — whole-list replacement. */
-  plans?: ChatPlan[];
   /** The story-calendar anchor — the clock card's editor. */
   calendarStart?: CalendarStart;
   /** Where an away member is — author-correctable phrase. */

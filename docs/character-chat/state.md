@@ -71,8 +71,7 @@ gated by `CHAT_CONTACT_ACTIONS`; its sibling `chat_permission_events` ledger (mi
 0096, `CHAT_ROMANTIC_PERMISSION`) carries the directional `romantic_touch` grants with NO
 stored projection at all — the standing-grant state is folded on read from the
 guard-pruned rows, see [physical-legs.md](physical-legs.md)), `supporting_cast` (recurring named side characters — see
-[supporting-cast.md](supporting-cast.md) §Supporting cast), `plans` (tracked commitments
-that come due on the story clock — see [plans.md](plans.md)), the time model (`clock_minutes` — **one** story timeline
+[supporting-cast.md](supporting-cast.md) §Supporting cast), the time model (`clock_minutes` — **one** story timeline
 for the whole roster; away members never fork it, and their meters drift on it like everyone's;
 `skip_history` ring ≤50; one-shot `pending_skip_note`; one-shot **`pending_meanwhile_note`**
 + **`meanwhile_pass_at_minutes`** — the meanwhile pass's narrator line and its

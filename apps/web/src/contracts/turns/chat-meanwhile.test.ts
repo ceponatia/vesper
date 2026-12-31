@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyMeanwhilePlanOutcomes,
   armMeanwhilePass,
   chatMeanwhileSchema,
   degradedChatMeanwhile,
   MEANWHILE_GATE_MINUTES,
   MEANWHILE_MAX_DEVELOPMENTS,
 } from "./chat-meanwhile";
-import type { ChatPlan } from "./chat-plans";
 
 describe("armMeanwhilePass (ruling A — cumulative ≥ one story day since the last pass)", () => {
   it("arms on a days skip from a fresh chat, not on small skips", () => {
@@ -45,47 +43,5 @@ describe("chatMeanwhileSchema (degradation — a bad pass is an ordinary skip)",
   it("degrades a wholly-bad blob to the empty pass", () => {
     expect(chatMeanwhileSchema.parse(42)).toEqual(degradedChatMeanwhile());
     expect(chatMeanwhileSchema.parse({})).toEqual(degradedChatMeanwhile());
-  });
-});
-
-describe("applyMeanwhilePlanOutcomes (the pass replaces ruling E's assume-kept default)", () => {
-  const plan = (what: string, participants: string[], status: ChatPlan["status"] = "upcoming"): ChatPlan => ({
-    id: what,
-    what,
-    participants,
-    when: { kind: "scheduled", targetMinutes: 100, label: "tonight" },
-    status,
-    struckAtMinutes: 0,
-  });
-  const dev = (planWhat: string, planOutcome: "kept" | "missed") => ({
-    about: ["Nyx", "Kira"],
-    event: "x",
-    planWhat,
-    planOutcome,
-  });
-
-  it("resolves an open NPC↔NPC plan by normalized what", () => {
-    const { plans, resolved } = applyMeanwhilePlanOutcomes(
-      [plan("Shopping with Kira", ["Nyx", "Kira"])],
-      [dev("shopping with kira", "missed")],
-      "Player",
-    );
-    expect(plans[0]?.status).toBe("missed");
-    expect(resolved).toHaveLength(1);
-  });
-
-  it("never touches a plan involving the player, a resolved plan, or an unmatched name", () => {
-    const input = [
-      plan("dinner at the pier", ["Player", "Nyx"]),
-      plan("book club", ["Nyx"], "kept"),
-      plan("gym", ["Kira"]),
-    ];
-    const { plans, resolved } = applyMeanwhilePlanOutcomes(
-      input,
-      [dev("dinner at the pier", "missed"), dev("book club", "missed"), dev("no such plan", "kept")],
-      "Player",
-    );
-    expect(plans.map((p) => p.status)).toEqual(["upcoming", "kept", "upcoming"]);
-    expect(resolved).toHaveLength(0);
   });
 });

@@ -125,7 +125,7 @@ start or replay; old conversations and their saved records are retained.
 | [state.md](state.md)                         | The per-character row and the chat-wide scenario, retake rollback, feeling, drives        |
 | [wardrobe.md](wardrobe.md)                   | The wardrobe resolve seam, the garment store, the player's own wardrobe                   |
 | [scene-memory.md](scene-memory.md)           | The narrator-imagined setting and its background sketch                                   |
-| [plans.md](plans.md)                         | Commitments that come due on the story clock, whereabouts, the meanwhile pass             |
+| [plans.md](plans.md)                         | Social commitments boundary, whereabouts, the meanwhile pass             |
 | [body-state.md](body-state.md)               | Scene environment and body surface: wetness, contact marks, deposits, transfer            |
 | [affordance-cues.md](affordance-cues.md)     | The affordance read, its cue memory, and the garment domain                               |
 | [visual-memory.md](visual-memory.md)         | Recognizable features and the narrator's own cue record                                   |

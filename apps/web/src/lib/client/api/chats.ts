@@ -101,7 +101,6 @@ async function editStateThroughFocusedResources(
   if (patch.sceneAuto !== undefined) scenario.sceneAuto = patch.sceneAuto;
   if (patch.sceneModel !== undefined) scenario.sceneModel = patch.sceneModel;
   if (patch.supportingCast !== undefined) scenario.supportingCast = patch.supportingCast;
-  if (patch.plans !== undefined) scenario.plans = patch.plans;
   if (patch.calendarStart !== undefined) scenario.calendarStart = patch.calendarStart;
   if (hasFields(scenario)) {
     const result = await apiPatch(z.unknown(), `/api/chats/${chatId}/scenario`, scenario);

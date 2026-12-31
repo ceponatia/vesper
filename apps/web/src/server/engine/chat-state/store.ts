@@ -19,7 +19,6 @@ import {
   affordanceCueStateSchema,
   emptyAffordanceCueState,
   supportingCastSchema,
-  chatPlansSchema,
   CHAT_DEFAULT_CALENDAR_START,
   parseChatCalendarStart,
   type DiagnosticSink,
@@ -95,7 +94,6 @@ export const chatScenarioSchema = z.object({
   // hands them to the one parser that owns the shape.
   scene: z.unknown(),
   supportingCast: supportingCastSchema.catch([]).default([]),
-  plans: chatPlansSchema.catch([]).default([]),
   clockMinutes: z.number().catch(0).default(0),
   calendarStart: calendarStartSchema.catch(CHAT_DEFAULT_CALENDAR_START).default(CHAT_DEFAULT_CALENDAR_START),
   pendingSkipNote: z.string().catch("").default(""),
@@ -139,7 +137,6 @@ export async function loadChatScenario(
       affordanceCues: characterChats.affordanceCues,
       scene: characterChats.scene,
       supportingCast: characterChats.supportingCast,
-      plans: characterChats.plans,
       clockMinutes: characterChats.clockMinutes,
       calendarStart: characterChats.calendarStart,
       pendingSkipNote: characterChats.pendingSkipNote,
@@ -194,7 +191,6 @@ export async function loadChatScenario(
     ),
     scene: sceneOrEmpty(row.scene, sink),
     supportingCast: parseOr(supportingCastSchema, row.supportingCast, [], sink, "character_chats.supporting_cast"),
-    plans: parseOr(chatPlansSchema, row.plans, [], sink, "character_chats.plans"),
     clockMinutes: row.clockMinutes,
     // The column default `{}` is "no anchor authored yet" and reads as the default
     // anchor without a diagnostic; a malformed anchor still files one.
@@ -268,7 +264,6 @@ export async function saveChatScenario(
       environment = ${JSON.stringify(scenario.environment)}::jsonb,
       scene = ${JSON.stringify(scenario.scene)}::jsonb,
       supporting_cast = ${JSON.stringify(scenario.supportingCast)}::jsonb,
-      plans = ${JSON.stringify(scenario.plans)}::jsonb,
       clock_minutes = ${scenario.clockMinutes},
       calendar_start = ${JSON.stringify(scenario.calendarStart)}::jsonb,
       pending_skip_note = ${scenario.pendingSkipNote},

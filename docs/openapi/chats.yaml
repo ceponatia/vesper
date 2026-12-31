@@ -509,7 +509,6 @@ components:
           additionalProperties: true
           description: Deprecated whole-object compatibility write; new callers use /player-state and /player/wardrobe.
         supportingCast: { type: array, items: { type: object, additionalProperties: true } }
-        plans: { type: array, items: { type: object, additionalProperties: true } }
         calendarStart: { type: object, additionalProperties: true }
         whereabouts: { type: string, maxLength: 120 }
     SuccessorChatCreateRequest:

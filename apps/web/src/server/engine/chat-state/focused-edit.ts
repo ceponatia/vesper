@@ -1,7 +1,6 @@
 import {
   type ActiveCondition,
   type ChatDrive,
-  type ChatPlan,
   type CharacterProfile,
   type DiagnosticSink,
   type GarmentOperation,
@@ -13,10 +12,8 @@ import {
   type ChatPlayerState,
   applyGarmentOperations,
   actorHasGarmentInstances,
-  chatPlansSchema,
   clampFamiliarity,
   clampRegard,
-  fillMissingPlanIds,
   GARMENT_PLAYER_ACTOR,
   garmentActorForCharacter,
   retireActorGarments,
@@ -30,7 +27,6 @@ import {
 import type { AttributeValue } from "@/contracts/attributes/value";
 import type { CalendarStart } from "@/lib/clock";
 import { calendarStartSchema } from "@/lib/clock";
-import { newId } from "@/lib/ids";
 import type { CallbackEntry } from "../chat-callback";
 import type { ChatFeelingState } from "../chat-feeling";
 import type { SelfieEntry } from "../chat-selfie";
@@ -51,7 +47,6 @@ export interface ScenarioEdit {
   sceneAuto?: string;
   sceneModel?: string;
   supportingCast?: SupportingCastMember[];
-  plans?: ChatPlan[];
   calendarStart?: CalendarStart;
 }
 
@@ -102,7 +97,6 @@ export async function editChatScenario(args: {
   if (args.patch.sceneAuto !== undefined) next.sceneAuto = args.patch.sceneAuto;
   if (args.patch.sceneModel !== undefined) next.sceneModel = args.patch.sceneModel;
   if (args.patch.supportingCast !== undefined) next.supportingCast = supportingCastSchema.parse(args.patch.supportingCast);
-  if (args.patch.plans !== undefined) next.plans = fillMissingPlanIds(chatPlansSchema.parse(args.patch.plans), newId);
   if (args.patch.calendarStart !== undefined) next.calendarStart = calendarStartSchema.parse(args.patch.calendarStart);
   await saveChatScenario(args.chatId, next);
   return next;

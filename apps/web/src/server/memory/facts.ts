@@ -320,6 +320,8 @@ async function queryFactCandidates(
         eq(facts.embedder, currentEmbedder()),
         isNotNull(facts.embedding),
         inArray(facts.channel, [...NARRATOR_VISIBLE_FACT_CHANNELS]),
+        // Retired automatic commitments stay in storage, not live recall slots.
+        sql`(${facts.kind} <> 'commitment' OR ${facts.origin} <> 'extracted')`,
         witnessEligibilityWhere(facts.witnessedBy, eligibility),
       ),
     )
@@ -361,6 +363,8 @@ async function selectPinnedFacts(
         eq(facts.status, "active"),
         eq(facts.pinned, true),
         inArray(facts.channel, [...NARRATOR_VISIBLE_FACT_CHANNELS]),
+        // Retired automatic commitments stay in storage, not live recall slots.
+        sql`(${facts.kind} <> 'commitment' OR ${facts.origin} <> 'extracted')`,
         witnessEligibilityWhere(facts.witnessedBy, eligibility),
       ),
     )
