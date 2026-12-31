@@ -137,6 +137,20 @@ describe("chatArchivistSchema (parsed-empty IS the degraded fallback)", () => {
 });
 
 describe("the extraction legs", () => {
+  it("drops obsolete automatic plan output and commitment facts without losing factual memory", () => {
+    const parsed = chatArchivistSchema.parse({
+      plans: [{ what: "chess at ten" }],
+      facts: [
+        { kind: "commitment", subjectName: "Mara", text: "Mara promised chess at ten" },
+        { kind: "preference", subjectName: "Mara", text: "Mara likes Earl Grey" },
+      ],
+      episodeSummary: "Mara and the player discussed chess.",
+    });
+    expect(parsed).not.toHaveProperty("plans");
+    expect(parsed.facts.map((fact) => fact.text)).toEqual(["Mara likes Earl Grey"]);
+    expect(parsed.episodeSummary).toBe("Mara and the player discussed chess.");
+  });
+
   it("each leg's degraded parse equals the aggregate's, field for field", () => {
     const whole = degradedChatArchivist();
     const scribe = chatMemoryScribeSchema.parse({});
@@ -158,7 +172,6 @@ describe("the extraction legs", () => {
     });
     expect(character).toEqual({
       openLoops: whole.openLoops,
-      plans: whole.plans,
       driveUpdates: whole.driveUpdates,
       voiceExemplar: whole.voiceExemplar,
       characterSlip: whole.characterSlip,

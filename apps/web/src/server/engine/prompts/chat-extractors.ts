@@ -68,7 +68,6 @@ export type ChatExtractorFieldKey =
   | "presence"
   | "cast"
   | "openLoops"
-  | "plans"
   | "driveUpdates"
   | "voiceExemplar"
   | "characterSlip"
@@ -91,8 +90,6 @@ export interface ChatExtractorContext {
   roster?: readonly { name: string; presence: "present" | "away" }[];
   /** The already-established supporting cast — new details attach by exact name. */
   supportingCast?: readonly { name: string; relation: string }[];
-  /** The conversation's currently-open plans — the `plans` field's status-change targets. */
-  openPlans?: readonly { what: string; who: string; when: string }[];
   /** The character's DEVELOPABLE traits at their current band — the traitShifts id list. */
   developableTraits?: readonly { id: string; label: string; band: string }[];
   /**
@@ -208,10 +205,10 @@ const FIELDS: Record<ChatExtractorFieldKey, ExtractorField> = {
     key: "facts",
     empty: [],
     instruction: () =>
-      `"facts": durable declarative knowledge worth recalling much later — relationship shifts, revealed preferences, promises, disclosed history, named people/places. One sentence each; "subjectName" exactly as written (usually the character or the player); "subjectKind" one of character|player|location|item|world; "confidence" 0-1; "channel" one of perceived|private (see the channel rule below). Prefer a few strong facts to many weak ones; 0-3 per exchange is typical, [] is fine. Never record transient physical state (mood, arousal, tipsiness) as a fact — that is tracked elsewhere. Write each fact so it stands alone years later: name the person instead of leaning on a pronoun the exchange happened to use.`,
+      `"facts": durable declarative knowledge worth recalling much later — relationship shifts, revealed preferences, disclosed history, named people/places. One sentence each; "subjectName" exactly as written (usually the character or the player); "subjectKind" one of character|player|location|item|world; "confidence" 0-1; "channel" one of perceived|private (see the channel rule below). Prefer a few strong facts to many weak ones; 0-3 per exchange is typical, [] is fine. Do not extract ordinary pending promises, invitations or appointments as durable facts; their events remain in the dialogue and past-tense episode. Never record transient physical state (mood, arousal, tipsiness) as a fact — that is tracked elsewhere. Write each fact so it stands alone years later: name the person instead of leaning on a pronoun the exchange happened to use.`,
     rules: (ctx) => [
       `Tag each fact with the CHANNEL it was established through: "perceived" when it comes from the player's quoted speech or a visible action/expression the character could see or hear; "private" when it is drawn ONLY from the player's unspoken inner thoughts (something ${ctx.characterName} never perceived). Default to "perceived" when unsure. Text inside ((double parentheses)) is out-of-character direction to you — record NO facts from it at all.`,
-      `Quoted or hypothetical speech may yield facts about what was SAID (a promise, a stated preference), never about physical events that did not occur.`,
+      `Quoted or hypothetical speech may yield facts about what was SAID (a stated preference), never about physical events that did not occur.`,
     ],
     // The recap ledger grounds names (open question D). Fenced — it is folded player +
     // character text, like every other transcript-derived block.
@@ -367,31 +364,11 @@ const FIELDS: Record<ChatExtractorFieldKey, ExtractorField> = {
     key: "openLoops",
     empty: [],
     instruction: (ctx) =>
-      `"openLoops": ${ctx.characterName}'s unfinished business — a promise to keep, a question left hanging, something they said they'd tell or do later. Re-emit the FULL list every time (0-3 short phrases, each under ~12 words): carry forward still-open items from the "Currently open loops" block, DROP any this exchange resolved, add new ones it opened. [] when nothing is pending.`,
+      `"openLoops": ${ctx.characterName}'s unfinished business — a question left hanging or a subject they wanted to discuss later; do not convert ordinary social appointments or promises into open loops. Re-emit the FULL list every time (0-3 short phrases, each under ~12 words): carry forward still-open items from the "Currently open loops" block, DROP any this exchange resolved, add new ones it opened. [] when nothing is pending.`,
     context: (ctx) => {
       const loops = (ctx.openLoops ?? []).map((l) => l.trim()).filter(Boolean);
       return `Currently open loops:\n${loops.length ? fenceUntrusted("open loops", loops.map((l) => `- ${l}`).join("\n")) : "(none)"}`;
     },
-  },
-
-  plans: {
-    key: "plans",
-    empty: [],
-    instruction: (ctx) => {
-      const known = (ctx.openPlans ?? []).length
-        ? ` The "Plans so far" list shows what is already tracked — to record that one HAPPENED or was CALLED OFF, copy its "what" and set "status" ("kept" / "canceled"); do not re-strike a plan already listed.`
-        : "";
-      return `"plans": commitments the fiction STRUCK, CHANGED, or resolved this exchange — a concrete plan with WHO and roughly WHEN ("come over Friday", "dinner at the pier tonight", "I'll call after my shift"). Shape: [{ "what": "<the plan, short>", "participants": ["<name — ${ctx.playerName}, ${ctx.characterName}, another roster character, or a named side character>"], "where": "<place, or ''>", "when": { "dayOffset": <0 = today, 1 = tomorrow, 2 = in two days, …>, "dayPart": "morning" | "afternoon" | "evening" | "night", "unscheduled": <true for "soon"/"sometime" with no set time> }, "status": "kept" | "canceled" (omit for a new/ongoing plan) }].${known} A concrete commitment (who + roughly when) belongs HERE, not in "openLoops" — never file the same beat as both. Only real commitments the fiction actually made; NEVER mark a plan "missed" (the system decides that from the clock). [] is the common no-new-commitment case.`;
-    },
-    context: (ctx) =>
-      (ctx.openPlans ?? []).length
-        ? `Plans so far (copy "what" exactly to mark kept/canceled):\n${fenceUntrusted(
-            "plans",
-            (ctx.openPlans ?? [])
-              .map((p) => `- ${p.what}${p.who ? ` (${p.who})` : ""}${p.when ? ` — ${p.when}` : ""}`)
-              .join("\n"),
-          )}`
-        : "",
   },
 
   driveUpdates: {
@@ -628,25 +605,16 @@ const EXAMPLES: readonly ExtractorExample[] = [
     },
   },
   {
-    caption: "they make a plan — dinner at the pier tomorrow evening (a concrete commitment, not a fuzzy loop)",
+    caption: "they make a plan — dinner at the pier tomorrow evening (a natural invitation preserved as dialogue history)",
     values: {
       episodeSummary: "Mara talked the player into dinner at the pier tomorrow evening — her treat, she insisted, already deciding what to wear.",
-      plans: [
-        {
-          what: "dinner at the pier",
-          participants: ["Mara", "the player"],
-          where: "the pier",
-          when: { dayOffset: 1, dayPart: "evening" },
-        },
-      ],
       voiceExemplar: "The pier. Tomorrow. Wear something you don't mind the wind in — and no, you don't get a say in the wine.",
     },
   },
   {
-    caption: "the plan they made for tonight actually happened — mark it kept",
+    caption: "the plan they made for tonight actually happened",
     values: {
       episodeSummary: "Mara finally got her pier dinner; they split the wine and stayed until the lights came on.",
-      plans: [{ what: "dinner at the pier", participants: ["Mara", "the player"], status: "kept" }],
     },
   },
   {
@@ -745,8 +713,8 @@ const LEGS: Record<ChatExtractorLegId, ExtractorLeg> = {
   character: {
     id: "character",
     role: (ctx) =>
-      `You are the character-continuity keeper for ${ctx.characterName} in a private in-character chat. After each exchange you read the player's latest message and ${ctx.characterName}'s reply, then track ${ctx.characterName}'s own thread through it: what they still owe the story, the commitments they make, what they want, how they sounded, and whether they held character.`,
-    fields: ["openLoops", "plans", "driveUpdates", "voiceExemplar", "characterSlip", "traitShifts"],
+      `You are the character-continuity keeper for ${ctx.characterName} in a private in-character chat. After each exchange you read the player's latest message and ${ctx.characterName}'s reply, then track ${ctx.characterName}'s own thread through it: what they still owe the story, what they want, how they sounded, and whether they held character.`,
+    fields: ["openLoops", "driveUpdates", "voiceExemplar", "characterSlip", "traitShifts"],
     blocks: [voiceReferenceBlock],
   },
 

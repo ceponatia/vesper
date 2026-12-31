@@ -25,7 +25,6 @@ const gate = (overrides: Partial<ChatCallbackGateInput> = {}): ChatCallbackGateI
   hasAttachments: false,
   narratorInput: false,
   photoBeat: false,
-  planSalient: false,
   ...overrides,
 });
 
@@ -99,6 +98,16 @@ describe("selectChatCallback", () => {
       [milestone],
     );
     expect(chosen?.ref).toBe(callbackRef("marked"));
+  });
+
+  it("old plan milestones add no boost without stripping ordinary historical episodes", () => {
+    const old: Milestone = { at: "", kind: "plan_missed", label: "Old plan missed", messageId: "old-plan" };
+    const historical = candidate({ id: "historical", turnNumber: 18, sourceMessageId: "old-plan" });
+    const ordinary = candidate({ id: "ordinary", turnNumber: 2 });
+    expect(select([historical], [old])?.ref).toBe(callbackRef("historical"));
+    expect(select([historical, ordinary], [old])?.ref).toBe(callbackRef("ordinary"));
+    const coOccurring: Milestone = { at: "", kind: "secret_shared", label: "Shared a secret", messageId: "old-plan" };
+    expect(select([historical, ordinary], [old, coOccurring])?.ref).toBe(callbackRef("historical"));
   });
 
   it("drops echoes of the current topic and never repeats a used ref", () => {

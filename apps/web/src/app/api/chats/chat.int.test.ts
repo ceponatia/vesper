@@ -45,6 +45,7 @@ vi.mock("@/server/players", async (importOriginal) => {
 import {
   deleteChat,
   loadChatState,
+  retrieveChatMemory,
   loadPreExchangeState,
   persistAssistantReply,
   replyTakesSchema,
@@ -69,7 +70,8 @@ import {
   routeCtx,
   seedTestUser,
 } from "@/server/test-support";
-import { POST as chatsCreate } from "./route";
+import { GET as chatsGet, POST as chatsCreate } from "./route";
+import { POST as timeSkip } from "./[chatId]/time-skip/route";
 import { DELETE as characterDelete } from "../characters/[id]/route";
 import { DELETE as chatDelete, GET as chatGet, POST as chatSend } from "./[chatId]/route";
 import { DELETE as msgDelete, PATCH as msgPatch } from "./[chatId]/messages/[messageId]/route";
@@ -308,6 +310,55 @@ describe.runIf(ready)("POST /api/chats/:chatId — send", () => {
     expect(persisted[0]?.content).toBe("Hello there");
     expect(persisted[1]?.content).toContain("[Mara]");
     expect(persisted[1]?.speakerCharacterId).toBe(ids.character); // the participant spoke it
+  });
+
+  it("preserves historic automatic plans without activating them on send, clock skip or reopen", async () => {
+    const chat = await createChat(ids.character);
+    const historicalPlans = [{
+      id: "retired-plan", what: "historical chess promise", participants: ["Mara", "Chat Int"],
+      when: { kind: "scheduled", targetMinutes: 2, label: "now" }, status: "upcoming", struckAtMinutes: 0,
+    }];
+    expect((await statePatch(stateReq(chat.id, { regard: 12 }), ctx(chat.id))).status).toBe(200);
+    const historicMilestone = { at: new Date().toISOString(), kind: "plan_missed", label: "Historical chess promise missed" };
+    await db().update(characterChats).set({ plans: historicalPlans, milestonesSeenAt: new Date(0) }).where(eq(characterChats.id, chat.id));
+    await db().update(characterChatState).set({ milestones: [historicMilestone], openLoops: ["Historical chess promise"] })
+      .where(and(eq(characterChatState.chatId, chat.id), eq(characterChatState.characterId, ids.character)));
+    plantedGroups.push(chat.memoryGroupId);
+    // Even an anomalously pinned automatic commitment must not reach live recall.
+    await db().insert(facts).values([
+      { chatMemoryGroupId: chat.memoryGroupId, kind: "commitment", subjectName: "Mara", text: "Historical chess promise", pinned: true, origin: "extracted" },
+      { chatMemoryGroupId: chat.memoryGroupId, kind: "knowledge", subjectName: "Mara", text: "Mara keeps a blue mug", pinned: true, origin: "player" },
+    ]);
+    const recall = await retrieveChatMemory({ groupId: chat.memoryGroupId, queries: [], input: "" });
+    expect(recall.facts).toContain("Mara keeps a blue mug");
+    expect(recall.facts).not.toContain("Historical chess promise");
+
+    const initial = await expectJson<{ chats: Array<{ id: string; say: string }> }>(await chatsGet(apiRequest("/api/chats"), routeCtx()));
+    expect(initial.chats.find((c) => c.id === chat.id)?.say).toBe("Something left to talk about");
+    // Without a generic conversation thread, the historic plan milestone alone cannot summon a nudge.
+    await db().update(characterChatState).set({ openLoops: [] })
+      .where(and(eq(characterChatState.chatId, chat.id), eq(characterChatState.characterId, ids.character)));
+    const emptyHub = await expectJson<{ chats: Array<{ id: string; say: string }> }>(await chatsGet(apiRequest("/api/chats"), routeCtx()));
+    expect(emptyHub.chats.find((c) => c.id === chat.id)?.say).toBe("");
+    const sent = await chatSend(postReq(chat.id, { content: "Rain check? Let's leave chess for another day." }), ctx(chat.id));
+    expect(sent.status).toBe(200);
+    await drainStream(sent);
+    const skipped = await timeSkip(apiRequest(`/api/chats/${chat.id}/time-skip`, { body: { amount: "moments" } }), ctx(chat.id));
+    expect(skipped.status).toBe(200);
+    const reply = await chatSend(postReq(chat.id, { content: "I'm back. How are you?" }), ctx(chat.id));
+    expect(reply.status).toBe(200);
+    await drainStream(reply);
+    const reopened = await chatGet(getReq(chat.id), ctx(chat.id));
+    expect(reopened.status).toBe(200);
+    const snapshot = await expectJson<Record<string, unknown>>(await stateGet(apiRequest(`/api/chats/${chat.id}/state`), ctx(chat.id)));
+    expect(snapshot).not.toHaveProperty("plans");
+    const [preserved] = await db().select({ plans: characterChats.plans, clock: characterChats.clockMinutes }).from(characterChats).where(eq(characterChats.id, chat.id));
+    expect(preserved?.plans).toEqual(historicalPlans);
+    expect(preserved?.clock).toBeGreaterThan(2);
+    const state = await loadChatState(chat.id, ids.character);
+    expect(state?.milestones.filter((m) => m.kind === "plan_missed" || m.kind === "plan_kept")).toEqual([historicMilestone]);
+    expect(state?.lastMemoryTrace.retrievedFacts).not.toContain("Historical chess promise");
+    expect((await rows(chat.id)).filter((m) => m.role === "user")).toHaveLength(2);
   });
 
   it("404s for a chat the user does not own", async () => {

@@ -7,7 +7,6 @@ import {
   type ChatSceneMemory,
   type ChatPlayerState,
   type SupportingCastMember,
-  type ChatPlan,
   type ChatDrive,
   type CharacterProfile,
   type DiagnosticSink,
@@ -21,8 +20,6 @@ import {
   retireActorGarments,
   GARMENT_PLAYER_ACTOR,
   supportingCastSchema,
-  fillMissingPlanIds,
-  chatPlansSchema,
   applyGarmentOperations,
   garmentActorForCharacter,
 } from "@/contracts";
@@ -36,7 +33,6 @@ import { type CalendarStart, calendarStartSchema } from "@/lib/clock";
 import { loadChatState, loadChatScenario, persistChatScenarioAndStates } from "./store";
 import { seedChatState, seedChatScenario } from "./seed";
 import { clampMeters, seedConditionEffects } from "./pulse-rules";
-import { newId } from "@/lib/ids";
 import { syncGarmentsForExchange, garmentProjectionOr } from "../chat-garments";
 
 /**
@@ -86,8 +82,6 @@ export interface ChatStateEdit {
   playerState?: ChatPlayerState;
   /** Recurring named side characters (chat-wide) — the Supporting Cast panel's whole-list save. */
   supportingCast?: SupportingCastMember[];
-  /** Tracked plans & promises (chat-wide) — the Plans panel's whole-list save. */
-  plans?: ChatPlan[];
   /** Memory-callback ring — inspector-grade reset/edit surface. */
   callbackHistory?: CallbackEntry[];
   /** Emotional weather — inspector-grade set/clear surface. */
@@ -166,7 +160,7 @@ export async function editChatState(args: {
   if (patch.sceneModel !== undefined) nextScenario.sceneModel = patch.sceneModel;
   if (patch.sceneMemory !== undefined) nextScenario.sceneMemory = patch.sceneMemory;
   // Whole-object replacement through the boundary schema (healing + caps), like the
-  // supportingCast/plans edits below.
+  // supportingCast edits below.
   if (patch.playerState !== undefined) {
     nextScenario.playerState = {
       ...chatPlayerStateSchema.parse(patch.playerState),
@@ -189,13 +183,8 @@ export async function editChatState(args: {
     // Whole-list replacement through the boundary schema (caps + dedupe + healing).
     nextScenario.supportingCast = supportingCastSchema.parse(patch.supportingCast);
   }
-  if (patch.plans !== undefined) {
-    // Whole-list replacement through the boundary schema (caps + healing); fill any ids the
-    // UI author-edit path left blank so a hand-added plan gets a stable identity.
-    nextScenario.plans = fillMissingPlanIds(chatPlansSchema.parse(patch.plans), newId);
-  }
   if (patch.calendarStart !== undefined) {
-    // Rebasing is safe: nothing stores derived dates — plans/schedules hold
+    // Rebasing is safe: nothing stores derived dates — schedules hold
     // anchor-relative minutes, so every displayed weekday/date re-derives.
     // An impossible day (Feb 31) rolls forward via the Date math rather than failing.
     nextScenario.calendarStart = calendarStartSchema.parse(patch.calendarStart);

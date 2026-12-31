@@ -100,7 +100,6 @@ export function chatStateSnapshot(
     sceneModel: scenario.sceneModel,
     sceneMemory: scenario.sceneMemory,
     supportingCast: scenario.supportingCast,
-    plans: scenario.plans,
     callbackHistory: state.callbackHistory,
     feeling: state.feeling,
     selfieHistory: state.selfieHistory,

@@ -26,7 +26,7 @@ export interface ContextualKey {
 export async function contextualSceneStamp(chatId: string, npc: string, tx?: Pick<Db, "select">) {
   const client = tx ?? db();
   const scenario = client.select({
-    player: characterChats.playerState, plans: characterChats.plans, clock: characterChats.clockMinutes,
+    player: characterChats.playerState, clock: characterChats.clockMinutes,
     scene: characterChats.scene, cast: characterChats.supportingCast, place: characterChats.sceneMemory,
     conversation: characterChats.conversationState,
   }).from(characterChats).where(eq(characterChats.id, chatId));

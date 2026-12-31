@@ -17,7 +17,6 @@ export function scenarioView(scenario: ChatScenario) {
     sceneAuto: scenario.sceneAuto,
     sceneModel: scenario.sceneModel,
     supportingCast: scenario.supportingCast,
-    plans: scenario.plans,
     calendarStart: scenario.calendarStart,
     clockMinutes: scenario.clockMinutes,
   };

@@ -68,10 +68,7 @@ export async function savePreExchangeScenario(
  * rolls back: it is accrete-only and author-curated between takes (owner
  * report: a member added after the discarded reply vanished when that reply
  * was redone), so the live list always wins. Cast entries only ever leave via
- * the panel's Remove or the SUPPORTING_CAST_MAX oldest-out eviction. Plans, by
- * contrast, DO roll back (they ride `...anchor` — ruling B): a regenerated reply
- * that struck a plan must not double-mint it, and plans are fiction state, not
- * author curation.
+ * the panel's Remove or the SUPPORTING_CAST_MAX oldest-out eviction.
  *
  * `environment` and `scene` ride `...anchor` too, so shared physical reads
  * do not resolve against later weather or a discarded pose. `scene` carries

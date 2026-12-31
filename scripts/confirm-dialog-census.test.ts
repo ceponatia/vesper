@@ -46,7 +46,6 @@ const ALLOWED_DIALOG_IMPORTERS: readonly string[] = [
   "apps/web/src/components/chat/chat-conversation.tsx",
   "apps/web/src/components/chat/chat-inspector-agent-health.tsx",
   "apps/web/src/components/chat/chat-permissions-panel.tsx",
-  "apps/web/src/components/chat/chat-plans-panel.tsx",
   "apps/web/src/components/chat/chat-supporting-cast-panel.tsx",
   "apps/web/src/components/chat/chats-page.tsx",
   "apps/web/src/components/chat/new-chat-dialog.tsx",

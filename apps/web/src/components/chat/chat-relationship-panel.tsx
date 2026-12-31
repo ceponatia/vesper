@@ -241,7 +241,7 @@ function Sparkline({ history, currentBandLabel }: { history: RelationshipSample[
 }
 
 /** Glyph + tone per milestone kind — small badges, not icon soup. */
-const MILESTONE_GLYPHS: Record<MilestoneKind, { glyph: string; className: string }> = {
+const MILESTONE_GLYPHS: Partial<Record<MilestoneKind, { glyph: string; className: string }>> = {
   first_exchange: { glyph: "✦", className: "text-accent-300" },
   stage_up: { glyph: "↑", className: "text-accent-300" },
   stage_down: { glyph: "↓", className: "text-paper-500" },
@@ -249,18 +249,18 @@ const MILESTONE_GLYPHS: Record<MilestoneKind, { glyph: string; className: string
   strong_reaction: { glyph: "!", className: "text-paper-300" },
   secret_shared: { glyph: "❖", className: "text-accent-300" },
   player_marked: { glyph: "★", className: "text-accent-300" },
-  plan_kept: { glyph: "✓", className: "text-accent-300" },
-  plan_missed: { glyph: "✕", className: "text-paper-500" },
 };
 
 function Milestones({ milestones }: { milestones: ChatRelationship["milestones"] }) {
-  if (milestones.length === 0) return <p className="text-xs text-paper-500">No milestones yet.</p>;
+  const current = milestones.filter((m) => m.kind !== "plan_kept" && m.kind !== "plan_missed");
+  if (current.length === 0) return <p className="text-xs text-paper-500">No milestones yet.</p>;
   // Stored append-order (oldest first); the panel reads newest first.
-  const newestFirst = [...milestones].reverse();
+  const newestFirst = [...current].reverse();
   return (
     <ul className="flex flex-col gap-1.5">
       {newestFirst.map((m, i) => {
         const badge = MILESTONE_GLYPHS[m.kind];
+        if (!badge) return null;
         const stamp = timeAgo(m.at);
         return (
           <li key={`${m.at}:${m.kind}:${i}`} className="flex items-baseline gap-2 text-sm">

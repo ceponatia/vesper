@@ -33,7 +33,6 @@ import { ChatRelationshipPanel } from "@/components/chat/chat-relationship-panel
 import { ChatRelationshipsEditor } from "@/components/chat/chat-relationships-editor";
 import { ChatRosterPanel } from "@/components/chat/chat-roster-panel";
 import { ChatSupportingCastPanel } from "@/components/chat/chat-supporting-cast-panel";
-import { ChatPlansPanel } from "@/components/chat/chat-plans-panel";
 import { ChatClockCard } from "@/components/chat/chat-clock-card";
 import { ChatWorldCard } from "@/components/chat/chat-world-card";
 import { scenesByAnchor } from "@/components/chat/chat-scene-moments";
@@ -950,14 +949,6 @@ export function ChatConversation({ chatId }: { chatId: string }) {
             archived={archived}
             onSaved={(snapshot) => { setChatState(snapshot); void transcript.refreshActivity(); }}
           />
-          <ChatPlansPanel
-            chatId={chatId}
-            plans={chatState?.plans ?? []}
-            clockMinutes={chatState?.clockMinutes ?? 0}
-            calendarStart={chatState?.calendarStart ?? CHAT_DEFAULT_CALENDAR_START}
-            archived={archived}
-            onSaved={(snapshot) => setChatState(snapshot)}
-          />
           {rosterOpen && roster.length > 1 ? <ChatRelationshipsEditor chatId={chatId} archived={archived} /> : null}
         </div>
       </Sheet>
@@ -1076,16 +1067,6 @@ export function ChatConversation({ chatId }: { chatId: string }) {
               cast={chatState?.supportingCast ?? []}
               archived={archived}
               onSaved={(snapshot) => { setChatState(snapshot); void transcript.refreshActivity(); }}
-            />
-            {/* Plans & promises: tracked commitments that come
-                due on the story clock — below Supporting Cast. */}
-            <ChatPlansPanel
-              chatId={chatId}
-              plans={chatState?.plans ?? []}
-              clockMinutes={chatState?.clockMinutes ?? 0}
-              calendarStart={chatState?.calendarStart ?? CHAT_DEFAULT_CALENDAR_START}
-              archived={archived}
-              onSaved={(snapshot) => setChatState(snapshot)}
             />
           </aside>
         ) : null}
