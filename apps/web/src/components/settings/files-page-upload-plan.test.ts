@@ -119,8 +119,8 @@ describe("buildUploadPlan", () => {
   // correct: every happy-path test above still passes, and a folder the browser
   // refuses to enumerate simply never settles the promise — the drop hangs with
   // the overlay stuck and nothing to report. These two are what make that
-  // refusal a rejection `files-page.tsx` can turn into its "That drop could not
-  // be read" banner instead.
+  // refusal a rejection `use-files-page-upload.ts` can turn into the Files
+  // page’s "That drop could not be read" banner instead.
   it("rejects when the browser refuses to enumerate a dropped directory", async () => {
     const reader = failingDirectoryReader("NotReadableError");
     await expect(buildUploadPlan([fakeDir("unreadable", reader)])).rejects.toThrow("NotReadableError");
