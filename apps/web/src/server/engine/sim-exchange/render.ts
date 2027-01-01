@@ -41,7 +41,7 @@ export async function renderSimExchangeNarration(
   },
   presentation: Awaited<ReturnType<typeof loadSimPresentationInputs>>,
 ): Promise<RenderedCut> {
-  const { conversationSummary, memory, ...turn } = conversation;
+  const { conversationSummary, memory } = conversation;
   const rendered = await exchangeTrace.time(
     "sim.narrator",
     "narrator",
@@ -49,7 +49,13 @@ export async function renderSimExchangeNarration(
       renderCommittedCut({
         ...cut,
         conversation: {
-          ...turn,
+          instructionSource: conversation.instructionSource,
+          ...(conversation.playerUtterance === undefined ? {} : { playerUtterance: conversation.playerUtterance }),
+          ...(conversation.narratorInput === undefined ? {} : { narratorInput: conversation.narratorInput }),
+          dialogueTail: conversation.dialogueTail,
+          actorNames: conversation.actorNames,
+          calendarStart: conversation.calendarStart,
+          ...(conversation.admittedAction === undefined ? {} : { admittedAction: conversation.admittedAction }),
           viewpointIsPlayer: true,
           ...(conversationSummary === "" ? {} : { conversationSummary }),
           ...(memory.length === 0 ? {} : { memory }),
