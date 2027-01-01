@@ -16,8 +16,10 @@ self-skip with a warning when it is unreachable or unmigrated.
 
 ## Conventions
 
-- Schema lives in `apps/web/src/server/db/schema.ts` (one file until it hurts). snake_case
-  columns, cuid2 text PKs (`apps/web/src/lib/ids.ts`), `created_at`/`updated_at` timestamptz.
+- [The schema facade](../../apps/web/src/server/db/schema.ts) lists each table and its owning
+  module under `apps/web/src/server/db/schema/`. Both Drizzle Kit and the application client
+  read those named exports. Definitions use snake_case columns, cuid2 text PKs
+  (`apps/web/src/lib/ids.ts`), and `created_at`/`updated_at` timestamptz.
 - **JSONB columns are typed at the boundary**: every JSONB read goes through `parseOr` with its
   contract schema ([../resilience.md](../resilience.md)). Drizzle's `$type<T>()` documents the
   intent; zod enforces it.
@@ -31,9 +33,10 @@ self-skip with a warning when it is unreachable or unmigrated.
 
 ## Migrations
 
-`pnpm db:generate` (drizzle-kit generate) → review SQL in `drizzle/` → `pnpm db:migrate`
-(`scripts/db-migrate.ts`, the drizzle migrator). Never `drizzle-kit push` outside local
-experiments.
+[The database change guide](../../.agents/skills/vesper-db-change/SKILL.md) owns authoring,
+review, and application of migrations. A schema file move does not change persisted structure.
+The [schema snapshot test](../../scripts/db-schema-snapshot.test.ts) exercises the complete
+facade against the latest checked-in schema snapshot without connecting to a database.
 
 Bootstrap: the baseline migration (`drizzle/0000_*.sql`) opens with
 `CREATE EXTENSION IF NOT EXISTS vector`, so `pnpm db:migrate` self-enables pgvector and works
