@@ -9,7 +9,8 @@ import {
   ADMIT_AT_LOCKED_VERSION,
   expectAccepted,
   gmPrincipal,
-  seedSimBranch,
+  seedCafeParkCase,
+  type CafeParkCase as MemoryCase,
   simCommand,
   simulationPlayerFixture,
   simulationSuiteHarness,
@@ -45,87 +46,14 @@ const harness = await simulationSuiteHarness({
 });
 const playerFixture = simulationPlayerFixture(harness, "memory-store-player");
 
-/** Cafe (hall + shop) and a park: iris overhears from the shop, noor is away. */
-interface MemoryCase {
-  worldId: string;
-  branchId: string;
-  player: string;
-  mara: string;
-  iris: string;
-  noor: string;
-  locCafe: string;
-  locPark: string;
-  zoneCafe: string;
-  zoneShop: string;
-  zonePark: string;
-}
-
 async function seedMemoryCase(): Promise<MemoryCase> {
-  const worldId = newId();
-  const branchId = newId();
-  const ids: MemoryCase = {
-    worldId,
-    branchId,
-    player: newId(),
-    mara: newId(),
-    iris: newId(),
-    noor: newId(),
-    locCafe: `${worldId}-loc-cafe`,
-    locPark: `${worldId}-loc-park`,
-    zoneCafe: `${branchId}-zone-cafe`,
-    zoneShop: `${branchId}-zone-shop`,
-    zonePark: `${branchId}-zone-park`,
-  };
-  await seedSimBranch({
-    worldId,
-    branchId,
+  const ids = await seedCafeParkCase({
     worldTypeId: "e4-4-tests",
     rulesetVersion: "e4-4-test-v1",
     originStorySecond: SEED_SECOND,
-    actors: [
-      { id: ids.player, name: "Pia" },
-      { id: ids.mara, name: "Mara" },
-      { id: ids.iris, name: "Iris" },
-      { id: ids.noor, name: "Noor" },
-    ],
-    locations: [
-      { id: ids.locCafe, worldId, kind: "town", defaultAccessPolicy: "public" },
-      { id: ids.locPark, worldId, kind: "park", defaultAccessPolicy: "public" },
-    ],
-    zones: [
-      { id: ids.zoneCafe, locationId: ids.locCafe, kind: "cafe", privacyPolicy: "public" },
-      { id: ids.zoneShop, locationId: ids.locCafe, kind: "shop", privacyPolicy: "public" },
-      { id: ids.zonePark, locationId: ids.locPark, kind: "park", privacyPolicy: "public" },
-    ],
-    links: [
-      {
-        id: `${branchId}-link-cafe-shop`,
-        fromZoneId: ids.zoneCafe,
-        toZoneId: ids.zoneShop,
-        modes: ["walk"],
-        minimumDurationSeconds: 60,
-        accessPolicy: "public",
-        state: "open",
-      },
-      {
-        id: `${branchId}-link-cafe-park`,
-        fromZoneId: ids.zoneCafe,
-        toZoneId: ids.zonePark,
-        modes: ["walk"],
-        minimumDurationSeconds: 300,
-        accessPolicy: "public",
-        state: "open",
-      },
-    ],
-    placements: [
-      { actorId: ids.player, locationId: ids.locCafe, zoneId: ids.zoneCafe },
-      { actorId: ids.mara, locationId: ids.locCafe, zoneId: ids.zoneCafe },
-      { actorId: ids.iris, locationId: ids.locCafe, zoneId: ids.zoneShop },
-      { actorId: ids.noor, locationId: ids.locPark, zoneId: ids.zonePark },
-    ],
   });
-  harness.trackWorld(worldId);
-  await playerFixture.anchorBranch(branchId);
+  harness.trackWorld(ids.worldId);
+  await playerFixture.anchorBranch(ids.branchId);
   return ids;
 }
 

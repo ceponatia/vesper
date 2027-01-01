@@ -49,6 +49,10 @@ import {
   expectAccepted,
   simulationPlayerFixture,
   readBranchEvents,
+  CAFE_TRANSFER_SEED_SECOND as SEED_STORY_SECOND,
+  makeCafeTransferCaseIds as makeIds,
+  type CafeTransferCase as CaseIds,
+  seedCafeTransferBranch,
   seedSimBranch,
   simulationSuiteHarness,
 } from "@/server/test-support";
@@ -67,33 +71,6 @@ const harness = await simulationSuiteHarness({
   cleanup: "afterEach",
 });
 const player = simulationPlayerFixture(harness, "branch-store");
-
-const SEED_STORY_SECOND = 57_600;
-
-interface CaseIds {
-  worldId: string;
-  branchId: string;
-  actorId: string;
-  locationId: string;
-  zoneId: string;
-  sourceId: string;
-  destinationId: string;
-  itemIds: string[];
-}
-
-function makeIds(itemCount = 1, worldId = newId()): CaseIds {
-  const branchId = newId();
-  return {
-    worldId,
-    branchId,
-    actorId: newId(),
-    locationId: `${worldId}-loc-cafe`,
-    zoneId: `${branchId}-zone-hall`,
-    sourceId: newId(),
-    destinationId: newId(),
-    itemIds: Array.from({ length: itemCount }, () => newId()),
-  };
-}
 
 /**
  * Kept as a hand-built, schema-PARSED command: it is embedded verbatim in a
@@ -127,38 +104,7 @@ function command(
 
 async function seedCase(ids: CaseIds): Promise<void> {
   harness.trackWorld(ids.worldId);
-  await seedSimBranch({
-    worldId: ids.worldId,
-    branchId: ids.branchId,
-    worldTypeId: "e2-5-test-world",
-    worldSeed: "8899aabbccddeeff",
-    rulesetVersion: "e2-5-test-v1",
-    originStorySecond: SEED_STORY_SECOND,
-    actors: [{ id: ids.actorId, name: "Mara" }],
-    items: [
-      {
-        id: ids.sourceId,
-        name: "Mara's bag",
-        container: { capacityCount: 8, access: { kind: "holder_only" } },
-        locus: { kind: "held", actorId: ids.actorId },
-      },
-      {
-        id: ids.destinationId,
-        name: "the cafe table",
-        container: { capacityCount: 8, access: { kind: "holder_only" } },
-        locus: { kind: "held", actorId: ids.actorId },
-      },
-      ...ids.itemIds.map((id, index) => ({
-        id,
-        name: index === 0 ? "gold ring" : `test item ${index + 1}`,
-        locus: { kind: "container" as const, containerItemId: ids.sourceId },
-      })),
-    ],
-    locations: [{ id: ids.locationId, worldId: ids.worldId, kind: "cafe", defaultAccessPolicy: "public" }],
-    zones: [{ id: ids.zoneId, locationId: ids.locationId, kind: "hall", privacyPolicy: "public" }],
-    links: [],
-    placements: [{ actorId: ids.actorId, locationId: ids.locationId, zoneId: ids.zoneId }],
-  });
+  await seedCafeTransferBranch(ids, "e2-5-test", "8899aabbccddeeff");
   await player.anchorBranch(ids.branchId);
 }
 
