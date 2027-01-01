@@ -5,7 +5,7 @@ import type { ExchangeTrace } from "../chat-exchange-trace";
 import type { CompositionFallbackCollector } from "../composition-diagnostics";
 import { persistAssistantReply } from "../chat-reply-store";
 import { enqueueChatSummary } from "../chat-summary";
-import { buildLiveDeliberation, renderCommittedCut, type RenderedCut } from "../sim-narrator";
+import { buildLiveDeliberation } from "../sim-narrator";
 import { runSimVisualStateShadow } from "../sim-visual-state";
 import { prepareEngagementTurn } from "../simulation";
 import {
@@ -15,32 +15,8 @@ import {
   simContextCoverage,
 } from "./context";
 import type { AdmissionOutcome } from "./admission";
+import { renderSimExchangeNarration } from "./render";
 import type { SimChatExchangeResult } from "./types";
-
-/** `sim.narrator`'s stage classification, shared by the co-present and retake renderers:
- * `failed` when withheld, `degraded`/`retried` per the render's own signals, else `success`. */
-export function classifyNarratorRender(rendered: RenderedCut): {
-  status: "failed" | "degraded" | "retried" | "success";
-  reason?: string;
-  attempt: number;
-  model: { modelId: string; provider?: string };
-} {
-  const status: "failed" | "degraded" | "retried" | "success" =
-    rendered.status !== "rendered"
-      ? "failed"
-      : rendered.degraded
-        ? "degraded"
-        : rendered.attempts > 1
-          ? "retried"
-          : "success";
-  const reason = status === "success" ? undefined : rendered.diagnostics.at(-1);
-  return {
-    status,
-    ...(reason ? { reason } : {}),
-    attempt: rendered.attempts,
-    model: { modelId: rendered.modelId, ...(rendered.provider ? { provider: rendered.provider } : {}) },
-  };
-}
 
 /**
  * The co-present turn body (the primary is here to react): prepare the engagement
@@ -122,38 +98,22 @@ export async function runCoPresentTurn(input: {
     ...(directiveText ? { count: 1, chars: directiveText.length } : {}),
   });
 
-  const rendered = await exchangeTrace.time(
-    "sim.narrator",
-    "narrator",
-    () =>
-      renderCommittedCut({
-        branchId,
-        engagementId: input.engagementId,
-        cutId: turn.cut.id,
-        conversation: {
-          // The exchange's frozen instructions. Every retry inside `renderCommittedCut`
-          // rebuilds the prompt from THIS object, so the revision cannot move mid-render.
-          instructionSource: ctx.instructionSource,
-          // No utterance ⇒ omit the player-turn block ("the scene breathes").
-          ...(input.message === "" ? {} : { playerUtterance: input.message }),
-          ...(input.narratorInput ? { narratorInput: true } : {}),
-          dialogueTail: input.dialogueTail,
-          viewpointIsPlayer: true,
-          actorNames,
-          calendarStart: clock?.calendarStart ?? null,
-          ...(admission?.executed === undefined ? {} : { admittedAction: admission.executed }),
-          ...(conversationSummary === "" ? {} : { conversationSummary }),
-          ...(memory.length === 0 ? {} : { memory }),
-          ...(presentation.primary ? { primary: presentation.primary } : {}),
-          player: presentation.player,
-          ...(presentation.outfitLine ? { outfitLine: presentation.outfitLine } : {}),
-          ...(presentation.garments ? { garments: presentation.garments } : {}),
-          ...(presentation.relationship ? { relationship: presentation.relationship } : {}),
-          ...(presentation.zoneNames ? { zoneNames: presentation.zoneNames } : {}),
-          narrationShape: presentation.narrationShape,
-        },
-      }),
-    classifyNarratorRender,
+  const rendered = await renderSimExchangeNarration(
+    exchangeTrace,
+    { branchId, engagementId: input.engagementId, cutId: turn.cut.id },
+    {
+      instructionSource: ctx.instructionSource,
+      // No utterance ⇒ omit the player-turn block ("the scene breathes").
+      ...(input.message === "" ? {} : { playerUtterance: input.message }),
+      ...(input.narratorInput ? { narratorInput: true } : {}),
+      dialogueTail: input.dialogueTail,
+      actorNames,
+      calendarStart: clock?.calendarStart ?? null,
+      ...(admission?.executed === undefined ? {} : { admittedAction: admission.executed }),
+      conversationSummary,
+      memory,
+    },
+    presentation,
   );
   if (rendered.status !== "rendered" || rendered.prose === undefined) {
     exchangeTrace.finish({ kind: "failed" });
@@ -163,26 +123,6 @@ export async function runCoPresentTurn(input: {
   // Narrowed here so the closure below (a separate function scope) keeps the
   // `string` type — `rendered.prose`'s narrowing does not carry into it.
   const prose = rendered.prose;
-  exchangeTrace.annotate({
-    sim: {
-      cutId: rendered.cutId,
-      ...(rendered.branchVersion === undefined ? {} : { branchVersion: rendered.branchVersion }),
-      ...(rendered.fromSequence === undefined ? {} : { fromSequence: rendered.fromSequence }),
-      ...(rendered.throughSequence === undefined ? {} : { throughSequence: rendered.throughSequence }),
-    },
-    narrator: {
-      modelId: rendered.modelId,
-      ...(rendered.provider ? { provider: rendered.provider } : {}),
-      attempts: rendered.attempts,
-      ...(rendered.provenance?.finishReason ? { finishReason: rendered.provenance.finishReason } : {}),
-      ...(rendered.provenance?.inputTokens === undefined ? {} : { inputTokens: rendered.provenance.inputTokens }),
-      ...(rendered.provenance?.outputTokens === undefined ? {} : { outputTokens: rendered.provenance.outputTokens }),
-      ...(rendered.provenance?.instructionHash ? { instructionHash: rendered.provenance.instructionHash } : {}),
-      ...(rendered.provenance?.assembledSystemHash
-        ? { assembledSystemHash: rendered.provenance.assembledSystemHash }
-        : {}),
-    },
-  });
 
   const assistantMessageId = newId();
   exchangeTrace.annotate({ replyMessageId: assistantMessageId });
