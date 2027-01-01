@@ -3,20 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { z } from "zod";
-import { clothingSubtypesForCategory, itemKindSchema, type SocialReactionCardExtras } from "@/contracts";
-import { libraryScopeSchema, type LibraryScope as Scope } from "@/contracts/library-access";
-import {
-  charactersApi,
-  personasApi,
-  itemsApi,
-  locationsApi,
-  socialCardsApi,
-  type ApiResult,
-  type CreatedRef,
-  type ItemDefinitionParts,
-} from "@/lib/client/api";
-import { parseOr } from "@/lib/parse";
+import type { LibraryScope as Scope } from "@/contracts/library-access";
 import { visibleTags } from "@/lib/tags";
 import { useForgeCharacter } from "@/components/characters/use-forge-character";
 import { useAsyncData } from "@/components/hooks/use-async";
@@ -24,277 +11,20 @@ import { useDebouncedValue } from "@/components/hooks/use-debounced-value";
 import { usePollWhile } from "@/components/hooks/use-poll-while";
 import { PageContainer } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cx } from "@/components/ui/cx";
 import { EmptyState } from "@/components/ui/empty-state";
-import { EntityImage } from "@/components/ui/entity-image";
 import { ErrorState } from "@/components/ui/error-state";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { SkeletonCards } from "@/components/ui/skeleton";
-import { Tag } from "@/components/ui/tag";
 import { useToast } from "@/components/ui/toast";
-import { itemCardChips, itemCardGroup, itemFacetDefs, type CardGroup, type FacetDef } from "./item-facets";
-import {
-  characterCardChips,
-  characterFacetDefs,
-  locationCardChips,
-  locationFacetDefs,
-  socialCardChips,
-  socialCardFacetDefs,
-} from "./library-facets";
+import { LibraryCards } from "./entity-library-cards";
+import { libraryEntityConfigs, type LibraryEntity, type SortOption } from "./entity-library-config";
+import { deriveLibraryFacets, groupCards } from "./entity-library-filters";
+import { readStoredLibraryState, readStoredView, writeStoredLibraryState, writeStoredView, type ViewMode } from "./entity-library-storage";
 
-export type LibraryEntity = "characters" | "locations" | "items" | "social-cards" | "personas";
-
-interface LibraryCard {
-  id: string;
-  name: string;
-  description?: string;
-  tags: readonly string[];
-  imageId: string | null;
-  kind?: string;
-  /** Items only: the definition facet slice driving chips/facets/grouping. */
-  definition?: ItemDefinitionParts;
-  /** Characters only (library-facets.ts). */
-  speciesId?: string | null;
-  gender?: string | null;
-  /** Locations only. */
-  scale?: string | null;
-  /** Social cards only: the definition slice driving tier/trigger facets + chips. */
-  card?: SocialReactionCardExtras;
-}
-
-type SortOption = "updated" | "name";
-type ViewMode = "grid" | "list";
-
-interface ListArgs {
-  q: string;
-  /** Comma-joined active tags (ANDed server-side). */
-  tag: string;
-  scope: Scope;
-  sort: SortOption;
-}
-
-interface EntityConfig {
-  title: string;
-  blurb: string;
-  basePath: string;
-  /** Characters only: the toolbar and empty-state actions create a blank
-   *  character and open it with the creation-brief panel expanded, instead
-   *  of the plain create-on-new New button. */
-  forge?: boolean;
-  emptyTitle: string;
-  emptyBody: string;
-  newName: string;
-  square: boolean;
-  /** Shareable entities get the All/Public/Owned visibility toggle (auth.md);
-   *  worlds/sessions aren't shareable, so they don't. */
-  shareable?: boolean;
-  /** Sort control (Recent/Name) — kinds whose list API routes through searchLibraryIds. */
-  sortable?: boolean;
-  /** Grid ⇄ list density toggle (the list row renders cardChips). */
-  viewToggle?: boolean;
-  /** `scope` drives the discovery gallery (all shareable kinds honor it). */
-  list: (args: ListArgs) => Promise<ApiResult<LibraryCard[]>>;
-  /** `bucket` is the active type bucket ("all" when none), so New lands in the type
-   *  being browsed; `name` is the randomized placeholder (create-on-new). */
-  create: (args: { bucket: string; name: string }) => Promise<ApiResult<CreatedRef>>;
-  /** Optional segmented type-buckets over a card field (items use `kind`). */
-  buckets?: {
-    field: (card: LibraryCard) => string | undefined;
-    options: { id: string; label: string }[];
-    /** Initial selected bucket; also suppresses the "All" tab when set (items: default to the closet view). */
-    defaultId?: string;
-  };
-  /** Registry-backed facet chip rows — filter the loaded set client-side. */
-  facets?: FacetDef<LibraryCard>[];
-  /** Grouped sections for the unfiltered browse (items: the "closet" view); null = flat. */
-  groupCards?: (card: LibraryCard, bucket: string) => CardGroup | null;
-  /** Compact structured chips on cards/rows (items: category + color). */
-  cardChips?: (card: LibraryCard) => { label: string; swatch?: string }[];
-  /** Optional per-card quick action (hover-revealed; characters use it for "Chat"). */
-  cardAction?: { label: string; ariaLabel: (card: LibraryCard) => string; href: (card: LibraryCard) => string };
-  /** Optional per-card Duplicate (hover-revealed): snapshot-copy via the kind's
-   *  clone endpoint, then open the copy. Works on public cards too (copy-on-use). */
-  clone?: (id: string) => Promise<ApiResult<CreatedRef>>;
-  /** Optional batch image generation for the given entity ids (those visible
-   *  under the active filter) that are still missing an image. */
-  generateImages?: (ids: readonly string[]) => Promise<ApiResult<{ queued: number }>>;
-  /** Optional facet backfill (items "Organize"): classify
-   *  the visible entities still missing facet fields. Only absent fields are
-   *  ever written server-side, so it's always safe to press again. */
-  organize?: {
-    run: (ids: readonly string[]) => Promise<ApiResult<{ queued: number }>>;
-    isMissingFacets: (card: LibraryCard) => boolean;
-  };
-}
-
-const configs: Record<LibraryEntity, EntityConfig> = {
-  characters: {
-    title: "Characters",
-    blurb: "Reusable characters your worlds can cast.",
-    basePath: "/characters",
-    forge: true,
-    emptyTitle: "No characters yet",
-    emptyBody: "Forge one from a one-line concept, or start from a blank profile.",
-    newName: "Untitled character",
-    square: true,
-    shareable: true,
-    sortable: true,
-    viewToggle: true,
-    list: async ({ q, tag, scope, sort }) => {
-      const result = await charactersApi.list({ q, tag, scope, sort });
-      return result.ok
-        ? { ok: true, data: result.data.map((c) => ({ ...c, imageId: c.avatarImageId })) }
-        : result;
-    },
-    create: ({ name }) => charactersApi.createBlankWithPrefill(name),
-    facets: characterFacetDefs<LibraryCard>(),
-    cardChips: characterCardChips,
-    // The Chats-hub entry point:
-    // ?new= opens the new-conversation dialog pre-picked with this character.
-    cardAction: {
-      label: "Chat",
-      ariaLabel: (card) => `Chat with ${card.name}`,
-      href: (card) => `/chat?new=${card.id}`,
-    },
-    clone: (id) => charactersApi.clone(id),
-  },
-  locations: {
-    title: "Locations",
-    blurb: "Reusable places worlds can pull from.",
-    basePath: "/locations",
-    emptyTitle: "No locations yet",
-    emptyBody: "Locations are usually forged with a world, but you can build them by hand too.",
-    newName: "Untitled location",
-    square: false,
-    shareable: true,
-    sortable: true,
-    viewToggle: true,
-    list: ({ q, tag, scope, sort }) => locationsApi.list({ q, tag, scope, sort }),
-    create: ({ name }) => locationsApi.create({ name }),
-    facets: locationFacetDefs<LibraryCard>(),
-    cardChips: locationCardChips,
-    generateImages: (ids) => locationsApi.generateMissingImages(ids),
-  },
-  items: {
-    title: "Items",
-    blurb: "Clothing, objects and containers.",
-    basePath: "/items",
-    emptyTitle: "No items yet",
-    emptyBody: "Clothing drives wardrobe visibility in play; objects and containers furnish locations.",
-    newName: "Untitled item",
-    square: true,
-    shareable: true,
-    sortable: true,
-    viewToggle: true,
-    list: ({ q, tag, scope, sort }) => itemsApi.list({ q, tag, scope, sort }),
-    // New creates in the bucket being browsed (the bucket ids ARE the item kinds).
-    create: ({ bucket, name }) => itemsApi.create({ name, kind: parseOr(itemKindSchema, bucket, "clothing") }),
-    buckets: {
-      field: (card) => card.kind,
-      options: [
-        { id: "clothing", label: "Clothing" },
-        { id: "object", label: "Object" },
-        { id: "container", label: "Container" },
-      ],
-      defaultId: "clothing",
-    },
-    facets: itemFacetDefs<LibraryCard>(),
-    groupCards: itemCardGroup,
-    cardChips: itemCardChips,
-    clone: (id) => itemsApi.clone(id),
-    generateImages: (ids) => itemsApi.generateMissingImages(ids),
-    organize: {
-      run: (ids) => itemsApi.classifyMissing(ids),
-      isMissingFacets: (card) => {
-        const d = card.definition;
-        if (!d) return false;
-        if (card.kind === "clothing") {
-          const missingSubtype = clothingSubtypesForCategory(d.category).length > 0 && !d.subtype;
-          return !d.category || !d.wearer || d.layer === null || !d.color || missingSubtype;
-        }
-        if (card.kind === "object") return !d.subtype || !d.color;
-        return !d.color; // container
-      },
-    },
-  },
-  "social-cards": {
-    title: "Social cards",
-    blurb: "Importable taboos and social rules that shape how characters react.",
-    basePath: "/social-cards",
-    emptyTitle: "No social cards yet",
-    emptyBody: "Build a taboo or social rule, then attach it to a world's fabric or a character's lines.",
-    newName: "Untitled card",
-    square: true,
-    shareable: true,
-    sortable: true,
-    viewToggle: true,
-    list: async ({ q, tag, scope, sort }) => {
-      const result = await socialCardsApi.list({ q, tag, scope, sort });
-      return result.ok
-        ? {
-            ok: true,
-            data: result.data.map((c) => ({
-              id: c.id,
-              name: c.name,
-              description: c.description,
-              tags: c.tags,
-              imageId: null,
-              kind: c.definition.kind,
-              card: c.definition,
-            })),
-          }
-        : result;
-    },
-    // New creates in the bucket being browsed ("All" falls back to the schema default).
-    create: ({ bucket, name }) =>
-      socialCardsApi.create(bucket === "all" ? { name } : { name, definition: { kind: bucket } }),
-    buckets: {
-      field: (card) => card.kind,
-      options: [
-        { id: "social_rule", label: "Social rule" },
-        { id: "taboo", label: "Taboo" },
-      ],
-    },
-    facets: socialCardFacetDefs<LibraryCard>(),
-    cardChips: socialCardChips,
-  },
-  personas: {
-    title: "Personas",
-    blurb: "Who you are when you talk to a character — your body, wardrobe and bio.",
-    basePath: "/personas",
-    emptyTitle: "No personas yet",
-    emptyBody: "Build one to play as. Give it a title you'll recognise, a name the character calls you, and a body.",
-    newName: "Untitled persona",
-    square: true,
-    // Not shareable (no visibility column — a persona is *you*), so no scope toggle
-    // and no clone; sortable/viewToggle come free from searchLibraryIds.
-    sortable: true,
-    viewToggle: true,
-    list: async ({ q, tag, sort }) => {
-      const result = await personasApi.list({ q, tag, sort });
-      return result.ok
-        ? {
-            ok: true,
-            data: result.data.map((p) => ({
-              id: p.id,
-              // The CARD shows the title — it is the per-owner-unique label the owner
-              // recognises. The in-fiction `name` rides the description line, since two
-              // personas may share it (that separation is the whole point of `title`).
-              name: p.title,
-              description: `Plays as ${p.name}`,
-              tags: p.tags,
-              imageId: p.avatarImageId,
-            }))
-          }
-        : result;
-    },
-    // Title and name both start from the randomized placeholder; the editor splits them.
-    create: ({ name }) => personasApi.create({ title: name, name }),
-  },
-};
+export type { LibraryEntity } from "./entity-library-config";
 
 const SCOPE_OPTIONS: { id: Scope; label: string }[] = [
   { id: "all", label: "All" },
@@ -388,63 +118,12 @@ function FilterChip({
   );
 }
 
-const VIEW_STORAGE_PREFIX = "vesper:library-view:";
-
-function readStoredView(entity: LibraryEntity): ViewMode {
-  if (typeof window === "undefined") return "grid";
-  return window.localStorage.getItem(VIEW_STORAGE_PREFIX + entity) === "list" ? "list" : "grid";
-}
-
-// --- stored toolbar state ----------------------------------------------------
-// The whole toolbar (bucket, scope, sort, search, tags, facets) persists per
-// entity in sessionStorage, so opening an editor and coming back — via its
-// back link, the nav, or browser back — restores the view the user left.
-
-const STATE_STORAGE_PREFIX = "vesper:library-state:";
-
-const storedLibraryStateSchema = z.object({
-  bucket: z.string().optional(),
-  scope: libraryScopeSchema.optional(),
-  sort: z.enum(["updated", "name"]).optional(),
-  query: z.string().optional(),
-  tagSel: z.array(z.string()).optional(),
-  facetSel: z.record(z.string(), z.string()).optional(),
-});
-type StoredLibraryState = z.infer<typeof storedLibraryStateSchema>;
-
-/**
- * Read during the lazy state initializers. Client-side navigations mount fresh
- * (no hydration), so the restored view paints immediately; a hard refresh with
- * stored non-default state re-renders client-side — the same accepted tradeoff
- * as readStoredView above.
- */
-function readStoredLibraryState(entity: LibraryEntity, config: EntityConfig): StoredLibraryState {
-  if (typeof window === "undefined") return {};
-  const state = parseOr(storedLibraryStateSchema, window.sessionStorage.getItem(STATE_STORAGE_PREFIX + entity), {});
-  // Drop values the current vocabulary can't render — a stale facet or bucket
-  // would silently filter the grid to empty with no visible chip to clear.
-  const bucketValid =
-    state.bucket === "all"
-      ? config.buckets !== undefined && !config.buckets.defaultId
-      : config.buckets?.options.some((o) => o.id === state.bucket);
-  if (state.bucket !== undefined && !bucketValid) delete state.bucket;
-  if (state.facetSel) {
-    const defs = config.facets ?? [];
-    state.facetSel = Object.fromEntries(
-      Object.entries(state.facetSel).filter(([defId, optionId]) =>
-        defs.some((def) => def.id === defId && def.options.some((o) => o.id === optionId)),
-      ),
-    );
-  }
-  return state;
-}
-
 /**
  * Library grid with debounced search, type buckets, facet chips and tag
  * filters (docs/ui/library.md §The shared library grid).
  */
 export function EntityLibrary({ entity }: { entity: LibraryEntity }) {
-  const config = configs[entity];
+  const config = libraryEntityConfigs[entity];
   const router = useRouter();
   const toast = useToast();
   // Only characters set config.forge, but hooks run unconditionally.
@@ -486,17 +165,12 @@ export function EntityLibrary({ entity }: { entity: LibraryEntity }) {
 
   const setViewMode = (mode: ViewMode) => {
     setView(mode);
-    window.localStorage.setItem(VIEW_STORAGE_PREFIX + entity, mode);
+    writeStoredView(entity, mode);
   };
 
   // Persist the toolbar state as it changes (session-scoped, per entity).
   useEffect(() => {
-    const state: StoredLibraryState = { bucket, scope, sort, query, tagSel, facetSel };
-    try {
-      window.sessionStorage.setItem(STATE_STORAGE_PREFIX + entity, JSON.stringify(state));
-    } catch {
-      // private mode / quota — this visit just doesn't restore.
-    }
+    writeStoredLibraryState(entity, { bucket, scope, sort, query, tagSel, facetSel });
   }, [entity, bucket, scope, sort, query, tagSel, facetSel]);
 
   const allTags = useMemo(() => {
@@ -520,39 +194,7 @@ export function EntityLibrary({ entity }: { entity: LibraryEntity }) {
   const cardsAll = list.data ?? [];
   // Narrowed const so the per-card onClick closure keeps the defined-ness check.
   const cardAction = config.cardAction;
-  const bucketCards =
-    config.buckets && bucket !== "all" ? cardsAll.filter((c) => config.buckets?.field(c) === bucket) : cardsAll;
-
-  // Facets active under this bucket, in config order.
-  const activeFacetDefs = (config.facets ?? []).filter((f) => !f.forBucket || f.forBucket === bucket);
-  const facetMatch = (card: LibraryCard, def: FacetDef<LibraryCard>, optionId: string) =>
-    def.matches
-      ? def.matches(def.value?.(card), optionId)
-      : def.values
-        ? def.values(card).includes(optionId)
-        : def.value?.(card) === optionId;
-  const cards = bucketCards.filter((card) =>
-    activeFacetDefs.every((def) => {
-      const sel = facetSel[def.id];
-      return !sel || facetMatch(card, def, sel);
-    }),
-  );
-  const facetActive = Object.keys(facetSel).some((id) => activeFacetDefs.some((d) => d.id === id && facetSel[id]));
-
-  // Option counts within the set filtered by every OTHER facet (standard
-  // faceted search); options absent from the data are hidden unless selected.
-  const facetOptionCounts = (def: FacetDef<LibraryCard>) => {
-    const others = activeFacetDefs.flatMap((d) => {
-      const sel = facetSel[d.id];
-      return d.id !== def.id && sel ? [{ def: d, sel }] : [];
-    });
-    const base = bucketCards.filter((card) => others.every((other) => facetMatch(card, other.def, other.sel)));
-    return def.options.flatMap((option) => {
-      const count = base.filter((card) => facetMatch(card, def, option.id)).length;
-      const selected = facetSel[def.id] === option.id;
-      return count > 0 || selected ? [{ option, count, selected }] : [];
-    });
-  };
+  const { bucketCards, cards, activeFacetDefs, facetActive, facetOptionCounts } = deriveLibraryFacets(cardsAll, config, bucket, facetSel);
 
   const fresh = !list.loading && !list.error && cardsAll.length === 0 && search === "" && tagSel.length === 0;
   // Grouped sections only for the unfiltered browse; any narrowing goes flat.
@@ -894,167 +536,5 @@ export function EntityLibrary({ entity }: { entity: LibraryEntity }) {
         </ConfirmDialog>
       ) : null}
     </PageContainer>
-  );
-}
-
-/** Stable-ordered sections for the grouped browse. */
-function groupCards(
-  cards: readonly LibraryCard[],
-  groupOf: (card: LibraryCard) => CardGroup | null,
-): { group: CardGroup; cards: LibraryCard[] }[] | null {
-  const sections = new Map<string, { group: CardGroup; cards: LibraryCard[] }>();
-  for (const card of cards) {
-    const group = groupOf(card);
-    if (!group) return null; // this bucket doesn't group — render flat
-    const section = sections.get(group.id) ?? { group, cards: [] };
-    section.cards.push(card);
-    sections.set(group.id, section);
-  }
-  const list = [...sections.values()].sort((a, b) => a.group.order - b.group.order);
-  // A single section is noise, not organization.
-  return list.length > 1 ? list : null;
-}
-
-/** The card collection, in grid (rich cards) or list (compact rows) view. */
-function LibraryCards({
-  cards,
-  config,
-  view,
-  cardAction,
-  router,
-}: {
-  cards: readonly LibraryCard[];
-  config: EntityConfig;
-  view: ViewMode;
-  cardAction: EntityConfig["cardAction"];
-  router: ReturnType<typeof useRouter>;
-}) {
-  const toast = useToast();
-  const [cloningId, setCloningId] = useState<string | null>(null);
-  const cloneFn = config.clone;
-  const cloneCard = async (card: LibraryCard) => {
-    if (!cloneFn || cloningId !== null) return;
-    setCloningId(card.id);
-    const result = await cloneFn(card.id);
-    setCloningId(null);
-    if (result.ok) {
-      toast.push({ title: `${card.name || "Untitled"} duplicated`, description: "Opening the copy.", tone: "success" });
-      router.push(`${config.basePath}/${result.data.id}`);
-    } else {
-      toast.push({ title: "Duplicate failed", description: result.error.message, tone: "error" });
-    }
-  };
-  // A button (not a nested anchor — the card is already a Link);
-  // `.hover-reveal` keeps it quiet on pointer devices, always visible on touch.
-  const actionButtonClass =
-    "hover-reveal shrink-0 cursor-pointer rounded-md border border-ink-600 bg-ink-850/90 px-2 py-1 text-xs text-paper-300 hover:border-accent-500/60 hover:text-accent-300";
-  const cloneButton = (card: LibraryCard) =>
-    cloneFn ? (
-      <button
-        type="button"
-        aria-label={`Duplicate ${card.name || "this entry"}`}
-        disabled={cloningId !== null}
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          void cloneCard(card);
-        }}
-        className={actionButtonClass}
-      >
-        {cloningId === card.id ? "Duplicating…" : "Duplicate"}
-      </button>
-    ) : null;
-  if (view === "list") {
-    return (
-      <div className="flex flex-col gap-1.5">
-        {cards.map((card) => (
-          <Link key={card.id} href={`${config.basePath}/${card.id}`} className="group">
-            <Card interactive className="flex items-center gap-3 px-3 py-1.5">
-              <EntityImage
-                imageId={card.imageId}
-                name={card.name}
-                className={cx("shrink-0 rounded text-[10px]", config.square ? "size-9" : "h-9 w-14")}
-              />
-              <span className="prose-display min-w-0 flex-none truncate text-sm group-hover:text-accent-300 sm:w-56">
-                {card.name}
-              </span>
-              <span className="flex min-w-0 flex-wrap items-center gap-1">
-                {config.cardChips?.(card).map((chip) => (
-                  <Tag key={chip.label}>
-                    {chip.swatch ? (
-                      <span aria-hidden className="mr-1 inline-block size-2 rounded-full border border-ink-500 align-middle" style={{ backgroundColor: chip.swatch }} />
-                    ) : null}
-                    {chip.label}
-                  </Tag>
-                ))}
-                {visibleTags(card.tags)
-                  .slice(0, 3)
-                  .map((t) => (
-                    <Tag key={t}>{t}</Tag>
-                  ))}
-              </span>
-              <span className="ml-auto hidden max-w-72 truncate text-xs text-paper-500 lg:inline">{card.description}</span>
-              {cloneButton(card)}
-            </Card>
-          </Link>
-        ))}
-      </div>
-    );
-  }
-  return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {cards.map((card) => (
-        <Link key={card.id} href={`${config.basePath}/${card.id}`} className="group">
-          <Card interactive className="flex h-full gap-3 p-4">
-            <EntityImage
-              imageId={card.imageId}
-              name={card.name}
-              className={cx("shrink-0 rounded-md text-lg", config.square ? "size-16" : "h-16 w-24")}
-            />
-            <div className="min-w-0">
-              <h2 className="prose-display truncate text-base group-hover:text-accent-300">{card.name}</h2>
-              {card.description ? (
-                <p className="mt-0.5 line-clamp-2 text-xs text-paper-400">{card.description}</p>
-              ) : null}
-              <div className="mt-1.5 flex flex-wrap gap-1">
-                {card.kind ? <Tag tone="accent">{card.kind}</Tag> : null}
-                {config.cardChips?.(card).map((chip) => (
-                  <Tag key={chip.label}>
-                    {chip.swatch ? (
-                      <span aria-hidden className="mr-1 inline-block size-2 rounded-full border border-ink-500 align-middle" style={{ backgroundColor: chip.swatch }} />
-                    ) : null}
-                    {chip.label}
-                  </Tag>
-                ))}
-                {visibleTags(card.tags)
-                  .slice(0, 3)
-                  .map((t) => (
-                    <Tag key={t}>{t}</Tag>
-                  ))}
-              </div>
-            </div>
-            {cardAction || cloneFn ? (
-              <div className="ml-auto flex shrink-0 flex-col items-end gap-1 self-start">
-                {cardAction ? (
-                  <button
-                    type="button"
-                    aria-label={cardAction.ariaLabel(card)}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      router.push(cardAction.href(card));
-                    }}
-                    className={actionButtonClass}
-                  >
-                    {cardAction.label}
-                  </button>
-                ) : null}
-                {cloneButton(card)}
-              </div>
-            ) : null}
-          </Card>
-        </Link>
-      ))}
-    </div>
   );
 }
