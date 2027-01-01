@@ -52,7 +52,7 @@ const ALLOWED_DIALOG_IMPORTERS: readonly string[] = [
   "apps/web/src/components/economic-sandbox/market-finder.tsx", // Search and select a market.
   "apps/web/src/components/economic-sandbox/trade-map.tsx", // Choose among overlapping map pins.
   "apps/web/src/components/library/entity-picker.tsx",
-  "apps/web/src/components/settings/files-page.tsx",
+  "apps/web/src/components/settings/files-page-dialogs.tsx",
   "apps/web/src/components/settings/identity-trials-page.tsx",
   "apps/web/src/components/settings/image-model-registration-dialog.tsx",
   "apps/web/src/components/ui/confirm-dialog.tsx",
@@ -121,7 +121,7 @@ const MIXED_USE_CONFIRM_SITES: ReadonlyMap<string, number> = new Map([
   ["apps/web/src/components/characters/character-edit-page.tsx", 1],
   ["apps/web/src/components/chat/chat-conversation-dialogs.tsx", 1],
   ["apps/web/src/components/chat/chats-page.tsx", 1],
-  ["apps/web/src/components/settings/files-page.tsx", 1],
+  ["apps/web/src/components/settings/files-page-dialogs.tsx", 1],
 ]);
 
 /** `<ConfirmDialog` sites in `file`, comments blanked so prose never counts. */
@@ -167,7 +167,7 @@ describe("mixed-use allowlisted components", () => {
  * `window.` reference anywhere else never reaches a browser. And it matches the
  * `window.`-qualified form only: the bare globals `confirm(...)` and
  * `prompt(...)` are routinely shadowed by a local handler of the same name —
- * `MoveToDialog`'s own `confirm` in `files-page.tsx` is one — so matching those
+ * `MoveToDialog`'s own `confirm` in `files-page-dialogs.tsx` is one — so matching those
  * would report components that call no native dialog at all.
  */
 const NATIVE_DIALOG_CALL = /\bwindow\s*\.\s*(confirm|prompt)\s*\(/g;
