@@ -291,7 +291,10 @@ trigger is safe to retry.
 - `apps/web/src/server/engine/simulation/scheduler-store.ts` — the durable
   trigger queue, lease/claim semantics, bounded story-time advance.
 - `apps/web/src/server/engine/simulation/branch-store.ts` — the branch
-  transaction, ancestry loading, and live-state assembly.
+  entry point. [Branch reads](../../apps/web/src/server/engine/simulation/branch-store/reads.ts)
+  own ancestry, live-state assembly, and seed reconstruction.
+  [Fork materialization](../../apps/web/src/server/engine/simulation/branch-store/fork.ts)
+  owns the parent lock and the order of projection writes within one transaction.
 
 ## Related
 
