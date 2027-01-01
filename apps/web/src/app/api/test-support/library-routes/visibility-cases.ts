@@ -26,11 +26,12 @@ import { POST as cloneItemRoute } from "../../items/[id]/clone/route";
 import { POST as cloneLocationRoute } from "../../locations/[id]/clone/route";
 import { POST as cloneSocialCardRoute } from "../../social-cards/[id]/clone/route";
 
-export function registerLibraryVisibilityCases({ ready, authState, noParams, activityPreference }: {
+export function registerLibraryVisibilityCases({ ready, authState, noParams, activityPreference, listItemRows }: {
   ready: boolean;
   authState: TestAuthState;
   noParams: ReturnType<typeof routeCtx<Record<string, never>>>;
   activityPreference: IntimateProfile;
+  listItemRows: (query?: Record<string, string>) => Promise<{ id: string; kind: string }[]>;
 }): void {
   describe.skipIf(!ready)("entity visibility", () => {
     it("public entities read cross-owner but never write; private stay owner-only", async () => {

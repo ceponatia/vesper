@@ -321,7 +321,7 @@ describe.skipIf(!ready)("characters CRUD + search", () => {
   });
 });
 
-registerLibraryVisibilityCases({ ready, authState, noParams, activityPreference });
+registerLibraryVisibilityCases({ ready, authState, noParams, activityPreference, listItemRows });
 
 describe.skipIf(!ready)("locations and items", () => {
   it("creates a location", async () => {
