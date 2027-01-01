@@ -42,7 +42,7 @@ export function deriveLibraryFacets(
     });
   };
 
-  return { cards, activeFacetDefs, facetActive, facetOptionCounts };
+  return { bucketCards, cards, activeFacetDefs, facetActive, facetOptionCounts };
 }
 
 /** Stable-ordered sections for the grouped browse. */

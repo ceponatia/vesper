@@ -194,7 +194,7 @@ export function EntityLibrary({ entity }: { entity: LibraryEntity }) {
   const cardsAll = list.data ?? [];
   // Narrowed const so the per-card onClick closure keeps the defined-ness check.
   const cardAction = config.cardAction;
-  const { cards, activeFacetDefs, facetActive, facetOptionCounts } = deriveLibraryFacets(cardsAll, config, bucket, facetSel);
+  const { bucketCards, cards, activeFacetDefs, facetActive, facetOptionCounts } = deriveLibraryFacets(cardsAll, config, bucket, facetSel);
 
   const fresh = !list.loading && !list.error && cardsAll.length === 0 && search === "" && tagSel.length === 0;
   // Grouped sections only for the unfiltered browse; any narrowing goes flat.
