@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyCharacterDraft } from "@/lib/client/api";
-import { emptyCharacterReview, proposalChanges } from "./character-proposals";
+import { emptyCharacterReview, proposalChanges } from "@/lib/character-proposals";
 import { characterGenerationIssue } from "./character-generation-status";
 import { generationCacheKey, generationProjectionReceipt, isFirstForgeAutoAccept, matchesGeneration, needsGenerationProjection, readGenerationCache, receiveGenerationReview, type CharacterGeneration } from "./character-generation-record";
 

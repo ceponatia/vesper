@@ -8,7 +8,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { EntityImage } from "@/components/ui/entity-image";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
-import { applyCharacterProposal, describeProposalValue, proposalChanges, proposalConflicts, valueAt, type CharacterProposal, type CharacterReviewState, type ProposalChoices } from "./character-proposals";
+import { applyCharacterProposal, describeProposalValue, proposalChanges, proposalConflicts, valueAt, type CharacterProposal, type CharacterReviewState, type ProposalChoices } from "@/lib/character-proposals";
 
 function evidenceForChange(proposal: CharacterProposal, path: readonly (string | { id: string })[]): PortraitFieldEvidence | null {
   const id = path.find((part): part is { id: string } => typeof part === "object")?.id;

@@ -16,7 +16,7 @@ import {
   type GenerationInput,
   type GenerationTarget,
 } from "./character-generation-record";
-import type { ProposalChoices } from "./character-proposals";
+import type { ProposalChoices } from "@/lib/character-proposals";
 
 const POLL_MS = 2500;
 

@@ -176,7 +176,7 @@ rule) says so with the worked negative example, and `stripMisplacedSpeakerTagStr
 (`server/ai/narrator-speaker-tags.ts`) is the runtime backstop — see §Narrator output
 cleanup.
 
-The renderer (`components/characters/chat-segments.ts` → `chat-message.tsx`) parses each
+The renderer (`components/chat/chat-segments.ts` → `chat-message.tsx`) parses each
 reply with `parseSegments(reply, rosterNames, { attributeStandaloneQuotes: true })` — the
 **whole roster's** names, not just the primary, so a group reply's non-primary `[Name]` tags
 attribute instead of leaking as literal text — degrading to the sole-speaker 1-on-1 behavior

@@ -5,7 +5,7 @@ import { characterDetailSchema, type ApiResult, type CharacterDetail, type Chara
 import { characterEditorTabs, characterSheetScopes } from "@/lib/character-scopes";
 import { ToastProvider } from "@/components/ui/toast";
 import type { CharacterGeneration } from "./character-generation-record";
-import type { CharacterProposal, CharacterReviewState } from "./character-proposals";
+import type { CharacterProposal, CharacterReviewState } from "@/lib/character-proposals";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(), update: vi.fn(), publish: vi.fn(), start: vi.fn(), decide: vi.fn(),

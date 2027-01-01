@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type UIEvent } from "react";
-import type { ChatLine } from "@/components/characters/chat-message";
+import type { ChatLine } from "./chat-message";
 import { isPinnedToBottom, prependRestoreTop, type PrependAnchor } from "@/lib/scroll-pin";
 import { PER_CHAT_DEFAULTS } from "./chat-conversation-state";
 

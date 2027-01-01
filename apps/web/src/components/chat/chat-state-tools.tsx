@@ -16,8 +16,8 @@ import { charactersApi, chatsApi, type ChatStateSnapshot } from "@/lib/client/ap
 import { wearerHintForGender } from "@/lib/clothing-slots";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { useIsAdmin } from "@/components/hooks/use-is-admin";
-import { ChatGarmentControls } from "./chat-garment-controls";
-import { ChatWardrobeEditor } from "./chat-wardrobe-editor";
+import { ChatGarmentControls } from "@/components/characters/chat-garment-controls";
+import { ChatWardrobeEditor } from "@/components/characters/chat-wardrobe-editor";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";

@@ -12,7 +12,7 @@ import { chatPresetsApi, chatsApi, imageProfilesApi, personasApi, type ChatState
 import { VisualStateNarrationToggle } from "@/components/chat/visual-state-narration-toggle";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { CalendarStartDialog } from "@/components/chat/calendar-start-dialog";
-import { ImageProfileSelect } from "./image-profile-select";
+import { ImageProfileSelect } from "@/components/characters/image-profile-select";
 import { SocialCardsEditor } from "@/components/personality/social-cards-editor";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";

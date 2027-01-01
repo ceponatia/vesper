@@ -57,7 +57,7 @@ after the command surfaces it. The **refusal** face stays on the world card
 ## Markup rendering
 
 Message bodies on **both** sides render through the **markup span renderer**
-(`components/characters/message-content.tsx` over the pure, unit-tested `message-markup.ts`,
+(`components/chat/message-content.tsx` over the pure, unit-tested `message-markup.ts`,
 which reuses `lib/message-spans` — there is no second parser):
 
 - `*thoughts*` and `_italic_` show italic with the sigils hidden;

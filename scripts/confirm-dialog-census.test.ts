@@ -34,8 +34,6 @@ const ALLOWED_DIALOG_IMPORTERS: readonly string[] = [
   "apps/web/src/components/characters/avatar-upload-dialog.tsx",
   "apps/web/src/components/characters/character-edit-page.tsx", // Original brief is a reading surface.
   "apps/web/src/components/characters/character-proposal-review.tsx",
-  "apps/web/src/components/characters/chat-scenario-modal.tsx",
-  "apps/web/src/components/characters/chat-state-tools.tsx",
   "apps/web/src/components/characters/identity-crop-dialog.tsx",
   "apps/web/src/components/characters/portrait-studio.tsx", // Portrait history is a browsing surface.
   "apps/web/src/components/characters/reference-view-history.tsx",
@@ -46,6 +44,8 @@ const ALLOWED_DIALOG_IMPORTERS: readonly string[] = [
   "apps/web/src/components/chat/chat-conversation-menu.tsx",
   "apps/web/src/components/chat/chat-inspector-agent-health.tsx",
   "apps/web/src/components/chat/chat-permissions-panel.tsx",
+  "apps/web/src/components/chat/chat-scenario-modal.tsx",
+  "apps/web/src/components/chat/chat-state-tools.tsx",
   "apps/web/src/components/chat/chat-supporting-cast-panel.tsx",
   "apps/web/src/components/chat/chats-page.tsx",
   "apps/web/src/components/chat/new-chat-dialog.tsx",

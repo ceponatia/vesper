@@ -7,7 +7,7 @@ import { characterSaveConflictSchema } from "@/lib/client/api/library";
 import { parseOrNull } from "@/lib/parse";
 import { useToast } from "@/components/ui/toast";
 import { authorRecoveryDisposition, authorSnapshotFromDetail, characterAuthorRecoverySchema, emptyAuthorRecovery, hasUnfinishedRhythm, projectAuthorSnapshotForSave, rebaseAuthorRecovery, reconcileCharacterSave, sameAuthorSnapshot, type CharacterAuthorRecovery, type CharacterAuthorSnapshot } from "./character-author-draft";
-import type { ProposalChoices } from "./character-proposals";
+import type { ProposalChoices } from "@/lib/character-proposals";
 import { useCharacterDraftStorage } from "./use-character-draft-storage";
 
 export interface AuthorRecoveryReview { id: string; record: CharacterAuthorRecovery; server: CharacterAuthorSnapshot; updatedAt: string | null; authoringRevision: number }

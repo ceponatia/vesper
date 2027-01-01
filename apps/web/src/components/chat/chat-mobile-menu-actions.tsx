@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import type { ChatActionId } from "@/contracts";
 import type { ChatStateSnapshot } from "@/lib/client/api";
-import { ActionChips } from "@/components/characters/chat-status";
+import { ActionChips } from "./chat-status";
 import { Button } from "@/components/ui/button";
 import { MoodChip } from "@/components/ui/mood-chip";
 

@@ -2,7 +2,7 @@
 
 import type { RefObject, Dispatch, SetStateAction, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { chatsApi } from "@/lib/client/api";
-import { caretInOocBlock } from "@/components/characters/message-markup";
+import { caretInOocBlock } from "./message-markup";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { EntityImage } from "@/components/ui/entity-image";

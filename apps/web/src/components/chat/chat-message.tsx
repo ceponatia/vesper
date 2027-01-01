@@ -8,8 +8,8 @@ import {
   type NarratorRunProvenance,
 } from "@/contracts/narrator-prompts/provenance";
 import { parseOrNull } from "@/lib/parse";
-import { MessageContent } from "@/components/characters/message-content";
-import { chatReplySegments } from "@/components/characters/chat-segments";
+import { MessageContent } from "./message-content";
+import { chatReplySegments } from "./chat-segments";
 import { useIsAdmin } from "@/components/hooks/use-is-admin";
 import { Button } from "@/components/ui/button";
 import { EntityImage } from "@/components/ui/entity-image";
