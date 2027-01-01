@@ -239,7 +239,7 @@ exchange:
    and a reply that tags anywhere must tag every character line — its untagged quotes render as
    narrator prose (a side NPC's own quoted paragraph). The reply renders as
    in-bubble per-speaker segments
-   (`components/characters/chat-segments.ts` over the shared pure `lib/segmenter`, with
+   (`components/chat/chat-segments.ts` over the shared pure `lib/segmenter`, with
    standalone-quote attribution ON since chat is one-on-one): the tag is hidden behind a small
    speaker label and, in a tag-free reply, a bare whole-line quote attributes to the character. Segment content still
    flows through the `MessageContent` span renderer, where each span body also passes through

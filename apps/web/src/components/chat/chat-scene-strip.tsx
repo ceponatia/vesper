@@ -12,8 +12,8 @@ import {
   imageRecoveredToastTitle,
 } from "@/components/images/recovery-copy";
 import { selfieLabels, selfieSenderName } from "@/components/chat/scene-moment-attribution";
-import { ImageProfileSelect } from "./image-profile-select";
-import { ScenePosePicker, type SelectedScenePose } from "./scene-pose-picker";
+import { ImageProfileSelect } from "@/components/characters/image-profile-select";
+import { ScenePosePicker, type SelectedScenePose } from "@/components/characters/scene-pose-picker";
 import { ControlCell, ControlRow } from "@/components/ui/control-row";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";

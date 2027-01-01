@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { authorModelConflict, authorRecoveryProposal } from "./character-author-draft";
 import { CharacterProposalDialog } from "./character-proposal-review";
-import type { ProposalChoices } from "./character-proposals";
+import type { ProposalChoices } from "@/lib/character-proposals";
 import type { AuthorRecoveryReview } from "./use-character-author-draft";
 
 export function CharacterAuthorRecoveryNotice({ recovery, disabled, onRestore, onDiscard, title = "Recovered edits need review", description = "The saved character changed since this browser draft began. Your edits are retained; review them before saving." }: {

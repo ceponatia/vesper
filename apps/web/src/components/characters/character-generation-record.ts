@@ -6,7 +6,7 @@ import {
   type CharacterAuthoringTarget,
 } from "@/lib/client/api/character-authoring-runs";
 import { parseOrNull } from "@/lib/parse";
-import { proposalChanges, type CharacterProposal, type CharacterReviewState, type ProposalChange } from "./character-proposals";
+import { proposalChanges, type CharacterProposal, type CharacterReviewState, type ProposalChange } from "@/lib/character-proposals";
 
 export const characterGenerationSchema = characterAuthoringRunSchema.extend({
   /** A refused retry has a request ID but no durable run of its own. */

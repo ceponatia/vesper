@@ -2,7 +2,7 @@ import type { ChatActivityView } from "@/contracts/turns/chat-intimate";
 import { resolveChatModelId } from "@/lib/narrative-models";
 import type { ChatActionId } from "@/contracts";
 import type { ChatRosterMember, ChatStateSnapshot } from "@/lib/client/api";
-import type { ChatLine } from "@/components/characters/chat-message";
+import type { ChatLine } from "./chat-message";
 
 /**
  * Every piece of the conversation page and focused hooks' state that belongs to ONE conversation —

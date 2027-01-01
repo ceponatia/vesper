@@ -3,7 +3,7 @@ import { itemDefinitionSchema } from "@/contracts";
 import { characterDraftSchema, emptyCharacterDraft } from "@/lib/client/api";
 import { characterSaveSchema, characterSaveConflictSchema } from "@/lib/client/api/library";
 import { authorModelConflict, authorRecoveryDisposition, authorRecoveryProposal, characterAuthorRecoverySchema, hasUnfinishedRhythm, projectAuthorSnapshotForSave, rebaseAuthorRecovery, reconcileCharacterSave, sameAuthorSnapshot, type CharacterAuthorSnapshot } from "./character-author-draft";
-import { proposalConflicts } from "./character-proposals";
+import { proposalConflicts } from "@/lib/character-proposals";
 
 const snapshot = (bio: string, chatModel = "model-a"): CharacterAuthorSnapshot => ({ draft: characterDraftSchema.parse({ name: "Iris", profile: { bio, creationBrief: "Original human concept" } }), chatModel });
 

@@ -1,7 +1,7 @@
 "use client";
 
-import { ChatScenarioModal } from "@/components/characters/chat-scenario-modal";
-import { ChatStateToolsModal } from "@/components/characters/chat-state-tools";
+import { ChatScenarioModal } from "./chat-scenario-modal";
+import { ChatStateToolsModal } from "./chat-state-tools";
 import type { ChatRosterMember, ChatStateSnapshot } from "@/lib/client/api";
 
 interface SnapshotEditor {

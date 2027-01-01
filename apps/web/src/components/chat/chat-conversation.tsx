@@ -34,8 +34,8 @@ import { ChatRelationshipsEditor } from "@/components/chat/chat-relationships-ed
 import { ChatRosterPanel } from "@/components/chat/chat-roster-panel";
 import { ChatSupportingCastPanel } from "@/components/chat/chat-supporting-cast-panel";
 import { scenesByAnchor } from "@/components/chat/chat-scene-moments";
-import { SceneStrip } from "@/components/characters/chat-scene-strip";
-import { ActionChips, StatusStrip } from "@/components/characters/chat-status";
+import { SceneStrip } from "./chat-scene-strip";
+import { ActionChips, StatusStrip } from "./chat-status";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { EntityImage } from "@/components/ui/entity-image";
