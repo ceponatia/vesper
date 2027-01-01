@@ -7,7 +7,7 @@ import { currentEmbedder, embedText, embedTexts, toVectorLiteral, type Embedded 
 import { db, images, items, locationLinks, locations, type Db } from "@/server/db";
 import { escapeLikePattern } from "@/server/authoring";
 import { fuzzyResolve, ITEM_DEDUPE_MIN_SCORE, refreshSearchEmbedding } from "@/server/memory";
-import { isShareableLibraryKind, LIBRARY_TABLE_NAMES, type LibraryKind, type OwnerOnlyLibraryKind, type ShareableKind } from "@/server/library-kinds";
+import { isShareableLibraryKind, LIBRARY_TABLE_NAMES, type LibraryKind, type ShareableKind } from "@/server/library-kinds";
 import { purgeImagesWhere, type ImageEntityKind } from "@/server/images";
 import { startJob } from "./jobs";
 import { errorText } from "./respond";
