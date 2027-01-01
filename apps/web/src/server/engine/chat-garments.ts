@@ -2,7 +2,6 @@ import {
   actorHasGarmentInstances,
   buildGarmentDigest,
   diag,
-  emptyChatGarmentStore,
   garmentActorForCharacter,
   garmentObservations,
   garmentSceneNotes,
@@ -334,15 +333,6 @@ export function chatGarmentLookChanged(input: {
       chatGarmentLookKey(input.after, [actorId], input.atMinutes, bands)
     );
   });
-}
-
-/**
- * The store a caller should reconcile from. Identity for a live store; the empty
- * one when the scenario is absent — so a garment write never depends on a
- * scenario row already existing.
- */
-export function chatGarmentStoreOf(scenario: { garments: ChatGarmentStore } | null | undefined): ChatGarmentStore {
-  return scenario?.garments ?? emptyChatGarmentStore();
 }
 
 /** One actor's wardrobe change: what they had on, and what they should end up in. */

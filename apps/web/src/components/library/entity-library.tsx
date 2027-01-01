@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { clothingSubtypesForCategory, itemKindSchema, type SocialReactionCardExtras } from "@/contracts";
+import { libraryScopeSchema, type LibraryScope as Scope } from "@/contracts/library-access";
 import {
   charactersApi,
   personasApi,
@@ -64,8 +65,6 @@ interface LibraryCard {
   card?: SocialReactionCardExtras;
 }
 
-/** Cross-account visibility scope (auth.md): `all` = owner ∪ public, `public` = discovery, `owned` = yours. */
-type Scope = "all" | "public" | "owned";
 type SortOption = "updated" | "name";
 type ViewMode = "grid" | "list";
 
@@ -405,7 +404,7 @@ const STATE_STORAGE_PREFIX = "vesper:library-state:";
 
 const storedLibraryStateSchema = z.object({
   bucket: z.string().optional(),
-  scope: z.enum(["all", "public", "owned"]).optional(),
+  scope: libraryScopeSchema.optional(),
   sort: z.enum(["updated", "name"]).optional(),
   query: z.string().optional(),
   tagSel: z.array(z.string()).optional(),

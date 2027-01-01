@@ -1,13 +1,12 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
-import { clothingCategories, wearerTargets, type OutfitPreset } from "@/contracts";
-import { itemsApi, type ApiResult, type ItemSummary } from "@/lib/client/api";
-import { clothingSlots, slotCategoryOptions, type ClothingSlot } from "@/lib/clothing-slots";
-import { useAsyncData } from "@/components/hooks/use-async";
-import { itemCardChips, itemCardGroup } from "@/components/library/item-facets";
-import { EntityPickerDialog, type EntityPickerEntry, type EntityPickerFacet } from "@/components/library/entity-picker";
+import { useState } from "react";
+import type { OutfitPreset } from "@/contracts";
+import { clothingSlots, type ClothingSlot } from "@/lib/clothing-slots";
+import { itemCardChips } from "@/components/library/item-facets";
+import { EntityPickerDialog } from "@/components/library/entity-picker";
 import { Tag } from "@/components/ui/tag";
+import { useWardrobePicker, wardrobeLayerLabels } from "./wardrobe-picker";
 
 /**
  * The chat Character sheet's structured wardrobe editor: per-body-location
@@ -29,24 +28,6 @@ export interface ChatWardrobeEditorProps {
   }) => void;
 }
 
-const layerLabels = ["underwear", "base", "mid", "outer"] as const;
-
-const wearerFacet: EntityPickerFacet = {
-  id: "wearer",
-  label: "Wearer",
-  options: wearerTargets.map((w) => ({ id: w.id, label: w.label })),
-};
-
-function itemEntry(item: ItemSummary): EntityPickerEntry {
-  return {
-    id: item.id,
-    name: item.name,
-    imageId: item.imageId,
-    chips: itemCardChips(item),
-    group: itemCardGroup(item, "clothing") ?? undefined,
-  };
-}
-
 export function ChatWardrobeEditor({
   wornItemIds,
   outfitPresetId,
@@ -57,63 +38,16 @@ export function ChatWardrobeEditor({
   const [pickerSlot, setPickerSlot] = useState<ClothingSlot | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  // Resolve the worn ids to their real items (bypasses the browse cap so a worn
-  // garment always renders even after the library grows past the recent window).
-  const wornKey = wornItemIds.join(",");
-  const resolved = useAsyncData<ItemSummary[]>(
-    () =>
-      wornItemIds.length > 0
-        ? itemsApi.listByIds(wornItemIds)
-        : Promise.resolve<ApiResult<ItemSummary[]>>({ ok: true, data: [] }),
-    [wornKey],
-  );
-  const byId = useMemo(() => {
-    const map = new Map<string, ItemSummary>();
-    for (const item of resolved.data ?? []) map.set(item.id, item);
-    return map;
-  }, [resolved.data]);
+  const { byId, slotRows, other, searchClothing, pickerFacets } = useWardrobePicker(wornItemIds, pickerSlot);
 
   const setWorn = (ids: string[]) => onChange({ wornItemIds: ids });
   const removeItem = (itemId: string) => setWorn(wornItemIds.filter((id) => id !== itemId));
   const applyPreset = (preset: OutfitPreset) => onChange({ wornItemIds: [...preset.items], outfitPresetId: preset.id });
 
-  const searchClothing = useCallback(
-    async (q: string, facets: Record<string, string>): Promise<ApiResult<EntityPickerEntry[]>> => {
-      const result = await itemsApi.list({ kind: "clothing", q, category: facets.category, wearer: facets.wearer, color: facets.color });
-      if (!result.ok) return result;
-      const scoped =
-        pickerSlot && !facets.category
-          ? result.data.filter((item) => item.definition.category !== null && pickerSlot.categories.includes(item.definition.category))
-          : result.data;
-      return { ok: true, data: scoped.map(itemEntry) };
-    },
-    [pickerSlot],
-  );
-
-  const pickerFacets: EntityPickerFacet[] = [
-    {
-      id: "category",
-      label: "Category",
-      options: pickerSlot ? slotCategoryOptions(pickerSlot) : clothingCategories.map((c) => ({ id: c.id, label: c.label })),
-    },
-    wearerFacet,
-  ];
-
   const openPicker = (slot: ClothingSlot | null) => {
     setPickerSlot(slot);
     setPickerOpen(true);
   };
-
-  // Worn ids bucketed into wardrobe slots by their item's category; unresolved /
-  // uncategorized worn items land in the trailing "Other" section.
-  const slotRows = new Map<string, string[]>();
-  const other: string[] = [];
-  for (const itemId of wornItemIds) {
-    const category = byId.get(itemId)?.definition.category;
-    const slot = clothingSlots.find((s) => category && s.categories.includes(category));
-    if (slot) slotRows.set(slot.id, [...(slotRows.get(slot.id) ?? []), itemId]);
-    else other.push(itemId);
-  }
 
   const renderRow = (itemId: string) => {
     const item = byId.get(itemId);
@@ -125,7 +59,7 @@ export function ChatWardrobeEditor({
             {itemCardChips(item).map((chip) => (
               <Tag key={chip.label}>{chip.label}</Tag>
             ))}
-            {item.definition.layer !== null ? <Tag>{layerLabels[item.definition.layer]}</Tag> : null}
+            {item.definition.layer !== null ? <Tag>{wardrobeLayerLabels[item.definition.layer]}</Tag> : null}
             {item.definition.opacity === "sheer" ? <Tag>sheer</Tag> : null}
           </>
         ) : (

@@ -10,9 +10,11 @@ import {
   clothingLayerSchema,
   itemDefinitionSchema,
   itemKindSchema,
+  locationScaleSchema,
   personaProfileSchema,
   socialReactionCardExtrasSchema,
 } from "@/contracts";
+import { libraryVisibilitySchema } from "@/contracts/library-access";
 
 /**
  * Request-body schemas for the library CRUD routes. PATCH bodies are partial
@@ -29,7 +31,7 @@ export const tagsSchema = z.array(z.string().trim().min(1).max(60)).max(50);
  * `unlisted` tier later. Distinct from lore-chunk/link visibility (those are
  * in-world concepts on different schemas).
  */
-export const visibilitySchema = z.enum(["private", "public"]);
+export const visibilitySchema = libraryVisibilitySchema;
 export type Visibility = z.infer<typeof visibilitySchema>;
 
 /**
@@ -119,8 +121,7 @@ export type CharacterPatchBody = z.infer<typeof characterPatchSchema>;
 
 // --- locations ---------------------------------------------------------------
 
-/** Spatial size class; mirrors the locations.scale column and contracts/perception/proximity. */
-export const locationScaleSchema = z.enum(["intimate", "room", "hall", "open", "expanse"]);
+export { locationScaleSchema };
 const areaSchema = z.string().trim().max(100);
 
 export const locationCreateSchema = z.object({
