@@ -14,7 +14,7 @@
  * The `dialect-*` / `packs-*` modules are imported for their SIDE EFFECT — each
  * registers itself — so importing this barrel is what makes an endpoint
  * available. That is deliberate: registration at import time is what keeps the
- * registry closed to callers while staying one file per endpoint.
+ * registry closed to callers with one registration entrypoint per endpoint.
  */
 
 export * from "./camera-bands";
