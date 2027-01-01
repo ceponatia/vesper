@@ -39,7 +39,7 @@ timer, background message, or separate inference call.
 
 ## Contextual decisions in the ideal-reader harness
 
-The [route replays](../../apps/web/src/server/engine/chat-contextual.int.test.ts)
+The [route replays](../../apps/web/src/server/engine/chat-activities/contextual.int.test.ts)
 exercise ordinary solo sends with scripted interpretations and a fake
 narrator. They test how the game uses a reading. They cannot measure a
 language model's ability to produce that reading. The production

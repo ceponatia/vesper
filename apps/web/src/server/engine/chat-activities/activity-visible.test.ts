@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { initialActivity, type ChatActivityReceipt } from "@/contracts/turns/chat-intimate";
-import { activitySpeechInstruction, visibleActivityReply } from "./chat-activity-visible";
+import { activitySpeechInstruction, visibleActivityReply } from "./activity-visible";
 
 const initial = initialActivity("player", "npc", "exchange");
 const offer: ChatActivityReceipt = { ...initial, result: "offer" };

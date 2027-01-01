@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { contextActions } from "@vesper/simulation-core/contracts/activities";
 import { parseSegments } from "@/lib/segmenter";
 import { renderContextualSpeech } from "@/contracts/turns/chat-contextual-speech";
-import { contextualDirection, contextualVisible } from "./chat-contextual-visible";
+import { contextualDirection, contextualVisible } from "./contextual-visible";
 
 const scope = {
   speaker: "npc", audience: "player", proposition: "offer:1",

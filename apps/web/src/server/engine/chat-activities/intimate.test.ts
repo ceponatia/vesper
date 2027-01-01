@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { activityLine, activityLines, chatActivityReceiptSchema, type ChatActivityReceipt } from "@/contracts/turns/chat-intimate";
-import { activityDirection, activityView, prepareActivity, type ActivityTurn } from "./chat-intimate";
+import { activityDirection, activityView, prepareActivity, type ActivityTurn } from "./intimate";
 
 const turn: ActivityTurn = {
   npc: "npc", partner: "player", guard: "line", present: true, reset: false, withdrawal: false,

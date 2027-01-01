@@ -352,7 +352,7 @@ place a key is defined.
 ## Activity decisions before narration
 
 The [receipt](state.md#private-activity-receipt) follows the solo Chat
-exchange. `chat-intimate-facts.ts` reads the evolved trait values, wardrobe,
+exchange. `chat-activities/intimate-facts.ts` reads the evolved trait values, wardrobe,
 conditions and derived meters. Hypotheses for tuning use the existing
 hostile regard band as a veto and require at least close regard and familiar
 knowledge for closeness. The tired and exhausted energy bands suggest rest.
@@ -373,7 +373,7 @@ the binding turn instructions. Standing intimate preferences, competing
 sensory directions and escalation advice yield on these turns. Even an
 ordinary solo appearance description omits foot scent. Independent static
 prompt previews lack a committed exchange, so use the pipeline fixture in
-`chat-intimate.int.test.ts` to inspect an actual decision.
+`chat-activities/intimate.int.test.ts` to inspect an actual decision.
 
 For resolved activity turns the server retains the normal clock, drift,
 conversation and rollback anchors. It skips reply-side scene and permission
@@ -386,7 +386,7 @@ familiarity without automatically assigning a positive rating.
 
 ### Binding an answer to a visible offer
 
-The [activity turn adapter](../../apps/web/src/server/engine/chat-activity-turn.ts)
+The [activity turn adapter](../../apps/web/src/server/engine/chat-activities/activity-turn.ts)
 takes [attributed candidates](perception-gates.md#reading-a-possible-activity)
 and a verified scene. It uses the same decision and transition rules for
 ordinary words and drafted choices. Privacy, support and range have independent

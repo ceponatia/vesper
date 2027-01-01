@@ -25,10 +25,10 @@ import {
   seedChatFixture,
   type ChatSeat,
 } from "@/server/test-support";
-import { submitChatMessage } from "./chat-pipeline";
-import { replyTakesSchema } from "./chat-reply-store";
-import { editChatState } from "./chat-state/edit";
-import type { SubmitChatMessageInput } from "./chat-turn-types";
+import { submitChatMessage } from "../chat-pipeline";
+import { replyTakesSchema } from "../chat-reply-store";
+import { editChatState } from "../chat-state/edit";
+import type { SubmitChatMessageInput } from "../chat-turn-types";
 
 const auth = vi.hoisted(() => ({ user: { id: "", email: "", name: "Activity Pilot", role: "admin" as const } }));
 vi.mock("@/server/auth", async () => (await import("@/server/test-support")).routeAuthModule(auth));
@@ -40,12 +40,12 @@ const replay = vi.hoisted(() => ({
   finishReason: undefined as string | undefined,
   onStream: undefined as (() => Promise<void>) | undefined,
 }));
-vi.mock("./chat-activity-release", () => ({ naturalActivitiesEnabled: () => replay.natural }));
+vi.mock("./activity-release", () => ({ naturalActivitiesEnabled: () => replay.natural }));
 
 // Drive the production coordinator, stream and settlement against Postgres.
 // Only the narrator output is replayed. The remaining AI legs use AI_FAKE.
-vi.mock("./character-chat", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./character-chat")>();
+vi.mock("../character-chat", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../character-chat")>();
   return {
     ...actual,
     streamCharacterChat: async function* (input: Parameters<typeof actual.streamCharacterChat>[0]) {

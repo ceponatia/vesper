@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 import { readActivityEvidence } from "@/contracts/turns/chat-activity-evidence";
 import { chatActivityReceiptSchema, initialActivity, type ChatActivityReceipt } from "@/contracts/turns/chat-intimate";
-import { projectActivityContext } from "./chat-activity-context";
-import { learnFromExchange } from "./chat-activity-learning";
-import { prepareNaturalActivity, naturalActivityDirection } from "./chat-activity-turn";
+import { projectActivityContext } from "./activity-context";
+import { learnFromExchange } from "./activity-learning";
+import { prepareNaturalActivity, naturalActivityDirection } from "./activity-turn";
 
 const version = "a".repeat(64);
 const source = (id: string) => ({ id, version });

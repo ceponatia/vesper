@@ -1,15 +1,15 @@
-import { naturalActivitiesEnabled } from "./chat-activity-release";
-import { readActivityCut, versionOf } from "./chat-activity-proof";
-import { prepareGuardedActivity, type ActivityHost, type PreparedActivity } from "./chat-activity-store";
+import { naturalActivitiesEnabled } from "./activity-release";
+import { readActivityCut, versionOf } from "./activity-proof";
+import { prepareGuardedActivity, type ActivityHost, type PreparedActivity } from "./activity-store";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { activityLine, type ChatActivityReceipt } from "@/contracts/turns/chat-intimate";
 import { isActivityAdult } from "@/contracts/world/life-stage";
-import { resolveChatPersona } from "../players";
+import { resolveChatPersona } from "../../players";
 import { isOutOfCharacterOnly } from "@/contracts/turns/chat-conversation";
 import { parseChatMessageMeta, type ChatMessageMeta } from "@/contracts/turns/chat-message-meta";
-import { characterChatMessages as messages, db } from "../db";
-import { activityBoundary, activityDirection, activityOpen, activityView, expireActivity, prepareActivity, type ActivityTurn } from "./chat-intimate";
+import { characterChatMessages as messages, db } from "../../db";
+import { activityBoundary, activityDirection, activityOpen, activityView, expireActivity, prepareActivity, type ActivityTurn } from "./intimate";
 
 type Input = Omit<ActivityTurn, "line" | "previous" | "withdrawal"> & {
   chatId: string;

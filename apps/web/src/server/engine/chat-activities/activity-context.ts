@@ -1,5 +1,5 @@
 import { vetoesAdvance, type ActivityEvidence, type ActivitySource } from "@/contracts/turns/chat-activity-evidence";
-import type { ChatIntimateFacts } from "./chat-intimate-facts";
+import type { ChatIntimateFacts } from "./intimate-facts";
 
 /** Missing proof means unknown. Temporary staging stays separate from the pair's history. */
 export interface ActivityContext {

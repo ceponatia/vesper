@@ -1,9 +1,9 @@
 import { requestedActivity, type ActivityEvidence } from "@/contracts/turns/chat-activity-evidence";
 import { initialActivity, type ActivityLine, type ChatActivityReceipt } from "@/contracts/turns/chat-intimate";
-import { activityAnswer, type VisibleOffer } from "./chat-activity-answer";
-import type { projectActivityContext } from "./chat-activity-context";
-import { activitySpeechInstruction, visibleActivityReply } from "./chat-activity-visible";
-import { activityDirection, activityOpen, expireActivity, prepareActivity, type ActivityTurn } from "./chat-intimate";
+import { activityAnswer, type VisibleOffer } from "./activity-answer";
+import type { projectActivityContext } from "./activity-context";
+import { activitySpeechInstruction, visibleActivityReply } from "./activity-visible";
+import { activityDirection, activityOpen, expireActivity, prepareActivity, type ActivityTurn } from "./intimate";
 
 type Receipt = ChatActivityReceipt;
 type NaturalTurn = Omit<ActivityTurn, "context" | "line" | "withdrawal"> & {
