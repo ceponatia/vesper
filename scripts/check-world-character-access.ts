@@ -246,6 +246,47 @@ export function checkWorldCharacterAccess(repoRoot: string): WorldCharacterAcces
     }
   }
 
+  // These two image lifecycle installers register deferred maintenance callbacks
+  // during barrel initialization. Registration itself does not run the sweep
+  // or invalidation. Inspect the registry call and any eagerly evaluated
+  // argument, but do not mistake the deferred callback body for a World read.
+  // An actual direct reference/call from gameplay still follows the function
+  // normally and is subject to the same Library table boundary.
+  function visitMaintenanceRegistration(node: ts.CallExpression): boolean {
+    const from = rel(node.getSourceFile().fileName);
+    const registrations = new Map([
+      ["server/images/identity-pack-maintenance.ts", "registerIdentityPackMaintenance"],
+      ["server/images/reference-view-maintenance.ts", "registerReferenceViewMaintenance"],
+    ]);
+    const callee = node.expression;
+    const callbackArg = node.arguments[0];
+    if (!ts.isIdentifier(callee) || registrations.get(from) !== callee.text ||
+      !callbackArg || !ts.isObjectLiteralExpression(callbackArg) || node.arguments.length !== 1) return false;
+    const declaration = declarationOf(getSymbol(callee));
+    if (!declaration || rel(declaration.getSourceFile().fileName) !== "server/images/asset-lifecycle-hooks.ts") return false;
+    visit(callee);
+    for (const property of callbackArg.properties) {
+      // Only the actual registered callback slots are deferred. Computed keys,
+      // spreads, arbitrary values and immediately evaluated expressions are not.
+      if (ts.isPropertyAssignment(property) && ts.isIdentifier(property.name) &&
+        ["sweep", "invalidateForImages"].includes(property.name.text)) {
+        const value = property.initializer;
+        if (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) continue;
+        if (ts.isIdentifier(value)) {
+          const target = declarationOf(getSymbol(value));
+          if (target && (ts.isFunctionDeclaration(target) ||
+            (ts.isVariableDeclaration(target) && target.initializer &&
+              (ts.isArrowFunction(target.initializer) || ts.isFunctionExpression(target.initializer))))) {
+            follow(value, getSymbol(value), false);
+            continue;
+          }
+        }
+      }
+      visit(property);
+    }
+    return true;
+  }
+
   function visit(node: ts.Node): void {
     if (seen.has(node) || ts.isTypeNode(node) || ts.isInterfaceDeclaration(node)
       || ts.isTypeAliasDeclaration(node)) return;
@@ -282,6 +323,7 @@ export function checkWorldCharacterAccess(repoRoot: string): WorldCharacterAcces
       return;
     }
     if (ts.isCallExpression(node)) {
+      if (visitMaintenanceRegistration(node)) return;
       const callee = node.expression;
       if (callee.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(callee) && callee.text === "require")) {
         inspectModule(node, node.arguments[0], true);

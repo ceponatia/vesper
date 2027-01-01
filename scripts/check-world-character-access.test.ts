@@ -54,6 +54,39 @@ describe("World character access boundary", () => {
     })).toEqual([]);
   });
 
+  it("distinguishes installing deferred image maintenance from calling it during World play", () => {
+    const files = {
+      "server/images/asset-lifecycle-hooks.ts": 'export function registerIdentityPackMaintenance(_hooks: unknown) {}',
+      "server/images/identity-pack-maintenance.ts": `
+        import { characters } from "@/server/db";
+        import { registerIdentityPackMaintenance } from "./asset-lifecycle-hooks";
+        export function imageSweep() { return characters; }
+        export function installIdentityPackMaintenance() {
+          registerIdentityPackMaintenance({ sweep: imageSweep, invalidateForImages: () => characters });
+        }
+      `,
+      "server/images/index.ts": `
+        import { installIdentityPackMaintenance } from "./identity-pack-maintenance";
+        installIdentityPackMaintenance();
+        export { imageSweep } from "./identity-pack-maintenance";
+        export function safeImageRead() { return 1; }
+      `,
+      [worldPlay]: 'import { safeImageRead } from "@/server/images"; export const play = () => safeImageRead();',
+    };
+    expect(fixture(files)).toEqual([]);
+    expect(fixture({
+      ...files,
+      [worldPlay]: 'import { imageSweep } from "@/server/images"; export const play = () => imageSweep();',
+    })).toEqual(expect.arrayContaining([expect.objectContaining({
+      specifier: "characters", file: "apps/web/src/server/images/identity-pack-maintenance.ts",
+    })]));
+    expect(fixture({
+      ...files,
+      "server/images/identity-pack-maintenance.ts": files["server/images/identity-pack-maintenance.ts"]
+        .replace("sweep: imageSweep", "sweep: imageSweep()"),
+    })).toEqual(expect.arrayContaining([expect.objectContaining({ specifier: "characters" })]));
+  });
+
   it("finds an aliased Library table used through a shared helper and a re-export", () => {
     const issues = fixture({
       [worldPlay]: 'import { profile } from "./shared"; export const play = () => profile();',
