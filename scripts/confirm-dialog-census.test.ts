@@ -42,8 +42,8 @@ const ALLOWED_DIALOG_IMPORTERS: readonly string[] = [
   "apps/web/src/components/characters/scene-pose-picker.tsx", // Selects or uploads a reference; never confirms a render.
   "apps/web/src/components/chat/calendar-start-dialog.tsx",
   "apps/web/src/components/chat/chat-clock-card.tsx",
+  "apps/web/src/components/chat/chat-conversation-dialogs.tsx",
   "apps/web/src/components/chat/chat-conversation-menu.tsx",
-  "apps/web/src/components/chat/chat-conversation.tsx",
   "apps/web/src/components/chat/chat-inspector-agent-health.tsx",
   "apps/web/src/components/chat/chat-permissions-panel.tsx",
   "apps/web/src/components/chat/chat-supporting-cast-panel.tsx",
@@ -119,7 +119,7 @@ describe("raw Dialog importer census", () => {
  */
 const MIXED_USE_CONFIRM_SITES: ReadonlyMap<string, number> = new Map([
   ["apps/web/src/components/characters/character-edit-page.tsx", 1],
-  ["apps/web/src/components/chat/chat-conversation.tsx", 1],
+  ["apps/web/src/components/chat/chat-conversation-dialogs.tsx", 1],
   ["apps/web/src/components/chat/chats-page.tsx", 1],
   ["apps/web/src/components/settings/files-page.tsx", 1],
 ]);
