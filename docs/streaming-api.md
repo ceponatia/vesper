@@ -68,7 +68,7 @@ Creates return 201 with the row. Deleting an entity still referenced by another 
 
 The four shareable detail GETs (`characters`/`locations`/`items`/`social-cards`) carry a `mine` flag and shape the entity to it: the owner gets the full row, a **foreign viewer of a public row gets the allow-listed public representation** — no `ownerId`, no embedding/authoring internals, portraits reduced to `{ id, kind, entityKind, entityId, createdAt }`. See [auth/visibility.md](auth/visibility.md).
 
-Character Chat's HTTP surface (`/api/chats/*` — the transcript GET, the send/rerun SSE, scene/relationship/time-skip routes, and its diagnostic codes) is documented in [character-chat/api.md](character-chat/api.md). Worlds' routes live under `/api/chats` and `/api/admin/*` (see [engine/boundaries.md](engine/boundaries.md)).
+Character Chat's HTTP surface (`/api/chats/*` — the transcript GET, the send/rerun stream, scene/relationship/time-skip routes, and its diagnostic codes) is documented in [character-chat/api.md](character-chat/api.md). Worlds' routes live under `/api/chats` and `/api/admin/*` (see [engine/boundaries.md](engine/boundaries.md)).
 
 ### Misc
 ```
@@ -83,9 +83,9 @@ GET                /api/dev/me                 { user } — resolved identity (d
 POST               /api/dev/impersonate        { userId } → mints a real signed session (dev-only; 404 in production)
 ```
 
-## SSE streaming
+## Chat streaming
 
-The one streaming surface is the character-chat exchange — `POST /api/chats/:chatId/messages` (and the rerun / "another take" variants) stream `text/event-stream`. The event protocol, its buffering client, and the poll-to-settle flow are documented in [character-chat/api.md](character-chat/api.md) and [character-chat/pipeline.md](character-chat/pipeline.md). Best-effort SSE writes mean a dropped stream is a client display problem only — the server finishes the exchange regardless ([resilience.md](resilience.md)).
+The character-chat exchange streams plain-text deltas. [Character Chat API](character-chat/api.md) owns the request and response contract; [the pipeline reference](character-chat/pipeline.md) covers finalization. Best-effort writes mean a disconnected client does not stop server finalization ([resilience.md](resilience.md)).
 
 ## Auth
 

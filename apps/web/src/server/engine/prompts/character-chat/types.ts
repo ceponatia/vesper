@@ -282,9 +282,9 @@ export interface CharacterChatPromptInput {
   narrationShape?: NarrationShapeId;
   /**
    * A one-turn cue invitation. It carries only the
-   * "has something to say" continue-cue (an open loop the character opens about); the sensory
-   * arms (proximity/touch/intimacy/attention via `chatCueInviteLine`) were superseded by the
-   * deterministic `sensoryAllowance` below. Pre-rendered so this builder stays pure over a string.
+   * "has something to say" continue-cue (an open loop the character opens about).
+   * Sensory detail is governed by `sensoryAllowance` below. Pre-rendered so this builder
+   * stays pure over a string.
    */
   cueInvite?: string;
   /**

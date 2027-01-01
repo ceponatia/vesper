@@ -851,29 +851,6 @@ export async function currentReferenceViewRow(
   return row;
 }
 
-/**
- * One slot's attempts, newest first — what was tried, what was rejected, what
- * replaced it. Backed by `character_reference_views_slot_idx`.
- */
-export async function referenceViewHistory(
-  characterId: string,
-  view: ReferenceView,
-  limit = 20,
-): Promise<readonly ReferenceViewRow[]> {
-  return db()
-    .select()
-    .from(characterReferenceViews)
-    .where(
-      and(
-        eq(characterReferenceViews.characterId, characterId),
-        eq(characterReferenceViews.angleId, view.angle),
-        eq(characterReferenceViews.wardrobe, view.wardrobe),
-      ),
-    )
-    .orderBy(desc(characterReferenceViews.createdAt))
-    .limit(limit);
-}
-
 /** The asset statuses of every image a set's rows point at, by image id. */
 async function readViewImageStatuses(
   rows: readonly ReferenceViewRow[],

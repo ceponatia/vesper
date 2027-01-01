@@ -581,15 +581,6 @@ export async function retractFactsForMessage(messageId: string): Promise<string[
   return updated.map((u) => u.id);
 }
 
-export async function retractFactsFromTurn(turnId: string): Promise<string[]> {
-  const retracted = await db()
-    .update(facts)
-    .set({ status: "retracted" })
-    .where(and(eq(facts.sourceTurnId, turnId), eq(facts.status, "active")))
-    .returning({ id: facts.id });
-  return retracted.map((r) => r.id);
-}
-
 /**
  * Hard-delete every fact in a scope. Sessions cascade-delete their facts with the session
  * row, so this is the chat lane's bulk purge (the single "Clear Chat").

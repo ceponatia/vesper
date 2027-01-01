@@ -1,4 +1,4 @@
-import { and, eq , sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import { newId } from "@/lib/ids";
@@ -28,7 +28,7 @@ import {
   addFacts,
   appendEpisode,
   chatScope,
-  deleteEpisodeForTurn,
+  deleteEpisodeForMessage,
   deleteEpisodesForScope,
   deleteFactsForScope,
   FACT_MIN_SCORE,
@@ -38,7 +38,7 @@ import {
   listFactsForScope,
   recentEpisodes,
   refreshSearchEmbedding,
-  retractFactsFromTurn,
+  retractFactsForMessage,
   retrieveEpisodes,
   retrieveEpisodesFused,
   retrieveFacts,
@@ -67,6 +67,7 @@ describe.skipIf(!ready)("memory integration", () => {
 
   describe("episodes", () => {
     let groupId: string;
+    const removedMessageId = newId();
     const summaries = [
       "Mara met the harbormaster at dawn.",
       "A storm forced everyone into the tavern.",
@@ -79,7 +80,8 @@ describe.skipIf(!ready)("memory integration", () => {
     beforeAll(async () => {
       groupId = newId();
       for (let i = 0; i < summaries.length; i++) {
-        await appendEpisode(chatScope(groupId), i + 1, summaries[i]!, [`thread-${i + 1}`]);
+        const sourceMessageId = i === summaries.length - 1 ? removedMessageId : null;
+        await appendEpisode(chatScope(groupId), i + 1, summaries[i]!, [`thread-${i + 1}`], undefined, [], sourceMessageId);
       }
     });
 
@@ -129,11 +131,11 @@ describe.skipIf(!ready)("memory integration", () => {
       expect(rows.length).toBeGreaterThan(0);
     });
 
-    it("deleteEpisodeForTurn removes exactly that turn's episode", async () => {
-      expect(await deleteEpisodeForTurn(chatScope(groupId), 6)).toBe(1);
+    it("deleteEpisodeForMessage removes only the episode sourced from that message", async () => {
+      expect(await deleteEpisodeForMessage(removedMessageId)).toBe(1);
       const recent = await recentEpisodes(chatScope(groupId), 2);
       expect(recent.map((e) => e.turnNumber)).toEqual([4, 5]);
-      expect(await deleteEpisodeForTurn(chatScope(groupId), 6)).toBe(0);
+      expect(await deleteEpisodeForMessage(removedMessageId)).toBe(0);
     });
   });
 
@@ -141,16 +143,10 @@ describe.skipIf(!ready)("memory integration", () => {
     let groupId: string;
     let firstId: string;
     let secondId: string;
-    // `retractFactsFromTurn` is GLOBAL by turn id (in production a turn id is a unique message
-    // id, so there is never a collision). This suite reused the literal "turn-b" across describe
-    // blocks, so a leftover "turn-b" fact from a prior run — the local int DB is not truncated
-    // between runs — got swept into the retract and broke the count. Derive the retract's turn id
-    // from this run's fresh groupId so it can only ever match this run's own row.
-    let turnB: string;
+    const removedMessageId = newId();
 
     beforeAll(() => {
       groupId = newId();
-      turnB = `turn-b-${groupId}`;
     });
 
     it("drops low-confidence drafts with a diagnostic and inserts the rest", async () => {
@@ -176,7 +172,7 @@ describe.skipIf(!ready)("memory integration", () => {
     });
 
     it("supersedes a same-subject fact above the similarity threshold in one transaction", async () => {
-      const result = await addFacts(chatScope(groupId), [factDraft({ subjectName: "MARA", text: SIMILARITY_TEXTS.subject })], { turnId: turnB });
+      const result = await addFacts(chatScope(groupId), [factDraft({ subjectName: "MARA", text: SIMILARITY_TEXTS.subject })], { messageId: removedMessageId });
       expect(result.insertedIds).toHaveLength(1);
       expect(result.supersededIds).toEqual([firstId]);
       secondId = result.insertedIds[0]!;
@@ -199,8 +195,8 @@ describe.skipIf(!ready)("memory integration", () => {
       expect(ids).not.toContain(firstId);
     });
 
-    it("retractFactsFromTurn retracts without reactivating superseded facts", async () => {
-      const retracted = await retractFactsFromTurn(turnB);
+    it("retractFactsForMessage retracts without reactivating superseded facts", async () => {
+      const retracted = await retractFactsForMessage(removedMessageId);
       expect(retracted).toEqual([secondId]);
 
       const [oldRow] = await db().select({ status: facts.status }).from(facts).where(eq(facts.id, firstId));
@@ -510,10 +506,9 @@ describe.skipIf(!ready)("memory integration", () => {
       const text = "Mara owes the guild forty crowns.";
       const first = await addFacts(scope, [factDraft({ subjectName: "Mara", text })], { turnId: "turn-l1" });
       const second = await addFacts(scope, [factDraft({ subjectName: "Mara", text })], { turnId: "turn-l2" });
-      await addFacts(scope, [factDraft({ subjectName: "Tobias", text: "Tobias lost his spectacles." })], {
-        turnId: "turn-l3",
-      });
-      await retractFactsFromTurn("turn-l3");
+      const messageId = newId();
+      await addFacts(scope, [factDraft({ subjectName: "Tobias", text: "Tobias lost his spectacles." })], { messageId });
+      await retractFactsForMessage(messageId);
 
       const active = await listFactsForScope(scope);
       expect(active.map((r) => r.id)).toEqual(second.insertedIds);
