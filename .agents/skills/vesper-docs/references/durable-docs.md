@@ -101,8 +101,9 @@ Before finishing any change this skill governed:
   fails. It prints one line per finding naming the file and the target, and
   proves:
 
-  - **Every relative link in `docs/` resolves.** A `BROKEN LINK` hit names a
-    target that no longer exists at that path — repoint it, or delete it.
+  - **Relative Markdown file links in `docs/` and inline repository-relative links
+    in scoped `AGENTS.md` and skill Markdown resolve.** A `BROKEN LINK` hit names
+    a target that no longer exists at that path — repoint it, or delete it.
   - **Every `<file>.md §<Heading>` citation names a file that exists and a
     heading that file actually has.** A `NO DOCUMENT` hit cites a file no
     reader can open. The link check proves only that a linked file exists,

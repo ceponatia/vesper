@@ -27,7 +27,7 @@ The design follows `~/projects/aionchat/packages/contracts` (registry-driven, pr
 To add an attribute, meter, condition, or fact kind:
 
 1. Edit the relevant registry file.
-2. Run `vitest contracts` (the registry-invariant tests).
+2. Keep the registry-invariant suites green in CI; follow the [scoped local preflight](../testing.md#scoped-local-preflight) before pushing code.
 3. Done.
 
 If you also need it persisted as its own column (rare — most state rides in validated JSONB), see [database/README.md](../database/README.md) for the migration workflow.

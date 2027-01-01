@@ -2,7 +2,7 @@ import { z } from "zod";
 import { characterProfileObjectSchema, scheduleEntrySchema } from "@/contracts";
 import { characterDraftSchema, type CharacterDetail, type CharacterDraft } from "@/lib/client/api";
 import { resolveChatModelId } from "@/lib/narrative-models";
-import { applyCharacterProposal, proposalConflicts, type CharacterProposal, type ProposalChoices } from "./character-proposals";
+import { applyCharacterProposal, proposalConflicts, type CharacterProposal, type ProposalChoices } from "@/lib/character-proposals";
 
 // The domain profile intentionally drops invalid rhythm rows. Browser recovery
 // must retain rows between keystrokes, including a temporarily cleared field on

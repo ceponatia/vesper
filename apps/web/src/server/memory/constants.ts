@@ -13,12 +13,6 @@
 export const SUPERSEDE_MIN_SCORE = 0.86;
 
 /**
- * Retrieval-tier lore must be clearly on-topic — the lore channel is small
- * (3 chunks) and an off-topic chunk derails the narrator more than no chunk.
- */
-export const LORE_MIN_SCORE = 0.72;
-
-/**
  * Episodic recall is deliberately loose: a vaguely related callback reads
  * better than the narrator having no memory at all. MEASURED 2026-07-02 via
  * `pnpm eval:retrieval` on the live embedder (text-embedding-3-small): genuinely
@@ -60,7 +54,6 @@ export const ITEM_DEDUPE_MIN_SCORE = 0.9;
 /** Retrieval fan-out limits (docs/memory.md). */
 export const EPISODE_RETRIEVAL_LIMIT = 5;
 export const FACT_RETRIEVAL_LIMIT = 5;
-export const LORE_RETRIEVAL_LIMIT = 3;
 
 /**
  * The last N episode summaries always ride in the turn context (recency

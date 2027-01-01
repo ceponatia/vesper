@@ -2,6 +2,9 @@ import { and, eq, or, sql } from "drizzle-orm";
 import { characterProfileSchema, emptyCharacterProfile, toPublicCharacterProfile } from "@/contracts";
 import { parseOr } from "@/lib/parse";
 import { characters, db, type images, items, locations, socialCards } from "@/server/db";
+import { isShareableLibraryKind, LIBRARY_TABLE_NAMES, type ShareableKind } from "@/server/library-kinds";
+
+export type { ShareableKind } from "@/server/library-kinds";
 
 /**
  * The authorization seam for shareable entities. One place owns
@@ -9,15 +12,6 @@ import { characters, db, type images, items, locations, socialCards } from "@/se
  * owner-or-public; **every write stays owner-strict** (PATCH/DELETE still match
  * on `ownerId`, so a non-owner write 404s — it never confirms the row exists).
  */
-
-export type ShareableKind = "character" | "location" | "item" | "social_card";
-
-const PUBLIC_TABLE_NAMES: Record<ShareableKind, string> = {
-  character: "characters",
-  location: "locations",
-  item: "items",
-  social_card: "social_cards",
-};
 
 /**
  * Read a shareable entity the user may **view**: their own (any visibility) OR a
@@ -94,9 +88,8 @@ export async function isPublicEntityImage(
   entityId: string | null,
   imageOwnerId: string,
 ): Promise<boolean> {
-  if (!entityId) return false;
-  const tableName = PUBLIC_TABLE_NAMES[entityKind as ShareableKind] as string | undefined;
-  if (!tableName) return false;
+  if (!entityId || !entityKind || !isShareableLibraryKind(entityKind)) return false;
+  const tableName = LIBRARY_TABLE_NAMES[entityKind];
   const result = await db().execute(
     sql`select 1 from ${sql.identifier(tableName)}
         where id = ${entityId} and visibility = 'public' and owner_id = ${imageOwnerId}

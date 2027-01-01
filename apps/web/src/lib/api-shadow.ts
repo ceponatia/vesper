@@ -1,22 +1,8 @@
 import { z } from "zod";
 import { apiGet, apiPatch } from "@/lib/client/api";
+import { arrayOf, textOr } from "@/lib/client/api/shared";
 
 /** Client data layer for the owner-admin Engine Comparison screen. */
-const textOr = (fallback: string) => z.string().catch(fallback);
-
-/** Array where invalid elements are dropped instead of failing the whole list. */
-function arrayOf<T>(item: z.ZodType<T>) {
-  return z
-    .array(z.unknown())
-    .catch([])
-    .transform((xs) =>
-      xs.flatMap((x) => {
-        const parsed = item.safeParse(x);
-        return parsed.success ? [parsed.data] : [];
-      }),
-    );
-}
-
 /**
  * Durable storage values are retained for compatibility with existing rows.
  * The UI deliberately uses clearer labels: `open` means unreviewed/unresolved,

@@ -1,3 +1,4 @@
+import { latestByIdOf } from "../latest-revision";
 import type { SdModelFamily, SdRecipe } from "./sd-recipes";
 
 /**
@@ -157,16 +158,6 @@ export const sdRecipes: readonly SdRecipe[] = [
     loraScale: 0.8,
   },
 ];
-
-/** The highest revision per id among these entries — the ones an operator may still run. */
-function latestByIdOf(entries: readonly SdRecipe[]): Map<string, SdRecipe> {
-  const latest = new Map<string, SdRecipe>();
-  for (const recipe of entries) {
-    const current = latest.get(recipe.id);
-    if (current === undefined || recipe.revision > current.revision) latest.set(recipe.id, recipe);
-  }
-  return latest;
-}
 
 /**
  * The LIVE recipe with this id — the highest registered revision — or nothing.

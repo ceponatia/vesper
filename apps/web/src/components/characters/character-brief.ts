@@ -1,6 +1,6 @@
 import { attributeRegistry, boundCharacterCreationBrief, traitRegistry } from "@/contracts";
 import type { CharacterDraft } from "@/lib/client/api";
-import { describeProposalValue } from "./character-proposals";
+import { describeProposalValue } from "@/lib/character-proposals";
 
 /** Capture the original concept before any rewriting can remove it. This also
  * covers manually authored and legacy saved characters with no prompt history. */

@@ -23,7 +23,7 @@ import { useToast } from "@/components/ui/toast";
 import { CharacterEditor } from "./character-editor";
 import { withCreationBrief } from "./character-brief";
 import { CharacterProposalReview } from "./character-proposal-review";
-import { characterReviewStateSchema, emptyCharacterReview, proposalChanges, reconcileMaterializedUndo } from "./character-proposals";
+import { characterReviewStateSchema, emptyCharacterReview, proposalChanges, reconcileMaterializedUndo } from "@/lib/character-proposals";
 import { CharacterAuthorRecoveryNotice } from "./character-author-recovery";
 import { useCharacterAuthorDraft } from "./use-character-author-draft";
 import { CharacterGenerationStatus, characterGenerationIssue } from "./character-generation-status";

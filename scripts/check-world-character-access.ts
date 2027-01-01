@@ -14,6 +14,7 @@ const engine = "server/engine/";
 const successorRoute = "app/api/successor-chats/";
 const worldChatRoute = "app/api/chats/[chatId]/";
 const sourceFilePath = engine + "world-character-source.ts";
+const provisionService = engine + "simulation/successor-chats/provisioning.ts";
 const importFilePath = engine + "world-character-import.ts";
 const legacyParticipants = engine + "chat-legacy-participants.ts";
 const legacyReaders = new Map([
@@ -23,7 +24,8 @@ const legacyReaders = new Map([
 const allowedOwners = new Map([
   // The shared routes' ordinary-chat branches use this SQL-bounded reader.
   [legacyParticipants, new Set(legacyReaders.values())],
-  [sourceFilePath, new Set([successorRoute + "route.ts", importFilePath])],
+  [sourceFilePath, new Set([provisionService, importFilePath])],
+  [provisionService, new Set([successorRoute + "route.ts"])],
   [importFilePath, new Set([successorRoute + "[chatId]/character-import/route.ts"])],
   // A gameplay dependency cannot call these HTTP entry points as helpers.
   [successorRoute + "route.ts", new Set<string>()],
@@ -33,6 +35,10 @@ const librarySymbols: ReadonlySet<string> = new Set([
   "characters", "chatParticipants", "characterAppearanceBlurbs", "characterReferenceViews", "characterBodyReferences",
 ]);
 const rawLibraryQuery = /\b(?:from|join|update|into)\s+(?:(?:"public"|public)\s*\.\s*)?"?(?:characters|chat_participants|character_appearance_blurbs|character_reference_views|character_body_references)\b/i;
+// Schema families are the same declaration boundary as the old facade.
+function isSchemaFile(file: string): boolean {
+  return file === "server/db/schema.ts" || file.startsWith("server/db/schema/");
+}
 const runtimeSuffix = /\.[cm]?[jt]sx?$/;
 const testSource = /(?:\.(?:test|spec|d)\.[cm]?[jt]sx?$|(?:^|\/)(?:__tests__|test-support)(?:\/|$))/;
 
@@ -125,8 +131,8 @@ export function checkWorldCharacterAccess(repoRoot: string): WorldCharacterAcces
     }
     // Shadow comparison reads the ordinary chat membership solely for its
     // legacy baseline. It must never read an authored character.
-    if (file === "server/db/schema.ts" && name === "chatParticipants" && from === engine + "sim-shadow.ts") return false;
-    if (file === "server/db/schema.ts" && librarySymbols.has(name) && from !== sourceFilePath && from !== legacyParticipants) {
+    if (isSchemaFile(file) && name === "chatParticipants" && from === engine + "sim-shadow.ts") return false;
+    if (isSchemaFile(file) && librarySymbols.has(name) && from !== sourceFilePath && from !== legacyParticipants) {
       report(node, name, `World play reads the Library table "${name}".`);
       return true;
     }
@@ -154,7 +160,7 @@ export function checkWorldCharacterAccess(repoRoot: string): WorldCharacterAcces
       report(node, name, `The shared chat dependency calls "${name}" outside its designated ordinary-chat dispatcher.`);
       return;
     }
-    if (!traverse || file === "server/db/client.ts" || file === "server/db/schema.ts") return;
+    if (!traverse || file === "server/db/client.ts" || isSchemaFile(file)) return;
     if (ts.isSourceFile(target)) {
       visitExports(node, target);
       return;
@@ -181,7 +187,8 @@ export function checkWorldCharacterAccess(repoRoot: string): WorldCharacterAcces
   }
 
   function visitInitializers(source: ts.SourceFile) {
-    if (executing.has(source) || ["server/db/client.ts", "server/db/schema.ts"].includes(rel(source.fileName))) return;
+    const file = rel(source.fileName);
+    if (executing.has(source) || file === "server/db/client.ts" || isSchemaFile(file)) return;
     executing.add(source);
     // A runtime import also evaluates top-level expressions and side effects.
     for (const statement of source.statements) {
@@ -239,6 +246,47 @@ export function checkWorldCharacterAccess(repoRoot: string): WorldCharacterAcces
     }
   }
 
+  // These two image lifecycle installers register deferred maintenance callbacks
+  // during barrel initialization. Registration itself does not run the sweep
+  // or invalidation. Inspect the registry call and any eagerly evaluated
+  // argument, but do not mistake the deferred callback body for a World read.
+  // An actual direct reference/call from gameplay still follows the function
+  // normally and is subject to the same Library table boundary.
+  function visitMaintenanceRegistration(node: ts.CallExpression): boolean {
+    const from = rel(node.getSourceFile().fileName);
+    const registrations = new Map([
+      ["server/images/identity-pack-maintenance.ts", "registerIdentityPackMaintenance"],
+      ["server/images/reference-view-maintenance.ts", "registerReferenceViewMaintenance"],
+    ]);
+    const callee = node.expression;
+    const callbackArg = node.arguments[0];
+    if (!ts.isIdentifier(callee) || registrations.get(from) !== callee.text ||
+      !callbackArg || !ts.isObjectLiteralExpression(callbackArg) || node.arguments.length !== 1) return false;
+    const declaration = declarationOf(getSymbol(callee));
+    if (!declaration || rel(declaration.getSourceFile().fileName) !== "server/images/asset-lifecycle-hooks.ts") return false;
+    visit(callee);
+    for (const property of callbackArg.properties) {
+      // Only the actual registered callback slots are deferred. Computed keys,
+      // spreads, arbitrary values and immediately evaluated expressions are not.
+      if (ts.isPropertyAssignment(property) && ts.isIdentifier(property.name) &&
+        ["sweep", "invalidateForImages"].includes(property.name.text)) {
+        const value = property.initializer;
+        if (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) continue;
+        if (ts.isIdentifier(value)) {
+          const target = declarationOf(getSymbol(value));
+          if (target && (ts.isFunctionDeclaration(target) ||
+            (ts.isVariableDeclaration(target) && target.initializer &&
+              (ts.isArrowFunction(target.initializer) || ts.isFunctionExpression(target.initializer))))) {
+            follow(value, getSymbol(value), false);
+            continue;
+          }
+        }
+      }
+      visit(property);
+    }
+    return true;
+  }
+
   function visit(node: ts.Node): void {
     if (seen.has(node) || ts.isTypeNode(node) || ts.isInterfaceDeclaration(node)
       || ts.isTypeAliasDeclaration(node)) return;
@@ -275,6 +323,7 @@ export function checkWorldCharacterAccess(repoRoot: string): WorldCharacterAcces
       return;
     }
     if (ts.isCallExpression(node)) {
+      if (visitMaintenanceRegistration(node)) return;
       const callee = node.expression;
       if (callee.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(callee) && callee.text === "require")) {
         inspectModule(node, node.arguments[0], true);

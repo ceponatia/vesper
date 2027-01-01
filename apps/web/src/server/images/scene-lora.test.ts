@@ -16,6 +16,7 @@ import {
 } from "@vesper/image-system";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
 import { sceneStagingById } from "@/contracts/images/scene-staging";
+import { QWEN_2511_FIXTURE_VERSION as PROBED_VERSION, registeredQwen2511ModelFixture } from "../test-support/image-profile-fixture";
 
 /**
  * The intimate-scene LoRA route's own decisions: who takes it, and what every
@@ -57,8 +58,6 @@ const mockResolveLora = vi.mocked(resolveImageLoraForRender);
 
 const CIVITAI_LOCATOR = "https://civitai.com/api/download/models/3160956?type=Model&format=SafeTensor";
 
-const PROBED_VERSION = "a0670a7f47d5975347c105b6ce71456c4377d511993975988127dee03ca6c729";
-
 /**
  * The intimate model's REGISTERED row as it stands (docs/image-models/models/qwen-image-edit-2511.md):
  * unpinned slug, edit-only, three references, and the two probed LoRA controls
@@ -70,28 +69,7 @@ const PROBED_VERSION = "a0670a7f47d5975347c105b6ce71456c4377d511993975988127dee0
  * are evaluated and sent against.
  */
 function intimateModel(overrides: Partial<ImageModel> = {}): ImageModel {
-  return imageModelSchema.parse({
-    id: "imgmdlqwen2511aaaaaaaaaa",
-    slug: INTIMATE_SCENE_LORA_MODEL_SLUG,
-    label: "Qwen Image Edit 2511",
-    canGenerate: false,
-    canEdit: true,
-    editKind: "instruction_edit",
-    identityPreservation: "strong",
-    referenceField: "image",
-    referenceArity: "array",
-    maxReferences: 3,
-    supportedAspects: ["1:1", "3:4", "16:9"],
-    probedVersionId: PROBED_VERSION,
-    advancedCapabilities: {
-      controls: {
-        loraWeights: { field: "lora_weights", type: "string" },
-        loraScale: { field: "lora_scale", type: "number", minimum: 0, maximum: 4 },
-      },
-      knownInputFields: ["prompt", "image", "lora_weights", "lora_scale"],
-    },
-    ...overrides,
-  });
+  return registeredQwen2511ModelFixture({ fullProviderShape: true, overrides });
 }
 
 /** The lane's resolved scene profile, as the picker hands it to the route. */

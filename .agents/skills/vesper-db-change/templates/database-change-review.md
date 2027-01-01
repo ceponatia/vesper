@@ -10,7 +10,7 @@
 
 ## Artifacts
 
-- [ ] `apps/web/src/server/db/schema.ts` change is necessary and matches the intended contract.
+- [ ] The table definition change under `apps/web/src/server/db/schema/` matches the intended contract and is exported by the schema facade.
 - [ ] Migration SQL was reviewed statement by statement.
 - [ ] `drizzle/meta/_journal.json` has the expected new entry.
 - [ ] The generated schema snapshot matches the SQL, or this is explicitly a data-only migration with no schema snapshot.

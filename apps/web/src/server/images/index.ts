@@ -162,7 +162,6 @@ export {
   referenceViewSlotBusy,
   REFERENCE_VIEW_LEASE_EXPIRED,
   REFERENCE_VIEW_UNKNOWN,
-  referenceViewHistory,
   referenceViewHistoryEntries,
   referenceViewsToRebuild,
   reserveReferenceView,

@@ -9,6 +9,7 @@ const worldPlay = engine + "sim-exchange.ts";
 const source = engine + "world-character-source.ts";
 const importer = engine + "world-character-import.ts";
 const provision = "app/api/successor-chats/route.ts";
+const provisionService = engine + "simulation/successor-chats/provisioning.ts";
 const confirm = "app/api/successor-chats/[chatId]/character-import/route.ts";
 
 const fixtures: string[] = [];
@@ -16,7 +17,9 @@ function fixture(files: Record<string, string>) {
   const root = mkdtempSync(join(tmpdir(), "vesper-world-character-boundary-"));
   fixtures.push(root);
   for (const [file, contents] of Object.entries({
-    "server/db/schema.ts": "export const characters = {}; export const worldCharacterRevisions = {};",
+    "server/db/schema.ts": 'export { characters } from "./schema/library"; export { worldCharacterRevisions } from "./schema/simulation-chat";',
+    "server/db/schema/library.ts": "export const characters = {};",
+    "server/db/schema/simulation-chat.ts": "export const worldCharacterRevisions = {};",
     "server/db/index.ts": 'export * from "./schema"; export { db } from "./client";',
     "server/db/client.ts": "export function db() { return {}; }",
     ...files,
@@ -43,11 +46,45 @@ describe("World character access boundary", () => {
         export function legacy() { return characters; }
       `,
       [source]: 'import { characters } from "@/server/db"; export const readSource = () => characters;',
-      [engine + "index.ts"]: 'export { readSource } from "./world-character-source"; export { apply } from "./world-character-import";',
-      [provision]: 'import { readSource } from "@/server/engine"; export const POST = () => readSource();',
+      [engine + "index.ts"]: 'export { runProvisioning } from "./simulation/successor-chats/provisioning"; export { apply } from "./world-character-import";',
+      [provision]: 'import { runProvisioning } from "@/server/engine"; export const POST = () => runProvisioning();',
+      [provisionService]: 'import { readSource } from "../../world-character-source"; export const runProvisioning = () => readSource();',
       [importer]: 'import { readSource } from "./world-character-source"; export const apply = () => readSource();',
       [confirm]: 'import { apply } from "@/server/engine"; export const POST = () => apply();',
     })).toEqual([]);
+  });
+
+  it("distinguishes installing deferred image maintenance from calling it during World play", () => {
+    const files = {
+      "server/images/asset-lifecycle-hooks.ts": 'export function registerIdentityPackMaintenance(_hooks: unknown) {}',
+      "server/images/identity-pack-maintenance.ts": `
+        import { characters } from "@/server/db";
+        import { registerIdentityPackMaintenance } from "./asset-lifecycle-hooks";
+        export function imageSweep() { return characters; }
+        export function installIdentityPackMaintenance() {
+          registerIdentityPackMaintenance({ sweep: imageSweep, invalidateForImages: () => characters });
+        }
+      `,
+      "server/images/index.ts": `
+        import { installIdentityPackMaintenance } from "./identity-pack-maintenance";
+        installIdentityPackMaintenance();
+        export { imageSweep } from "./identity-pack-maintenance";
+        export function safeImageRead() { return 1; }
+      `,
+      [worldPlay]: 'import { safeImageRead } from "@/server/images"; export const play = () => safeImageRead();',
+    };
+    expect(fixture(files)).toEqual([]);
+    expect(fixture({
+      ...files,
+      [worldPlay]: 'import { imageSweep } from "@/server/images"; export const play = () => imageSweep();',
+    })).toEqual(expect.arrayContaining([expect.objectContaining({
+      specifier: "characters", file: "apps/web/src/server/images/identity-pack-maintenance.ts",
+    })]));
+    expect(fixture({
+      ...files,
+      "server/images/identity-pack-maintenance.ts": files["server/images/identity-pack-maintenance.ts"]
+        .replace("sweep: imageSweep", "sweep: imageSweep()"),
+    })).toEqual(expect.arrayContaining([expect.objectContaining({ specifier: "characters" })]));
   });
 
   it("finds an aliased Library table used through a shared helper and a re-export", () => {
@@ -65,6 +102,23 @@ describe("World character access boundary", () => {
       file: "apps/web/src/" + engine + "shared.ts",
       specifier: "characters",
       message: expect.stringContaining("world-characters.ts"),
+    })]));
+  });
+
+  it("rejects a direct Library schema-family import in gameplay", () => {
+    expect(fixture({
+      [worldPlay]: 'import { characters } from "@/server/db/schema/library"; export const play = () => characters;',
+    })).toEqual(expect.arrayContaining([expect.objectContaining({
+      file: "apps/web/src/" + worldPlay, specifier: "characters",
+    })]));
+  });
+
+  it("requires the HTTP route to use the provisioning service rather than reading the source directly", () => {
+    expect(fixture({
+      [provision]: 'import { readSource } from "@/server/engine/world-character-source"; export const POST = () => readSource();',
+      [source]: 'export const readSource = () => {};',
+    })).toEqual(expect.arrayContaining([expect.objectContaining({
+      file: "apps/web/src/" + provision, specifier: "readSource",
     })]));
   });
 
@@ -117,6 +171,7 @@ describe("World character access boundary", () => {
   it.each([
     ["world-character-source", source, 'export function read() {}'],
     ["world-character-import", importer, 'export function read() {}'],
+    ["simulation/successor-chats/provisioning", provisionService, 'export function read() {}'],
   ])("does not let gameplay call the sanctioned %s module", (specifier, file, contents) => {
     const issues = fixture({
       [worldPlay]: 'import { read } from "./shared"; export const play = () => read();',

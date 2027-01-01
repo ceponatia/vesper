@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { z } from "zod";
+import { parseLibraryScopeParam } from "@/contracts/library-access";
 import { parseOrNull } from "@/lib/parse";
 import { db, locations } from "@/server/db";
 import {
@@ -19,9 +20,7 @@ export const GET = withUser(async (user, req: NextRequest) => {
   const q = params.get("q") ?? undefined;
   const tags = parseTagsParam(params.get("tag"));
   const sort = parseOrNull(z.enum(["updated", "name"]), params.get("sort"));
-  // Discovery scope: all|public|owned; default owner-only.
-  const scopeParam = params.get("scope");
-  const scope = scopeParam === "all" || scopeParam === "public" ? scopeParam : "owned";
+  const scope = parseLibraryScopeParam(params.get("scope"));
   const ids = await searchLibraryIds("location", user.id, { q, tags, sort: sort ?? undefined, scope });
   if (ids.length === 0) return jsonOk({ locations: [] });
   // Summary columns only — the bare row carries the 1536-dim search embedding.

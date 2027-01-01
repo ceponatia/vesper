@@ -8,6 +8,7 @@ import {
 } from "@vesper/image-system";
 import { imageLoraSchema, pinnedImageModelVersion, CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
+import { QWEN_2511_FIXTURE_VERSION as PROBED_2511, registeredQwen2511ModelFixture as intimateModel } from "../test-support/image-profile-fixture";
 
 /**
  * THE INTIMATE ROUTE'S OWN DECISIONS (#663/#664): which model and which anatomy
@@ -56,8 +57,6 @@ const mockModels = vi.mocked(loadImageModels);
 const mockResolveLora = vi.mocked(resolveImageLoraForRender);
 const mockPolicy = vi.mocked(intimateRoutePolicyFor);
 
-const PROBED_2511 = "a0670a7f47d5975347c105b6ce71456c4377d511993975988127dee03ca6c729";
-
 /** The hosted checkpoint's Civitai model-version id — 0151's `probed_version_id`. */
 const QWEN21_VERSION = "3352534";
 
@@ -66,29 +65,6 @@ const REPLICATE_QWEN21_LORA_SLUG =
 
 /** A curated 2.1 anatomy row no deployment has yet: what a future policy entry would name. */
 const QWEN21_LORA_ID = "imglorqwen21anatomyfixt";
-
-/** The intimate model's REGISTERED row, carrying the two probed LoRA controls. */
-function intimateModel(): ImageModel {
-  return imageModelSchema.parse({
-    id: "imgmdlqwen2511aaaaaaaaaa",
-    slug: INTIMATE_SCENE_LORA_MODEL_SLUG,
-    label: "Qwen Image Edit 2511",
-    canGenerate: false,
-    canEdit: true,
-    editKind: "instruction_edit",
-    identityPreservation: "strong",
-    referenceField: "image",
-    referenceArity: "array",
-    maxReferences: 3,
-    probedVersionId: PROBED_2511,
-    advancedCapabilities: {
-      controls: {
-        loraWeights: { field: "lora_weights", type: "string" },
-        loraScale: { field: "lora_scale", type: "number", minimum: 0, maximum: 4 },
-      },
-    },
-  });
-}
 
 /**
  * The Civitai Qwen Image 2.1 row as migration 0151 seeds it, with the owner's

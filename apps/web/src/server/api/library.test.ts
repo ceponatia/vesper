@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { libraryScopeSchema, parseLibraryScopeParam } from "@/contracts/library-access";
+import { LIBRARY_TABLE_NAMES } from "@/server/library-kinds";
 import { resolveLibraryScope, searchLibraryIds, type LibraryScope } from "./library";
 import type { ShareableKind } from "./visibility";
 import type { LibraryKind } from "@/server/memory";
@@ -28,8 +30,17 @@ const SHAREABLE_KINDS = KINDS.filter((kind) => KIND_TIERS[kind] === "shareable")
 const OWNER_ONLY_KINDS = KINDS.filter((kind) => KIND_TIERS[kind] === "owner-only");
 const SCOPES: LibraryScope[] = ["owned", "public", "all"];
 
+describe("parseLibraryScopeParam", () => {
+  it("keeps explicit scopes and defaults invalid or missing scope to owned", () => {
+    for (const scope of libraryScopeSchema.options) expect(parseLibraryScopeParam(scope)).toBe(scope);
+    expect(parseLibraryScopeParam("unexpected")).toBe("owned");
+    expect(parseLibraryScopeParam(null)).toBe("owned");
+  });
+});
+
 describe("resolveLibraryScope", () => {
-  it("covers every kind, with both tiers populated", () => {
+  it("covers every kind, with an immutable table map and both tiers populated", () => {
+    expect(Object.isFrozen(LIBRARY_TABLE_NAMES)).toBe(true);
     expect(SHAREABLE_KINDS).toEqual(["character", "location", "item", "social_card"]);
     expect(OWNER_ONLY_KINDS).toEqual(["persona"]);
   });

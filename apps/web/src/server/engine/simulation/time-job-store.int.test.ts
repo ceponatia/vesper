@@ -7,7 +7,15 @@ import {
 import { newId } from "@/lib/ids";
 import { escalateToTimeJob, runDueTimeJobs, runSkipWithEscalation } from "@/server/engine";
 import { db, simTimeJobs } from "@/server/db";
-import { seedSimpleBranch, simCommand, simulationSuiteHarness, systemPrincipal } from "@/server/test-support";
+import {
+  CAFE_TRANSFER_SEED_SECOND as SEED_STORY_SECOND,
+  makeCafeTransferCaseIds,
+  type CafeTransferCase,
+  seedCafeTransferBranch,
+  simCommand,
+  simulationSuiteHarness,
+  systemPrincipal,
+} from "@/server/test-support";
 import { scheduleDurableTrigger } from "./scheduler-store";
 import {
   claimDueTimeJob,
@@ -28,8 +36,6 @@ import {
  * The scheduler and system principals author the commands in this suite.
  */
 
-const SEED_STORY_SECOND = 57_600;
-
 const harness = await simulationSuiteHarness({
   suite: "time-job-store.int.test",
   table: "sim_time_jobs",
@@ -37,67 +43,15 @@ const harness = await simulationSuiteHarness({
 });
 const ready = harness.ready;
 
-interface CaseIds {
-  worldId: string;
-  branchId: string;
-  chatId: string;
-  actorId: string;
-  locationId: string;
-  zoneId: string;
-  sourceId: string;
-  destinationId: string;
-  itemIds: string[];
-}
+type CaseIds = CafeTransferCase & { chatId: string };
 
 function makeIds(itemCount = 1): CaseIds {
-  const worldId = newId();
-  const branchId = newId();
-  return {
-    worldId,
-    branchId,
-    chatId: newId(),
-    actorId: newId(),
-    locationId: `${worldId}-loc-cafe`,
-    zoneId: `${branchId}-zone-hall`,
-    sourceId: newId(),
-    destinationId: newId(),
-    itemIds: Array.from({ length: itemCount }, () => newId()),
-  };
+  return { ...makeCafeTransferCaseIds(itemCount), chatId: newId() };
 }
 
-/** Mara in a cafe hall, holding a bag and a table, with the loose items in the bag. */
 async function seedCase(ids: CaseIds): Promise<void> {
   harness.trackWorld(ids.worldId);
-  await seedSimpleBranch({
-    prefix: "time-job-test",
-    worldId: ids.worldId,
-    branchId: ids.branchId,
-    originStorySecond: SEED_STORY_SECOND,
-    actors: [{ id: ids.actorId, name: "Mara" }],
-    locationSlug: "cafe",
-    zoneSlug: "hall",
-    locationKind: "cafe",
-    zoneKind: "hall",
-    items: [
-      {
-        id: ids.sourceId,
-        name: "Mara's bag",
-        container: { capacityCount: 8, access: { kind: "holder_only" } },
-        locus: { kind: "held", actorId: ids.actorId },
-      },
-      {
-        id: ids.destinationId,
-        name: "the cafe table",
-        container: { capacityCount: 8, access: { kind: "holder_only" } },
-        locus: { kind: "held", actorId: ids.actorId },
-      },
-      ...ids.itemIds.map((id, index) => ({
-        id,
-        name: index === 0 ? "gold ring" : `test item ${index + 1}`,
-        locus: { kind: "container" as const, containerItemId: ids.sourceId },
-      })),
-    ],
-  });
+  await seedCafeTransferBranch(ids, "time-job-test");
 }
 
 /**

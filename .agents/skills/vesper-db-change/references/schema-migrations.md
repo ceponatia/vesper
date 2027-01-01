@@ -2,7 +2,8 @@
 
 ## Authoring sequence
 
-1. Edit `apps/web/src/server/db/schema.ts` as the schema source of truth.
+1. Edit the owning module under `apps/web/src/server/db/schema/`;
+   `apps/web/src/server/db/schema.ts` remains the named-export entry point.
 2. From the repository root, run `pnpm db:generate` only when generation is in scope. `drizzle.config.ts` reads that schema and writes to `drizzle/`.
 3. If Drizzle asks whether an object was created or renamed, stop. The diff is ambiguous; the owner must run generation interactively. Never script an answer, allocate a fake TTY, pipe `yes`, or leave stdin unbounded.
 4. Review the new SQL and `drizzle/meta/_journal.json`. For a generated schema migration, also review the new snapshot as part of the same change. Confirm the journal index/tag, SQL, and snapshot describe one coherent transition and do not overwrite concurrent migration history.

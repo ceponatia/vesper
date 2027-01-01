@@ -38,13 +38,13 @@ This distinction matters because a profile can be selected while a particular le
 
 ## Main implementation points
 
-| Concern                                                            | File                                                                                                      |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| Profile IDs, allow-list, provider options, token and timeout rules | `apps/web/src/lib/agent-reasoning.ts`                                                                     |
-| Persisted column                                                   | `apps/web/src/server/db/schema.ts` / `drizzle/0097_agent_reasoning_profiles.sql`                          |
-| Server-side profile lookup                                         | `apps/web/src/server/ai/agent-reasoning.ts`                                                               |
-| Owner-admin API                                                    | `apps/web/src/app/api/admin/agent-reasoning/[chatId]/route.ts`                                            |
-| Conversation-menu selector                                         | `apps/web/src/components/chat/agent-reasoning-select.tsx`                                                 |
+| Concern                                                            | File                                                                                                                  |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| Profile IDs, allow-list, provider options, token and timeout rules | `apps/web/src/lib/agent-reasoning.ts`                                                                                 |
+| Persisted column                                                   | `apps/web/src/server/db/schema/chat.ts` / `drizzle/0097_agent_reasoning_profiles.sql`                                 |
+| Server-side profile lookup                                         | `apps/web/src/server/ai/agent-reasoning.ts`                                                                           |
+| Owner-admin API                                                    | `apps/web/src/app/api/admin/agent-reasoning/[chatId]/route.ts`                                                        |
+| Conversation-menu selector                                         | `apps/web/src/components/chat/agent-reasoning-select.tsx`                                                             |
 | Covered post-turn and detached agents                              | `apps/web/src/server/engine/chat-memory.ts`, `chat-state/pulse-agent.ts`, `chat-meanwhile.ts`, `chat-scene-sketch.ts` |
-| Success/failure attribution                                        | `apps/web/src/server/ai/agent-failures.ts`, `generate-checked.ts`, `generate-timeout.ts`                  |
-| Inspector display                                                  | `apps/web/src/components/chat/chat-inspector-agent-health.tsx`                                            |
+| Success/failure attribution                                        | `apps/web/src/server/ai/agent-failures.ts`, `generate-checked.ts`, `generate-timeout.ts`                              |
+| Inspector display                                                  | `apps/web/src/components/chat/chat-inspector-agent-health.tsx`                                                        |

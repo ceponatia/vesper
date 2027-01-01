@@ -32,17 +32,6 @@ export const findItemsByName: LibraryLookup = async (userId, names) => {
     .where(and(eq(schema.items.ownerId, userId), or(...wanted.map((n) => ilike(schema.items.name, escapeLikePattern(n))))));
 };
 
-export const findCharactersByName: LibraryLookup = async (userId, names) => {
-  const wanted = cleanNames(names);
-  if (wanted.length === 0) return [];
-  return db()
-    .select({ id: schema.characters.id, name: schema.characters.name })
-    .from(schema.characters)
-    .where(
-      and(eq(schema.characters.ownerId, userId), or(...wanted.map((n) => ilike(schema.characters.name, escapeLikePattern(n))))),
-    );
-};
-
 /** Default cap on wardrobe candidates shown to the outfit agent (bounds the prompt). */
 export const CANDIDATE_LIMIT = 40;
 

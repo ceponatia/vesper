@@ -12,10 +12,14 @@ Read-only inspectors live in `engine/chat-prompt-preview.ts`; they share prompt 
 with the coordinator through `engine/chat-prompt-input.ts` and the image visual-cut
 factory through `engine/chat-visual-state-cut.ts`.
 
-The coordinator retains lock acquisition/release, reply guards, rollback anchors and the
-single frozen narrator instruction source. Preparation uses explicit phase inputs and
-returns the values consumed by later phases:
+The coordinator owns the exchange lock, trace and diagnostic lifetime, frozen narrator
+instruction source, and the order of preparation, streaming, and settlement. Phase
+modules take the cuts they need rather than sharing mutable exchange state:
 
+- `chat-turn-admission.ts` resolves the kind, user/reply rows, attachment vision read and
+  input register under the held lock. It returns refusals to the coordinator.
+- `chat-turn-state.ts` restores primary and roster state, loads the chat-wide cut, and
+  prunes discarded take evidence before it can affect the new turn.
 - `chat-turn-prepare.ts` owns recall, action/perk preparation and resolved presentation reads.
 - `chat-turn-contact.ts` owns contact planning and awaited ledger/scene persistence, returning
   the updated scenario, exact coverage captures, effect proposals and observer facts.
@@ -23,7 +27,9 @@ returns the values consumed by later phases:
   that updated cut; the contact observer runs after guidance and before streaming.
 - `chat-turn-prompt.ts` assembles solo/ensemble narrator prompts, transport layout and
   provenance nodes. Only this narrator phase receives the source-bearing prompt input.
-- `chat-turn-settle.ts` commits observer memory and settles isolated ensemble members.
+- `chat-turn-reply.ts` writes the new reply or replacement take under the existing guards.
+- `chat-turn-settle.ts` writes the opening cut and rollback anchors, commits observer memory,
+  and settles members before sequentially folding their wardrobe changes.
   `chat-turn-types.ts` owns the exchange API types without importing the coordinator.
 
 The coordinator visibly orders reply persistence, NPC decision launch, primary finalization,
@@ -239,7 +245,7 @@ exchange:
    and a reply that tags anywhere must tag every character line — its untagged quotes render as
    narrator prose (a side NPC's own quoted paragraph). The reply renders as
    in-bubble per-speaker segments
-   (`components/characters/chat-segments.ts` over the shared pure `lib/segmenter`, with
+   (`components/chat/chat-segments.ts` over the shared pure `lib/segmenter`, with
    standalone-quote attribution ON since chat is one-on-one): the tag is hidden behind a small
    speaker label and, in a tag-free reply, a bare whole-line quote attributes to the character. Segment content still
    flows through the `MessageContent` span renderer, where each span body also passes through
@@ -352,7 +358,7 @@ place a key is defined.
 ## Activity decisions before narration
 
 The [receipt](state.md#private-activity-receipt) follows the solo Chat
-exchange. `chat-intimate-facts.ts` reads the evolved trait values, wardrobe,
+exchange. `chat-activities/intimate-facts.ts` reads the evolved trait values, wardrobe,
 conditions and derived meters. Hypotheses for tuning use the existing
 hostile regard band as a veto and require at least close regard and familiar
 knowledge for closeness. The tired and exhausted energy bands suggest rest.
@@ -373,7 +379,7 @@ the binding turn instructions. Standing intimate preferences, competing
 sensory directions and escalation advice yield on these turns. Even an
 ordinary solo appearance description omits foot scent. Independent static
 prompt previews lack a committed exchange, so use the pipeline fixture in
-`chat-intimate.int.test.ts` to inspect an actual decision.
+`chat-activities/intimate.int.test.ts` to inspect an actual decision.
 
 For resolved activity turns the server retains the normal clock, drift,
 conversation and rollback anchors. It skips reply-side scene and permission
@@ -386,7 +392,7 @@ familiarity without automatically assigning a positive rating.
 
 ### Binding an answer to a visible offer
 
-The [activity turn adapter](../../apps/web/src/server/engine/chat-activity-turn.ts)
+The [activity turn adapter](../../apps/web/src/server/engine/chat-activities/activity-turn.ts)
 takes [attributed candidates](perception-gates.md#reading-a-possible-activity)
 and a verified scene. It uses the same decision and transition rules for
 ordinary words and drafted choices. Privacy, support and range have independent

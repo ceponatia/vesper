@@ -13,6 +13,7 @@ import {
   type VisualStateSetComparisonRow,
   type VisualStateSuppressionRow,
 } from "@/lib/api-inspector";
+import { Panel, Row } from "./chat-inspector-display";
 
 /**
  * The READ-ONLY visual-state inspector: the complete source-to-selection
@@ -386,31 +387,5 @@ function DigestFactList({
         </ul>
       )}
     </div>
-  );
-}
-
-function Row({ term, value, muted }: { term: string; value: string; muted?: boolean }) {
-  return (
-    <>
-      <dt className="text-paper-500">{term}</dt>
-      <dd className={muted ? "break-words text-danger-300" : "break-words text-paper-300"}>{value}</dd>
-    </>
-  );
-}
-
-function Panel({
-  label,
-  children,
-  defaultOpen,
-}: {
-  label: string;
-  children: React.ReactNode;
-  defaultOpen?: boolean;
-}) {
-  return (
-    <details className="rounded-card border border-ink-600 bg-ink-950/40" open={defaultOpen}>
-      <summary className="cursor-pointer px-3 py-2 text-xs text-paper-300 select-none">{label}</summary>
-      <div className="border-t border-ink-600 p-3">{children}</div>
-    </details>
   );
 }

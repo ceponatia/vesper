@@ -40,6 +40,24 @@ Vesper's game-state projection, authorization, persistence, image jobs, and
 identity-pack and lab lifecycles. The application's AI gateway configures
 provider bindings.
 
+- Asset writes and reads: [reservation and lifecycle](../../apps/web/src/server/images/assets.ts),
+  [storage](../../apps/web/src/server/images/asset-storage.ts),
+  [deletion](../../apps/web/src/server/images/asset-deletion.ts), and
+  [sweeps](../../apps/web/src/server/images/asset-maintenance.ts).
+- Dispatch: [catalog](../../apps/web/src/server/images/image-model-catalog.ts),
+  [render intent and LoRA binding](../../apps/web/src/server/images/render-intent.ts), and
+  [gameplay dispatch](../../apps/web/src/server/images/gameplay-image-system.ts).
+- Character media: [avatars](../../apps/web/src/server/images/avatar.ts),
+  [variants](../../apps/web/src/server/images/variants.ts),
+  [reference view state](../../apps/web/src/server/images/reference-view-store.ts),
+  [reference view recovery](../../apps/web/src/server/images/reference-view-recovery.ts), and
+  [owner-scoped job status](../../apps/web/src/server/images/character-media-jobs.ts).
+
+The application [image entrypoint](../../apps/web/src/server/images/index.ts)
+installs identity-pack and reference-view maintenance callbacks. Outside callers use
+that interface; leaves within the folder use their owning siblings. An internal
+export is not automatically an authorized route or a public package API.
+
 ## Reading order
 
 | Doc                                               | What it covers                                                                           |

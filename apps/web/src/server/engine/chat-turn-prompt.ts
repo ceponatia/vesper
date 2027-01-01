@@ -1,5 +1,6 @@
-import type { CharacterProfile, DiagnosticSink } from "@/contracts";
+import { effectiveTraitValue, formatScheduleRhythm, type CharacterProfile, type DiagnosticSink } from "@/contracts";
 import type { NarratorPromptNode } from "@/contracts/narrator-prompts";
+import { buildInitiativeCue } from "./chat-initiative";
 import { readChatAppearanceContext } from "./chat-appearance-read";
 import { loadChatRelationships } from "./chat-relationships";
 import type { detectSensoryFocus } from "./chat-intent";
@@ -26,7 +27,45 @@ import { chatPromptLayout } from "./prompts/constants";
 import { promptStateSlice } from "./chat-prompt-input";
 import type { PlayerPersona } from "../players";
 import type { ExchangeTrace } from "./chat-exchange-trace";
-import type { ChatTurnMember } from "./chat-turn-types";
+import type { ChatExchangeKind, ChatTurnMember } from "./chat-turn-types";
+
+/** The initiative/continue cue is a narrator directive, not a transcript line. */
+export function chatTurnCueInvite(args: {
+  initiativeOpener: boolean;
+  effectiveKind: ChatExchangeKind;
+  cue: string | undefined;
+  characterName: string;
+  playerName: string;
+  driftedState: Pick<ChatState, "openLoops" | "drives">;
+  scenario: Pick<ChatScenario, "pendingSkipNote" | "pendingMeanwhileNote" | "supportingCast">;
+  profile: Pick<CharacterProfile, "schedule" | "traits">;
+  recentShift: string | null;
+}): string | undefined {
+  const { initiativeOpener, effectiveKind, cue, characterName, playerName, driftedState, scenario, profile, recentShift } = args;
+  return initiativeOpener
+    ? buildInitiativeCue({
+        characterName,
+        playerName,
+        openLoops: driftedState.openLoops,
+        drives: driftedState.drives,
+        skipPending: Boolean(scenario.pendingSkipNote.trim()),
+        // The unseen shift + the authored daily rhythm.
+        recentShift,
+        rhythm: formatScheduleRhythm(profile.schedule),
+        // Extraversion colors the opener's cadence (eager vs. reticent).
+        extraversion: effectiveTraitValue(profile.traits, "social.extraversion"),
+        // Off-screen life: established people ground improvised
+        // beats, and a meanwhile-pass note REPLACES free invention for this gap.
+        cast: scenario.supportingCast
+          .slice(0, 3)
+          .map((m) => `${m.name}${m.relation ? ` (${m.relation}${m.whereabouts ? ` — ${m.whereabouts}` : ""})` : ""}`)
+          .join(", "),
+        meanwhile: scenario.pendingMeanwhileNote,
+      })
+    : effectiveKind === "continue" && cue?.trim()
+      ? `There is unfinished business you might open about: "${cue.trim()}" — bring it up naturally, in your own voice, if the moment allows.`
+      : undefined;
+}
 
 export async function prepareChatTurnPrompt(args: {
   chatId: string;

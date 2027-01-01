@@ -4,7 +4,7 @@ import { parseOr } from "@/lib/parse";
 import { characterChatState, db } from "../db";
 import { log } from "../log";
 import { safeErrorText } from "../safe-error-text";
-import { isActivityReply } from "./chat-intimate-store";
+import { isActivityReply } from "./chat-activities/intimate-store";
 import { reconcileMessageMemory } from "./chat-memory";
 import { reextractExchangeMemory } from "./chat-message-edits";
 import { messageAfter } from "./chat-reply-store";

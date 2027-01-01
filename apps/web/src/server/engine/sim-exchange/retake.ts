@@ -10,9 +10,8 @@ import { and, desc, eq } from "drizzle-orm";
 import type { ExchangeTrace } from "../chat-exchange-trace";
 import { readBranchClock } from "../sim-beats";
 import { emptyReplyTakes, pushReplyTake, replyTakesSchema } from "../chat-reply-store";
-import { renderCommittedCut } from "../sim-narrator";
 import { latestCutIdForEngagement, loadPersistedCut } from "../simulation";
-import { classifyNarratorRender } from "./dialogue";
+import { renderSimExchangeNarration } from "./render";
 import { findStandingEngagement } from "./engagements";
 import {
   type ResolvedSimExchange,
@@ -137,37 +136,21 @@ export async function runSimRetake(input: {
     exchangeTrace.coverage(entry);
   }
 
-  const rendered = await exchangeTrace.time(
-    "sim.narrator",
-    "narrator",
-    () =>
-      renderCommittedCut({
-        branchId,
-        engagementId,
-        cutId,
-        conversation: {
-          // The dispatcher resolved this retake's instruction source under the exchange
-          // lock. This supports the A/B workflow: generate on
-          // production, select a test template, ask for another take, and get the new
-          // prompt while the previous take stays browsable under the old one.
-          instructionSource: ctx.instructionSource,
-          ...(priorUtterance.trim() === "" ? {} : { playerUtterance: priorUtterance }),
-          dialogueTail,
-          viewpointIsPlayer: true,
-          actorNames,
-          calendarStart: clock?.calendarStart ?? null,
-          ...(conversationSummary === "" ? {} : { conversationSummary }),
-          ...(memory.length === 0 ? {} : { memory }),
-          ...(presentation.primary ? { primary: presentation.primary } : {}),
-          player: presentation.player,
-          ...(presentation.outfitLine ? { outfitLine: presentation.outfitLine } : {}),
-          ...(presentation.garments ? { garments: presentation.garments } : {}),
-          ...(presentation.relationship ? { relationship: presentation.relationship } : {}),
-          ...(presentation.zoneNames ? { zoneNames: presentation.zoneNames } : {}),
-          narrationShape: presentation.narrationShape,
-        },
-      }),
-    classifyNarratorRender,
+  const rendered = await renderSimExchangeNarration(
+    exchangeTrace,
+    { branchId, engagementId, cutId },
+    {
+      // The retake uses the instruction source resolved under the exchange lock,
+      // while the displaced take keeps the provenance of its own original prompt.
+      instructionSource: ctx.instructionSource,
+      ...(priorUtterance.trim() === "" ? {} : { playerUtterance: priorUtterance }),
+      dialogueTail,
+      actorNames,
+      calendarStart: clock?.calendarStart ?? null,
+      conversationSummary,
+      memory,
+    },
+    presentation,
   );
   if (rendered.status !== "rendered" || rendered.prose === undefined) {
     exchangeTrace.finish({ kind: "failed" });
@@ -177,26 +160,6 @@ export async function runSimRetake(input: {
   // Narrowed here so the closure below (a separate function scope) keeps the
   // `string` type — `rendered.prose`'s narrowing does not carry into it.
   const prose = rendered.prose;
-  exchangeTrace.annotate({
-    sim: {
-      cutId: rendered.cutId,
-      ...(rendered.branchVersion === undefined ? {} : { branchVersion: rendered.branchVersion }),
-      ...(rendered.fromSequence === undefined ? {} : { fromSequence: rendered.fromSequence }),
-      ...(rendered.throughSequence === undefined ? {} : { throughSequence: rendered.throughSequence }),
-    },
-    narrator: {
-      modelId: rendered.modelId,
-      ...(rendered.provider ? { provider: rendered.provider } : {}),
-      attempts: rendered.attempts,
-      ...(rendered.provenance?.finishReason ? { finishReason: rendered.provenance.finishReason } : {}),
-      ...(rendered.provenance?.inputTokens === undefined ? {} : { inputTokens: rendered.provenance.inputTokens }),
-      ...(rendered.provenance?.outputTokens === undefined ? {} : { outputTokens: rendered.provenance.outputTokens }),
-      ...(rendered.provenance?.instructionHash ? { instructionHash: rendered.provenance.instructionHash } : {}),
-      ...(rendered.provenance?.assembledSystemHash
-        ? { assembledSystemHash: rendered.provenance.assembledSystemHash }
-        : {}),
-    },
-  });
 
   // Replace the reply row in place: the prior text becomes a browsable take, the
   // fresh render is active (the same transcript semantics legacy gives).

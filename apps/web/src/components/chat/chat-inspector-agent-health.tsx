@@ -7,6 +7,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { chatInspectorApi, type AgentFailureRow, type AgentRunRow, type AgentRunStatRow } from "@/lib/api-inspector";
+import { TallyList } from "./chat-inspector-display";
 
 /** One row of the merged activity feed — a successful run OR a failure, tagged for rendering. */
 type FeedItem =
@@ -236,37 +237,6 @@ function RunRow({ run, onSelect }: { run: AgentRunRow; onSelect: () => void }) {
         {facts.length > 0 ? <p className="mt-1 text-[11px] text-paper-600">{facts.join(" · ")}</p> : null}
       </button>
     </li>
-  );
-}
-
-function TallyList({
-  title,
-  rows,
-  label,
-}: {
-  title: string;
-  rows: { key: string; count: number }[];
-  label: (key: string) => string;
-}) {
-  if (rows.length === 0) return null;
-  const max = Math.max(...rows.map((r) => r.count), 1);
-  return (
-    <div className="flex flex-col gap-1.5">
-      <h3 className="text-xs font-medium tracking-wide text-paper-500 uppercase">{title}</h3>
-      <ul className="flex flex-col gap-1">
-        {rows.map((row) => (
-          <li key={row.key} className="flex items-center gap-2 text-xs">
-            <span className="min-w-0 flex-1 truncate text-paper-300">{label(row.key)}</span>
-            <span
-              aria-hidden="true"
-              className="h-1.5 rounded-full bg-danger-400/50"
-              style={{ width: `${Math.round((row.count / max) * 64)}px` }}
-            />
-            <span className="w-8 text-right tabular-nums text-paper-400">{row.count}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 

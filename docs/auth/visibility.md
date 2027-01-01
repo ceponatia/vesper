@@ -28,7 +28,10 @@ cannot reach the `visibility = 'public'` predicate from a statically-known call 
 
 `resolveLibraryScope` is the runtime backstop for dynamic kinds: an unsupported pair returns **no
 ids** plus an `api.library.scope_unsupported` warn diagnostic, instead of emitting SQL against a
-column the table does not have (matrix in `library.test.ts`).
+column the table does not have (matrix in `library.test.ts`). The frozen table/capability map
+in `server/library-kinds.ts` supplies the kinds used by discovery, search indexing, and
+public-entity image reads. It describes **read eligibility**, not permission to mutate a row.
+Browse routes decode an absent or unrecognized query scope as `owned`.
 
 ## "Public" is a representation, not the row
 

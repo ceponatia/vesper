@@ -131,12 +131,12 @@ stateful, which is the durable stores that read and write those projections.
 player message
    │
    ▼
-POST /api/chats/:chatId/messages  (SSE response)
+POST /api/chats/:chatId  (plain-text stream)
    │
    ├─ pre-reply (parallel): fused fact + episode RAG · one-turn intent reads
    │                        + deterministic: drift, scene/state slice, prompt build
    ▼
-narrative model (streamText) ──► speaker segmenter ──► SSE chunks
+narrative model (streamText) ──► cleaned text deltas ──► client speaker attribution
    │ (full reply persisted)
    ▼
 post-turn fan-out (parallel): reaction pulse ‖ three extraction legs

@@ -34,18 +34,18 @@ const ALLOWED_DIALOG_IMPORTERS: readonly string[] = [
   "apps/web/src/components/characters/avatar-upload-dialog.tsx",
   "apps/web/src/components/characters/character-edit-page.tsx", // Original brief is a reading surface.
   "apps/web/src/components/characters/character-proposal-review.tsx",
-  "apps/web/src/components/characters/chat-scenario-modal.tsx",
-  "apps/web/src/components/characters/chat-state-tools.tsx",
   "apps/web/src/components/characters/identity-crop-dialog.tsx",
   "apps/web/src/components/characters/portrait-studio.tsx", // Portrait history is a browsing surface.
   "apps/web/src/components/characters/reference-view-history.tsx",
   "apps/web/src/components/characters/scene-pose-picker.tsx", // Selects or uploads a reference; never confirms a render.
   "apps/web/src/components/chat/calendar-start-dialog.tsx",
   "apps/web/src/components/chat/chat-clock-card.tsx",
+  "apps/web/src/components/chat/chat-conversation-dialogs.tsx",
   "apps/web/src/components/chat/chat-conversation-menu.tsx",
-  "apps/web/src/components/chat/chat-conversation.tsx",
   "apps/web/src/components/chat/chat-inspector-agent-health.tsx",
   "apps/web/src/components/chat/chat-permissions-panel.tsx",
+  "apps/web/src/components/chat/chat-scenario-modal.tsx",
+  "apps/web/src/components/chat/chat-state-tools.tsx",
   "apps/web/src/components/chat/chat-supporting-cast-panel.tsx",
   "apps/web/src/components/chat/chats-page.tsx",
   "apps/web/src/components/chat/new-chat-dialog.tsx",
@@ -53,7 +53,7 @@ const ALLOWED_DIALOG_IMPORTERS: readonly string[] = [
   "apps/web/src/components/economic-sandbox/market-finder.tsx", // Search and select a market.
   "apps/web/src/components/economic-sandbox/trade-map.tsx", // Choose among overlapping map pins.
   "apps/web/src/components/library/entity-picker.tsx",
-  "apps/web/src/components/settings/files-page.tsx",
+  "apps/web/src/components/settings/files-page-dialogs.tsx",
   "apps/web/src/components/settings/identity-trials-page.tsx",
   "apps/web/src/components/settings/image-model-registration-dialog.tsx",
   "apps/web/src/components/ui/confirm-dialog.tsx",
@@ -120,9 +120,9 @@ describe("raw Dialog importer census", () => {
  */
 const MIXED_USE_CONFIRM_SITES: ReadonlyMap<string, number> = new Map([
   ["apps/web/src/components/characters/character-edit-page.tsx", 1],
-  ["apps/web/src/components/chat/chat-conversation.tsx", 1],
+  ["apps/web/src/components/chat/chat-conversation-dialogs.tsx", 1],
   ["apps/web/src/components/chat/chats-page.tsx", 1],
-  ["apps/web/src/components/settings/files-page.tsx", 1],
+  ["apps/web/src/components/settings/files-page-dialogs.tsx", 1],
 ]);
 
 /** `<ConfirmDialog` sites in `file`, comments blanked so prose never counts. */
@@ -168,7 +168,7 @@ describe("mixed-use allowlisted components", () => {
  * `window.` reference anywhere else never reaches a browser. And it matches the
  * `window.`-qualified form only: the bare globals `confirm(...)` and
  * `prompt(...)` are routinely shadowed by a local handler of the same name —
- * `MoveToDialog`'s own `confirm` in `files-page.tsx` is one — so matching those
+ * `MoveToDialog`'s own `confirm` in `files-page-dialogs.tsx` is one — so matching those
  * would report components that call no native dialog at all.
  */
 const NATIVE_DIALOG_CALL = /\bwindow\s*\.\s*(confirm|prompt)\s*\(/g;
