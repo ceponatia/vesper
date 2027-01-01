@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  type ImageModel,
   imageModelProfileSchema,
   imageModelSchema,
   type ResolvedImageProfile,
@@ -8,6 +7,7 @@ import {
 import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
 import { sceneStagingById } from "@/contracts/images/scene-staging";
 import { type CharacterProfile, emptyCharacterProfile } from "@/contracts/world/profile";
+import { registeredQwen2511ModelFixture as intimateModel } from "../test-support/image-profile-fixture";
 
 /**
  * The chat lane's half of the intimate-scene LoRA route: which renders leave
@@ -92,32 +92,6 @@ const binding = {
   promptSuffix: null,
   triggerWords: [],
 };
-
-/**
- * The intimate model's REGISTERED row — the same base model the picker offers,
- * but the copy that declares the two LoRA controls the weights resolve against.
- */
-function intimateModel(): ImageModel {
-  return imageModelSchema.parse({
-    id: "imgmdlqwen2511aaaaaaaaaa",
-    slug: INTIMATE_SCENE_LORA_MODEL_SLUG,
-    label: "Qwen Image Edit 2511",
-    canGenerate: false,
-    canEdit: true,
-    editKind: "instruction_edit",
-    identityPreservation: "strong",
-    referenceField: "image",
-    referenceArity: "array",
-    maxReferences: 3,
-    probedVersionId: "a0670a7f47d5975347c105b6ce71456c4377d511993975988127dee03ca6c729",
-    advancedCapabilities: {
-      controls: {
-        loraWeights: { field: "lora_weights", type: "string" },
-        loraScale: { field: "lora_scale", type: "number", minimum: 0, maximum: 4 },
-      },
-    },
-  });
-}
 
 const stockProfile: ResolvedImageProfile = {
   model: imageModelSchema.parse({
