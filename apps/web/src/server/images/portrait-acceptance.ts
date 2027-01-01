@@ -35,19 +35,6 @@ async function readAcceptanceRow(characterId: string, ownerId: string) {
   return row;
 }
 
-/**
- * The character's acceptance state, or `null` when the character is not this
- * user's — the same not-yours ≡ gone indistinguishability every character
- * surface keeps.
- */
-export async function readPortraitAcceptance(
-  characterId: string,
-  ownerId: string,
-): Promise<CharacterPortraitAcceptance | null> {
-  const row = await readAcceptanceRow(characterId, ownerId);
-  return row === undefined ? null : projectPortraitAcceptance(row);
-}
-
 export interface AcceptPortraitInput {
   ownerId: string;
   characterId: string;

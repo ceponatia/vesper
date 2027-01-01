@@ -1100,11 +1100,7 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
       // One-turn selfie license, armed above; "opener" is
       // the initiative beat's register-conditional arm.
       selfie: shootPlaying ? undefined : selfieRequested ? "request" : selfieOfferEligible ? "offer" : openerSelfieEligible ? "opener" : undefined,
-      // One-turn cue invitation, now the continue-cue only: a "has something to say"
-      // continue threads its tapped open loop here so the character opens about exactly the
-      // right thing. The sensory arms were superseded by `sensoryAllowance` below.
-      // The superseded arm (rollback):
-      //   cueInvite: cueHint ? chatCueInviteLine(cueHint, characterName) : <the continue arm below>
+      // The continue-cue threads a tapped open loop into the character’s opening beat.
       cueInvite: initiativeOpener
         ? buildInitiativeCue({
             characterName,

@@ -38,8 +38,6 @@ are, and the paid probe is run by hand.
   exact production fallback trigger, reports primary and effective two-rung cost,
   flags the owner-set 10% fallback-review threshold, and writes
   `ladder-summary.json`. The arithmetic helper is covered by `pnpm test`.
-- `model.ts` — the Replicate edit-model handle the Qwen reference-sheet spike
-  under `scripts/spikes/` renders through.
 
 The offline render-prompt runner (`run.ts`) and its hand-written
 `SceneRenderPlan` fixtures (`fixtures.ts`) were retired with #251, the way #356
@@ -74,5 +72,3 @@ economics rather than reading stale results from an earlier paid run.
   single-reference edit → bare prompt), not a hop between providers; a rung
   whose prompt program will not compile is dropped from the chain
   (`apps/web/src/server/images/scene.ts`).
-- The Qwen reference-sheet spike has its own script under `scripts/spikes/`
-  (the Flux-multiref spike was dropped with the Flux removal).

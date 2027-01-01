@@ -141,34 +141,6 @@ export function deriveChatSensoryAllowance(args: {
   return "none";
 }
 
-/**
- * Render the one-turn cue invitation line for the prompt (most-charged signal wins:
- * intimate > touch > proximity > attention), or "" when the input invites nothing. The
- * route passes the rendered string to the prompt builder, so the builder stays a pure
- * function over a plain string. Each arm is worded as sensation ARRIVING in the
- * player's senses, never as the character's property.
- *
- * RETIRED from the live pipeline (2026-07-10):
- * the deterministic `deriveChatSensoryAllowance` line supersedes these sensory arms.
- * Kept (with its tests) for rollback — restoring the pipeline's old
- * `chatCueInviteLine(cueHint, name)` arm re-enables it.
- */
-export function chatCueInviteLine(cue: ChatCueHint, name: string): string {
-  if (cue.intimate) {
-    return `This turn the moment is turning intimate — a sensory detail (scent, warmth, taste, the catch of ${name}'s breath) or a visible shift in ${name}'s state can land now, written as it reaches the player's senses. Weave at most one into the action; never list it.`;
-  }
-  if (cue.touch) {
-    return `The player has just made contact — closeness like this is a moment a single sensory cue (warmth, scent, texture) can register in the player's own senses. Use one only if ${name} has it, woven into a gesture; never list it.`;
-  }
-  if (cue.proximity) {
-    return `The player has drawn close — if ${name} has a sensory cue (scent, the sound of their voice), this is when it might reach them. One at most, woven into action, never announced.`;
-  }
-  if (cue.attention) {
-    return `The player's attention is on ${name}'s appearance — this is a turn where one concrete visual detail (drawn from ${name}'s attributes and what ${name} is wearing) lands well, woven into ${name}'s reaction and seen from the player's eye. One detail at most; never a head-to-toe description.`;
-  }
-  return "";
-}
-
 // ---------------------------------------------------------------------------
 // Scene movement (chat scene memory): switch `current` before the prompt builds
 // ---------------------------------------------------------------------------

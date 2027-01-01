@@ -184,8 +184,8 @@ when the roster has one member: in a **tag-free** reply an untagged **whole-line
 attributes to the sole character exactly as a tag would (a quote embedded in a narration
 sentence stays narrator prose); in a reply that uses a known tag **anywhere**, untagged
 quotes stay narrator prose (`hasKnownTag`). Stored transcripts stay byte-verbatim — this is
-rendering only. The streaming segmenter is the pure `lib/segmenter.ts`, shared with the
-client renderer (components never import `server/*`).
+rendering only. The pure parser in `lib/segmenter.ts` works on accumulated text;
+Character Chat sends plain-text deltas, not per-speaker events.
 
 ## Narrator output cleanup
 
@@ -194,7 +194,7 @@ client renderer (components never import `server/*`).
 visible stream — most often the closing tag in misspelled / negated forms — and sometimes
 appends a **trailing meta-commentary block** ("Note for the parser: …"). The chat narrator
 stream runs through `stripNarratorArtifactStream` (`server/ai/narrator-artifacts.ts`) before
-the segmenter / accumulator sees it. Stripping the **stream** cleans both surfaces at once:
+the reply accumulator sees it. Stripping the **stream** cleans both surfaces at once:
 the live deltas the client renders, and the accumulated text that gets persisted and fed
 back as history (a persisted artifact teaches the model in-context to emit it *more*). The
 stripper removes tags split across token boundaries, swallows whitespace glued to a tag, and
@@ -202,7 +202,7 @@ cuts a line-start meta-note marker from its line through the end of the stream �
 only, so prose merely containing the phrase streams through untouched.
 
 **Misplaced name brackets** (`server/ai/narrator-speaker-tags.ts`). A `[Name]` span is
-notation **only** at the start of a line (§Dialogue tagging); anywhere else the segmenter
+notation **only** at the start of a line (§Dialogue tagging); anywhere else the parser
 leaves it alone and the brackets render literally. `stripMisplacedSpeakerTagStream` composes
 between the artifact stripper and the repeat collapse and **de-brackets known names outside
 a tag position**, keeping the name: the vocabulary is split into `speakers` (the roster — a

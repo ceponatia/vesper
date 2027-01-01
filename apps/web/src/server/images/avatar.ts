@@ -4,7 +4,6 @@ import { characters, db, images, items } from "../db";
 import { isDemoMode, qualifiedImageModelIdentity } from "../ai";
 import { logEvent } from "../events";
 import { newId } from "@/lib/ids";
-import { runInBatches } from "@/lib/batches";
 import { parseOr } from "@/lib/parse";
 import { outfitItems, type SceneCameraSpec } from "@/contracts";
 import {
@@ -755,28 +754,4 @@ export function wardrobeOutfitText(wardrobe: ReadonlyArray<AvatarWardrobeItem>):
     ];
   });
   return wardrobeOutfitSummary(worn);
-}
-
-/** Resolve default outfit item ids to the readable phrase used by chat seeding. */
-export async function defaultOutfitPhrase(
-  ownerId: string,
-  itemIds: readonly string[],
-  sink?: DiagnosticSink,
-): Promise<string> {
-  if (itemIds.length === 0) return "";
-  // Phrase read only: a failed load's empty phrase degrades to composer
-  // inference, and the load reports itself — the failure marker has no consumer
-  // here. Exposure/mint consumers must read the full load instead.
-  return wardrobeOutfitText((await loadDefaultWardrobeWithRevisions(ownerId, itemIds, sink)).wardrobe);
-}
-
-const AVATAR_BATCH_SIZE = 5;
-
-/** Generate avatars in bounded parallel batches; one failure never aborts the batch. */
-export async function generateAvatarsBatch(
-  characterIds: readonly string[],
-  userId: string,
-  sink?: DiagnosticSink,
-): Promise<number> {
-  return runInBatches(characterIds, AVATAR_BATCH_SIZE, (characterId) => generateAvatar({ characterId, userId, sink }));
 }

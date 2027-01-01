@@ -124,11 +124,6 @@ const chatRulesNodes = (
           // rule 8 and renumber.)
           proportionalityNode(),
           topicDisciplineNode(),
-          // Pre-2026-07-10 wording (the "one cue, earned" teaching now lives in
-          // the deterministic per-turn Sensory-allowance line; rollback: restore these
-          // two rules and the pipeline's chatCueInviteLine arm):
-          // `11. When you move close, ${player} notices you closely, or the moment turns intimate, you may work in one relevant sensory cue if you have one — scent, warmth, texture, the sound of your voice — woven into a gesture or action and written as it lands in ${player}'s senses (the scent that reaches them, the warmth they feel). One is enough. Do not force sensory detail into ordinary, distant conversation, and never list it.`,
-          // `12. Show, don't inventory: when ${player}'s attention lands on you — a look, a compliment, a mention of what you're wearing — or when you enter, move, or adjust your clothes, give one concrete visual detail from ${player}'s eye, drawn from your Attributes and outfit (e.g. the slit of a dress parting over a crossed leg, sleeves pushed up off flour-dusted forearms). Sight carries at any distance. One detail woven into the beat — never a head-to-toe description, never repeated for an unchanged look, and none at all when nothing draws the eye.`,
           promptUnit(
             "sensory_allowance_binding",
             "runtime_invariant",
