@@ -3,6 +3,8 @@ export * from "./jobs";
 export * from "./keyed-lock";
 export * from "./character-chat";
 export * from "./simulation";
+export { runProvisioning as provisionSuccessorChat } from "./simulation/successor-chats/provisioning";
+export { listSuccessorChats } from "./simulation/successor-chats/listing";
 export * from "./chat-pipeline";
 export { previewChatAffordances, previewChatPhysicalGuidance, previewChatPrompt, previewChatVisualState } from "./chat-prompt-preview";
 export type { ChatPromptPreview } from "./chat-prompt-preview";
