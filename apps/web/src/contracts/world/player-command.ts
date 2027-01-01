@@ -7,14 +7,6 @@ import { z } from "zod";
  * the route re-validates it before deriving deterministic step ids.
  */
 const requestIdBodySchema = z.string().max(512).optional();
-// Capped well under `commandIdSchema`'s 256 so the composed per-step command id
-// (`sim-command:<chat>:<request>:<step>`) can never overflow it; an over-long or
-// whitespace-bearing token fails here and degrades to a server-minted id.
-const requestIdSchema = z
-  .string()
-  .min(1)
-  .max(128)
-  .refine((value) => !/\s/u.test(value), "requestId cannot contain whitespace");
 
 export const simCommandBodySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("move"), toZoneId: z.string().min(1).max(256), requestId: requestIdBodySchema }).strict(),
