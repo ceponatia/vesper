@@ -12,7 +12,7 @@ import {
   formatChatMoment,
   type ChatSkipAmount,
 } from "@/contracts";
-import { charactersApi, chatsApi, type ApiResult, type ChatWorld, type ImageRecord } from "@/lib/client/api";
+import { charactersApi, chatsApi, type ApiResult, type ChatWorld, type ChatStateSnapshot } from "@/lib/client/api";
 import { resolveChatModelId } from "@/lib/narrative-models";
 import { formatStoryClockShort, storyCalendarParams, storyClockAt } from "@/lib/simulation/clock";
 import { decideDraftSeed } from "@/components/hooks/draft-seed";
@@ -33,25 +33,16 @@ import { ChatRelationshipPanel } from "@/components/chat/chat-relationship-panel
 import { ChatRelationshipsEditor } from "@/components/chat/chat-relationships-editor";
 import { ChatRosterPanel } from "@/components/chat/chat-roster-panel";
 import { ChatSupportingCastPanel } from "@/components/chat/chat-supporting-cast-panel";
-import { ChatClockCard } from "@/components/chat/chat-clock-card";
-import { ChatWorldCard } from "@/components/chat/chat-world-card";
 import { scenesByAnchor } from "@/components/chat/chat-scene-moments";
-import { ChatScenarioModal } from "@/components/characters/chat-scenario-modal";
 import { SceneStrip } from "@/components/characters/chat-scene-strip";
-import { ChatStateToolsModal } from "@/components/characters/chat-state-tools";
 import { ActionChips, StatusStrip } from "@/components/characters/chat-status";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cx } from "@/components/ui/cx";
-import { Dialog } from "@/components/ui/dialog";
 import { EntityImage } from "@/components/ui/entity-image";
 import { ErrorState } from "@/components/ui/error-state";
-import { MoodChip } from "@/components/ui/mood-chip";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
-import { CollectionImageLightbox } from "@/components/ui/image-lightbox-collection";
 import { Sheet } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 
 import { useChatTranscript } from "./use-chat-transcript";
@@ -59,8 +50,12 @@ import { useChatExchange } from "./use-chat-exchange";
 import { useChatScroll } from "./use-chat-scroll";
 import { ChatComposer } from "./chat-composer";
 import { ChatTranscriptView } from "./chat-transcript";
-import { selfieLabels, selfieSenderName } from "./scene-moment-attribution";
-import { ConversationMenu, MenuPopover, RenameDialog } from "./chat-conversation-menu";
+import { ConversationMenu, MenuPopover } from "./chat-conversation-menu";
+import { ChatConversationDialogs } from "./chat-conversation-dialogs";
+import { ChatConversationCharacterTools } from "./chat-conversation-character-tools";
+import { ChatConversationWorldDetails, ChatWorldStrip } from "./chat-conversation-world";
+import { ChatMobileMenuActions } from "./chat-mobile-menu-actions";
+import { ChatSceneLightbox } from "./chat-scene-lightbox";
 
 /** Open-eye glyph — the privacy-mode toggle, off state. */
 function EyeIcon({ className }: { className?: string }) {
@@ -665,46 +660,20 @@ export function ChatConversation({ chatId }: { chatId: string }) {
     />
   ) : null;
   const mobileActions = isMobile && !archived ? (
-    <div className="flex flex-col gap-3 border-b border-ink-600 px-2 pt-1 pb-3">
-      <section aria-label="Continue the conversation" className="flex flex-col gap-1.5">
-        <h3 className="text-xs font-medium tracking-wide text-paper-400 uppercase">Continue</h3>
-        {chatState ? <MoodChip emotion={chatState.emotion} className="text-xs" /> : null}
-        {pickupControl}
-        {wantsSay && !sending ? (
-          <Button variant="quiet" className="min-h-11 justify-start" onClick={() => { closeMenu(); void letThemSpeak(); }}>
-            Let {who} speak
-          </Button>
-        ) : null}
-        {lines.length === 0 ? (
-          <Button variant="quiet" className="min-h-11 justify-start" disabled={sending || !ready} onClick={() => { closeMenu(); void promptCharacter(); }}>
-            Prompt {who}
-          </Button>
-        ) : canGoOn ? (
-          <Button variant="quiet" className="min-h-11 justify-start" onClick={() => { closeMenu(); void goOn(); }}>Go on →</Button>
-        ) : null}
-        {chatState && capabilities.canUseLegacyActionBeats ? (
-          <div aria-label="Suggestions" className="[&_button]:min-h-11"><ActionChips busy={actionBusy} disabled={sending} onAction={(a) => { closeMenu(); void runAction(a); }} /></div>
-        ) : null}
-      </section>
-      <section aria-label="Message options" className="flex flex-col gap-1.5">
-        <h3 className="text-xs font-medium tracking-wide text-paper-400 uppercase">Message</h3>
-        <Button variant="quiet" className="min-h-11 justify-start" disabled={!ready || attachments.length > 0} aria-pressed={narratorMode}
-          title={attachments.length > 0 ? "Photos send as you — remove them to write narration" : undefined}
-          onClick={() => { setNarratorMode((v) => !v); closeMenu(true); }}>
-          {narratorMode ? "Write as: Narrator" : "Write as: You"}
-        </Button>
-        {attachments.length > 0 ? <p className="text-xs text-paper-500">Remove the staged photos to write as the narrator.</p> : null}
-        {capabilities.canAttachPhotos ? (
-          <Button variant="quiet" className="min-h-11 justify-start" disabled={!ready || attachBusy || attachments.length >= 4 || narratorMode}
-            title={narratorMode ? "Switch back to You to attach a photo" : "Up to 4 photos per message"}
-            onClick={() => { attachInputRef.current?.click(); closeMenu(true); }}>Attach a photo</Button>
-        ) : null}
-        {capabilities.canAttachPhotos && (narratorMode || attachBusy || attachments.length >= 4) ? (
-          <p className="text-xs text-paper-500">{narratorMode ? "Switch back to You to attach a photo." : attachBusy ? "Uploading photos…" : "Four photos are staged. Remove one to attach another."}</p>
-        ) : null}
-        <Button variant="quiet" className="min-h-11 justify-start" disabled={!ready} onClick={() => { closeMenu(); openRemember(""); }}>Remember this…</Button>
-      </section>
-    </div>
+    <ChatMobileMenuActions
+      who={who} emotion={chatState?.emotion ?? null} pickupControl={pickupControl}
+      wantsSay={wantsSay} sending={sending} lineCount={lines.length} ready={ready} canGoOn={canGoOn}
+      showLegacySuggestions={chatState !== null && capabilities.canUseLegacyActionBeats} actionBusy={actionBusy}
+      narratorMode={narratorMode} attachmentCount={attachments.length}
+      canAttachPhotos={capabilities.canAttachPhotos} attachBusy={attachBusy}
+      onSpeak={() => { closeMenu(); void letThemSpeak(); }}
+      onPrompt={() => { closeMenu(); void promptCharacter(); }}
+      onGoOn={() => { closeMenu(); void goOn(); }}
+      onAction={(action) => { closeMenu(); void runAction(action); }}
+      onToggleNarrator={() => { setNarratorMode((v) => !v); closeMenu(true); }}
+      onAttach={() => { attachInputRef.current?.click(); closeMenu(true); }}
+      onRemember={() => { closeMenu(); openRemember(""); }}
+    />
   ) : undefined;
 
   /** Menu actions close the menu, then open their surface (dialog/modal). */
@@ -748,53 +717,31 @@ export function ChatConversation({ chatId }: { chatId: string }) {
       onTogglePrivacy={() => setPrivacyMode(!privacyMode)}
     />
   );
-  const worldLocationLabel = world.loading && world.data === null
-    ? "Loading world…"
-    : world.error
-      ? "World temporarily unavailable"
-      : world.data?.catchingUp
-        ? "World catching up…"
-        : world.data?.transit
-          ? `Walking to ${world.data.transit.toLabel}`
-          : world.data?.place?.label || "Whereabouts unknown";
-  const renderWorldSurface = () => (
-    <div className="flex flex-col gap-3">
-      {world.loading && world.data === null ? (
-        <div
-          role="status"
-          className="flex items-center gap-2 rounded-md border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-paper-400"
-        >
-          <span className="size-2 animate-pulse rounded-full bg-accent-400" aria-hidden />
-          Loading world…
-        </div>
-      ) : null}
-      {world.error ? (
-        <div
-          role="alert"
-          className="rounded-md border border-danger-500/35 bg-danger-500/10 px-3 py-2 text-sm text-paper-300"
-        >
-          <p className="font-medium text-paper-100">World temporarily unavailable</p>
-          <p className="mt-0.5 text-xs text-paper-400">
-            Your transcript is safe. Try the world projection again without leaving the conversation.
-          </p>
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <span className="truncate font-mono text-[10px] text-paper-600">{world.error.code}</span>
-            <Button size="sm" variant="quiet" onClick={() => world.reload()}>
-              Retry
-            </Button>
-          </div>
-        </div>
-      ) : null}
-      {world.data ? (
-        <ChatWorldCard
-          chatId={chatId}
-          world={world.data}
-          archived={archived}
-          busy={skipBusy || sending}
-          onWorldChanged={refreshWorldAndState}
-        />
-      ) : null}
-    </div>
+  const saveToolSnapshot = (next: ChatStateSnapshot) => {
+    setChatState(next);
+    stageRef.current = next.regardBand.label;
+  };
+  const closeMemberSheet = () => {
+    setSheetMember(null);
+    setSheetSnapshot(null);
+  };
+  const worldDetails = (showWorld: boolean) => (
+    <ChatConversationWorldDetails
+      clock={{
+        chatId,
+        clockMinutes: chatState?.clockMinutes ?? 0,
+        calendarStart: chatState?.calendarStart ?? CHAT_DEFAULT_CALENDAR_START,
+        simClock: chatState?.simClock ?? null,
+        archived,
+        skipBusy: skipBusy || sending,
+        onSkip: (amount) => void skipTime(amount),
+        onSaved: (snapshot) => setChatState(snapshot),
+        onSimCalendarSaved: () => void refreshState(),
+      }}
+      world={world}
+      showWorld={showWorld}
+      onWorldChanged={refreshWorldAndState}
+    />
   );
 
   return (
@@ -871,27 +818,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
       </header>
 
       {capabilities.canUseWorldActions ? (
-        <button
-          type="button"
-          onClick={() => setWorldOpen(true)}
-          aria-label={`Open world — ${worldLocationLabel}${worldClockLabel ? `, ${worldClockLabel}` : ""}`}
-          className="flex shrink-0 items-center gap-2 border-b border-ink-600 bg-ink-850/95 px-4 py-2 text-left transition-colors hover:bg-ink-800 lg:hidden"
-        >
-          <span
-            className={cx(
-              "size-2 shrink-0 rounded-full",
-              world.error
-                ? "bg-danger-400"
-                : world.loading || world.data?.catchingUp
-                  ? "animate-pulse bg-accent-400"
-                  : "bg-accent-400",
-            )}
-            aria-hidden
-          />
-          <span className="min-w-0 flex-1 truncate text-xs text-paper-200">{worldLocationLabel}</span>
-          {worldClockLabel ? <span className="shrink-0 text-[11px] text-paper-500">{worldClockLabel}</span> : null}
-          <span className="shrink-0 text-xs text-accent-300">World ›</span>
-        </button>
+        <ChatWorldStrip world={world} worldClockLabel={worldClockLabel} onOpen={() => setWorldOpen(true)} />
       ) : null}
 
       {isMobile ? (
@@ -910,18 +837,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
         className="lg:hidden"
       >
         <div className="flex flex-col gap-4 p-3">
-          <ChatClockCard
-            chatId={chatId}
-            clockMinutes={chatState?.clockMinutes ?? 0}
-            calendarStart={chatState?.calendarStart ?? CHAT_DEFAULT_CALENDAR_START}
-            simClock={chatState?.simClock ?? null}
-            archived={archived}
-            skipBusy={skipBusy || sending}
-            onSkip={(amount) => void skipTime(amount)}
-            onSaved={(snapshot) => setChatState(snapshot)}
-            onSimCalendarSaved={() => void refreshState()}
-          />
-          {renderWorldSurface()}
+          {worldDetails(true)}
         </div>
       </Sheet>
 
@@ -1088,20 +1004,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
             that makes them legible. */}
         {ready && character ? (
           <aside className="hidden min-h-0 w-52 shrink-0 flex-col gap-4 overflow-y-auto p-4 lg:flex xl:w-64">
-            <ChatClockCard
-              chatId={chatId}
-              clockMinutes={chatState?.clockMinutes ?? 0}
-              calendarStart={chatState?.calendarStart ?? CHAT_DEFAULT_CALENDAR_START}
-              simClock={chatState?.simClock ?? null}
-              archived={archived}
-              skipBusy={skipBusy || sending}
-              onSkip={(amount) => void skipTime(amount)}
-              onSaved={(snapshot) => setChatState(snapshot)}
-              onSimCalendarSaved={() => void refreshState()}
-            />
-            {/* Successor world status + controls. Projection failure stays visible
-                and retryable instead of collapsing to an empty gutter. */}
-            {capabilities.canUseWorldActions ? renderWorldSurface() : null}
+            {worldDetails(capabilities.canUseWorldActions)}
           </aside>
         ) : null}
       </div>
@@ -1176,133 +1079,37 @@ export function ChatConversation({ chatId }: { chatId: string }) {
         </div>
       </div>
 
-      <ConfirmDialog
-        open={deleteOpen}
-        onClose={() => setDeleteOpen(false)}
-        onConfirm={() => void deleteChat()}
-        title="Delete this chat?"
-        confirmLabel="Delete chat"
-        busy={deleting}
-      >
-        <div className="flex flex-col gap-3 text-sm text-paper-400">
-          <p>
-            This deletes the conversation and its memory: the transcript, the running summary, {who}&rsquo;s
-            disposition (regard, mood, scenario), and everything {who}
-            {/* String-expression children: swc in next 16.2.x drops the leading space of a multi-line JSX text node
-                containing an HTML entity (swc#11521; fixed in next 16.3.0). */}
-            {" remembers about you from it. Archiving keeps all of that — this can’t be undone."}
-          </p>
-          {/* A world-bound chat owns its
-              world 1:1, and the world is hard-deleted with it — say so here too. */}
-          {simRouted ? (
-            <p>
-              This conversation has its own world, and the world goes with it: its people, places, and everything
-              that has happened there.
-            </p>
-          ) : null}
-          <p className="text-xs text-paper-500">Generated scene images are kept — find them in the Gallery.</p>
-        </div>
-      </ConfirmDialog>
-
-      {renameOpen ? (
-        <RenameDialog
-          title={title}
-          placeholder={name}
-          onClose={() => setRenameOpen(false)}
-          onRename={renameChat}
-        />
-      ) : null}
-
-      <Dialog
-        open={rememberOpen}
-        onClose={() => {
-          if (!rememberBusy) setRememberOpen(false);
+      <ChatConversationDialogs
+        who={who}
+        simRouted={simRouted}
+        deletion={{ open: deleteOpen, busy: deleting, onClose: () => setDeleteOpen(false), onConfirm: () => void deleteChat() }}
+        rename={renameOpen ? { title, placeholder: name, onClose: () => setRenameOpen(false), onRename: renameChat } : null}
+        remember={{
+          open: rememberOpen, busy: rememberBusy, text: rememberText, onClose: () => setRememberOpen(false),
+          onChange: setRememberText, onSave: () => void saveRemember(),
         }}
-        title="Remember this"
-        footer={
-          <div className="flex justify-end gap-2">
-            <Button onClick={() => setRememberOpen(false)} disabled={rememberBusy}>
-              Cancel
-            </Button>
-            <Button variant="primary" busy={rememberBusy} onClick={() => void saveRemember()} disabled={!rememberText.trim()}>
-              Remember
-            </Button>
-          </div>
-        }
-      >
-        <div className="flex flex-col gap-2">
-          <p className="text-sm text-paper-400">
-            {who} will always keep this in mind — it outranks anything picked up in play, and only you can change it.
-          </p>
-          <Textarea
-            rows={3}
-            value={rememberText}
-            maxLength={500}
-            onChange={(e) => setRememberText(e.target.value)}
-            placeholder="e.g. I'm allergic to peanuts. / My brother's name is Jonas."
-            autoFocus
-          />
-        </div>
-      </Dialog>
+      />
 
-      {chatState ? (
-        <ChatStateToolsModal
-          open={toolsOpen}
-          onClose={() => setToolsOpen(false)}
-          chatId={chatId}
-          who={who}
-          characterId={roster[0]?.characterId}
-          presence={roster.length > 1 ? roster[0]?.presence : undefined}
-          onPresenceChanged={() => bootstrap.reload({ silent: true })}
-          snapshot={chatState}
-          onSaved={(next) => {
-            setChatState(next);
-            stageRef.current = next.regardBand.label;
-          }}
-        />
-      ) : null}
-
-      {/* Per-character sheet: a roster member's own state,
-          fetched fresh on open and edited via characterId targeting. */}
-      {sheetMember && sheetSnapshot ? (
-        <ChatStateToolsModal
-          open
-          onClose={() => {
-            setSheetMember(null);
-            setSheetSnapshot(null);
-          }}
-          chatId={chatId}
-          who={sheetMember.name}
-          characterId={sheetMember.characterId}
-          presence={roster.length > 1 ? sheetMember.presence : undefined}
-          onPresenceChanged={() => bootstrap.reload({ silent: true })}
-          snapshot={sheetSnapshot}
-          onSaved={(next) => {
+      <ChatConversationCharacterTools
+        chatId={chatId} who={who} roster={roster} snapshot={chatState}
+        stateTools={{ open: toolsOpen, onClose: () => setToolsOpen(false), onSaved: saveToolSnapshot }}
+        memberTools={sheetMember && sheetSnapshot ? {
+          member: sheetMember, snapshot: sheetSnapshot, onClose: closeMemberSheet,
+          onSaved: (next) => {
             // Editing the PRIMARY through their sheet also refreshes the strip.
-            if (sheetMember.characterId === roster[0]?.characterId) {
-              setChatState(next);
-              stageRef.current = next.regardBand.label;
-            }
-            setSheetMember(null);
-            setSheetSnapshot(null);
-          }}
-        />
-      ) : null}
-
-      {chatState ? (
-        <ChatScenarioModal
-          open={scenarioOpen}
-          onClose={() => setScenarioOpen(false)}
-          chatId={chatId}
-          who={who}
-          snapshot={chatState}
-          onSaved={(next) => {
-            if (next.playerState.personaId !== chatState.playerState.personaId) void transcript.refreshActivity();
-            setChatState(next);
-            stageRef.current = next.regardBand.label;
-          }}
-        />
-      ) : null}
+            if (sheetMember.characterId === roster[0]?.characterId) saveToolSnapshot(next);
+            closeMemberSheet();
+          },
+        } : null}
+        scenario={{
+          open: scenarioOpen, onClose: () => setScenarioOpen(false),
+          onSaved: (next) => {
+            if (next.playerState.personaId !== chatState?.playerState.personaId) void transcript.refreshActivity();
+            saveToolSnapshot(next);
+          },
+        }}
+        onPresenceChanged={() => bootstrap.reload({ silent: true })}
+      />
 
       <ChatRelationshipPanel chatId={chatId} who={who} open={relationshipOpen} onClose={() => setRelationshipOpen(false)} />
 
@@ -1326,29 +1133,5 @@ export function ChatConversation({ chatId }: { chatId: string }) {
         onClose={() => setPortraitOpen(false)}
       />
     </div>
-  );
-}
-
-/** Both thumbnail surfaces use this conversation's list in history order. */
-function ChatSceneLightbox({ activeId, name, scenes, onSelect, onClose }: {
-  activeId: string;
-  name: string;
-  scenes: readonly ImageRecord[];
-  onSelect: (id: string) => void;
-  onClose: () => void;
-}) {
-  const selected = scenes.find((row) => row.id === activeId);
-  if (!selected) return null;
-  const altFor = (row: (typeof scenes)[number]) =>
-    row.meta.flavor === "selfie" ? selfieLabels(selfieSenderName(row)).alt : name;
-  // Failed transcript tiles still open their diagnostic; they're not treated as photos.
-  if (selected.status !== "ready") return (
-    <ImageLightbox imageId={selected.id} alt={altFor(selected)} prompt={selected.prompt || null} onClose={onClose} />
-  );
-  return (
-    <CollectionImageLightbox activeId={activeId} onSelect={onSelect} onClose={onClose}
-      images={scenes.filter((row) => row.status === "ready").map((row) => ({
-        id: row.id, alt: altFor(row), prompt: row.prompt || null, meta: row.meta,
-      }))} />
   );
 }
