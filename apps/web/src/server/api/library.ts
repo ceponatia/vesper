@@ -1,55 +1,28 @@
 import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
-import { diag, itemDefinitionSchema, type Diagnostic, type DiagnosticSink, type ItemDefinition } from "@/contracts";
+import { diag, type Diagnostic, type DiagnosticSink, type ItemDefinition } from "@/contracts";
+import type { LibraryScope } from "@/contracts/library-access";
 import { log } from "@/server/log";
-import { parseOr } from "@/lib/parse";
 import { currentEmbedder, embedText, embedTexts, toVectorLiteral, type Embedded } from "@/server/ai";
 import { db, images, items, locationLinks, locations, type Db } from "@/server/db";
 import { escapeLikePattern } from "@/server/authoring";
-import { fuzzyResolve, ITEM_DEDUPE_MIN_SCORE, refreshSearchEmbedding, type LibraryKind } from "@/server/memory";
+import { fuzzyResolve, ITEM_DEDUPE_MIN_SCORE, refreshSearchEmbedding } from "@/server/memory";
+import { isShareableLibraryKind, LIBRARY_TABLE_NAMES, type LibraryKind, type ShareableKind } from "@/server/library-kinds";
 import { purgeImagesWhere, type ImageEntityKind } from "@/server/images";
 import { startJob } from "./jobs";
 import { errorText } from "./respond";
-import { invalidCoverageIds, itemExtrasSchema, type ItemExtras } from "./schemas";
-import type { ShareableKind } from "./visibility";
+import { invalidCoverageIds } from "./schemas";
+
+export type { OwnerOnlyLibraryKind } from "@/server/library-kinds";
 
 export const LIST_LIMIT = 100;
 /** Looser than FUZZY_MIN_SCORE: search suggests, the user picks. */
 export const SEARCH_MIN_SCORE = 0.25;
 
-const TABLE_NAMES: Record<LibraryKind, string> = {
-  character: "characters",
-  location: "locations",
-  item: "items",
-  social_card: "social_cards",
-  persona: "personas",
-};
-
 const idRowSchema = z.object({ id: z.string() });
 const scoredIdRowSchema = z.object({ id: z.string(), score: z.number() });
 
-/** Cross-account discovery tiers. */
-export type LibraryScope = "all" | "public" | "owned";
-
-/**
- * The library kinds with **no** public tier — their table carries no
- * `visibility` column, so `owned` is the only scope that means anything.
- * Derived from `ShareableKind` (./visibility) so the two can never drift:
- * making a kind shareable removes it from here automatically.
- */
-export type OwnerOnlyLibraryKind = Exclude<LibraryKind, ShareableKind>;
-
-/**
- * `ShareableKind` as a value, so the runtime check below and the type-level
- * split share one source of truth — widening the union breaks this map until
- * the new kind is listed.
- */
-const SHAREABLE_LIBRARY_KINDS: Record<ShareableKind, true> = {
-  character: true,
-  location: true,
-  item: true,
-  social_card: true,
-};
+export type { LibraryScope } from "@/contracts/library-access";
 
 export interface LibrarySearchOptions {
   q?: string;
@@ -128,14 +101,14 @@ export type LibraryScopeDecision =
  * own rows and hide the bug.
  */
 export function resolveLibraryScope(kind: LibraryKind, scope: LibraryScope = "owned"): LibraryScopeDecision {
-  if (scope === "owned" || Object.hasOwn(SHAREABLE_LIBRARY_KINDS, kind)) return { supported: true, scope };
+  if (scope === "owned" || isShareableLibraryKind(kind)) return { supported: true, scope };
   return {
     supported: false,
     diagnostic: diag(
       "warn",
       "api.library.scope_unsupported",
       `"${kind}" has no public tier (no visibility column); a "${scope}" search returns nothing`,
-      { path: TABLE_NAMES[kind], context: { kind, scope } },
+      { path: LIBRARY_TABLE_NAMES[kind], context: { kind, scope } },
     ),
   };
 }
@@ -171,7 +144,7 @@ export async function searchLibraryIds(
   opts: LibrarySearchOptions = {},
 ): Promise<string[]> {
   const limit = Math.min(Math.max(opts.limit ?? LIST_LIMIT, 1), LIST_LIMIT);
-  const table = sql.identifier(TABLE_NAMES[kind]);
+  const table = sql.identifier(LIBRARY_TABLE_NAMES[kind]);
   const q = opts.q?.trim() ?? "";
   const tags = (opts.tags ?? []).map((t) => t.trim()).filter(Boolean);
   // Items only — these columns/facets exist on the items table; ignored for other kinds.
@@ -427,25 +400,6 @@ export async function materializeSuggestedItems(
     materializedSuggestions.push({ index, itemId: row.id });
   }
   return { ids, materializedSuggestions };
-}
-
-/** Full ItemDefinition from an items row (columns + extras JSONB). */
-export function composeItemDefinition(row: {
-  kind: "clothing" | "object" | "container";
-  name: string;
-  description: string;
-  definition: unknown;
-  tags?: unknown;
-}): ItemDefinition {
-  const extras: ItemExtras = parseOr(itemExtrasSchema, row.definition, itemExtrasSchema.parse({}), undefined, "items.definition");
-  const tags = parseOr(z.array(z.string()), row.tags ?? [], [], undefined, "items.tags");
-  return parseOr(
-    itemDefinitionSchema,
-    { kind: row.kind, name: row.name, description: row.description, tags, ...extras },
-    itemDefinitionSchema.parse({ kind: row.kind, name: row.name }),
-    undefined,
-    "items.definition",
-  );
 }
 
 /**

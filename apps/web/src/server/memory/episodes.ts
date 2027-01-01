@@ -363,20 +363,11 @@ export async function latestEpisodeNumber(scope: MemoryScope): Promise<number> {
   return (await maxTurnNumber(scope)) ?? 0;
 }
 
-/** Rerun support: drop the turn's episode before the input is resubmitted. */
 /** Delete the episode(s) summarizing one chat assistant message (another-take / message delete). */
 export async function deleteEpisodeForMessage(messageId: string): Promise<number> {
   const deleted = await db()
     .delete(episodes)
     .where(eq(episodes.sourceMessageId, messageId))
-    .returning({ id: episodes.id });
-  return deleted.length;
-}
-
-export async function deleteEpisodeForTurn(scope: MemoryScope, turnNumber: number): Promise<number> {
-  const deleted = await db()
-    .delete(episodes)
-    .where(and(memoryScopeWhere(episodes, scope), eq(episodes.turnNumber, turnNumber)))
     .returning({ id: episodes.id });
   return deleted.length;
 }

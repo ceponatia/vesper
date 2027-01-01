@@ -8,7 +8,7 @@ import { repoRelative, stripComments } from "@/server/test-support";
  * The Image Generator's run detail names EVERY normalized control a run
  * recorded — the display half of "nothing is silently ignored".
  *
- * `controlEntries` in `image-generator-run-detail.tsx` declares itself
+ * `controlEntries` in `image-generator-recorded-request.tsx` declares itself
  * "exhaustive over the stored shape", and nothing could hold it to that. Every
  * member of `imageRenderControlsSchema` is optional, so a control the function
  * forgets is not a type error, not a lint finding and not a test failure: the
@@ -30,7 +30,7 @@ import { repoRelative, stripComments } from "@/server/test-support";
  * control is covered by existing rather than by somebody remembering this file.
  */
 
-const RUN_DETAIL = path.join(process.cwd(), "apps/web/src/components/settings/image-generator-run-detail.tsx");
+const RECORDED_REQUEST = path.join(process.cwd(), "apps/web/src/components/settings/image-generator-recorded-request.tsx");
 
 /**
  * The body of `controlEntries`, comments blanked — a control named only in the
@@ -42,11 +42,11 @@ const RUN_DETAIL = path.join(process.cwd(), "apps/web/src/components/settings/im
  * missing control would send the next reader after the wrong thing.
  */
 function controlEntriesBody(): string {
-  const source = stripComments(fs.readFileSync(RUN_DETAIL, "utf8"));
+  const source = stripComments(fs.readFileSync(RECORDED_REQUEST, "utf8"));
   const start = source.indexOf("function controlEntries(");
-  if (start < 0) throw new Error(`[control-vocabulary] ${repoRelative(RUN_DETAIL)} declares no controlEntries`);
+  if (start < 0) throw new Error(`[control-vocabulary] ${repoRelative(RECORDED_REQUEST)} declares no controlEntries`);
   const end = source.indexOf("\n}", start);
-  if (end < 0) throw new Error(`[control-vocabulary] controlEntries in ${repoRelative(RUN_DETAIL)} has no end brace`);
+  if (end < 0) throw new Error(`[control-vocabulary] controlEntries in ${repoRelative(RECORDED_REQUEST)} has no end brace`);
   return source.slice(start, end);
 }
 
@@ -56,6 +56,6 @@ describe("the Generator's run detail reads back the whole control vocabulary", (
     const missing = Object.keys(imageRenderControlsSchema.shape).filter(
       (control) => !body.includes(`controls.${control}`),
     );
-    expect(missing, `${repoRelative(RUN_DETAIL)} omits these controls from controlEntries`).toEqual([]);
+    expect(missing, `${repoRelative(RECORDED_REQUEST)} omits these controls from controlEntries`).toEqual([]);
   });
 });

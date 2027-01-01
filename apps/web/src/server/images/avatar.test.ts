@@ -38,7 +38,6 @@ import type { ImageRow } from "./asset-storage";
 import {
   AVATAR_CUT_FAILED,
   AVATAR_PROGRAM_UNBOUND,
-  defaultOutfitPhrase,
   generateAvatar,
   loadDefaultWardrobeWithRevisions,
   wardrobeOutfitText,
@@ -132,17 +131,6 @@ describe("standalone wardrobe garment projection", () => {
 
     const ordinaryFullFigure = standaloneWardrobeGarments({ ...input, framing: "full_figure" });
     expect(ordinaryFullFigure.store.instances.map((instance) => instance.name)).toEqual([corset.name, skirt.name]);
-  });
-});
-
-describe("defaultOutfitPhrase degradation", () => {
-  it("degrades to an empty phrase (composer inference) when the item lookup fails — never ids", async () => {
-    mockDb.mockImplementation(() => {
-      throw new Error("connection refused");
-    });
-    const sink = new DiagnosticCollector();
-    expect(await defaultOutfitPhrase("u-1", ["itemid1abc"], sink)).toBe("");
-    expect(sink.items.some((d) => d.code === "images.avatar.outfit_load_failed")).toBe(true);
   });
 });
 

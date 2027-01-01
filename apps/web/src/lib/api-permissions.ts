@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { apiGet, apiPost } from "@/lib/client/api";
+import { arrayOf, textOr } from "@/lib/client/api/shared";
 
 /**
  * Client data layer for the self-scoped owner-admin `romantic_touch` permission
@@ -7,21 +8,6 @@ import { apiGet, apiPost } from "@/lib/client/api";
  * shows a gap, never an error page) over the
  * `/api/admin/self/chat-permissions/:chatId` base.
  */
-
-const textOr = (fallback: string) => z.string().catch(fallback);
-
-/** Array where invalid elements are dropped instead of failing the whole list. */
-function arrayOf<T>(item: z.ZodType<T>) {
-  return z
-    .array(z.unknown())
-    .catch([])
-    .transform((items) =>
-      items.flatMap((itemValue) => {
-        const parsed = item.safeParse(itemValue);
-        return parsed.success ? [parsed.data] : [];
-      }),
-    );
-}
 
 /** One directional standing: permitted actor → granting target → exact scope. */
 export const permissionGrantSchema = z.object({

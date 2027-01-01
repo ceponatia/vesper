@@ -5,7 +5,9 @@ description: Verify live Vesper behavior on Fly through UI observation, authenti
 
 # Verify Vesper on Fly
 
-Choose the smallest route that proves the requested behavior:
+Choose the smallest route that proves the requested behavior. If the evidence is
+an offline diagnostic or a provider measurement instead, start with the
+[evaluation harness index](../../../scripts/eval/README.md).
 
 - **Observe the existing deployment:** do not deploy. Read [references/observation.md](references/observation.md), then inspect the live UI and/or make read-only API calls.
 - **Call an API:** read [references/api.md](references/api.md). Use `fly-api.sh` for authenticated JSON requests, including authorized mutations.

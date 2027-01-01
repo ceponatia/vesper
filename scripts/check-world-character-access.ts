@@ -14,6 +14,7 @@ const engine = "server/engine/";
 const successorRoute = "app/api/successor-chats/";
 const worldChatRoute = "app/api/chats/[chatId]/";
 const sourceFilePath = engine + "world-character-source.ts";
+const provisionService = engine + "simulation/successor-chats/provisioning.ts";
 const importFilePath = engine + "world-character-import.ts";
 const legacyParticipants = engine + "chat-legacy-participants.ts";
 const legacyReaders = new Map([
@@ -23,7 +24,8 @@ const legacyReaders = new Map([
 const allowedOwners = new Map([
   // The shared routes' ordinary-chat branches use this SQL-bounded reader.
   [legacyParticipants, new Set(legacyReaders.values())],
-  [sourceFilePath, new Set([successorRoute + "route.ts", importFilePath])],
+  [sourceFilePath, new Set([provisionService, importFilePath])],
+  [provisionService, new Set([successorRoute + "route.ts"])],
   [importFilePath, new Set([successorRoute + "[chatId]/character-import/route.ts"])],
   // A gameplay dependency cannot call these HTTP entry points as helpers.
   [successorRoute + "route.ts", new Set<string>()],
@@ -33,6 +35,10 @@ const librarySymbols: ReadonlySet<string> = new Set([
   "characters", "chatParticipants", "characterAppearanceBlurbs", "characterReferenceViews", "characterBodyReferences",
 ]);
 const rawLibraryQuery = /\b(?:from|join|update|into)\s+(?:(?:"public"|public)\s*\.\s*)?"?(?:characters|chat_participants|character_appearance_blurbs|character_reference_views|character_body_references)\b/i;
+// Schema families are the same declaration boundary as the old facade.
+function isSchemaFile(file: string): boolean {
+  return file === "server/db/schema.ts" || file.startsWith("server/db/schema/");
+}
 const runtimeSuffix = /\.[cm]?[jt]sx?$/;
 const testSource = /(?:\.(?:test|spec|d)\.[cm]?[jt]sx?$|(?:^|\/)(?:__tests__|test-support)(?:\/|$))/;
 
@@ -125,8 +131,8 @@ export function checkWorldCharacterAccess(repoRoot: string): WorldCharacterAcces
     }
     // Shadow comparison reads the ordinary chat membership solely for its
     // legacy baseline. It must never read an authored character.
-    if (file === "server/db/schema.ts" && name === "chatParticipants" && from === engine + "sim-shadow.ts") return false;
-    if (file === "server/db/schema.ts" && librarySymbols.has(name) && from !== sourceFilePath && from !== legacyParticipants) {
+    if (isSchemaFile(file) && name === "chatParticipants" && from === engine + "sim-shadow.ts") return false;
+    if (isSchemaFile(file) && librarySymbols.has(name) && from !== sourceFilePath && from !== legacyParticipants) {
       report(node, name, `World play reads the Library table "${name}".`);
       return true;
     }
@@ -154,7 +160,7 @@ export function checkWorldCharacterAccess(repoRoot: string): WorldCharacterAcces
       report(node, name, `The shared chat dependency calls "${name}" outside its designated ordinary-chat dispatcher.`);
       return;
     }
-    if (!traverse || file === "server/db/client.ts" || file === "server/db/schema.ts") return;
+    if (!traverse || file === "server/db/client.ts" || isSchemaFile(file)) return;
     if (ts.isSourceFile(target)) {
       visitExports(node, target);
       return;
@@ -181,7 +187,8 @@ export function checkWorldCharacterAccess(repoRoot: string): WorldCharacterAcces
   }
 
   function visitInitializers(source: ts.SourceFile) {
-    if (executing.has(source) || ["server/db/client.ts", "server/db/schema.ts"].includes(rel(source.fileName))) return;
+    const file = rel(source.fileName);
+    if (executing.has(source) || file === "server/db/client.ts" || isSchemaFile(file)) return;
     executing.add(source);
     // A runtime import also evaluates top-level expressions and side effects.
     for (const statement of source.statements) {

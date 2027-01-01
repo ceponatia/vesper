@@ -1,15 +1,12 @@
 import { and, asc, eq, gt, lte } from "drizzle-orm";
-import {
-  simulationBranchEventSchema,
-  type SimulationBranchEvent,
-} from "@vesper/simulation-core/contracts/branching";
 import { observationSchema, type Observation } from "@vesper/simulation-core/contracts/perception";
 import { physicalLocusSchema } from "@vesper/simulation-core/contracts/space";
 import {
   deriveCommandObservations,
   type PerceptionSpaceView,
 } from "@vesper/simulation-core/perception";
-import { db, simEvents, simObservations, simPhysicalLoci, simZones, type Db } from "@/server/db";
+import { db, simObservations, simPhysicalLoci, simZones, type Db } from "@/server/db";
+import { branchEventFromRow, type AppendedEventRows } from "./event-rows";
 import type { SimTx } from "./trigger-projector";
 
 /**
@@ -30,29 +27,6 @@ const unobservableEventTypes: ReadonlySet<string> = new Set([
   "commitment_late",
   "commitment_missed",
 ]);
-
-/** Parse one sim_events row back into the typed branch-event union. */
-export function branchEventFromRow(row: typeof simEvents.$inferSelect): SimulationBranchEvent {
-  return simulationBranchEventSchema.parse({
-    id: row.id,
-    worldId: row.worldId,
-    branchId: row.branchId,
-    sequence: row.sequence,
-    storySecond: row.storySecond,
-    type: row.type,
-    schemaVersion: row.schemaVersion,
-    rulesetVersion: row.rulesetVersion,
-    ...(row.derivationVersion ? { derivationVersion: row.derivationVersion } : {}),
-    ...(row.commandId ? { commandId: row.commandId } : {}),
-    ...(row.causationId ? { causationId: row.causationId } : {}),
-    correlationId: row.correlationId,
-    actorIds: row.actorIds,
-    entityIds: row.entityIds,
-    ...(row.locationId ? { locationId: row.locationId } : {}),
-    recordedAtWallClock: row.recordedAt.toISOString(),
-    payload: row.payload,
-  });
-}
 
 function observationFromRow(row: typeof simObservations.$inferSelect): Observation {
   return observationSchema.parse({
@@ -131,17 +105,13 @@ async function loadPerceptionSpaceView(tx: SimTx, branchId: string): Promise<Per
  */
 export async function recordCommandObservations(
   tx: SimTx,
-  branch: { id: string; headSequence: number },
+  branchId: string,
+  eventRows: AppendedEventRows,
 ): Promise<number> {
-  const eventRows = await tx
-    .select()
-    .from(simEvents)
-    .where(and(eq(simEvents.branchId, branch.id), gt(simEvents.sequence, branch.headSequence)))
-    .orderBy(asc(simEvents.sequence));
   if (eventRows.length === 0) return 0;
   if (eventRows.every((row) => unobservableEventTypes.has(row.type))) return 0;
   const events = eventRows.map(branchEventFromRow);
-  const space = await loadPerceptionSpaceView(tx, branch.id);
+  const space = await loadPerceptionSpaceView(tx, branchId);
   const observations = deriveCommandObservations(events, space);
   if (observations.length === 0) return 0;
   await tx.insert(simObservations).values(observations.map(observationInsert));

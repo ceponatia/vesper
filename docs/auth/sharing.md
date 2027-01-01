@@ -3,7 +3,10 @@
 **Using** a public entity *copies* it — there are **no live cross-owner references**.
 `cloneToLibrary` (`server/api/clone.ts`) deep-copies a viewable source into a new owned, private
 row. The source author cannot push changes or break your copy: deleting the source leaves the clone
-intact (verified in `library-routes.int.test.ts`).
+intact (verified in `library-routes.int.test.ts`). All clone routes use the same
+signed-in handler, which checks the clone limit and storage quota before the
+viewable-source copy. A foreign private source and an absent source have the same
+404 response.
 
 ## Images are duplicated, not shared
 

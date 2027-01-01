@@ -3,6 +3,8 @@ import {
   commitRecognitionMention,
   commitVisualNarratorCueMentions,
   garmentActorForCharacter,
+  splitStateCues,
+  type CharacterProfile,
   type AffordanceSubjectId,
   type DiagnosticSink,
 } from "@/contracts";
@@ -15,12 +17,12 @@ import { saveChatVisualCues } from "./visual-cue-store";
 import { mentionsCharacter, spokeInReply } from "./chat-intent";
 import { runChatPersonalNotes } from "./chat-memory";
 import { runChatPulse } from "./chat-state/pulse-agent";
-import { settleEnsembleMember } from "./chat-state";
+import { chatMeterReads, settleEnsembleMember } from "./chat-state";
 import { applyEnsembleWardrobeProjection, ensembleMemberPersonalNotes } from "./chat-state/ensemble";
 import type { ChatScenario, ChatState } from "./chat-state/types";
-import { saveChatState } from "./chat-state/store";
-import { savePreExchangeSnapshot } from "./chat-state/snapshots";
-import type { ChatGarmentWardrobeChange } from "./chat-garments";
+import { loadChatScenario, persistChatState, saveChatScenario, saveChatState } from "./chat-state/store";
+import { savePreExchangeScenario, savePreExchangeSnapshot } from "./chat-state/snapshots";
+import { reconcileActorWardrobes, type ChatGarmentWardrobeChange } from "./chat-garments";
 import type { VisualStateShadowBuild } from "@/server/visual-state";
 import type { PlayerPersona } from "../players";
 import type { ChatTurnMember, SubmitChatMessageInput, ChatExchangeKind } from "./chat-turn-types";
@@ -334,5 +336,57 @@ export async function commitChatTurnVisualCues(args: {
     });
   } catch (error) {
     log.error("engine.chat", "chat visual cue state persist failed", { error: describeError(error) });
+  }
+}
+
+/** Save the opening/activity cut and its anchors without the ordinary agent fan-out. */
+export async function saveChatTurnOpeningState(args: {
+  chatId: string;
+  characterId: string;
+  driftedState: ChatState;
+  scenario: ChatScenario;
+  profile: CharacterProfile;
+  storedState: ChatState | null;
+  preExchangeScenario: ChatScenario | null;
+}): Promise<void> {
+  const { chatId, characterId, driftedState, scenario, profile, storedState, preExchangeScenario } = args;
+  const surfacedCues = splitStateCues(
+    chatMeterReads(driftedState, scenario, profile),
+    driftedState.surfacedCues,
+  ).nextBands;
+  await persistChatState(chatId, characterId, { ...driftedState, surfacedCues });
+  await saveChatScenario(chatId, { ...scenario, pendingSkipNote: "", pendingMeanwhileNote: "" });
+  await savePreExchangeSnapshot(chatId, characterId, storedState);
+  await savePreExchangeScenario(chatId, preExchangeScenario);
+}
+
+/** Materialize members' committed looks in the shared scenario after their own state rows settle. */
+export async function reconcileChatTurnMemberWardrobe(args: {
+  chatId: string;
+  owner: string;
+  memberWornChanges: ChatGarmentWardrobeChange[];
+  sink: DiagnosticSink;
+  exchangeTrace: ExchangeTrace;
+}): Promise<void> {
+  const { chatId, owner, memberWornChanges, sink, exchangeTrace } = args;
+  // Sequentially fold just the shared garment projection. A failed reconcile
+  // costs the members' shared wardrobe freshness, never the exchange.
+  const wardrobeStage = exchangeTrace.begin("settle.wardrobe", "settle");
+  try {
+    const settled = await loadChatScenario(chatId, sink);
+    if (settled) {
+      const garments = await reconcileActorWardrobes({
+        store: settled.garments,
+        ownerId: owner,
+        atMinutes: settled.clockMinutes,
+        changes: memberWornChanges,
+        sink,
+      });
+      await saveChatScenario(chatId, { ...settled, garments });
+    }
+    wardrobeStage.end({ count: memberWornChanges.length });
+  } catch (error) {
+    log.error("engine.chat", "ensemble garment reconcile failed", { error: describeError(error) });
+    wardrobeStage.end({ status: "degraded", reason: "exception", detail: describeError(error) });
   }
 }

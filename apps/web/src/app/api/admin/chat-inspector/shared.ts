@@ -1,5 +1,4 @@
 import { embedText } from "@/server/ai";
-import { facts } from "@/server/db";
 
 /**
  * Shared plumbing for the dev chat-inspector route family: row → JSON
@@ -41,27 +40,6 @@ export interface EpisodeRowLike {
   /** Whether the row currently carries an embedding (i.e. participates in RAG). */
   embedded: boolean;
 }
-
-/** The fact columns this family reads/returns — one list so PATCH mirrors the GET shape. */
-export const factReturning = {
-  id: facts.id,
-  kind: facts.kind,
-  subjectKind: facts.subjectKind,
-  subjectId: facts.subjectId,
-  subjectName: facts.subjectName,
-  text: facts.text,
-  tags: facts.tags,
-  confidence: facts.confidence,
-  status: facts.status,
-  pinned: facts.pinned,
-  origin: facts.origin,
-  channel: facts.channel,
-  sourceTurnId: facts.sourceTurnId,
-  sourceMessageId: facts.sourceMessageId,
-  supersededById: facts.supersededById,
-  createdAt: facts.createdAt,
-  supersededAt: facts.supersededAt,
-} as const;
 
 export function toIso(value: Date | string | null | undefined): string | null {
   if (value == null) return null;

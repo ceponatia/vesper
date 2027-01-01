@@ -60,8 +60,6 @@ export const CHAT_METER_CATCH_UP_MAX_MINUTES = 7 * 24 * 60;
  * here beside its tuning siblings.
  */
 export { CHAT_SKIP_MINUTES } from "@/contracts/turns/chat-skip";
-/** Run the reaction pulse every Nth exchange (1 = every exchange; batch later if cost bites). */
-export const CHAT_PULSE_EVERY_N = 1;
 /** Output-token cap for the pulse call — a concept id + a short mindNote; keep it cheap/fast. */
 export const CHAT_PULSE_MAX_OUTPUT_TOKENS = 256;
 /**

@@ -1,12 +1,12 @@
-import { and, asc, eq, gt, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import {
   relationshipLedgerEntrySchema,
   type RelationshipLedgerEntry,
 } from "@vesper/simulation-core/contracts/social";
 import { deriveRelationshipLedgerEntries } from "@vesper/simulation-core/social";
 import { sortedUnique } from "@vesper/simulation-core/hash";
-import { db, simCommitments, simEvents, simRelationshipLedger, type Db } from "@/server/db";
-import { branchEventFromRow } from "./observation-store";
+import { db, simCommitments, simRelationshipLedger, type Db } from "@/server/db";
+import { branchEventFromRow, type AppendedEventRows } from "./event-rows";
 import type { SimTx } from "./trigger-projector";
 
 /**
@@ -76,7 +76,7 @@ export function relationshipLedgerEntryRowInsert(
 
 /**
  * Every event type the fold reads — kept as one exported const so this
- * recorder's WHERE clause and `deriveRelationshipLedgerEntries`'s if-chain
+ * recorder's event filter and `deriveRelationshipLedgerEntries`'s if-chain
  * can never silently drift. E5.5 slice 2 widened this to the full slice-2
  * subset: `commitment_kept`/`commitment_missed`/`commitment_created`
  * now carry the `promisedToActorId`/`repairsCommitmentId` fields the fold
@@ -99,6 +99,8 @@ export const RELATIONSHIP_LEDGER_SOURCE_EVENT_TYPES = [
   "consent_escalation_resolved",
 ] as const;
 
+const relationshipLedgerEventTypes = new Set<string>(RELATIONSHIP_LEDGER_SOURCE_EVENT_TYPES);
+
 /**
  * Derive and persist relationship-ledger entries for every event an accepted
  * command appended. Runs inside the command transaction, AFTER
@@ -108,19 +110,10 @@ export const RELATIONSHIP_LEDGER_SOURCE_EVENT_TYPES = [
  */
 export async function recordCommandRelationshipLedger(
   tx: SimTx,
-  branch: { id: string; headSequence: number },
+  branchId: string,
+  appended: AppendedEventRows,
 ): Promise<number> {
-  const eventRows = await tx
-    .select()
-    .from(simEvents)
-    .where(
-      and(
-        eq(simEvents.branchId, branch.id),
-        gt(simEvents.sequence, branch.headSequence),
-        inArray(simEvents.type, RELATIONSHIP_LEDGER_SOURCE_EVENT_TYPES),
-      ),
-    )
-    .orderBy(asc(simEvents.sequence));
+  const eventRows = appended.filter(({ type }) => relationshipLedgerEventTypes.has(type));
   if (eventRows.length === 0) return 0;
 
   const events = eventRows.map(branchEventFromRow);
@@ -143,7 +136,7 @@ export async function recordCommandRelationshipLedger(
           promisedToActorId: simCommitments.promisedToActorId,
         })
         .from(simCommitments)
-        .where(and(eq(simCommitments.branchId, branch.id), inArray(simCommitments.commitmentId, commitmentIds)))
+        .where(and(eq(simCommitments.branchId, branchId), inArray(simCommitments.commitmentId, commitmentIds)))
     : [];
   const commitmentById = new Map(commitmentRows.map((row) => [row.commitmentId, row]));
 
@@ -156,7 +149,7 @@ export async function recordCommandRelationshipLedger(
   });
   if (entries.length === 0) return 0;
 
-  await tx.insert(simRelationshipLedger).values(entries.map((entry) => relationshipLedgerEntryRowInsert(branch.id, entry)));
+  await tx.insert(simRelationshipLedger).values(entries.map((entry) => relationshipLedgerEntryRowInsert(branchId, entry)));
   return entries.length;
 }
 

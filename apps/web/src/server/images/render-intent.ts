@@ -308,6 +308,27 @@ export async function prepareImageIntentLora(intent: ImageRenderIntent, sink?: D
   return prepared.ok ? { ok: true, intent: withLoraCredential(prepared.intent) } : prepared;
 }
 
+/** Adapt host LoRA preparation to the shared execution result used by gameplay and evaluation. */
+export async function resolveImageSystemLora(
+  intent: ImageRenderIntent,
+  context?: { resolvedLora?: ImageRenderIntent["resolvedLora"]; sink?: DiagnosticSink },
+): Promise<
+  | { ok: true; binding?: ImageRenderIntent["resolvedLora"] }
+  | { ok: false; details: { render: { ok: false; error: string } } | { thrown: unknown } }
+> {
+  try {
+    const prepared = await prepareImageIntentLora(
+      context?.resolvedLora ? { ...intent, resolvedLora: context.resolvedLora } : intent,
+      context?.sink,
+    );
+    return prepared.ok
+      ? { ok: true, binding: prepared.intent.resolvedLora }
+      : { ok: false, details: { render: { ok: false, error: prepared.error } } };
+  } catch (thrown) {
+    return { ok: false, details: { thrown } };
+  }
+}
+
 /** Execute a compiled plan through the existing production transport and provenance path. */
 export async function executeImageRenderPlan(
   intent: ImageRenderIntent,

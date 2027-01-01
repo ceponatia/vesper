@@ -3,6 +3,8 @@ export * from "./jobs";
 export * from "./keyed-lock";
 export * from "./character-chat";
 export * from "./simulation";
+export { runProvisioning as provisionSuccessorChat } from "./simulation/successor-chats/provisioning";
+export { listSuccessorChats } from "./simulation/successor-chats/listing";
 export * from "./chat-pipeline";
 export { previewChatAffordances, previewChatPhysicalGuidance, previewChatPrompt, previewChatVisualState } from "./chat-prompt-preview";
 export type { ChatPromptPreview } from "./chat-prompt-preview";
@@ -45,6 +47,12 @@ export { readSimChatClock, drainShortCode, noteDrainDiagnostics, drainBranchTo, 
 export type { DrainShortReason, DrainResult } from "./sim-exchange/time";
 export { runAccompanyTogether } from "./sim-exchange/travel";
 export type { AccompanyResult } from "./sim-exchange/travel";
+export { resolveCommand as resolveWorldPlayerCommand } from "./sim-exchange/player-commands/dispatch";
+export type { CommandContext as WorldPlayerCommandContext } from "./sim-exchange/player-commands/context";
+export {
+  httpError as worldPlayerCommandHttpError,
+  type CommandHttpResult as WorldPlayerCommandHttpResult,
+} from "./sim-exchange/player-commands/responses";
 export * from "./sim-narrator";
 export * from "./sim-shadow";
 export * from "./sim-surfaces";
@@ -70,7 +78,7 @@ export * from "./chat-physical-guidance-render";
 export * from "./chat-physical-guidance-preview";
 export * from "./chat-recognition-adapter";
 export * from "./chat-contact-events";
-export { isActivityReply, readChatActivityView } from "./chat-intimate-store";
+export { isActivityReply, readChatActivityView } from "./chat-activities/intimate-store";
 export * from "./chat-permission-events";
 // Two chat-contact identity values with callers outside the pipeline: the lane's
 // player subject id (the permission override route,

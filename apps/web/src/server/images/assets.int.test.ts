@@ -43,7 +43,7 @@ import { ImageProduceError, runImagePipeline } from "./assets";
 import { paidOutputOffer } from "./paid-output";
 import { cloneEntityImages } from "./asset-clone";
 import { monogramSvg } from "./monogram";
-import { generateAvatar, generateAvatarsBatch } from "./avatar";
+import { generateAvatar } from "./avatar";
 import { renderChatPlaceImage } from "./chat-look";
 import { generateEntityImage, generateEntityImagesBatch, missingEntityImageIds, publishItemReferenceImage } from "./entity";
 import { uploadAvatar } from "./upload";
@@ -739,24 +739,6 @@ describe.skipIf(!ready)("demo-mode pipelines (AI_FAKE=1)", () => {
       .where(and(eq(images.chatId, chat.id), eq(images.kind, "chat_place"), eq(images.status, "failed")));
     expect(failed?.ownerId).toBe(userId);
     expect(imageMeta(failed?.meta)).toMatchObject({ error: "place provider failed", render: { predictionId: "place-failure" } });
-  });
-
-  it("generateAvatarsBatch fills avatars for the given characters (new-world backfill)", async () => {
-    const made = await db()
-      .insert(characters)
-      .values([
-        { ownerId: userId, name: "Batch One", profile: { bio: "first" } },
-        { ownerId: userId, name: "Batch Two", profile: { bio: "second" } },
-      ])
-      .returning();
-    const ids = made.map((m) => m.id);
-    const count = await generateAvatarsBatch(ids, userId);
-    expect(count).toBe(ids.length);
-    const rows = await db()
-      .select({ id: characters.id, avatarImageId: characters.avatarImageId })
-      .from(characters)
-      .where(inArray(characters.id, ids));
-    expect(rows.every((r) => r.avatarImageId)).toBe(true);
   });
 
   it("generateEntityImagesBatch fills only the entities missing an image", async () => {

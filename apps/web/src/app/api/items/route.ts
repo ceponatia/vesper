@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { z } from "zod";
 import { clothingLayerSchema, itemKindSchema } from "@/contracts";
+import { parseLibraryScopeParam } from "@/contracts/library-access";
 import { parseOrNull } from "@/lib/parse";
 import { db, items } from "@/server/db";
 import {
@@ -53,9 +54,7 @@ export const GET = withUser(async (user, req: NextRequest) => {
   const kind = parseOrNull(itemKindSchema, params.get("kind"));
   const layer = parseOrNull(clothingLayerSchema, Number(params.get("layer") ?? NaN));
   const sort = parseOrNull(z.enum(["updated", "name"]), params.get("sort"));
-  // Discovery scope: all|public|owned; default owner-only.
-  const scopeParam = params.get("scope");
-  const scope = scopeParam === "all" || scopeParam === "public" ? scopeParam : "owned";
+  const scope = parseLibraryScopeParam(params.get("scope"));
   // Pass kind + facets INTO the search so the result cap is applied per-facet.
   // Otherwise a facet-scoped list is silently truncated by other rows ranking
   // higher by updated_at (the defaultOutfit lesson — see searchLibraryIds).

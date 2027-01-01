@@ -6,7 +6,7 @@ import type { ChatActionId } from "@/contracts";
  * exchange (`action_beat`). The engine applies the chip's deterministic effect to
  * the drifted state pre-narration (so the reply reflects the shift) and hands the
  * narrator THIS cue as a synthetic player turn, the same way the opening/continue
- * beats do (chat-pipeline.ts `OPENING_CUE` / `CONTINUE_CUE`).
+ * beats do (chat-turn-admission.ts `OPENING_CUE` / `CONTINUE_CUE`).
  *
  * The cue addresses the character in second person (like those beats), naming the
  * player, so it never assumes the character's gender. One-beat restraint mirrors the

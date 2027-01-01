@@ -186,7 +186,7 @@ command-result insert one atomic step. In order, inside
 7. Apply invariant-critical projections.
 8. Insert, update, or cancel scheduled triggers as an effect of the appended events.
 9. Insert outbox records.
-10. For an accepted outcome, fold observations, knowledge, relationship-ledger entries, and soft-canon snapshots, then enqueue memory-index obligations.
+10. For an accepted outcome, read the appended event rows once from the pre-command head, in sequence order. Fold observations, knowledge, relationship-ledger entries, and soft-canon snapshots, then enqueue memory-index obligations, using that same read-only batch. Transaction-dependent reads of projections and observations stay in their respective folds so each sees the preceding writes.
 11. Advance the branch's head sequence and version — story time is not written here; it was already advanced by the trigger reconciliation that ran before the command was built.
 12. Persist the command result.
 13. Commit.
@@ -291,7 +291,10 @@ trigger is safe to retry.
 - `apps/web/src/server/engine/simulation/scheduler-store.ts` — the durable
   trigger queue, lease/claim semantics, bounded story-time advance.
 - `apps/web/src/server/engine/simulation/branch-store.ts` — the branch
-  transaction, ancestry loading, and live-state assembly.
+  entry point. [Branch reads](../../apps/web/src/server/engine/simulation/branch-store/reads.ts)
+  own ancestry, live-state assembly, and seed reconstruction.
+  [Fork materialization](../../apps/web/src/server/engine/simulation/branch-store/fork.ts)
+  owns the parent lock and the order of projection writes within one transaction.
 
 ## Related
 

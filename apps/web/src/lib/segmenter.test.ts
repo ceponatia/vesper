@@ -1,18 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { createSegmenter, parseSegments, type TurnChunkEvent } from "./segmenter";
+import { parseSegments } from "./segmenter";
 
 const KNOWN = ["Maya", "Rhett Calloway"];
-
-/** Rebuild per-segment text from deltas to compare against a full parse. */
-function assemble(events: TurnChunkEvent[]): Array<{ speaker: string | null; content: string }> {
-  const segments: Array<{ speaker: string | null; content: string }> = [];
-  for (const e of events) {
-    const seg = segments[e.segmentIndex];
-    if (seg) seg.content += e.content;
-    else segments[e.segmentIndex] = { speaker: e.speaker, content: e.content };
-  }
-  return segments;
-}
 
 describe("parseSegments", () => {
   it("returns a single narrator segment when there are no tags", () => {
@@ -195,84 +184,5 @@ describe("parseSegments — first-name tag aliasing (buildKnownMap)", () => {
       { speaker: "Sabrina Carpenter", content: '"Hi."' },
       { speaker: null, content: '"Someone else."' },
     ]);
-  });
-});
-
-describe("createSegmenter (streaming deltas)", () => {
-  it("resolves a streamed first-name tag to the canonical full name", () => {
-    const seg = createSegmenter(["Sabrina Carpenter"]);
-    const events: TurnChunkEvent[] = [];
-    for (const ch of '[Sabrina] "Hi."') events.push(...seg.push(ch));
-    events.push(...seg.finish());
-    expect(assemble(events)).toEqual([{ speaker: "Sabrina Carpenter", content: '"Hi."' }]);
-  });
-
-  it("emits append-only deltas equal to the full parse", () => {
-    const text = 'Morning light.\n[Maya] "Coffee?"\n\nShe was already pouring.';
-    const seg = createSegmenter(KNOWN);
-    const events: TurnChunkEvent[] = [];
-    for (const ch of text) events.push(...seg.push(ch));
-    events.push(...seg.finish());
-    expect(assemble(events)).toEqual(parseSegments(text, KNOWN));
-  });
-
-  it("holds back a partial trailing line that could become a tag", () => {
-    const seg = createSegmenter(KNOWN);
-    const first = seg.push("Prose line.\n[Ma");
-    // "[Ma" could still become "[Maya]" — withheld from display.
-    expect(assemble(first)).toEqual([{ speaker: null, content: "Prose line." }]);
-    const second = seg.push('ya] "Hello."');
-    const all = assemble([...first, ...second, ...seg.finish()]);
-    expect(all).toEqual([
-      { speaker: null, content: "Prose line." },
-      { speaker: "Maya", content: '"Hello."' },
-    ]);
-  });
-
-  it("releases a bracketed line once it is too long to be a known tag", () => {
-    const seg = createSegmenter(["Maya"]);
-    const events = seg.push("[A very long unknown prefix that keeps going");
-    expect(events.length).toBeGreaterThan(0);
-    expect(events[0]?.speaker).toBeNull();
-  });
-
-  it("handles a tag split across many small chunks", () => {
-    const seg = createSegmenter(KNOWN);
-    const events: TurnChunkEvent[] = [];
-    for (const chunk of ["[Rhett", " Call", "oway] ", '"Easy', ' now."']) {
-      events.push(...seg.push(chunk));
-    }
-    events.push(...seg.finish());
-    const segments = assemble(events);
-    expect(segments).toEqual([{ speaker: "Rhett Calloway", content: '"Easy now."' }]);
-    // every delta for the segment carries the same speaker + index
-    expect(new Set(events.map((e) => `${e.segmentIndex}:${e.speaker}`))).toEqual(new Set(["0:Rhett Calloway"]));
-  });
-
-  it("flushes held-back text on finish", () => {
-    const seg = createSegmenter(KNOWN);
-    const pushed = seg.push("Ending on a partial...\n[Maya");
-    const finished = seg.finish();
-    const segments = assemble([...pushed, ...finished]);
-    // never completed into a tag → narrator prose, nothing lost
-    expect(segments).toEqual([{ speaker: null, content: "Ending on a partial...\n[Maya" }]);
-  });
-
-  it("streams multi-speaker text chunked at arbitrary boundaries identically to a full parse", () => {
-    const text =
-      'The kitchen smelled of rosemary.\n\n[Maya] "Sit down, both of you."\nShe pointed with the spoon.\n\n[Rhett Calloway] "Yes ma\'am."\n\nOutside, the dog barked twice.';
-    for (const size of [1, 3, 7, 13, 40]) {
-      const seg = createSegmenter(KNOWN);
-      const events: TurnChunkEvent[] = [];
-      for (let i = 0; i < text.length; i += size) events.push(...seg.push(text.slice(i, i + size)));
-      events.push(...seg.finish());
-      expect(assemble(events), `chunk size ${size}`).toEqual(parseSegments(text, KNOWN));
-    }
-  });
-
-  it("emits valid deltas with empty known-name list", () => {
-    const seg = createSegmenter([]);
-    const events = [...seg.push('[Maya] "Hi."'), ...seg.finish()];
-    expect(assemble(events)).toEqual([{ speaker: null, content: '[Maya] "Hi."' }]);
   });
 });

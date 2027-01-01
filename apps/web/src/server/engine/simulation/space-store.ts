@@ -59,6 +59,7 @@ import {
   type Db,
 } from "@/server/db";
 import { authorizeSimulationCommand } from "./command-authz";
+import { readAppendedEventRows } from "./event-rows";
 import { enqueueMemoryIndexObligations } from "./memory-index-store";
 import { recordCommandObservations } from "./observation-store";
 import { applyTriggerScheduledEvent, type SimTx } from "./trigger-projector";
@@ -689,12 +690,9 @@ export async function submitDurableMoveActor(
         });
         // E4.1: derive who perceived the departure (and any scene interrupt)
         // against the post-command loci, inside the same transaction.
-        await recordCommandObservations(tx, { id: branch.id, headSequence: branch.headSequence });
-        await enqueueMemoryIndexObligations(tx, {
-          id: branch.id,
-          worldId: branch.worldId,
-          headSequence: branch.headSequence,
-        });
+        const appended = await readAppendedEventRows(tx, branch);
+        await recordCommandObservations(tx, branch.id, appended);
+        await enqueueMemoryIndexObligations(tx, branch, appended);
         const advanced = await tx
           .update(simBranches)
           .set({ headSequence: lastSequence, version: branch.version + 1 })
@@ -930,12 +928,9 @@ export async function submitDurableJourneyArrival(
 
         // E4.1: the arrival is perceived by whoever stands at the destination
         // once the traveller does — graded against the flipped loci.
-        await recordCommandObservations(tx, { id: branch.id, headSequence: branch.headSequence });
-        await enqueueMemoryIndexObligations(tx, {
-          id: branch.id,
-          worldId: branch.worldId,
-          headSequence: branch.headSequence,
-        });
+        const appended = await readAppendedEventRows(tx, branch);
+        await recordCommandObservations(tx, branch.id, appended);
+        await enqueueMemoryIndexObligations(tx, branch, appended);
 
         const advanced = await tx
           .update(simBranches)

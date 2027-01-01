@@ -10,7 +10,7 @@ Classify the change before editing or acting:
 | Change | Owner and path |
 | --- | --- |
 | Registry vocabulary stored in source, such as attributes, meters, fact kinds, or body locations | Edit the owning registry data. Do not create a database migration unless the persisted shape changes. |
-| Tables, columns, indexes, constraints, foreign keys, or stored types | Edit `apps/web/src/server/db/schema.ts`, then follow the schema-migration workflow. |
+| Tables, columns, indexes, constraints, foreign keys, or stored types | Edit the owning module in `apps/web/src/server/db/schema/`, keep its named export in `schema.ts`, and follow the schema-migration workflow. |
 | Durable database-backed defaults, catalog rows, or backfills | Use guarded migration SQL when every environment must converge. A schema edit may be unnecessary. |
 | Inspecting or mutating a Neon branch, applying migrations, seeding, or a one-off repair | Treat this as an operational database action against an explicitly identified target. |
 

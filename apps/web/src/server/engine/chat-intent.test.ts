@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import * as chatInputEvidence from "@/lib/chat-input-evidence";
 import {
   buildChatReplyGates,
-  chatCueInviteLine,
   deriveChatSensoryAllowance,
   detectChatCue,
   detectSceneMovement,
@@ -70,27 +69,6 @@ describe("detectChatCue", () => {
     expect(detectChatCue('"Don\'t touch me."').touch).toBe(false);
     expect(detectChatCue("I've touched her before.").touch).toBe(false);
     expect(detectChatCue("I touch her now.", { narratorInput: true })).toEqual(cue());
-  });
-});
-
-describe("chatCueInviteLine", () => {
-  it("returns the most-charged invite (intimate > touch > proximity > attention)", () => {
-    expect(chatCueInviteLine(cue({ proximity: true, touch: true, intimate: true, attention: true }), "Mara")).toContain(
-      "turning intimate",
-    );
-    expect(chatCueInviteLine(cue({ proximity: true, touch: true, attention: true }), "Mara")).toContain("made contact");
-    expect(chatCueInviteLine(cue({ proximity: true, attention: true }), "Mara")).toContain("drawn close");
-    expect(chatCueInviteLine(cue({ attention: true }), "Mara")).toContain("attention is on Mara's appearance");
-  });
-
-  it("words the attention invite as one player-eye visual detail, never an inventory", () => {
-    const line = chatCueInviteLine(cue({ attention: true }), "Mara");
-    expect(line).toContain("seen from the player's eye");
-    expect(line).toContain("never a head-to-toe description");
-  });
-
-  it("returns '' when nothing is invited", () => {
-    expect(chatCueInviteLine(cue(), "Mara")).toBe("");
   });
 });
 

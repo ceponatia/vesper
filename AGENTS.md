@@ -20,12 +20,14 @@
   root. Follow [architecture](docs/architecture.md) for imports, exports, and
   ownership; packages never import the app. Image work starts at the
   [image-system package](packages/image-system/AGENTS.md).
-- Read [the docs index](docs/README.md) and the owning reference before editing
-  docs. Implement trust boundaries and degraded behavior as described in
+- For documentation edits, follow [vesper-docs](.agents/skills/vesper-docs/SKILL.md)
+  and the [docs index](docs/README.md). Implement trust boundaries and degraded behavior as described in
   [resilience](docs/resilience.md); extend existing UI patterns and registries.
 - Repository skills live under `.agents/skills/`. For agent or skill changes,
   use [vesper-skill-maintenance](.agents/skills/vesper-skill-maintenance/SKILL.md).
   Change canonical sources and regenerate Codex role files with `rolesync sync`.
+  Use [vesper-task-context](.agents/skills/vesper-task-context/SKILL.md) for bounded
+  delegation or session handoffs, not as a global reading list.
 
 ## Protect architectural decisions
 

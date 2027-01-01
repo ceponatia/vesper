@@ -2,7 +2,7 @@
 
 import type { ComponentProps, RefObject, UIEventHandler } from "react";
 import type { ApiError, ImageRecord } from "@/lib/client/api";
-import { MessageBubble, type ChatLine } from "@/components/characters/chat-message";
+import { MessageBubble, type ChatLine } from "./chat-message";
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";

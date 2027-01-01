@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { isNarratorInput } from "@/contracts/turns/chat-message-meta";
 import { chatsApi, type ChatMessage, type ChatTranscript } from "@/lib/client/api";
-import type { ChatLine } from "@/components/characters/chat-message";
+import type { ChatLine } from "./chat-message";
 import { useAsyncData } from "@/components/hooks/use-async";
 import { useToast } from "@/components/ui/toast";
 import { PER_CHAT_DEFAULTS } from "./chat-conversation-state";

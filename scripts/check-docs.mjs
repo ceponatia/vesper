@@ -4,7 +4,9 @@
 // Three checks over the repository's Markdown, each the executable form of a
 // rule the `vesper-docs` skill states in prose:
 //
-//   1. LINKS — every relative `.md` link in `docs/**/*.md` resolves to a file.
+//   1. LINKS — relative Markdown-file links in `docs/**/*.md` resolve, as do
+//      inline repository-relative links in root/scoped AGENTS.md and skill
+//      Markdown. Instruction links may point to code or directories.
 //   2. SECTIONS — every `<file>.md §<Heading>` citation in `docs/` names a
 //      file that exists and a heading that file actually has. A link proves only that the file
 //      exists, which is exactly how a citation survives the section it names
@@ -37,6 +39,9 @@ import { fileURLToPath } from "node:url";
 const RETIRED_SCAN_DIRS = ["apps", "packages", "scripts", "docs"];
 const SKIP_DIRS = new Set([".git", "node_modules", ".next", "dist", "build", "coverage"]);
 const LINK_PATTERN = /\]\(([^)#]+\.md)(?:#[^)]*)?\)/g;
+// Inline destinations in instruction files. Leave web URLs and anchors alone;
+// just resolve the path, not its fragment or the target's content.
+const INSTRUCTION_LINK_PATTERN = /\]\((?:<([^>\n]+)>|([^\s)]+))(?:[ \t]+["'][^"'\n]*["'])?\)/g;
 const CITATION_PATTERN = /([\w./-]+\.md)[`)]* §([^).,;:`]+)/g;
 const RETIRED_PATTERN = /([a-z0-9-]+\.(?:plan|spec|trial|audit|deferred|research|followups)\.md)|§([0-9]+)/g;
 const MD_TOKEN_PATTERN = /[\w./-]+\.md\b/g;
@@ -103,14 +108,18 @@ function hasNumberedSection(file, number, cache) {
   });
 }
 
-function checkLinks(root, docFiles) {
+function checkLinks(root, files, instructions = false) {
   const findings = [];
-  for (const file of docFiles) {
+  for (const file of files) {
     const dir = path.dirname(file);
-    for (const match of readFileSync(file, "utf8").matchAll(LINK_PATTERN)) {
-      const target = match[1];
-      if (target.startsWith("http")) continue;
-      if (!existsSync(path.normalize(path.join(dir, target)))) {
+    const pattern = instructions ? INSTRUCTION_LINK_PATTERN : LINK_PATTERN;
+    for (const match of readFileSync(file, "utf8").matchAll(pattern)) {
+      const raw = match[1] ?? match[2];
+      if (instructions ? /^(?:[a-z][a-z0-9+.-]*:|\/|#)/i.test(raw) : raw.startsWith("http")) continue;
+      const target = instructions ? raw.split(/[?#]/, 1)[0] : raw;
+      if (!target) continue;
+      const candidate = instructions ? path.resolve(dir, target) : path.normalize(path.join(dir, target));
+      if ((instructions && candidate !== root && !isUnder(root, candidate)) || !existsSync(candidate)) {
         findings.push({ check: "BROKEN LINK", file: display(root, file), target });
       }
     }
@@ -220,9 +229,16 @@ function checkRetiredReferences(root, docsDir, docFiles, headingCache) {
 export function checkDocs(root) {
   const docsDir = path.join(root, "docs");
   const docFiles = walk(docsDir, (name) => name.endsWith(".md"));
+  const rootInstructions = path.join(root, "AGENTS.md");
+  const instructionFiles = [
+    ...(isFile(rootInstructions) ? [rootInstructions] : []),
+    ...RETIRED_SCAN_DIRS.flatMap((dir) => walk(path.join(root, dir), (name) => name === "AGENTS.md")),
+    ...walk(path.join(root, ".agents", "skills"), (name) => name.endsWith(".md")),
+  ];
   const headingCache = new Map();
   const findings = [
-    ...checkLinks(root, docFiles),
+    ...checkLinks(root, docFiles.filter((file) => !instructionFiles.includes(file))),
+    ...checkLinks(root, instructionFiles, true),
     ...checkSectionCitations(root, docFiles, headingCache),
     ...checkRetiredReferences(root, docsDir, docFiles, headingCache),
   ];

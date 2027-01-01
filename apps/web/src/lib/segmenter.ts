@@ -1,11 +1,3 @@
-/** SSE chunk payload (docs/streaming-api.md). `content` is a delta to append;
- *  `speaker` matches a known display name, or null for narrator prose. */
-export interface TurnChunkEvent {
-  segmentIndex: number;
-  speaker: string | null;
-  content: string;
-}
-
 /**
  * Speaker-tagged narrative parsing (docs/character-chat/narrator-craft.md
  * §Dialogue tagging). Pure —
@@ -249,56 +241,4 @@ export function parseSegments(
 
   flushCur();
   return segments;
-}
-
-export interface StreamingSegmenter {
-  /** Feed a raw model chunk; returns delta events safe to display now. */
-  push(chunk: string): TurnChunkEvent[];
-  /** Flush any held-back text once the stream ends. */
-  finish(): TurnChunkEvent[];
-}
-
-/**
- * Incremental segmenter for streamed chunks. Re-parses the accumulated safe
- * prefix on each push and emits append-only TurnChunkEvent deltas. The only
- * text held back from display is a trailing partial line that could still
- * become a speaker tag (starts with `[`, no `]` yet, short enough to still
- * match a known name).
- */
-export function createSegmenter(knownNames: string[]): StreamingSegmenter {
-  const maxTagLen = knownNames.reduce((max, name) => Math.max(max, name.length), 0) + 3;
-  let raw = "";
-  let emitted: SpeakerSegment[] = [];
-
-  function safeText(): string {
-    const lastNl = raw.lastIndexOf("\n");
-    const partial = raw.slice(lastNl + 1);
-    const couldBeTag = partial.startsWith("[") && !partial.includes("]") && partial.length <= maxTagLen;
-    return couldBeTag ? raw.slice(0, lastNl + 1) : raw;
-  }
-
-  function diffAgainstEmitted(next: SpeakerSegment[]): TurnChunkEvent[] {
-    const events: TurnChunkEvent[] = [];
-    for (let i = 0; i < next.length; i++) {
-      const seg = next[i];
-      if (!seg) continue;
-      const prev = emitted[i];
-      const grown = prev ? seg.content.slice(prev.content.length) : seg.content;
-      if (grown) {
-        events.push({ segmentIndex: i, speaker: seg.speaker, content: grown });
-      }
-    }
-    emitted = next;
-    return events;
-  }
-
-  return {
-    push(chunk: string): TurnChunkEvent[] {
-      raw += chunk;
-      return diffAgainstEmitted(parseSegments(safeText(), knownNames));
-    },
-    finish(): TurnChunkEvent[] {
-      return diffAgainstEmitted(parseSegments(raw, knownNames));
-    },
-  };
 }

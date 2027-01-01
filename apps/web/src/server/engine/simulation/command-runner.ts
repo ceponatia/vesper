@@ -8,6 +8,7 @@ import type { PrincipalKind } from "@vesper/simulation-core/contracts/envelopes"
 import { branchVersionSchema } from "@vesper/simulation-core/contracts/identity";
 import { db, simBranches, simCommands, simEvents, simWorlds, type Db } from "@/server/db";
 import { authorizeSimulationCommand } from "./command-authz";
+import { readAppendedEventRows } from "./event-rows";
 import { recordCommandKnowledge } from "./knowledge-recorder";
 import { enqueueMemoryIndexObligations } from "./memory-index-store";
 import { recordCommandObservations } from "./observation-store";
@@ -180,15 +181,12 @@ export async function runSimulationCommand<
     // obligations for the appended events — indexing itself runs
     // later, off the outbox, never under this lock.
     if (commandResult.status === "accepted") {
-      await recordCommandObservations(tx, { id: branch.id, headSequence: branch.headSequence });
-      await recordCommandKnowledge(tx, { id: branch.id, headSequence: branch.headSequence });
-      await recordCommandRelationshipLedger(tx, { id: branch.id, headSequence: branch.headSequence });
-      await recordCommandSoftCanon(tx, { id: branch.id, headSequence: branch.headSequence });
-      await enqueueMemoryIndexObligations(tx, {
-        id: branch.id,
-        worldId: branch.worldId,
-        headSequence: branch.headSequence,
-      });
+      const appended = await readAppendedEventRows(tx, branch);
+      await recordCommandObservations(tx, branch.id, appended);
+      await recordCommandKnowledge(tx, branch.id, appended);
+      await recordCommandRelationshipLedger(tx, branch.id, appended);
+      await recordCommandSoftCanon(tx, branch.id, appended);
+      await enqueueMemoryIndexObligations(tx, branch, appended);
     }
 
     await tx.insert(simCommands).values({

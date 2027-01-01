@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ambientSchema as ambientBaseSchema } from "@/contracts";
+import { libraryVisibilitySchema } from "@/contracts/library-access";
 
 export function arrayOf<T>(item: z.ZodType<T>) {
   return z
@@ -30,7 +31,7 @@ export function listOf<T>(item: z.ZodType<T>, ...keys: string[]) {
 export const idSchema = z.string().min(1);
 export const nameSchema = z.string().catch("Untitled");
 /** Cross-account share scope; unknown/absent ⇒ private. */
-export const visibilitySchema = z.enum(["private", "public"]).catch("private");
+export const visibilitySchema = libraryVisibilitySchema.catch("private");
 export type Visibility = z.infer<typeof visibilitySchema>;
 export const textOr = (fallback: string) => z.string().catch(fallback);
 export const tagsSchema = arrayOf(z.string());

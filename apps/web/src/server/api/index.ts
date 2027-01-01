@@ -17,6 +17,7 @@ export * from "./visibility";
 export * from "./library";
 export * from "./item-classify";
 export * from "./clone";
+export { libraryCloneHandler } from "./library-clone-route";
 export * from "./character-save";
 export * from "./character-create";
 export * from "./character-authoring-runs";
