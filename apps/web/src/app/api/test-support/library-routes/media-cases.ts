@@ -287,7 +287,7 @@ export function registerLibraryMediaCases({ ready, authState, noParams, getChara
             const queued = await expectJson<{ jobId: string; requestId: string }>(
               await queue({ candidates: 2, requestId: "client-portrait-group" }), 202,
             );
-            expect(queued).toEqual({ jobId: expect.any(String), characterId: id, requestId: "client-portrait-group" });
+            expect(queued).toEqual({ jobId: expect.any(String) as unknown, characterId: id, requestId: "client-portrait-group" });
             const job = await waitForJob(queued.jobId);
             expect(job.status).toBe("done");
             const [firstId, secondId] = (job.payload as { imageIds: string[] }).imageIds;
@@ -309,7 +309,7 @@ export function registerLibraryMediaCases({ ready, authState, noParams, getChara
               expect(body.input).toMatchObject({
                 prompt: first.prompt,
                 aspect_ratio: "3:4",
-                seed: expect.any(Number),
+                seed: expect.any(Number) as unknown,
                 disable_safety_checker: disableSafetyChecker(),
                 output_format: resolved.model.outputFormat,
               });
