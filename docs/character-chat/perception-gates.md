@@ -200,7 +200,7 @@ Private thoughts, remote messages and out-of-character instructions supply no
 local activity evidence. Unreadable input returns a reason and no candidates.
 A negative answer or withdrawal takes precedence over a conflicting advance.
 
-The [scene projection](../../apps/web/src/server/engine/chat-activity-context.ts)
+The [scene projection](../../apps/web/src/server/engine/chat-activities/activity-context.ts)
 keeps privacy, proximity, support and attention separate. Moving alone leaves
 the other person's location uncertain across turns. A fresh shared position
 can establish proximity again. Coverage and competing claims come from the

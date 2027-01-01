@@ -6,9 +6,9 @@ import { parseChatMessageMeta } from "@/contracts/turns/chat-message-meta";
 import type { DiagnosticSink } from "@/contracts/diagnostics";
 import {
   characterChatMessages as messages, characterChats, characterChatState as actor, chatParticipants, characters, personas, db, users, type Db,
-} from "../db";
-import { activitySource, versionOf } from "./chat-activity-proof";
-import { contextualRequiresSpeech, contextualSpeech, contextualVisible } from "./chat-contextual-visible";
+} from "../../db";
+import { activitySource, versionOf } from "./activity-proof";
+import { contextualRequiresSpeech, contextualSpeech, contextualVisible } from "./contextual-visible";
 
 export interface ContextualKey {
   chatId: string;

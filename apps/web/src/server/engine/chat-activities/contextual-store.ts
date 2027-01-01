@@ -6,12 +6,12 @@ import {
   CONTEXTUAL_EXCHANGE_LIMIT, contextualReceiptSchema, type ContextualReceipt,
 } from "@/contracts/turns/chat-contextual-receipt";
 import type { ContextualSpeech } from "@/contracts/turns/chat-contextual-speech";
-import { db, type Db } from "../db";
-import { activitySource, versionOf } from "./chat-activity-proof";
-import type { ContextualPilot } from "./chat-contextual-pilot";
-import { closeContextualCut, readContextualCut, type ContextualCut, type ContextualKey } from "./chat-contextual-proof";
-import { contextualDirection, contextualRequiresSpeech, contextualSpeech, contextualVisible } from "./chat-contextual-visible";
-import type { ChatIntimateFacts } from "./chat-intimate-facts";
+import { db, type Db } from "../../db";
+import { activitySource, versionOf } from "./activity-proof";
+import type { ContextualPilot } from "./contextual-pilot";
+import { closeContextualCut, readContextualCut, type ContextualCut, type ContextualKey } from "./contextual-proof";
+import { contextualDirection, contextualRequiresSpeech, contextualSpeech, contextualVisible } from "./contextual-visible";
+import type { ChatIntimateFacts } from "./intimate-facts";
 
 export interface ContextualPlan {
   cut: ContextualCut;

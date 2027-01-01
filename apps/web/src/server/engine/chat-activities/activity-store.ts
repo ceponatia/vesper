@@ -1,15 +1,15 @@
-import { writeContextualReply, type ContextualPlan } from "./chat-contextual-store";
+import { writeContextualReply, type ContextualPlan } from "./contextual-store";
 import type { ContextualReceipt } from "@/contracts/turns/chat-contextual-receipt";
-import { learnFromExchange } from "./chat-activity-learning";
+import { learnFromExchange } from "./activity-learning";
 import { readActivityEvidence } from "@/contracts/turns/chat-activity-evidence";
 import { isOutOfCharacterOnly } from "@/contracts/turns/chat-conversation";
 import { chatActivityReceiptSchema, type ActivityProof, type ChatActivityReceipt } from "@/contracts/turns/chat-intimate";
 import type { ChatMessageMeta } from "@/contracts/turns/chat-message-meta";
-import { db, type Db } from "../db";
-import { activityBoundary, activityOpen, expireActivity, type ActivityTurn } from "./chat-intimate";
-import { projectActivityContext } from "./chat-activity-context";
-import { activitySource, closeActivityCut, linkActivityProof, readActivityCut, versionOf, type ActivityCut } from "./chat-activity-proof";
-import { naturalActivityDirection, ownsActivityReply, prepareNaturalActivity, verifyActivitySpeech } from "./chat-activity-turn";
+import { db, type Db } from "../../db";
+import { activityBoundary, activityOpen, expireActivity, type ActivityTurn } from "./intimate";
+import { projectActivityContext } from "./activity-context";
+import { activitySource, closeActivityCut, linkActivityProof, readActivityCut, versionOf, type ActivityCut } from "./activity-proof";
+import { naturalActivityDirection, ownsActivityReply, prepareNaturalActivity, verifyActivitySpeech } from "./activity-turn";
 
 export interface ActivityHost {
   name: string;

@@ -3,7 +3,7 @@ import { readActivityLanguage } from "@/contracts/turns/chat-activity-language";
 import type { ChatActivityReceipt } from "@/contracts/turns/chat-intimate";
 import { normalizeChatEvidenceText } from "@/lib/chat-input-evidence";
 import { parseMessageSpans } from "@/lib/message-spans";
-import { visibleActivityReply } from "./chat-activity-visible";
+import { visibleActivityReply } from "./activity-visible";
 
 /** The host verifies the predecessor, content versions and current displayed take. */
 export interface VisibleOffer {

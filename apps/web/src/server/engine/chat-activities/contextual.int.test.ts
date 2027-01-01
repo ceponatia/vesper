@@ -13,13 +13,13 @@ import {
   apiRequest, drainStream, dropChatFixture, emptyChatFixture, expectJson, newChat,
   probeIntegrationDb, routeCtx, seedChatFixture, type ChatSeat,
 } from "@/server/test-support";
-import dialogues from "./activity-fixtures/d530/dialogues.json";
-import type { StreamCharacterChatInput } from "./character-chat";
-import { activitySource } from "./chat-activity-proof";
-import type { ContextualPilot } from "./chat-contextual-pilot";
-import { previewChatPrompt } from "./chat-prompt-preview";
-import { replyTakesSchema } from "./chat-reply-store";
-import { editChatState } from "./chat-state/edit";
+import dialogues from "../activity-fixtures/d530/dialogues.json";
+import type { StreamCharacterChatInput } from "../character-chat";
+import { activitySource } from "./activity-proof";
+import type { ContextualPilot } from "./contextual-pilot";
+import { previewChatPrompt } from "../chat-prompt-preview";
+import { replyTakesSchema } from "../chat-reply-store";
+import { editChatState } from "../chat-state/edit";
 
 // Synthetic authored development scenes, independent of the frozen language
 // benchmark. Only the interpretation and narrator are scripted. The player
@@ -34,9 +34,9 @@ const scene = vi.hoisted(() => ({
   packets: [] as ContextPacket[],
   labels: [] as ContextLabel[],
 }));
-vi.mock("./chat-contextual-pilot", () => ({ contextualPilot: () => scene.pilot }));
-vi.mock("./character-chat", async original => ({
-  ...await original<typeof import("./character-chat")>(),
+vi.mock("./contextual-pilot", () => ({ contextualPilot: () => scene.pilot }));
+vi.mock("../character-chat", async original => ({
+  ...await original<typeof import("../character-chat")>(),
   async *streamCharacterChat({ system }: StreamCharacterChatInput) {
     scene.calls++;
     if (scene.followDirection) {

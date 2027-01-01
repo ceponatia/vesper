@@ -3,8 +3,8 @@ import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { ActivitySource } from "@/contracts/turns/chat-activity-evidence";
 import type { ActivityProof, ChatActivityReceipt } from "@/contracts/turns/chat-intimate";
 import { parseChatMessageMeta } from "@/contracts/turns/chat-message-meta";
-import { characterChatMessages as messages, characterChats, db, users, type Db } from "../db";
-import { activityOpen, expireActivity } from "./chat-intimate";
+import { characterChatMessages as messages, characterChats, db, users, type Db } from "../../db";
+import { activityOpen, expireActivity } from "./intimate";
 
 type Reader = Pick<Db, "select">;
 type Exchange = ActivityProof["current"];

@@ -8,10 +8,10 @@ import { familiarityBandById, regardBandById, regardBandForValue } from "@/contr
 import { realizeBody, type RealizedBody } from "@/contracts/species/realize";
 import { CHAT_INTIMATE_AROUSAL_AT } from "@/contracts/turns/chat-intimacy";
 import type { CharacterProfile } from "@/contracts/world/profile";
-import { chatMeterReads } from "./chat-state/readout";
-import { CHAT_ASLEEP_CONDITION_LABEL } from "./chat-state/time";
-import type { ChatScenario, ChatState } from "./chat-state/types";
-import type { ResolvedChatWardrobe } from "./chat-wardrobe";
+import { chatMeterReads } from "../chat-state/readout";
+import { CHAT_ASLEEP_CONDITION_LABEL } from "../chat-state/time";
+import type { ChatScenario, ChatState } from "../chat-state/types";
+import type { ResolvedChatWardrobe } from "../chat-wardrobe";
 
 export interface ChatIntimateFacts {
   traits: IntimateMoment["traits"];

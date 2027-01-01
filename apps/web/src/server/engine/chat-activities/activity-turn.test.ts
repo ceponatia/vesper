@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import { readActivityEvidence } from "@/contracts/turns/chat-activity-evidence";
 import { activityLines, chatActivityReceiptSchema, type ChatActivityReceipt } from "@/contracts/turns/chat-intimate";
-import { projectActivityContext, type ActivityContext } from "./chat-activity-context";
-import { naturalActivityDirection, ownsActivityReply, prepareNaturalActivity, verifyActivitySpeech } from "./chat-activity-turn";
+import { projectActivityContext, type ActivityContext } from "./activity-context";
+import { naturalActivityDirection, ownsActivityReply, prepareNaturalActivity, verifyActivitySpeech } from "./activity-turn";
 
 const invitation = 'She smiles.\n\n“Would you like to come close and smell my bare feet without touching them?”';
 const grant = 'She nods.\n\n“Yes, you can come close and smell my bare feet without touching them.”';

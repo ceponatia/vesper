@@ -2,7 +2,7 @@ import { advanceIntimateHistory } from "@vesper/simulation-core/intimate-history
 import { describe, expect, it } from "vitest";
 import { readActivityEvidence } from "@/contracts/turns/chat-activity-evidence";
 import { activityLines, initialActivity, type ChatActivityReceipt } from "@/contracts/turns/chat-intimate";
-import { activityAnswer, type VisibleOffer } from "./chat-activity-answer";
+import { activityAnswer, type VisibleOffer } from "./activity-answer";
 
 function proposal(focus: ChatActivityReceipt["focus"] = "sniff", by = "npc") {
   const receipt = initialActivity("player", "npc", "opening-exchange");

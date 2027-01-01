@@ -13,7 +13,7 @@ An independent author froze [252 messages](../../apps/web/src/server/engine/acti
 and [two scenes](../../apps/web/src/server/engine/activity-fixtures/scenes.json)
 before tuning. The [first run](https://github.com/ceponatia/vesper/actions/runs/52170620386)
 used the unmodified reader at `cb43459161451f1838606d2e908b7d45821be880`.
-The [evaluation](../../apps/web/src/server/engine/chat-activity-evaluation.test.ts)
+The [evaluation](../../apps/web/src/server/engine/chat-activities/activity-evaluation.test.ts)
 verifies the file digests. Every class has ten positive examples followed by
 eight near misses. The last column uses one-based positions among the ten
 positives. A hit means the reader proposed that specific interpretation.

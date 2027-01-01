@@ -4,9 +4,9 @@ import { exposedRegions, intimateRegionsBare, type WornItemInput } from "@/contr
 import { familiarityBandMidpoint, regardBandMidpoint } from "@/contracts/relationships/bands";
 import { CHAT_INTIMATE_AROUSAL_AT } from "@/contracts/turns/chat-intimacy";
 import { attr, makeProfile } from "@/server/test-support";
-import { chatIntimateFacts } from "./chat-intimate-facts";
-import { seedChatScenario, seedChatState } from "./chat-state/seed";
-import type { ResolvedChatWardrobe } from "./chat-wardrobe";
+import { chatIntimateFacts } from "./intimate-facts";
+import { seedChatScenario, seedChatState } from "../chat-state/seed";
+import type { ResolvedChatWardrobe } from "../chat-wardrobe";
 
 function resolvedWardrobe(worn: readonly WornItemInput[]): ResolvedChatWardrobe {
   const exposure = exposedRegions(worn);

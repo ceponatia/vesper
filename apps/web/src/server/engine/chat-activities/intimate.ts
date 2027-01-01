@@ -5,8 +5,8 @@ import {
   type IntimateEvent,
 } from "@vesper/simulation-core/intimate-history";
 import { initialActivity, type ActivityLine, type ChatActivityReceipt, type ChatActivityView } from "@/contracts/turns/chat-intimate";
-import type { ChatIntimateFacts } from "./chat-intimate-facts";
-import type { ActivityContext } from "./chat-activity-context";
+import type { ChatIntimateFacts } from "./intimate-facts";
+import type { ActivityContext } from "./activity-context";
 
 type Receipt = ChatActivityReceipt;
 type Focus = Receipt["focus"];

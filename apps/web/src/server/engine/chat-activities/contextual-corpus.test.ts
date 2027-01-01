@@ -9,7 +9,7 @@ import { readActivityEvidence, requestedActivity } from "@/contracts/turns/chat-
 import { projectContextualInput } from "@/contracts/turns/chat-contextual-reader";
 import { advanceConversation, emptyConversation, prepareConversation } from "@/contracts/turns/chat-conversation";
 
-const directory = new URL("./activity-fixtures/d530/", import.meta.url);
+const directory = new URL("../activity-fixtures/d530/", import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, directory), "utf8");
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 const source = (id: string, content: string) => ({ id, version: digest(content) });

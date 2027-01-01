@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { readActivityEvidence } from "@/contracts/turns/chat-activity-evidence";
 import { activityLines } from "@/contracts/turns/chat-intimate";
-import { projectActivityContext, type ActivityContext, type ActivitySituation } from "./chat-activity-context";
+import { projectActivityContext, type ActivityContext, type ActivitySituation } from "./activity-context";
 
 function step(previous: ActivityContext, content: string, change: Partial<ActivitySituation> = {}) {
   const evidence = readActivityEvidence({ speaker: "p", listener: "n", content, source: { id: "row", version: "v" } });

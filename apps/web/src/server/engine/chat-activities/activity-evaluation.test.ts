@@ -3,16 +3,16 @@ import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { readActivityEvidence, type ActivitySignal } from "@/contracts/turns/chat-activity-evidence";
 import { activityLines, chatActivityReceiptSchema, type ChatActivityReceipt } from "@/contracts/turns/chat-intimate";
-import { projectActivityContext, type ActivityContext } from "./chat-activity-context";
-import { learnFromExchange } from "./chat-activity-learning";
-import { naturalActivitiesEnabled } from "./chat-activity-release";
-import { prepareNaturalActivity, verifyActivitySpeech } from "./chat-activity-turn";
+import { projectActivityContext, type ActivityContext } from "./activity-context";
+import { learnFromExchange } from "./activity-learning";
+import { naturalActivitiesEnabled } from "./activity-release";
+import { prepareNaturalActivity, verifyActivitySpeech } from "./activity-turn";
 
 type Example = { kind: ActivitySignal; text: string; positive: boolean };
 type Scene = { name: string; turns: { speaker: string; text: string; expect?: ActivitySignal[] }[] };
 
 function fixture<T>(name: string, digest: string): T {
-  const raw = readFileSync(new URL("./activity-fixtures/" + name + ".json", import.meta.url));
+  const raw = readFileSync(new URL("../activity-fixtures/" + name + ".json", import.meta.url));
   expect(createHash("sha256").update(raw).digest("hex")).toBe(digest);
   return JSON.parse(raw.toString("utf8")) as T;
 }
