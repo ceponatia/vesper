@@ -15,7 +15,7 @@ import { usesWiroGameplayAssetTask } from "@/contracts/images/image-model-catalo
 import { disableSafetyChecker } from "../ai";
 import { profileWorkflowProblem } from "./image-model-catalog";
 import { trackWiroImageSubmission } from "./image-provider-tasks";
-import { executeImageRenderPlan, prepareImageIntentLora, type RenderImageIntentResult } from "./render-intent";
+import { executeImageRenderPlan, resolveImageSystemLora, type RenderImageIntentResult } from "./render-intent";
 
 type GameplayDetails = { render: RenderImageIntentResult } | { thrown: unknown };
 type GameplayContext = Pick<ImageRenderIntent, "resolvedLora"> & { sink?: DiagnosticSink; runId: string };
@@ -88,19 +88,7 @@ const gameplayImageSystem = createImageSystem<GameplayDetails, GameplayContext>(
   safetyCheckerDisabled: () => disableSafetyChecker(),
   allowsOperationOverride: (endpoint, operation) =>
     endpoint.profile.profile.task === "scene" || (endpoint.profile.profile.task === "item" && operation === "edit"),
-  async resolveLora(intent, context) {
-    try {
-      const prepared = await prepareImageIntentLora(
-        context?.resolvedLora ? { ...intent, resolvedLora: context.resolvedLora } : intent,
-        context?.sink,
-      );
-      return prepared.ok
-        ? { ok: true, binding: prepared.intent.resolvedLora }
-        : { ok: false, details: { render: { ok: false, error: prepared.error } } };
-    } catch (thrown) {
-      return { ok: false, details: { thrown } };
-    }
-  },
+  resolveLora: resolveImageSystemLora,
 });
 
 /** Dispatch one app-selected gameplay attempt and retain its server-side pipeline result. */

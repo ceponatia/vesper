@@ -43,20 +43,7 @@ export async function claimChatAttachments(
   messageId: string,
   imageIds: readonly string[],
 ): Promise<ImageFileRef[]> {
-  if (imageIds.length === 0) return [];
-  const rows = await db()
-    .select({ id: images.id, ownerId: images.ownerId, path: images.path })
-    .from(images)
-    .where(
-      and(
-        inArray(images.id, [...imageIds]),
-        eq(images.chatId, chatId),
-        eq(images.kind, "chat_upload"),
-        eq(images.status, "ready"),
-      ),
-    );
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  const kept = imageIds.map((id) => byId.get(id)).filter((row): row is ImageFileRef => row !== undefined);
+  const kept = await chatAttachmentPaths(chatId, imageIds);
   if (kept.length) {
     await db()
       .update(images)
