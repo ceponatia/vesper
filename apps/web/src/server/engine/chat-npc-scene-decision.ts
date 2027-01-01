@@ -9,14 +9,16 @@ export {
 } from "./chat-npc-scene/classifier";
 export {
   chatNpcSceneDecisionMode,
-  type ChatNpcSceneRosterMemberInput,
-  type BeginChatNpcSceneDecisionInput,
-  type ChatNpcSceneDecisionHandle,
-  type ChatNpcSceneSettleReport,
   emptyChatNpcSceneSettleReport,
   beginChatNpcSceneDecision,
   finishChatNpcSceneDecision,
 } from "./chat-npc-scene/orchestration";
+export type {
+  ChatNpcSceneRosterMemberInput,
+  BeginChatNpcSceneDecisionInput,
+  ChatNpcSceneDecisionHandle,
+  ChatNpcSceneSettleReport,
+} from "./chat-npc-scene/handle";
 export { npcSceneDecisionTriggered } from "./chat-npc-scene/trigger";
 export {
   type NpcSceneFloorInput,

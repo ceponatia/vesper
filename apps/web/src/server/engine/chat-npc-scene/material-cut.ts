@@ -13,7 +13,7 @@ import { CHAT_CONTACT_PLAYER_SUBJECT } from "../chat-contact/identity";
 import type { NpcSceneMaterialCut } from "./execute";
 import { loadChatScenario } from "../chat-state/store";
 import { resolveChatWardrobe, resolvePlayerWardrobe, playerWornIds } from "../chat-wardrobe";
-import type { ChatNpcSceneDecisionHandle } from "./orchestration";
+import type { ChatNpcSceneDecisionHandle } from "./handle";
 
 // ---------------------------------------------------------------------------
 // The POST-settle garment cut (contact starts only)
