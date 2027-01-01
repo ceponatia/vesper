@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { garmentBlueprintSchema, isDegradedGarmentBlueprint, parseSuccessorWornSlotKey } from "@/contracts";
-import { successorWardrobeSeed } from "@/server/engine/simulation/successor-chats/wardrobe-seed";
+import { successorWardrobeSeed } from "./wardrobe-seed";
 
 describe("successorWardrobeSeed", () => {
   it("refuses a failed load instead of minting an empty durable outfit", () => {

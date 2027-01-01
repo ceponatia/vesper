@@ -1,9 +1,7 @@
 import { z } from "zod";
 import { provisioningRequestIdSchema } from "@vesper/simulation-core/provisioning";
 import { jsonError, jsonOk, readBody, withUser } from "@/server/api";
-import { tryKeyedLock } from "@/server/engine";
-import { runProvisioning } from "@/server/engine/simulation/successor-chats/provisioning";
-import { listSuccessorChats } from "@/server/engine/simulation/successor-chats/listing";
+import { listSuccessorChats, provisionSuccessorChat as runProvisioning, tryKeyedLock } from "@/server/engine";
 
 /** The Worlds page's authenticated successor-chat entry point. */
 
