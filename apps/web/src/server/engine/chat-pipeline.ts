@@ -1,7 +1,6 @@
 import { contextualSceneStamp } from "./chat-activities/contextual-proof";
 import { contextualPilot } from "./chat-activities/contextual-pilot";
 import { prepareContextualTurn } from "./chat-activities/contextual-store";
-import { writeActivityReply } from "./chat-activities/activity-store";
 import { naturalActivitiesEnabled } from "./chat-activities/activity-release";
 import { expireActivity } from "./chat-activities/intimate";
 import { prepareChatActivity } from "./chat-activities/intimate-store";
@@ -13,11 +12,20 @@ import { roommateShootPrompt } from "./roommate-shoot";
 import { DEFAULT_ENGINE_AUTHORITY } from "@vesper/simulation-core/contracts/authority";
 import { chatQaRecallSuppressed } from "./chat-qa-recall";
 import { prepareChatTurnRecall, prepareChatTurnBeats, prepareChatTurnPresentation } from "./chat-turn-prepare";
-import { commitChatTurnRecognition, commitChatTurnVisualCues, settleChatTurnMembers } from "./chat-turn-settle";
-import type { ChatExchangeKind, SubmitChatMessageInput, SubmitChatMessageResult } from "./chat-turn-types";
+import {
+  commitChatTurnRecognition,
+  commitChatTurnVisualCues,
+  reconcileChatTurnMemberWardrobe,
+  saveChatTurnOpeningState,
+  settleChatTurnMembers,
+} from "./chat-turn-settle";
+import type { SubmitChatMessageInput, SubmitChatMessageResult } from "./chat-turn-types";
+import { describeChatTurnAttachments, resolveChatExchangeRows } from "./chat-turn-admission";
+import { persistChatTurnReply } from "./chat-turn-reply";
+import { loadChatTurnActorState, loadChatTurnMembers, loadChatTurnScenario } from "./chat-turn-state";
 import { prepareChatTurnContact } from "./chat-turn-contact";
 import { prepareChatTurnGuidance } from "./chat-turn-guidance";
-import { prepareChatTurnPrompt } from "./chat-turn-prompt";
+import { chatTurnCueInvite, prepareChatTurnPrompt } from "./chat-turn-prompt";
 import { commitConversation, readConversationCut } from "./chat-conversation-store";
 import {
   advanceConversation,
@@ -27,7 +35,7 @@ import {
   type ConversationPresence,
 } from "@/contracts/turns/chat-conversation";
 import { noopExchangeTrace, startExchangeTrace, type ExchangeTrace } from "./chat-exchange-trace";
-import { and, eq, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   activeContactsOf,
   affordanceSubjectId,
@@ -35,32 +43,20 @@ import {
   contactMarkProposals,
   DiagnosticCollector,
   diag,
-  effectiveTraitValue,
   emptyCharacterProfile,
   garmentActorForCharacter,
   formatScheduleRhythm,
   samePlaceName,
-  splitStateCues,
   switchScenePlace,
   teeSink,
-  type ChatActionId,
   type DiagnosticSink,
   type EffectiveCoverageRead,
 } from "@/contracts";
-import {
-  assistantReplyMeta,
-  isEmptyChatMessageMeta,
-  mergeChatMessageMeta,
-  serializeChatMessageMeta,
-  userLineMeta,
-  type ChatMessageMeta,
-} from "@/contracts/turns/chat-message-meta";
-import { newId } from "@/lib/ids";
+import { assistantReplyMeta } from "@/contracts/turns/chat-message-meta";
 import { parseOr } from "@/lib/parse";
 import { resolveNarratorInstructionSource } from "@/server/narrator-prompts";
 import { chatNarrativeModelId, type NarratorCompletion } from "../ai";
-import { characterChats, characterChatMessages, db } from "../db";
-import { chatAttachmentPaths, claimChatAttachments, deleteChatUploads } from "../images";
+import { characterChats, db } from "../db";
 import { log } from "../log";
 import { resolveChatPersona } from "../players";
 import { streamCharacterChat } from "./character-chat";
@@ -68,22 +64,12 @@ import { stopChatReply, streamExchange } from "./chat-reply-stream";
 import {
   buildNarratorPromptFingerprint,
   buildNarratorRunProvenance,
-  currentReplyTakes,
-  loadMessageAttachments,
-  lastAssistantMessage,
-  mergeMessageMetaColumn,
-  messageBefore,
-  persistAssistantReply,
-  pushReplyTake,
-  resolveRerunTarget,
 } from "./chat-reply-store";
 import { CHAT_CONTACT_PLAYER_SUBJECT } from "./chat-contact/identity";
 import {
   appendChatContactEventsWithScene,
   CHAT_CONTACT_LEDGER_MISMATCH,
-  deleteChatContactEventsForGuard,
 } from "./chat-contact-events";
-import { CHAT_PERMISSION_ROLLBACK_FAILED, deleteChatPermissionEventsForGuards } from "./chat-permission-events";
 import {
   beginChatNpcSceneDecision,
   chatNpcSceneDecisionMode,
@@ -92,15 +78,12 @@ import {
   type ChatNpcSceneDecisionHandle,
 } from "./chat-npc-scene-decision";
 import { runChatRomanticPermissionDecision } from "./chat-permission-decision";
-import { deleteChatNpcSceneDecision } from "./chat-npc-scene-envelope";
 import {
   applyChatNpcContactEnding,
   chatReplyContactEventRef,
   detectChatNpcContactEnding,
   type ChatNpcEndingCharacter,
 } from "./chat-contact-reply";
-import { buildInitiativeCue } from "./chat-initiative";
-import { CHAT_ATTACHMENTS_MAX, describeChatPhotos } from "./chat-vision";
 import {
   buildChatReplyGates,
   deriveChatSensoryAllowance,
@@ -109,26 +92,14 @@ import {
   SCENE_MOVEMENT_MAX_INPUT_CHARS,
   spokeInReply,
 } from "./chat-intent";
-import { reconcileMessageMemory } from "./chat-memory";
 import {
-  chatMeterReads,
   decayExchangeFeeling,
   driftChatState,
   finalizeChatState,
   seedChatScenario,
   seedChatState,
   type ChatScenario,
-  type ChatState,
 } from "./chat-state";
-import { loadChatScenario, loadChatState, persistChatState, saveChatScenario } from "./chat-state/store";
-import {
-  loadPreExchangeScenario,
-  loadPreExchangeState,
-  rollbackScenario,
-  savePreExchangeScenario,
-  savePreExchangeSnapshot,
-} from "./chat-state/snapshots";
-import { reconcileActorWardrobes } from "./chat-garments";
 import { enqueueChatSummary, loadChatSummary, loadVerbatimWindow } from "./chat-summary";
 import { CHARACTER_CHAT_SUMMARIZE_AT, CHAT_TICK_MINUTES, CHAT_RERUN_LOCK_WAIT_MS } from "./constants";
 import {
@@ -143,51 +114,12 @@ import { chatNotationNote, type CharacterChatPromptInput } from "./prompts/chara
 import { chatContactActionsEnabled, narrationShapeId } from "./prompts/constants";
 import { chatOwnerId, playerPromptSlice, promptStateSlice } from "./chat-prompt-input";
 
-/**
- * The character-chat exchange pipeline (docs/character-chat/pipeline.md) — the chat lane's
- * `submitTurn` analogue.
- * Owns everything between "a validated send arrived" and "the reply stream settled":
- * the per-chat exchange lock, the user-line insert, summary + verbatim-window
- * assembly, state drift, RAG recall, prompt build, the model stream, and the settle
- * work (reply persistence + the post-turn fan-out). The HTTP route stays a thin
- * parse → auth → stream shell. Keyed on the conversation: the route
- * resolves chat + participant + character and hands their slices in.
- *
- * Six exchange kinds:
- * - **send** — the normal player turn.
- * - **open** — the opening beat ("Prompt character"): no player line, no fan-out.
- * - **continue** — "go on": no player line; the archivist runs (new narrative is
- *   worth remembering) but the reaction pulse is skipped (no player act).
- * - **action_beat** — a tapped action chip: no player
- *   line; the server builds a register-aware synthetic cue from the chip id and
- *   applies the chip's deterministic state effect to the drifted state PRE-narration
- *   (so the reply reflects it), rollback-safe via the pre-exchange snapshot. The
- *   pulse is skipped (no player act — like `continue`); the archivist runs. The chip
- *   id rides the reply's `meta.actionBeat` so a regenerate reproduces the cue + effect.
- * - **regenerate** — "another take" on the LAST assistant reply: state rolls back
- *   to the pre-exchange snapshot, the old take's memory is retracted, the reply
- *   row is updated in place with the old take kept browsable (`takes`).
- * - **rerun** — atomic "re-send this player line" (data-loss-rerun fix): stop any
- *   in-flight reply, re-acquire the lock (bounded wait), then in one transaction
- *   delete only the target user line's SUCCESSORS and reuse the target itself as the
- *   prompt guard — a fresh reply streams like a `send`. Nothing is deleted until the
- *   lock is held and the target validates, so a failed acquire leaves the transcript
- *   byte-identical. Only the latest exchange's prompt can rerun in place — its reply
- *   as sole successor, or NO successors when the reply never persisted (failed
- *   stream/timeout/empty). An older target requires conversation branching because
- *   the one-exchange snapshot cannot restore every discarded successor honestly.
- *   When a reply IS deleted, state mirrors regenerate and the reply's extracted
- *   memory is retracted; a failed-reply rerun starts from the live state instead
- *   (that exchange never settled, so there is nothing to roll back).
- */
+// Legacy Character Chat: one exchange lock, one frozen narrator source and
+// one stream settlement. See docs/character-chat/pipeline.md for the lifecycle.
 
 export type { ChatExchangeKind, ChatContactPremiseKind, ChatContactTurnRecord, SubmitChatMessageInput, SubmitChatMessageResult } from "./chat-turn-types";
 
-/** A synthetic, non-persisted cue that gives the model a turn to respond to when the character opens the scene. */
-const OPENING_CUE = "(Open the scene. Speak first, in character.)";
 const SOLO_OPENING_CUE = "(Open the scene with what the character is doing. Dialogue only if the situation calls for it.)";
-/** Synthetic cue for a "go on" continue beat — never persisted into history. */
-const CONTINUE_CUE = "(Continue naturally from your last line — one more beat. Do not repeat yourself, and do not speak for the player.)";
 
 const describeError = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -312,144 +244,21 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
     };
     const sink: DiagnosticSink = input.sink ? teeSink(input.sink, collected) : collected;
 
-    // --- Resolve the exchange's rows per kind -------------------------------
-    // send: mint + insert the user guard row and a fresh assistant row id.
-    // open/continue: no user line; fresh assistant row id, no guard.
-    // regenerate: reuse the LAST assistant row (its id is the provenance anchor);
-    //   its prompting user line (when one exists) becomes the guard + player text.
-    let promptMessageId: string | null = null;
-    let playerContent = "";
-    let assistantMessageId = newId();
-    /** The synthetic cue appended to history when there is no player line this turn. */
-    let syntheticCue: string | null = null;
-    /** For regenerate: the current (soon-to-be-old) reply text on the row. */
-    let regenerateTarget: { id: string; content: string; meta: ChatMessageMeta } | null = null;
-    let effectiveKind: ChatExchangeKind = kind;
-    /** For rerun: the assistant successors deleted this exchange (their memory is retracted). */
-    let rerunDeletedAssistantIds: string[] = [];
-    /**
-     * For rerun: true only when the rerun deleted the latest reply — the exchange the
-     * stored anchor belongs to. A failed-reply rerun (no successors: the reply never
-     * persisted, so the exchange never settled) leaves this false — state never
-     * advanced and the anchor still belongs to the PREVIOUS exchange, so restoring it
-     * would double-roll-back.
-     */
-    let rerunSnapshotApplies = false;
-    /** Attached photos on this exchange's prompting line. */
-    let attachmentFiles: { id: string; path: string }[] = [];
-    let attachmentDescriptions: string[] | null = null;
-    /** Narrator-mode input: the line is story narration, not the player's POV. */
-    let narratorInput = kind === "send" && input.inputMode === "narrator";
-    /**
-     * For an action beat: the tapped chip. Set for a fresh
-     * `action_beat`, or recovered from the reply's meta when regenerating one. Drives the
-     * register-aware cue + the deterministic effect, both applied below once the recent
-     * replies (the apart/co-present signal) and the drifted state are in hand.
-     */
-    let actionBeatId: ChatActionId | null = null;
-
-    switch (kind) {
-      case "send": {
-        promptMessageId = newId();
-        // Captured into a stable `const` for the closure below — `promptMessageId`
-        // itself stays `string | null` by declared type, and a mutable `let`
-        // loses its narrowing once captured by a nested function.
-        const mintedPromptMessageId = promptMessageId;
-        playerContent = input.content ?? "";
-        await exchangeTrace.time("admission.user_line", "admission", async () => {
-          // Claim attachments against this chat's ready uploads BEFORE the insert
-          // (anchor_message_id carries no FK, so order is free) — foreign/unknown ids
-          // drop silently, and the surviving ids ride the line's meta for the client.
-          attachmentFiles = await claimChatAttachments(
-            chatId,
-            mintedPromptMessageId,
-            (input.attachmentIds ?? []).slice(0, CHAT_ATTACHMENTS_MAX),
-          );
-          const sendMeta = userLineMeta({
-            attachmentIds: attachmentFiles.map((f) => f.id),
-            ...(narratorInput ? { inputMode: "narrator" as const } : {}),
-            traceId: exchangeTrace.traceId,
-          });
-          await db()
-            .insert(characterChatMessages)
-            .values({
-              id: mintedPromptMessageId,
-              chatId,
-              role: "user",
-              content: playerContent,
-              ...(isEmptyChatMessageMeta(sendMeta) ? {} : { meta: serializeChatMessageMeta(sendMeta) }),
-            });
-        });
-        break;
-      }
-      case "open": {
-        syntheticCue = OPENING_CUE;
-        break;
-      }
-      case "continue": {
-        syntheticCue = CONTINUE_CUE;
-        break;
-      }
-      case "action_beat": {
-        // No player line: the chip id builds a register-aware cue + a deterministic
-        // effect (both applied below). A missing/invalid id degrades to a plain continue.
-        actionBeatId = input.action ?? null;
-        if (!actionBeatId) {
-          syntheticCue = CONTINUE_CUE;
-          effectiveKind = "continue";
-        }
-        break;
-      }
-      case "regenerate": {
-        const target = await lastAssistantMessage(chatId, sink);
-        if (!target || target.meta.scenarioOpening) {
-          releaseChatLock();
-          return { ok: false, code: "nothing_to_regenerate", message: "there is no reply to regenerate yet" };
-        }
-        // `narratorRun` travels with the content it produced: when this take becomes
-        // the first browsable historical entry below, it keeps its own provenance.
-        regenerateTarget = { id: target.id, content: target.content, meta: target.meta };
-        assistantMessageId = target.id;
-        const prev = await messageBefore(chatId, target);
-        if (prev?.role === "user") {
-          promptMessageId = prev.id;
-          playerContent = prev.content;
-        } else if (target.meta.actionBeat) {
-          // The reply being regenerated was an action beat — reproduce its chip so the
-          // register cue + deterministic effect land again (state rolls back to the
-          // pre-effect snapshot first, so a retake re-applies exactly once, never doubles).
-          actionBeatId = target.meta.actionBeat;
-          effectiveKind = "action_beat";
-        } else {
-          // The reply being regenerated was itself an opening/continue beat.
-          syntheticCue = prev ? CONTINUE_CUE : OPENING_CUE;
-          effectiveKind = prev ? "continue" : "open";
-        }
-        break;
-      }
-      case "rerun": {
-        // Atomic snip (data-loss-rerun fix): under the lock we already hold, validate
-        // and delete ONLY the target's successors in one transaction — nothing is
-        // modified if the target is missing / not a player line. The target row itself
-        // is reused as the prompt guard, never deleted or re-inserted. From here a rerun
-        // behaves exactly like `send` (fresh assistant id, pulse runs, guarded persist);
-        // effectiveKind stays "rerun" — neither "open" nor "continue" — so the
-        // `opening`/`skipPulse` flags below both stay false.
-        const resolved = await resolveRerunTarget(chatId, input.targetMessageId);
-        if (!resolved.ok) {
-          releaseChatLock();
-          return { ok: false, code: resolved.code, message: resolved.message };
-        }
-        promptMessageId = resolved.target.id;
-        playerContent = resolved.target.content;
-        rerunDeletedAssistantIds = resolved.deletedAssistantIds;
-        rerunSnapshotApplies = resolved.deletedAssistantIds.length > 0;
-        // Snipped user lines take their attached photos with them — player content,
-        // never Gallery survivors. Fire-and-forget: the transcript rows are already gone.
-        if (resolved.deletedIds.length) void deleteChatUploads(chatId, resolved.deletedIds);
-        break;
-      }
+    const rows = await resolveChatExchangeRows(input, sink, exchangeTrace);
+    if (!rows.ok) {
+      releaseChatLock();
+      return rows;
     }
+    const {
+      promptMessageId,
+      assistantMessageId,
+      playerContent,
+      regenerateTarget,
+      effectiveKind,
+      rerunDeletedAssistantIds,
+      actionBeatId,
+    } = rows;
+    let { syntheticCue } = rows;
 
     // The header's prompt AND reply ids, as soon as both are known (#637): every
     // kind above has either minted or resolved a `promptMessageId` except
@@ -457,37 +266,14 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
     // is always known by now (freshly minted, or the regenerate target's row).
     exchangeTrace.annotate({ promptMessageId, replyMessageId: assistantMessageId });
 
-    // --- Attached photos -----------------------------------------------------
-    // Regenerate/rerun reuse the prompting line's stored attachments (+ any stored
-    // vision read); a fresh send described them here. ONE batched vision call per
-    // message, persisted onto the line's meta so a retake never re-spends — but a
-    // DEGRADED read is deliberately not persisted, so a later retake retries it.
-    if (promptMessageId && kind !== "send") {
-      const stored = await loadMessageAttachments(chatId, promptMessageId, sink);
-      attachmentFiles = await chatAttachmentPaths(chatId, stored.ids);
-      // A stored read only holds if every attachment still resolves — else re-describe.
-      attachmentDescriptions =
-        stored.descriptions && attachmentFiles.length === stored.ids.length ? stored.descriptions : null;
-      // A regenerate/rerun of a narrator-mode line keeps its register (the stored meta).
-      narratorInput = stored.narrator;
-    }
-    if (attachmentFiles.length && !attachmentDescriptions) {
-      const read = await describeChatPhotos({ files: attachmentFiles, sink });
-      attachmentDescriptions = read.descriptions;
-      if (!read.degraded && promptMessageId) {
-        // MERGE the attachments key in — this line's `inputMode` (and everything else
-        // on its bag) must survive. A whole-bag `.set()` here silently turned a saved
-        // narrator line back into player speech on the next rerun.
-        await mergeMessageMetaColumn(
-          chatId,
-          promptMessageId,
-          userLineMeta({
-            attachmentIds: attachmentFiles.map((f) => f.id),
-            attachmentDescriptions: read.descriptions,
-          }),
-        );
-      }
-    }
+    const { attachmentDescriptions, narratorInput } = await describeChatTurnAttachments({
+      chatId,
+      kind,
+      promptMessageId,
+      attachmentFiles: rows.attachmentFiles,
+      narratorInput: rows.narratorInput,
+      sink,
+    });
 
     const opening = effectiveKind === "open";
     await db().update(characterChats).set({ lastMessageAt: new Date() }).where(eq(characterChats.id, chatId));
@@ -506,69 +292,15 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
     const pilot = contextualPilot();
     const sceneStamp = pilot && promptMessageId ? await contextualSceneStamp(chatId, characterId) : undefined;
 
-    // --- State: load (or roll back), then drift -----------------------------
-    // Regenerate restores the pre-exchange snapshot so the old take's
-    // drift + pulse effects don't double-apply, and retracts the old take's
-    // extracted memory so it can't prime the new one. A missing
-    // snapshot degrades to no-rollback with a diagnostic — never a failed reply.
-    // Restore the pre-exchange snapshot, or degrade to the current live state with a
-    // diagnostic when no snapshot was recorded. Shared by regenerate and an
-    // applicable rerun. A found `state: null` means the anchor was `{}` — a first
-    // exchange with no prior state — so drift re-seeds from the authored defaults below,
-    // exactly as the original first exchange did.
-    /** Returns the restored snapshot plus whether it had to degrade to live state (#637 `actor_state`). */
-    const restoreOrDegrade = async (targetCharacterId: string): Promise<{ state: ChatState | null; degraded: boolean }> => {
-      const restored = await loadPreExchangeState(chatId, targetCharacterId);
-      if (restored.found) return { state: restored.state, degraded: false };
-      sink.push(
-        diag("warn", "chat_state.snapshot.missing", "no pre-exchange snapshot; regenerating without state rollback"),
-      );
-      return { state: await loadChatState(chatId, targetCharacterId, sink), degraded: true };
-    };
-
-    let storedState: ChatState | null;
-    /** Did the primary's state load degrade (#637 `actor_state` coverage)? */
-    let actorStateDegraded = false;
-    if (regenerateTarget) {
-      const restored = await exchangeTrace.time("state.rollback", "prepare", () => restoreOrDegrade(characterId));
-      storedState = restored.state;
-      actorStateDegraded = restored.degraded;
-      await reconcileMessageMemory(regenerateTarget.id, sink);
-    } else if (kind === "rerun" && rerunSnapshotApplies) {
-      // A successful rerun is necessarily the latest exchange: older targets are
-      // rejected before mutation because this one-exchange anchor cannot restore them.
-      // (A failed-reply rerun — no successors — skips the restore entirely: that
-      // exchange never settled, so the live state IS the correct starting point.)
-      const restored = await exchangeTrace.time("state.rollback", "prepare", () => restoreOrDegrade(characterId));
-      storedState = restored.state;
-      actorStateDegraded = restored.degraded;
-      // Retract the extracted memory of every assistant reply this rerun deleted,
-      // like regenerate does for the single old take.
-      for (const deletedId of rerunDeletedAssistantIds) {
-        await reconcileMessageMemory(deletedId, sink);
-      }
-    } else {
-      if (kind === "rerun") {
-        // The zero-successor rerun: no rollback to do — the failed exchange
-        // never settled, so live state is already the right starting point.
-        exchangeTrace.record({
-          stage: "state.rollback",
-          phase: "prepare",
-          status: "skipped",
-          reason: "policy:zero_successor_rerun",
-        });
-      }
-      storedState = await exchangeTrace.time("state.load", "prepare", () => loadChatState(chatId, characterId, sink));
-    }
-    // `actor_state` coverage (#637): a fresh chat's null row seeds defaults —
-    // that is a legitimately EMPTY state, never missing; a degraded rollback
-    // (no pre-exchange snapshot found) is the one case this lane can actually
-    // tell apart from an ordinary load.
-    exchangeTrace.coverage(
-      actorStateDegraded
-        ? { family: "actor_state", status: "degraded", reason: "chat_state.snapshot.missing" }
-        : { family: "actor_state", status: storedState === null ? "empty" : "present", count: storedState === null ? 0 : 1 },
-    );
+    const { storedState, actorStateDegraded } = await loadChatTurnActorState({
+      chatId,
+      characterId,
+      kind,
+      regenerateTargetId: regenerateTarget?.id,
+      rerunDeletedAssistantIds,
+      sink,
+      exchangeTrace,
+    });
 
     const profile = parseOr(
       characterProfileSchema,
@@ -594,92 +326,14 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
     // throws: a prompt experiment can never dead-end a conversation.
     const instructionSource = await resolveNarratorInstructionSource(owner, chatId, sink);
 
-    // --- The chat-wide scenario (followups ruling 8) --------------------------
-    // Loaded once per exchange; regenerate/rerun roll it back with the state
-    // (the clock tick, skip-note clear, scene merge and callback burn all undo —
-    // but never the supporting cast; see rollbackScenario).
-    let storedScenario = await loadChatScenario(chatId, sink);
-    if (regenerateTarget || (kind === "rerun" && rerunSnapshotApplies)) {
-      const anchor = await loadPreExchangeScenario(chatId);
-      if (anchor) storedScenario = rollbackScenario(anchor, storedScenario);
-      // The discarded take's contact ledger goes with its projection (romantic-contact
-      // continuation 1). `rollbackScenario` restores the pre-exchange SCENE — the
-      // active-contact projection housed in it — so the durable events that produced
-      // the projection being thrown away have to go too, or the ledger would replay a
-      // contact the scene no longer holds. Keyed by the exchange guard, which is the
-      // same id the new take will write under: a retake that re-commits the same touch
-      // re-inserts it, and one that does not leaves nothing behind.
-      //
-      // UNCONDITIONAL — deliberately outside the `CHAT_CONTACT_ACTIONS` gate. Pruning
-      // the durable rows of a take that is being thrown away is hygiene of state that
-      // already exists, not new behavior, so it does not belong to the flag that
-      // decides whether new contact is produced. Gated, an on→off→retake sequence
-      // would roll the projection back and strand the discarded take's rows under the
-      // very key the next take writes — which the append's verification would then
-      // read as a real divergence. A chat that never recorded a contact deletes zero.
-      //
-      // Contact-ledger cleanup below remains best-effort, but permission cleanup
-      // cannot be: a stranded discarded grant would authorize later turns. The
-      // permission prune therefore retries and refuses this retake if it still
-      // cannot commit.
-      // The discarded take's PERMISSION rows go with its contact rows:
-      // the projection is a fold over these rows, so pruning them
-      // IS the restoration — a discarded reply's grant, denial, or withdrawal
-      // must not survive into the replacement take. UNCONDITIONAL like every
-      // prune in this block, and for the same reason: hygiene of state that
-      // already exists, never gated on the flag that produces new events.
-      //
-      // A stranded discarded grant can become authority again on a later turn.
-      // Remove both possible guards in ONE SQL statement and refuse the retake
-      // if it cannot commit; no replacement reply may land over permission
-      // state that still belongs to the take it replaced.
-      try {
-        await deleteChatPermissionEventsForGuards(
-          chatId,
-          assistantMessageId === exchangeGuardMessageId
-            ? [exchangeGuardMessageId]
-            : [exchangeGuardMessageId, assistantMessageId],
-        );
-      } catch (error) {
-        log.error("engine.chat", "chat permission ledger rollback failed", { error: describeError(error) });
-        sink.push(
-          diag(
-            "error",
-            CHAT_PERMISSION_ROLLBACK_FAILED,
-            "discarded take's permission rows could not be removed; the retake is refused",
-            { path: "chat.permission.rollback", context: { chatId } },
-          ),
-        );
-        throw error;
-      }
-      try {
-        await deleteChatContactEventsForGuard(chatId, exchangeGuardMessageId);
-        // The discarded take's REPLY-SIDE rows — the NPC-authored endings — hang
-        // off the assistant row rather than the exchange guard (chat-contact-reply.ts),
-        // and a regenerate reuses that row in place, so no FK cascade prunes them.
-        // The scenario rollback above restored the pre-ending projection; the rows
-        // that produced the discarded ending must go with it, or the new take's
-        // reply-side append would verify against another take's record. (A rerun
-        // needs no such delete: it DELETES its assistant successors, and the guard
-        // column's FK cascades their rows.)
-        if (assistantMessageId !== exchangeGuardMessageId) {
-          await deleteChatContactEventsForGuard(chatId, assistantMessageId);
-        }
-        // The discarded take's DECISION ENVELOPE goes with its reply-side rows
-        // (actor-control step 3). It is keyed by the assistant row a regenerate
-        // reuses IN PLACE, so no FK cascade prunes it, and the guarded
-        // transaction's predicate 3 would refuse the regenerated take's new
-        // envelope forever while the old tombstone held the unique key.
-        // UNCONDITIONAL like both contact prunes above — no flag checks —
-        // because pruning the durable record of a discarded take is hygiene of
-        // state that already exists, and an on→off→retake sequence must not
-        // strand it. (A rerun's deleted assistant successors cascade their
-        // envelopes via the FK; deleting zero rows here is the ordinary answer.)
-        await deleteChatNpcSceneDecision(chatId, assistantMessageId);
-      } catch (error) {
-        log.error("engine.chat", "chat contact ledger rollback failed", { error: describeError(error) });
-      }
-    }
+    const rollback = regenerateTarget !== null || (kind === "rerun" && rerunDeletedAssistantIds.length > 0);
+    const storedScenario = await loadChatTurnScenario({
+      chatId,
+      assistantMessageId,
+      exchangeGuardMessageId,
+      rollback,
+      sink,
+    });
     const preExchangeScenario = storedScenario;
     const baseScenario = storedScenario ?? seedChatScenario(profile);
     const roommateShoot = lifeStageForAge(profile.age)?.minor === false ? baseScenario.roommateShoot : undefined;
@@ -795,51 +449,20 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
         ? `[${player.name} wrote this as STORYTELLER NARRATION — story events, not ${player.name}'s own words or actions]\n${describedPlayerContent}`
         : describedPlayerContent;
 
-    // --- Ensemble roster -----------------------------------------------------
-    // The members beyond the primary: load each one's state (seeding from their
-    // authored defaults like a fresh 1-on-1) and catch EVERY member's meters up
-    // to the ticked clock — physiology is presence-independent. Only PRESENT
-    // members take the exchange's feeling beat.
     const ensembleActive = (input.roster?.length ?? 0) > 1;
     const others = ensembleActive
       ? await exchangeTrace.time(
           "ensemble.load",
           "prepare",
-          () =>
-            Promise.all(
-              (input.roster ?? [])
-                .filter((m) => m.characterId !== characterId)
-                .map(async (member) => {
-                  const memberProfile = parseOr(
-                    characterProfileSchema,
-                    member.profile ?? {},
-                    emptyCharacterProfile(),
-                    undefined,
-                    "characters.profile",
-                  );
-                  // Regenerate/rerun is roster-wide: every participant restores the same
-                  // exchange boundary before any drift or member-specific fan-out can run.
-                  const storedMember =
-                    regenerateTarget || (kind === "rerun" && rerunSnapshotApplies)
-                      ? (await restoreOrDegrade(member.characterId)).state
-                      : await loadChatState(chatId, member.characterId, sink);
-                  const preExchangeState = storedMember;
-                  const seededMember = storedMember ?? seedChatState(memberProfile);
-                  const caughtUp = driftChatState(seededMember, memberProfile, {
-                    clockMinutes: tickedClock,
-                    calendarStart: baseScenario.calendarStart,
-                  });
-                  const state = caughtUp.presence === "present" ? decayExchangeFeeling(caughtUp) : caughtUp;
-                  return {
-                    characterId: member.characterId,
-                    memoryGroupId: member.memoryGroupId,
-                    name: member.name,
-                    profile: memberProfile,
-                    preExchangeState,
-                    state,
-                  };
-                }),
-            ),
+          () => loadChatTurnMembers({
+            roster: input.roster ?? [],
+            chatId,
+            characterId,
+            tickedClock,
+            calendarStart: baseScenario.calendarStart,
+            rollback,
+            sink,
+          }),
           (loaded) => ({ count: loaded.length }),
         )
       : [];
@@ -1100,30 +723,17 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
       // One-turn selfie license, armed above; "opener" is
       // the initiative beat's register-conditional arm.
       selfie: shootPlaying ? undefined : selfieRequested ? "request" : selfieOfferEligible ? "offer" : openerSelfieEligible ? "opener" : undefined,
-      // The continue-cue threads a tapped open loop into the character’s opening beat.
-      cueInvite: initiativeOpener
-        ? buildInitiativeCue({
-            characterName,
-            playerName: player.name,
-            openLoops: driftedState.openLoops,
-            drives: driftedState.drives,
-            skipPending: Boolean(scenario.pendingSkipNote.trim()),
-            // The unseen shift + the authored daily rhythm.
-            recentShift,
-            rhythm: formatScheduleRhythm(profile.schedule),
-            // Extraversion colors the opener's cadence (eager vs. reticent).
-            extraversion: effectiveTraitValue(profile.traits, "social.extraversion"),
-            // Off-screen life: established people ground improvised
-            // beats, and a meanwhile-pass note REPLACES free invention for this gap.
-            cast: scenario.supportingCast
-              .slice(0, 3)
-              .map((m) => `${m.name}${m.relation ? ` (${m.relation}${m.whereabouts ? ` — ${m.whereabouts}` : ""})` : ""}`)
-              .join(", "),
-            meanwhile: scenario.pendingMeanwhileNote,
-          })
-        : effectiveKind === "continue" && input.cue?.trim()
-          ? `There is unfinished business you might open about: "${input.cue.trim()}" — bring it up naturally, in your own voice, if the moment allows.`
-          : undefined,
+      cueInvite: chatTurnCueInvite({
+        initiativeOpener,
+        effectiveKind,
+        cue: input.cue,
+        characterName,
+        playerName: player.name,
+        driftedState,
+        scenario,
+        profile,
+        recentShift,
+      }),
       // The deterministic per-turn sensory allowance:
       // one binding line derived from the detectors already running this turn. Only real
       // player turns carry one — opening/continue beats fall to the rules' conservative default.
@@ -1307,83 +917,23 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
           narratorCompletion?.finishReason !== "length" &&
           narratorCompletion?.finishReason !== "error" && narratorCompletion?.finishReason !== "content-filter" &&
           !narratorCompletion?.providerError;
-      const rendered = { text: full, trace: exchangeTrace.traceId, complete };
       if (complete && !activity.plan && activity.receipt) replyMeta.intimate = activity.receipt;
-      let persisted: boolean;
       const replyPersistStage = exchangeTrace.begin("reply.persist", "settle");
-      if (regenerateTarget?.meta.contextual && !activity.contextual) {
-        replyPersistStage.end({ status: "failed", reason: "activity_evidence_changed" });
-        attachDiagnostics();
-        exchangeTrace.flush();
-        return;
-      }
-      if (regenerateTarget) {
-        // Update the row in place: the old take stays browsable, the new one is
-        // active. Row-existence is the guard — a delete landing
-        // mid-stream makes this a no-op.
-        const takes = await currentReplyTakes(chatId, regenerateTarget.id);
-        if (takes === null) {
-          // row deleted mid-stream: the reply never actually persisted, so
-          // this is a genuine failure, not a deliberate skip — the derived
-          // outcome must not read back "ok" over an unpersisted reply.
-          replyPersistStage.end({ status: "failed", reason: "row_deleted_mid_stream" });
-          attachDiagnostics();
-          exchangeTrace.flush();
-          return;
-        }
-        const next = pushReplyTake(takes, regenerateTarget.content, full, now.toISOString(), {
-          // The take being displaced keeps the run that wrote it; a row from before
-          // provenance existed has none, and that take is simply unlabelled.
-          ...(regenerateTarget.meta.narratorRun === undefined ? {} : { current: regenerateTarget.meta.narratorRun }),
-          fresh: narratorRun,
-        });
-        const target = regenerateTarget;
-        persisted = await writeActivityReply(activity, { ...rendered, take: next.activeId }, async (client, guarded, contextual) => {
-          await client
-            .update(characterChatMessages)
-            .set({
-              content: full,
-              takes: next,
-              // Merge onto the row's own bag: a regenerate re-derives only the three keys
-              // this lane owns, and must not drop what another writer (or a newer deploy)
-              // put on the same row.
-              meta: serializeChatMessageMeta(
-                mergeChatMessageMeta(target.meta, {
-                  ...(activity.contextual ? { contextual } : {}),
-                  ...(activity.plan ? { intimate: guarded } : replyMeta.intimate ? { intimate: replyMeta.intimate }
-                    : target.meta.intimate && !complete ? { intimate: expireActivity(target.meta.intimate) } : {}),
-                  actionBeat: replyMeta.actionBeat,
-                  narratorRun: replyMeta.narratorRun,
-                  stopped: replyMeta.stopped,
-                  // #637: a regenerate re-derives the trace key too — omitting
-                  // it would leave the REPLACED take's traceId on the row,
-                  // naming an exchange that no longer wrote what's displayed.
-                  traceId: replyMeta.traceId,
-                  // Row-TYPE markers this render contradicts: the legacy lane wrote the
-                  // prose now on the row, so it is neither a successor turn nor a world
-                  // beat, and leaving either marker would render a normal reply as a
-                  // muted system line.
-                  worldBeat: undefined,
-                  simTurn: undefined,
-                }),
-              ),
-            })
-            .where(and(eq(characterChatMessages.id, target.id), eq(characterChatMessages.chatId, chatId)));
-        });
-      } else {
-        persisted = await writeActivityReply(activity, { ...rendered, take: null }, async (client, guarded, contextual) => {
-          await persistAssistantReply({
-            id: assistantMessageId,
-            chatId,
-            speakerCharacterId: characterId,
-            promptMessageId,
-            content: full,
-            meta: contextual ? { ...replyMeta, contextual } : guarded ? { ...replyMeta, intimate: guarded } : replyMeta,
-          }, client);
-        });
-      }
-      if (!persisted) {
-        replyPersistStage.end({ status: "failed", reason: "activity_evidence_changed" });
+      const refusal = await persistChatTurnReply({
+        chatId,
+        characterId,
+        assistantMessageId,
+        promptMessageId,
+        regenerateTarget,
+        activity,
+        full,
+        complete,
+        traceId: exchangeTrace.traceId,
+        replyMeta,
+        now,
+      });
+      if (refusal) {
+        replyPersistStage.end({ status: "failed", reason: refusal });
         attachDiagnostics();
         exchangeTrace.flush();
         return;
@@ -1493,14 +1043,15 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
         // one-shot skip note this beat just rendered, and store the
         // rollback anchor so even an opening beat can be regenerated.
         try {
-          const surfacedCues = splitStateCues(
-            chatMeterReads(driftedState, scenario, profile),
-            driftedState.surfacedCues,
-          ).nextBands;
-          await persistChatState(chatId, characterId, { ...driftedState, surfacedCues });
-          await saveChatScenario(chatId, { ...scenario, pendingSkipNote: "", pendingMeanwhileNote: "" });
-          await savePreExchangeSnapshot(chatId, characterId, storedState);
-          await savePreExchangeScenario(chatId, preExchangeScenario);
+          await saveChatTurnOpeningState({
+            chatId,
+            characterId,
+            driftedState,
+            scenario,
+            profile,
+            storedState,
+            preExchangeScenario,
+          });
           await settleConversation(conversationPresence);
         } catch (error) {
           log.error("engine.chat", "chat-state drift persist failed", { error: describeError(error) });
@@ -1723,31 +1274,8 @@ export async function submitChatMessage(input: SubmitChatMessageInput): Promise<
           exchangeTrace,
         }));
 
-        // Fold the members' new looks into the chat-wide garment
-        // store. Sequential and after the settle, on the
-        // scenario the finalizer just wrote — the members' own `worn_item_ids`
-        // columns are already the projection (identical to what went in), so only
-        // the store needs the write. Fenced: a failed reconcile costs the store's
-        // freshness for these members, never the exchange.
         if (memberWornChanges.length > 0) {
-          const wardrobeStage = exchangeTrace.begin("settle.wardrobe", "settle");
-          try {
-            const settled = await loadChatScenario(chatId, sink);
-            if (settled) {
-              const garments = await reconcileActorWardrobes({
-                store: settled.garments,
-                ownerId: owner,
-                atMinutes: settled.clockMinutes,
-                changes: memberWornChanges,
-                sink,
-              });
-              await saveChatScenario(chatId, { ...settled, garments });
-            }
-            wardrobeStage.end({ count: memberWornChanges.length });
-          } catch (error) {
-            log.error("engine.chat", "ensemble garment reconcile failed", { error: describeError(error) });
-            wardrobeStage.end({ status: "degraded", reason: "exception", detail: describeError(error) });
-          }
+          await reconcileChatTurnMemberWardrobe({ chatId, owner, memberWornChanges, sink, exchangeTrace });
         }
         // --- The exchange's LAST scene writer ---------------------------------
         // One of two mutually exclusive blocks runs here, and the ordering is

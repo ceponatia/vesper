@@ -360,7 +360,7 @@ export function attributionTagRule({ characterName, player }: { characterName: s
 
 /**
  * Kept WHOLE and classified `transport_contract`. The chat renderer SEGMENTS on
- * these `[Name]` tags (`components/characters/chat-segments.ts`) — the rule is
+ * these `[Name]` tags (`components/chat/chat-segments.ts`) — the rule is
  * the wire format between the narrator and the UI, not a preference about how
  * dialogue should look. A custom prompt that reworded it would produce replies
  * the app attributes to the wrong speaker.

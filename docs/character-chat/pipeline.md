@@ -12,10 +12,14 @@ Read-only inspectors live in `engine/chat-prompt-preview.ts`; they share prompt 
 with the coordinator through `engine/chat-prompt-input.ts` and the image visual-cut
 factory through `engine/chat-visual-state-cut.ts`.
 
-The coordinator retains lock acquisition/release, reply guards, rollback anchors and the
-single frozen narrator instruction source. Preparation uses explicit phase inputs and
-returns the values consumed by later phases:
+The coordinator owns the exchange lock, trace and diagnostic lifetime, frozen narrator
+instruction source, and the order of preparation, streaming, and settlement. Phase
+modules take the cuts they need rather than sharing mutable exchange state:
 
+- `chat-turn-admission.ts` resolves the kind, user/reply rows, attachment vision read and
+  input register under the held lock. It returns refusals to the coordinator.
+- `chat-turn-state.ts` restores primary and roster state, loads the chat-wide cut, and
+  prunes discarded take evidence before it can affect the new turn.
 - `chat-turn-prepare.ts` owns recall, action/perk preparation and resolved presentation reads.
 - `chat-turn-contact.ts` owns contact planning and awaited ledger/scene persistence, returning
   the updated scenario, exact coverage captures, effect proposals and observer facts.
@@ -23,7 +27,9 @@ returns the values consumed by later phases:
   that updated cut; the contact observer runs after guidance and before streaming.
 - `chat-turn-prompt.ts` assembles solo/ensemble narrator prompts, transport layout and
   provenance nodes. Only this narrator phase receives the source-bearing prompt input.
-- `chat-turn-settle.ts` commits observer memory and settles isolated ensemble members.
+- `chat-turn-reply.ts` writes the new reply or replacement take under the existing guards.
+- `chat-turn-settle.ts` writes the opening cut and rollback anchors, commits observer memory,
+  and settles members before sequentially folding their wardrobe changes.
   `chat-turn-types.ts` owns the exchange API types without importing the coordinator.
 
 The coordinator visibly orders reply persistence, NPC decision launch, primary finalization,
