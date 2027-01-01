@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { PortraitVariantKind } from "@/contracts";
+import { diagnosticSchema, type PortraitVariantKind } from "@/contracts";
 import type { LibraryScope } from "@/contracts/library-access";
 import type { CharacterSheetScope } from "@/lib/character-scopes";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut, withQuery } from "./http";
@@ -15,6 +15,8 @@ import {
   personaDetailSchema,
   personaSummarySchema,
   portraitAcceptanceResponseSchema,
+  type CharacterDraft,
+  type CharacterForgeSection,
   portraitReviewSchema,
 } from "./library-schemas/people";
 import {
@@ -246,6 +248,8 @@ export const charactersApi = {
   acceptPortrait: (id: string, imageId: string) =>
     apiPost(
       portraitAcceptanceResponseSchema,
+  type CharacterDraft,
+  type CharacterForgeSection,
       `/api/characters/${id}/portrait/accept`,
       { imageId },
     ),

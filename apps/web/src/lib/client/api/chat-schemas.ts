@@ -3,7 +3,7 @@ import { z } from "zod";
 import { narratorRunProvenanceSchema } from "@/contracts/narrator-prompts";
 import { chatActivityViewSchema } from "@/contracts/turns/chat-intimate";
 import { parseChatMessageMeta } from "@/contracts/turns/chat-message-meta";
-import { chatCapabilityManifestSchema, chatReplyFailureSchema, milestoneSchema } from "@/contracts";
+import { chatCapabilityManifestSchema, chatReplyFailureSchema } from "@/contracts";
 
 import { arrayOf, idSchema, listOf, nameSchema, optionalId, optionalText, textOr } from "./shared";
 

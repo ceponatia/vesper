@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { relationshipSampleSchema, relationshipTextureSchema } from "@/contracts";
+import { milestoneSchema, relationshipSampleSchema, relationshipTextureSchema } from "@/contracts";
 import { arrayOf, idSchema, nameSchema, textOr } from "../shared";
 
 /** The Relationship panel payload — two axes: regard and familiarity. */
