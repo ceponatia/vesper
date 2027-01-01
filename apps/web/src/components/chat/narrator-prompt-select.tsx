@@ -8,6 +8,7 @@ import type {
   SelectNarratorPromptRequest,
 } from "@/contracts/narrator-prompts/template";
 import { apiGet, apiPatch } from "@/lib/client/api";
+import { arrayOf } from "@/lib/client/api/shared";
 import { ModelSelect } from "@/components/ui/model-select";
 import { useToast } from "@/components/ui/toast";
 
@@ -58,15 +59,7 @@ const templateSummarySchema = z.object({
 });
 
 /** Bad rows are dropped, not fatal — one malformed template still leaves a usable library. */
-const templateListField = z
-  .array(z.unknown())
-  .catch([])
-  .transform((rows) =>
-    rows.flatMap((row) => {
-      const parsed = templateSummarySchema.safeParse(row);
-      return parsed.success ? [parsed.data] : [];
-    }),
-  );
+const templateListField = arrayOf(templateSummarySchema);
 
 const selectionSchema = z.object({
   selection: z.object({

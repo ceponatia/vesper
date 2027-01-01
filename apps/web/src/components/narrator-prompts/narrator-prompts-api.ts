@@ -9,6 +9,7 @@ import {
   type SaveNarratorPromptRequest,
 } from "@/contracts/narrator-prompts";
 import { apiDelete, apiGet, apiPatch, apiPost, type ApiError, type ApiResult } from "@/lib/client/api";
+import { arrayOf } from "@/lib/client/api/shared";
 import { parseOr } from "@/lib/parse";
 
 /**
@@ -54,15 +55,7 @@ const detailSchema = z.object({
 
 /** A malformed row is dropped rather than emptying the whole library. */
 const listSchema = z.object({
-  prompts: z
-    .array(z.unknown())
-    .catch([])
-    .transform((rows) =>
-      rows.flatMap((row) => {
-        const parsed = summarySchema.safeParse(row);
-        return parsed.success ? [parsed.data] : [];
-      }),
-    ),
+  prompts: arrayOf(summarySchema),
 });
 
 const promptEnvelopeSchema = z.object({ prompt: detailSchema });
