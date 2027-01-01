@@ -1,334 +1,83 @@
 import { z } from "zod";
 
-import type { CharacterSheetScope } from "@/lib/character-scopes";
-import { portraitExtractionEvidenceSchema } from "@/lib/portrait-extraction";
+import { diagnosticSchema, type PortraitVariantKind } from "@/contracts";
 import type { LibraryScope } from "@/contracts/library-access";
-
-import {
-  type PortraitVariantKind,
-  type CharacterPortraitAcceptance,
-  characterPortraitAcceptanceSchema,
-  emptyCharacterPortraitAcceptance,
-  characterProfileSchema,
-  emptyCharacterProfile,
-  emptyPersonaProfile,
-  personaProfileSchema,
-  diagnosticSchema,
-  braOverridesSchema,
-  hairOcclusionSchema,
-  itemDefinitionSchema,
-  itemKindSchema,
-  itemSensorySchema,
-  locationScaleSchema,
-  socialReactionCardExtrasSchema,
-} from "@/contracts";
-
-import {
-  apiDelete,
-  apiGet,
-  apiPatch,
-  apiPost,
-  apiPut,
-  withQuery,
-} from "./http";
-import {
-  type AuthoredEdgeRecord,
-  libraryRelationshipsSchema,
-} from "./chat-schemas";
+import type { CharacterSheetScope } from "@/lib/character-scopes";
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut, withQuery } from "./http";
+import { type AuthoredEdgeRecord, libraryRelationshipsSchema } from "./chat-schemas";
 import { avatarReplayMapSchema, imageRecordSchema } from "./images";
-
 import {
-  arrayOf,
-  ambientSchema,
-  createdRefSchema,
-  detailOf,
-  idSchema,
-  listOf,
-  nameSchema,
-  optionalId,
-  optionalText,
-  tagsSchema,
-  textOr,
-  visibilitySchema,
-  type Ambient,
-  type CreatedRef,
-  type Visibility,
-} from "./shared";
+  characterDetailSchema,
+  characterDraftSchema,
+  characterSaveSchema,
+  characterSummarySchema,
+  forgeResponseSchema,
+  personaDetailSchema,
+  personaSummarySchema,
+  portraitAcceptanceResponseSchema,
+  type CharacterDraft,
+  type CharacterForgeSection,
+  portraitReviewSchema,
+} from "./library-schemas/people";
+import {
+  batchQueuedSchema,
+  entityImageSchema,
+  itemDetailSchema,
+  itemDraftProposalSchema,
+  itemImageSchema,
+  itemImageStartedSchema,
+  itemReferenceImageSchema,
+  itemSummarySchema,
+  locationDetailSchema,
+  locationSummarySchema,
+  socialCardDetailSchema,
+  socialCardSummarySchema,
+} from "./library-schemas/catalog";
+import { arrayOf, createdRefSchema, detailOf, idSchema, listOf, nameSchema, textOr, visibilitySchema } from "./shared";
 
 export { createdRefSchema, detailOf, visibilitySchema };
-export type { Ambient, CreatedRef, Visibility };
-
-export const characterSummarySchema = z.object({
-  id: idSchema,
-  name: nameSchema,
-  tags: tagsSchema,
-  avatarImageId: optionalId,
-  updatedAt: optionalText,
-  /** Facet columns for the library browse. */
-  speciesId: optionalText,
-  gender: optionalText,
-});
-export type CharacterSummary = z.infer<typeof characterSummarySchema>;
-
-export const characterDetailSchema = characterSummarySchema.extend({
-  profile: characterProfileSchema.catch(() => emptyCharacterProfile()),
-  /** Saved character-content revision; portrait/publication writes do not move it. */
-  authoringRevision: z.number().int().positive().catch(1),
-  visibility: visibilitySchema,
-  /** The owner's last character-chat narrator pick (a NARRATIVE_MODELS id); empty ⇒ the chat default. */
-  chatModel: textOr(""),
-  /** Viewer owns it — false renders the read-only preview + duplicate CTA (item/location pattern). */
-  mine: z.boolean().catch(true),
-  /**
-   * Which portrait is this character's identity source, and whether the one on
-   * screen is it. Owner-only on the wire — a public preview carries no
-   * acceptance at all, which degrades here to "nothing accepted" rather than
-   * failing the read, because no foreign viewer surface asks about it.
-   */
-  acceptance: characterPortraitAcceptanceSchema.catch(() =>
-    emptyCharacterPortraitAcceptance(),
-  ),
-});
-export type CharacterDetail = z.infer<typeof characterDetailSchema>;
-
-/** `{ acceptance }` — portrait selection never starts paid reference renders. */
-const portraitAcceptanceResponseSchema = z.object({
-  acceptance: characterPortraitAcceptanceSchema,
-});
-
-export type { CharacterPortraitAcceptance };
-
-/**
- * `PATCH /api/characters/:id` — the saved row's profile plus the save's own
- * diagnostics (materializing a forge outfit suggestion reports reuse/degradation).
- * Resilient throughout: a visibility-only toggle reads the same envelope.
- */
-export const characterSaveSchema = z.object({
-  character: characterDetailSchema,
-  diagnostics: arrayOf(diagnosticSchema),
-  materializedSuggestions: arrayOf(z.object({ index: z.number().int().nonnegative(), itemId: z.string() })),
-});
-/** The conflict response carries the current owned row for three-way recovery. */
-export const characterSaveConflictSchema = z.object({
-  error: z.object({ code: z.literal("character_conflict"), message: z.string() }),
-  character: characterDetailSchema,
-});
-export type CharacterSaveResult = z.infer<typeof characterSaveSchema>;
-
-/**
- * A persona library card. `title` is the per-owner-unique
- * label the card shows and the owner searches by; `name` is the in-fiction name a
- * character addresses — which is why the two are separate and why `name` may repeat.
- */
-export const personaSummarySchema = z.object({
-  id: idSchema,
-  title: nameSchema,
-  name: nameSchema,
-  tags: tagsSchema,
-  avatarImageId: optionalId,
-  updatedAt: optionalText,
-});
-export type PersonaSummary = z.infer<typeof personaSummarySchema>;
-
-export const personaDetailSchema = personaSummarySchema.extend({
-  profile: personaProfileSchema.catch(() => emptyPersonaProfile()),
-});
-export type PersonaDetail = z.infer<typeof personaDetailSchema>;
-
-/** One line of a conversation transcript. */
-/**
- * Alternate generations browsable on an assistant reply.
- *
- * `provenance` names the narrator model and prompt revision that produced THIS
- * take — the take browser's admin-only attribution label reads it. It is
- * optional twice over: historical takes predate it entirely, and zod strips
- * unknown keys, so leaving it off this schema would silently discard a field the
- * server sends. Malformed ⇒ `undefined` ⇒ no label, never a failed transcript
- * parse.
- */
-export const locationSummarySchema = z.object({
-  id: idSchema,
-  name: nameSchema,
-  description: textOr(""),
-  tags: tagsSchema,
-  imageId: optionalId,
-  /** Facet columns for the library browse. */
-  scale: locationScaleSchema.catch("room"),
-});
-export type LocationSummary = z.infer<typeof locationSummarySchema>;
-
-export const locationConnectionSchema = z.object({
-  id: idSchema,
-  name: nameSchema,
-});
-export type LocationConnection = z.infer<typeof locationConnectionSchema>;
-
-export const locationDetailSchema = locationSummarySchema.extend({
-  ambient: ambientSchema,
-  area: optionalText,
-  links: arrayOf(locationConnectionSchema),
-  visibility: visibilitySchema,
-  /** Viewer owns it — false ⇒ the editor shows a read-only preview + clone CTA. */
-  mine: z.boolean().catch(true),
-});
-export type LocationDetail = z.infer<typeof locationDetailSchema>;
-
-/** The jsonb `definition` slice of an item (kind/name/description live on columns). */
-const itemDefinitionPartsSchema = z
-  .object({
-    coverage: tagsSchema,
-    /** Authoring-time template the item started from; never sent to gameplay prompts. */
-    category: z
-      .string()
-      .nullish()
-      .catch(null)
-      .transform((v) => v ?? null),
-    /** Object subtype id (vocabulary; behavior comes later). */
-    subtype: z
-      .string()
-      .nullish()
-      .catch(null)
-      .transform((v) => v ?? null),
-    /** Wearer-target id (contracts/items/wearer.ts); null = unspecified (matches every wearer filter). */
-    wearer: z
-      .string()
-      .nullish()
-      .catch(null)
-      .transform((v) => v ?? null),
-    /** Primary color: family/accent ids (contracts/items/colors.ts) + free-text shade. */
-    color: z
-      .object({
-        family: z.string().min(1),
-        shade: z
-          .string()
-          .nullish()
-          .catch(null)
-          .transform((v) => v ?? null),
-        accent: z
-          .string()
-          .nullish()
-          .catch(null)
-          .transform((v) => v ?? null),
-      })
-      .nullish()
-      .catch(null)
-      .transform((v) => v ?? null),
-    /** Headwear only: the hair-occlusion override; null = the type's default (contracts/items/hair-occlusion.ts). */
-    hairOcclusion: hairOcclusionSchema
-      .nullish()
-      .catch(null)
-      .transform((v) => v ?? null),
-    braOverrides: braOverridesSchema.nullish().catch(null).transform((v) => v ?? null),
-    layer: z
-      .union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)])
-      .nullish()
-      .catch(null)
-      .transform((v) => v ?? null),
-    opacity: z.enum(["opaque", "sheer"]).catch("opaque"),
-    sensory: itemSensorySchema.catch({}),
-    fields: z.record(z.string(), z.unknown()).catch({}),
-  })
-  .catch(() => ({
-    coverage: [] as string[],
-    category: null,
-    subtype: null,
-    wearer: null,
-    color: null,
-    hairOcclusion: null,
-    braOverrides: null,
-    layer: null,
-    opacity: "opaque" as const,
-    sensory: {},
-    fields: {},
-  }));
-export type ItemDefinitionParts = z.infer<typeof itemDefinitionPartsSchema>;
-
-export const itemSummarySchema = z.object({
-  id: idSchema,
-  kind: itemKindSchema.catch("object"),
-  name: nameSchema,
-  description: textOr(""),
-  tags: tagsSchema,
-  imageId: optionalId,
-  /** Facet slice for library chips/grouping (the list payload already carries the row's definition). */
-  definition: itemDefinitionPartsSchema,
-});
-export type ItemSummary = z.infer<typeof itemSummarySchema>;
-
-export const itemDetailSchema = itemSummarySchema.extend({
-  /** Viewer owns it — false ⇒ the editor shows a read-only preview + clone CTA. */
-  mine: z.boolean().catch(true),
-  visibility: visibilitySchema,
-});
-export type ItemDetail = z.infer<typeof itemDetailSchema>;
-
-// ---------------------------------------------------------------------------
-// Social-reaction cards
-// ---------------------------------------------------------------------------
-
-export const socialCardSummarySchema = z.object({
-  id: idSchema,
-  name: nameSchema,
-  description: textOr(""),
-  tags: tagsSchema,
-  visibility: visibilitySchema,
-  /** The `kind` lives in the definition JSONB; surfaced for the library bucket + tag. */
-  definition: socialReactionCardExtrasSchema.catch(() =>
-    socialReactionCardExtrasSchema.parse({}),
-  ),
-});
-export type SocialCardSummary = z.infer<typeof socialCardSummarySchema>;
-
-/** Detail adds `mine` (viewer owns it) so the builder offers edit vs clone-to-library. */
-export const socialCardDetailSchema = socialCardSummarySchema.extend({
-  mine: z.boolean().catch(true),
-});
-export type SocialCardDetail = z.infer<typeof socialCardDetailSchema>;
-
-export const characterForgeSections = [
-  "profile",
-  "attributes",
-  "outfit",
-] as const;
-export type CharacterForgeSection = (typeof characterForgeSections)[number];
-
-// Per-tab Re-draft scopes; single source in lib.
+export type { Ambient, CreatedRef, Visibility } from "./shared";
 export {
-  characterSheetScopes,
-  type CharacterSheetScope,
-} from "@/lib/character-scopes";
-
-export const characterDraftSchema = z.object({
-  name: textOr(""),
-  profile: characterProfileSchema.catch(() => emptyCharacterProfile()),
-  tags: tagsSchema,
-  suggestedItems: arrayOf(itemDefinitionSchema),
-});
-export type CharacterDraft = z.infer<typeof characterDraftSchema>;
-
-export function emptyCharacterDraft(): CharacterDraft {
-  return characterDraftSchema.parse({});
-}
-
-/** Evidence-bearing portrait review payload. */
-export const portraitReviewSchema = portraitExtractionEvidenceSchema;
-export type PortraitReview = z.infer<typeof portraitReviewSchema>;
-
-/** Forge endpoints may return the draft bare or wrapped with diagnostics. */
-function forgeResponseSchema<T>(draft: z.ZodType<T>) {
-  return z.preprocess(
-    (raw) => {
-      if (raw && typeof raw === "object" && "draft" in (raw as object))
-        return raw;
-      return { draft: raw };
-    },
-    z.object({ draft, diagnostics: arrayOf(diagnosticSchema) }),
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Resource APIs
-// ---------------------------------------------------------------------------
+  type CharacterPortraitAcceptance,
+  characterSummarySchema,
+  type CharacterSummary,
+  characterDetailSchema,
+  type CharacterDetail,
+  characterSaveSchema,
+  characterSaveConflictSchema,
+  type CharacterSaveResult,
+  personaSummarySchema,
+  type PersonaSummary,
+  personaDetailSchema,
+  type PersonaDetail,
+  characterForgeSections,
+  type CharacterForgeSection,
+  characterDraftSchema,
+  type CharacterDraft,
+  emptyCharacterDraft,
+  portraitReviewSchema,
+  type PortraitReview,
+} from "./library-schemas/people";
+export { characterSheetScopes, type CharacterSheetScope } from "./library-schemas/people";
+export {
+  locationSummarySchema,
+  type LocationSummary,
+  locationConnectionSchema,
+  type LocationConnection,
+  locationDetailSchema,
+  type LocationDetail,
+  type ItemDefinitionParts,
+  itemSummarySchema,
+  type ItemSummary,
+  itemDetailSchema,
+  type ItemDetail,
+  socialCardSummarySchema,
+  type SocialCardSummary,
+  socialCardDetailSchema,
+  type SocialCardDetail,
+  itemDraftProposalSchema,
+  type ItemDraftProposal,
+} from "./library-schemas/catalog";
 
 // Type alias (not interface) so it satisfies withQuery's index signature.
 export type ListParams = {
@@ -506,51 +255,6 @@ export const charactersApi = {
   clearPortraitAcceptance: (id: string) =>
     apiDelete(`/api/characters/${id}/portrait/accept`),
 };
-
-const entityImageSchema = z.object({
-  image: imageRecordSchema.nullable().catch(null),
-});
-
-const itemReferenceImageSchema = z.object({ referenceImageId: idSchema.nullable() });
-const itemImageJobSchema = z.object({ id: idSchema, status: z.enum(["pending", "ready", "failed"]) });
-const itemImageSchema = entityImageSchema.extend({ ...itemReferenceImageSchema.shape, job: itemImageJobSchema.optional() });
-const itemImageStartedSchema = z.object({ jobId: idSchema });
-
-/** Batch background-job response (image generation, item classify): how many entities were queued. */
-const batchQueuedSchema = z
-  .object({ queued: z.number().catch(0) })
-  .catch({ queued: 0 });
-
-/** ✦ Draft-from-description proposal — registry-grounded server-side. */
-export const itemDraftProposalSchema = z.object({
-  category: z.string().optional().catch(undefined),
-  subtype: z.string().optional().catch(undefined),
-  layer: z
-    .union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)])
-    .optional()
-    .catch(undefined),
-  wearer: z.string().optional().catch(undefined),
-  color: z
-    .object({
-      family: z.string(),
-      shade: z.string().optional().catch(undefined),
-    })
-    .optional()
-    .catch(undefined),
-  opacity: z.enum(["opaque", "sheer"]).optional().catch(undefined),
-  /** Headwear only, and only when the description differs from the type's default band. */
-  hairOcclusion: hairOcclusionSchema.optional().catch(undefined),
-  coverage: z.array(z.string()).optional().catch(undefined),
-  sensory: z
-    .object({
-      appearance: z.string().optional().catch(undefined),
-      scent: z.string().optional().catch(undefined),
-      tactile: z.string().optional().catch(undefined),
-    })
-    .optional()
-    .catch(undefined),
-});
-export type ItemDraftProposal = z.infer<typeof itemDraftProposalSchema>;
 
 export const locationsApi = {
   list: (params: ListParams = {}) =>
