@@ -10,11 +10,7 @@ import { loadOwnedChat, type OwnedChat } from "../owned";
 /**
  * Re-exported, not redefined: the key itself lives in `@/server/engine`'s
  * keyed-lock module so every lane that serializes on a chat shares one string.
- * The sim routes keep importing it from here only so that centralizing it did
- * not have to edit them — the route-authz guard scans CHANGED resource-ID
- * routes, and these two authorize through `requireSimChat` rather than one of
- * the wrapper names it recognizes, so touching them would fail a check that is
- * right to be strict about names it cannot verify.
+ * Route ownership still goes through the audited `requireSimChat` guard below.
  */
 export { chatExchangeLockKey };
 
@@ -71,18 +67,5 @@ export async function requireSimChat(
       playerActorId: authority.simPlayerActorId,
       primaryActorId: authority.simPrimaryActorId,
     },
-  };
-}
-
-export function simPlayerEnvelope(sim: SimChatContext, userId: string, commandId: string) {
-  return {
-    id: commandId,
-    branchId: sim.branchId,
-    expectedVersion: 0,
-    idempotencyKey: commandId,
-    principal: { kind: "player" as const, principalId: userId, controlledActorIds: [sim.playerActorId] },
-    submittedAtWallClock: new Date().toISOString(),
-    correlationId: `sim-${sim.owned.chat.id}`,
-    schemaVersion: 1,
   };
 }

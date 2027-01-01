@@ -47,6 +47,12 @@ export { readSimChatClock, drainShortCode, noteDrainDiagnostics, drainBranchTo, 
 export type { DrainShortReason, DrainResult } from "./sim-exchange/time";
 export { runAccompanyTogether } from "./sim-exchange/travel";
 export type { AccompanyResult } from "./sim-exchange/travel";
+export { resolveCommand as resolveWorldPlayerCommand } from "./sim-exchange/player-commands/dispatch";
+export type { CommandContext as WorldPlayerCommandContext } from "./sim-exchange/player-commands/context";
+export {
+  httpError as worldPlayerCommandHttpError,
+  type CommandHttpResult as WorldPlayerCommandHttpResult,
+} from "./sim-exchange/player-commands/responses";
 export * from "./sim-narrator";
 export * from "./sim-shadow";
 export * from "./sim-surfaces";
