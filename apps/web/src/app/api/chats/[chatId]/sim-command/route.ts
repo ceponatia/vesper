@@ -6,12 +6,18 @@ import { simulationHash } from "@vesper/simulation-core/hash";
 import { jsonError, jsonOk, readBody, withUser } from "@/server/api";
 import { log } from "@/server/log";
 import { db, simBranches, simCommandRequests } from "@/server/db";
-import { CHAT_LOCK_LABEL_WORLD, hasActiveTimeJob, runDueTimeJobs, tryKeyedLock } from "@/server/engine";
+import {
+  CHAT_LOCK_LABEL_WORLD,
+  hasActiveTimeJob,
+  resolveWorldPlayerCommand as resolveCommand,
+  runDueTimeJobs,
+  tryKeyedLock,
+  worldPlayerCommandHttpError as httpError,
+  type WorldPlayerCommandContext as CommandContext,
+  type WorldPlayerCommandHttpResult as CommandHttpResult,
+} from "@/server/engine";
 import { chatBusyBounce, chatExchangeLockKey, requireSimChat } from "../sim-shared";
 import { simCommandBodySchema as bodySchema } from "@/contracts/world/player-command";
-import { resolveCommand } from "@/server/engine/sim-exchange/player-commands/dispatch";
-import type { CommandContext } from "@/server/engine/sim-exchange/player-commands/context";
-import { type CommandHttpResult, httpError } from "@/server/engine/sim-exchange/player-commands/responses";
 
 type Params = { chatId: string };
 
