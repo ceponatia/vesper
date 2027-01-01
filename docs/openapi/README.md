@@ -1,37 +1,33 @@
 # Vesper OpenAPI specifications
 
-This directory contains hand-maintained OpenAPI 3.1 specifications for Vesper's largest first-party HTTP API domains.
+These hand-maintained OpenAPI 3.1 files describe Vesper's authenticated
+first-party HTTP API, not a public third-party API or the full route inventory.
 
-## Initial coverage
+## Coverage and source
 
-| Specification | Domain | Primary route families |
-| --- | --- | --- |
-| `chats.yaml` | Conversations, transcript, chat state, scene rendering, Worlds provisioning | `/api/chats/*`, `/api/successor-chats/*` |
-| `characters.yaml` | Character library, authoring, cloning, portraits and relationships | `/api/characters/*` |
-| `items.yaml` | Item library, item authoring, classification and item images | `/api/items/*` |
-| `locations.yaml` | Location library, map links, cloning and location images | `/api/locations/*` |
-| `images.yaml` | Gallery browsing/lifecycle and image delivery | `/api/gallery/*`, `/api/images/*` |
+| Specification                              | Primary route families                                             |
+| ------------------------------------------ | ------------------------------------------------------------------ |
+| [chats.yaml](chats.yaml)                   | Conversations, transcript, chat state, scenes, Worlds provisioning |
+| [characters.yaml](characters.yaml)         | Character library, authoring, cloning, portraits, relationships    |
+| [items.yaml](items.yaml)                   | Item library, authoring, classification, item images               |
+| [locations.yaml](locations.yaml)           | Location library, map links, cloning, location images              |
+| [images.yaml](images.yaml)                 | Gallery lifecycle and image delivery                               |
+| [Focused chat state](chat-state/README.md) | Scenario, participant state, wardrobe, persona, inspector state    |
 
-These five were chosen because they sit on the most important user-facing seams: gameplay/world interaction, characters, material objects, places, and generated visual assets.
+For a documented operation, start with its `x-vesper-source` locator or the
+source links on the focused index. For transport and other routes see the
+[HTTP and streaming reference](../streaming-api.md).
 
-## Design drafts
-
-`drafts/` contains **proposed future HTTP contracts**, not descriptions of routes that already exist. They are intentionally written before implementation so they can act as refactoring targets and make ownership/authority decisions explicit before code is moved.
-
-The first design set is `drafts/chat-state/`. It decomposes the current mixed `GET/PATCH /api/chats/:chatId/state` mutation surface into focused scenario, participant-state, wardrobe, player-state, and inspector-state contracts while preserving the existing `ChatState` / `ChatScenario` persistence and rollback model. Its README includes the current-field-to-target mapping and a migration order.
-
-Until a draft is implemented and promoted out of `drafts/`, the top-level domain specifications remain the description of the current API.
+The inspector-state specification is a focused owner/debug contract, not
+general admin API coverage. Where an [inspector mirror](../character-chat/api.md#the-self-mirror)
+re-exports the handler, maintain the canonical implementation and preserve
+both URLs. Unlisted admin, test, and internal worker routes are not covered.
 
 ## Conventions
 
-- The specs describe the authenticated application API, not a public third-party API. Authentication is currently enforced by Vesper's server wrappers (`withUser`, `withOwnedChat`, `withAuthorizedResource`, and related helpers), so the files document the session requirement with `x-vesper-auth` rather than inventing a wire-level cookie name.
-- `x-vesper-source` points to the implementation file that should be checked when an operation changes.
-- Complex simulation, character-profile, and image metadata objects are intentionally represented as extensible objects where their canonical schema lives in TypeScript contracts. The OpenAPI files should not duplicate a large evolving contract inaccurately just to make the YAML look exhaustive.
-- Admin, inspector, test/dev, and internal worker routes are out of scope for the initial implemented set. Proposed design drafts may include them when moving an existing responsibility behind a more appropriate authorization boundary is part of the redesign.
-- These are first-pass specifications. They prioritize correct route shapes, methods, important parameters, status codes, and stable request/response fields over documenting every nested engine-owned object.
-
-## Maintenance
-
-When changing a documented route, update its OpenAPI operation in the same change when the HTTP contract changes. In particular, keep request validation, response status codes, pagination/cursor behavior, and capability restrictions synchronized with the route implementation.
-
-A future follow-up can add OpenAPI linting/validation in CI and render these specs through Swagger UI, Redoc, or Scalar.
+- `x-vesper-auth` records the session requirement used by Vesper's server
+  authorization wrappers rather than inventing a wire-level cookie name.
+- Complex simulation, character-profile, and image metadata objects remain
+  extensible here; their canonical schemas live in TypeScript contracts.
+- Update the documented operation when its request validation, response
+  status, pagination/cursor behavior, or capability restrictions change.

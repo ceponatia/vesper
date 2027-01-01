@@ -26,6 +26,7 @@ implementation neither may re-fork.
 | [engine-comparison/](engine-comparison/README.md) | The two-lane comparison harness: provisioning, playtesting, and recorded rulings                                                              |
 | [memory.md](memory.md)                            | Episodes, semantic facts + supersedence, fused retrieval — chat-scoped                                                                        |
 | [streaming-api.md](streaming-api.md)              | HTTP API surface (library, chat, auth, pagination)                                                                                            |
+| [openapi/](openapi/README.md)                     | HTTP specifications by domain with implementation locators                                                                                    |
 | [auth/](auth/README.md)                           | Accounts (Better Auth), session resolution, and the entity-visibility / copy-on-use authorization seam                                        |
 | [images/](images/README.md)                       | Image suite: providers, asset registry, pipelines, identity packs, vision input                                                               |
 | [image-models/](image-models/README.md)           | Image-model behavior package: semantic features, Qwen family adapters, composer/registry, plus provider-model reference                       |

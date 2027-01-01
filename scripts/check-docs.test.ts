@@ -36,6 +36,9 @@ const BASE: Record<string, string> = {
     "# Guide\n\n## Owns / does not own (boundary)\n\nDegradation follows " +
     `[resilience.md](resilience.md) ${SECTION}2, and the boundary is stated in guide.md ${SECTION}Owns / does not own.\n`,
   "docs/resilience.md": `# Resilience\n\n## 1. Boundary parsing\n\n## 2. Diagnostics\n\nSee ${SECTION}1 for the boundary.\n`,
+  "AGENTS.md": "# Root\n\n[Guide](docs/guide.md) [External](https://example.com/missing) [Anchor](#root).\n",
+  "apps/web/AGENTS.md": "# Web\n\n[Code](src/lib/parse.ts#L2) [Source](src/lib/).\n",
+  ".agents/skills/example/SKILL.md": "# Skill\n\n[Reference](../../../docs/guide.md).\n",
   "apps/web/src/lib/parse.ts": `// Diagnostics over exceptions (docs/resilience.md ${SECTION}2).\nexport const x = 1;\n`,
   "packages/core/src/index.ts": `// Trust boundary (resilience.md ${SECTION}1).\nexport const y = 1;\n`,
 };
@@ -79,6 +82,16 @@ describe("check-docs", () => {
       "a relative link to a file that does not exist",
       { "docs/README.md": "# Docs\n\nSee [the missing page](sub/missing.md).\n" },
       "BROKEN LINK docs/README.md -> sub/missing.md",
+    ],
+    [
+      "a scoped agent guide with a missing code destination",
+      { "apps/web/AGENTS.md": "[Missing](src/lib/missing.ts#L2).\n" },
+      "BROKEN LINK apps/web/AGENTS.md -> src/lib/missing.ts",
+    ],
+    [
+      "a skill reference with a missing documentation destination",
+      { ".agents/skills/example/references/example.md": "[Missing](../../../../docs/missing.md).\n" },
+      "BROKEN LINK .agents/skills/example/references/example.md -> ../../../../docs/missing.md",
     ],
     [
       "a section citation naming a document that does not exist",

@@ -13,6 +13,10 @@ This includes direct or package-filtered runners, watch mode, builds,
 Docker-backed integration, and local substitutes for CI jobs. The scoped
 preflight is the sole local application-check exception.
 
+For existing measurements and probes, use the [evaluation harness index](../scripts/eval/README.md)
+to distinguish offline checks, CI suites, authorized provider runs, and
+deployed evidence. These are not substitutes for the verification gate.
+
 A documentation-only change may run `pnpm lint:docs`. Dependency-free
 offline fixtures for helpers may run locally when they start neither Vesper
 nor a database nor an external service.
