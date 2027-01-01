@@ -248,8 +248,6 @@ export const charactersApi = {
   acceptPortrait: (id: string, imageId: string) =>
     apiPost(
       portraitAcceptanceResponseSchema,
-  type CharacterDraft,
-  type CharacterForgeSection,
       `/api/characters/${id}/portrait/accept`,
       { imageId },
     ),
