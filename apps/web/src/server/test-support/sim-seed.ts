@@ -182,3 +182,143 @@ export async function seedSimpleBranch(input: SeedSimpleBranchInput): Promise<Si
 
   return { worldId, branchId, locationId, zoneId };
 }
+
+/** Cafe (hall: player+mara; shop: iris) and a park (noor) — two locations. */
+export interface CafeParkCase extends SeededSimBranch {
+  player: string;
+  mara: string;
+  iris: string;
+  noor: string;
+  locCafe: string;
+  locPark: string;
+  zoneCafe: string;
+  zoneShop: string;
+  zonePark: string;
+}
+
+export async function seedCafeParkCase(input: Pick<SeedSimBranchInput, "worldTypeId" | "rulesetVersion" | "originStorySecond">): Promise<CafeParkCase> {
+  const worldId = newId();
+  const branchId = newId();
+  const ids: CafeParkCase = {
+    worldId,
+    branchId,
+    player: newId(),
+    mara: newId(),
+    iris: newId(),
+    noor: newId(),
+    locCafe: `${worldId}-loc-cafe`,
+    locPark: `${worldId}-loc-park`,
+    zoneCafe: `${branchId}-zone-cafe`,
+    zoneShop: `${branchId}-zone-shop`,
+    zonePark: `${branchId}-zone-park`,
+  };
+  await seedSimBranch({
+    worldId,
+    branchId,
+    ...input,
+    actors: [
+      { id: ids.player, name: "Pia" },
+      { id: ids.mara, name: "Mara" },
+      { id: ids.iris, name: "Iris" },
+      { id: ids.noor, name: "Noor" },
+    ],
+    locations: [
+      { id: ids.locCafe, worldId, kind: "town", defaultAccessPolicy: "public" },
+      { id: ids.locPark, worldId, kind: "park", defaultAccessPolicy: "public" },
+    ],
+    zones: [
+      { id: ids.zoneCafe, locationId: ids.locCafe, kind: "cafe", privacyPolicy: "public" },
+      { id: ids.zoneShop, locationId: ids.locCafe, kind: "shop", privacyPolicy: "public" },
+      { id: ids.zonePark, locationId: ids.locPark, kind: "park", privacyPolicy: "public" },
+    ],
+    links: [
+      {
+        id: `${branchId}-link-cafe-shop`,
+        fromZoneId: ids.zoneCafe,
+        toZoneId: ids.zoneShop,
+        modes: ["walk"],
+        minimumDurationSeconds: 60,
+        accessPolicy: "public",
+        state: "open",
+      },
+      {
+        id: `${branchId}-link-cafe-park`,
+        fromZoneId: ids.zoneCafe,
+        toZoneId: ids.zonePark,
+        modes: ["walk"],
+        minimumDurationSeconds: 300,
+        accessPolicy: "public",
+        state: "open",
+      },
+    ],
+    placements: [
+      { actorId: ids.player, locationId: ids.locCafe, zoneId: ids.zoneCafe },
+      { actorId: ids.mara, locationId: ids.locCafe, zoneId: ids.zoneCafe },
+      { actorId: ids.iris, locationId: ids.locCafe, zoneId: ids.zoneShop },
+      { actorId: ids.noor, locationId: ids.locPark, zoneId: ids.zonePark },
+    ],
+  });
+  return ids;
+}
+
+export const CAFE_TRANSFER_SEED_SECOND = 57_600;
+
+export interface CafeTransferCase extends SimpleBranchIds {
+  actorId: string;
+  sourceId: string;
+  destinationId: string;
+  itemIds: string[];
+}
+
+export function makeCafeTransferCaseIds(itemCount = 1, worldId = newId()): CafeTransferCase {
+  const branchId = newId();
+  return {
+    worldId,
+    branchId,
+    actorId: newId(),
+    locationId: `${worldId}-loc-cafe`,
+    zoneId: `${branchId}-zone-hall`,
+    sourceId: newId(),
+    destinationId: newId(),
+    itemIds: Array.from({ length: itemCount }, () => newId()),
+  };
+}
+
+/** Mara in a cafe hall, holding a bag and a table, with the loose items in the bag. */
+export async function seedCafeTransferBranch(
+  ids: CafeTransferCase,
+  prefix: string,
+  worldSeed?: string,
+): Promise<void> {
+  await seedSimpleBranch({
+    prefix,
+    ...(worldSeed === undefined ? {} : { worldSeed }),
+    worldId: ids.worldId,
+    branchId: ids.branchId,
+    originStorySecond: CAFE_TRANSFER_SEED_SECOND,
+    actors: [{ id: ids.actorId, name: "Mara" }],
+    locationSlug: "cafe",
+    zoneSlug: "hall",
+    locationKind: "cafe",
+    zoneKind: "hall",
+    items: [
+      {
+        id: ids.sourceId,
+        name: "Mara's bag",
+        container: { capacityCount: 8, access: { kind: "holder_only" } },
+        locus: { kind: "held", actorId: ids.actorId },
+      },
+      {
+        id: ids.destinationId,
+        name: "the cafe table",
+        container: { capacityCount: 8, access: { kind: "holder_only" } },
+        locus: { kind: "held", actorId: ids.actorId },
+      },
+      ...ids.itemIds.map((id, index) => ({
+        id,
+        name: index === 0 ? "gold ring" : `test item ${index + 1}`,
+        locus: { kind: "container" as const, containerItemId: ids.sourceId },
+      })),
+    ],
+  });
+}

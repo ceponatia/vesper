@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ImageLoraRenderBinding } from "@vesper/image-system/server";
-import { imageModelProfileSchema, imageModelSchema, type ResolvedImageProfile } from "@vesper/image-system";
-import { CIVITAI_QWEN_IMAGE_21_SLUG } from "@vesper/image-system/catalog";
+import type { ResolvedImageProfile } from "@vesper/image-system";
 import { DiagnosticCollector } from "@/contracts/diagnostics";
-import { INTIMATE_SCENE_LORA_ID, INTIMATE_SCENE_LORA_MODEL_SLUG } from "@/contracts/images/intimate-scene-lora";
+import { INTIMATE_SCENE_LORA_ID } from "@/contracts/images/intimate-scene-lora";
 import { IMAGE_SUBJECT_INTIMATE_ANATOMY_CONCEPT } from "@/contracts/images/subject-reveal";
 import type { PortraitVariantKind } from "@/contracts/images/portrait-variant";
 import {
@@ -17,6 +16,7 @@ import {
   laneProbeWardrobe,
   resolvedImageProfileFixture,
 } from "@/server/test-support";
+import { qwen21VariantProfileFixture, registeredQwen2511ModelFixture } from "../test-support/image-profile-fixture";
 
 /*
  * The `activeVariantProgram` suite below is pure: it calls nothing these mocks
@@ -321,51 +321,10 @@ const mockResolveLora = vi.mocked(resolveImageLoraForRender);
 const pipelineCalls: ImagePipelineOptions[] = [];
 
 /** The `variant` default on Civitai Qwen Image 2.1 — a model the intimate-route policy lists. */
-const QWEN21_VARIANT: ResolvedImageProfile = {
-  model: imageModelSchema.parse({
-    id: "imgmdlcivqwen21aaaaaaaa",
-    slug: CIVITAI_QWEN_IMAGE_21_SLUG,
-    label: "Qwen Image 2.1 (Civitai)",
-    canGenerate: true,
-    canEdit: true,
-    editKind: "multi_reference_compose",
-    identityPreservation: "strong",
-    referenceField: "images",
-    referenceArity: "array",
-    maxReferences: 10,
-    probedVersionId: "3352534",
-  }),
-  profile: imageModelProfileSchema.parse({
-    id: "imgprfqwen21variantaaaa",
-    imageModelId: "imgmdlcivqwen21aaaaaaaa",
-    key: "variant-standard",
-    label: "Variant Standard",
-    task: "variant",
-    operation: "edit",
-    promptStrategy: "instruction_edit",
-  }),
-};
+const QWEN21_VARIANT = qwen21VariantProfileFixture();
 
 /** The intimate model's REGISTERED row, carrying the two probed LoRA controls the pairing needs. */
-const INTIMATE_MODEL = imageModelSchema.parse({
-  id: "imgmdlqwen2511aaaaaaaaaa",
-  slug: INTIMATE_SCENE_LORA_MODEL_SLUG,
-  label: "Qwen Image Edit 2511",
-  canGenerate: false,
-  canEdit: true,
-  editKind: "instruction_edit",
-  identityPreservation: "strong",
-  referenceField: "image",
-  referenceArity: "array",
-  maxReferences: 3,
-  probedVersionId: "a0670a7f47d5975347c105b6ce71456c4377d511993975988127dee03ca6c729",
-  advancedCapabilities: {
-    controls: {
-      loraWeights: { field: "lora_weights", type: "string" },
-      loraScale: { field: "lora_scale", type: "number", minimum: 0, maximum: 4 },
-    },
-  },
-});
+const INTIMATE_MODEL = registeredQwen2511ModelFixture();
 
 /** The probe sheet with its apparent-age band replaced, or removed when `band` is null. */
 function sheetAged(band: string | null) {

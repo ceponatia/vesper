@@ -9,7 +9,10 @@ import { newId } from "@/lib/ids";
 import { db, simBranches, simEvents, simTriggers } from "@/server/db";
 import {
   expectAccepted,
-  seedSimpleBranch,
+  CAFE_TRANSFER_SEED_SECOND as SEED_STORY_SECOND,
+  makeCafeTransferCaseIds as makeIds,
+  type CafeTransferCase as CaseIds,
+  seedCafeTransferBranch,
   simCommand,
   simulationSuiteHarness,
   systemPrincipal,
@@ -40,8 +43,6 @@ import {
 
 const mockedTransfer = vi.mocked(submitDurableTransferItem);
 
-const SEED_STORY_SECOND = 57_600;
-
 const harness = await simulationSuiteHarness({
   suite: "scheduler-store.int.test",
   table: "sim_triggers",
@@ -49,64 +50,9 @@ const harness = await simulationSuiteHarness({
 });
 const ready = harness.ready;
 
-interface CaseIds {
-  worldId: string;
-  branchId: string;
-  actorId: string;
-  locationId: string;
-  zoneId: string;
-  sourceId: string;
-  destinationId: string;
-  itemIds: string[];
-}
-
-function makeIds(itemCount = 1, worldId = newId()): CaseIds {
-  const branchId = newId();
-  return {
-    worldId,
-    branchId,
-    actorId: newId(),
-    locationId: `${worldId}-loc-cafe`,
-    zoneId: `${branchId}-zone-hall`,
-    sourceId: newId(),
-    destinationId: newId(),
-    itemIds: Array.from({ length: itemCount }, () => newId()),
-  };
-}
-
-/** Mara in a cafe hall, holding a bag and a table, with the loose items in the bag. */
 async function seedCase(ids: CaseIds): Promise<void> {
   harness.trackWorld(ids.worldId);
-  await seedSimpleBranch({
-    prefix: "e2-4-test",
-    worldId: ids.worldId,
-    branchId: ids.branchId,
-    originStorySecond: SEED_STORY_SECOND,
-    actors: [{ id: ids.actorId, name: "Mara" }],
-    locationSlug: "cafe",
-    zoneSlug: "hall",
-    locationKind: "cafe",
-    zoneKind: "hall",
-    items: [
-      {
-        id: ids.sourceId,
-        name: "Mara's bag",
-        container: { capacityCount: 8, access: { kind: "holder_only" } },
-        locus: { kind: "held", actorId: ids.actorId },
-      },
-      {
-        id: ids.destinationId,
-        name: "the cafe table",
-        container: { capacityCount: 8, access: { kind: "holder_only" } },
-        locus: { kind: "held", actorId: ids.actorId },
-      },
-      ...ids.itemIds.map((id, index) => ({
-        id,
-        name: index === 0 ? "gold ring" : `test item ${index + 1}`,
-        locus: { kind: "container" as const, containerItemId: ids.sourceId },
-      })),
-    ],
-  });
+  await seedCafeTransferBranch(ids, "e2-4-test");
 }
 
 /**
