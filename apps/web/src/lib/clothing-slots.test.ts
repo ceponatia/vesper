@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { clothingCategories } from "@/contracts";
-import { clothingSlots, slotCategoryOptions, slotForCategory, wearerHintForGender } from "./clothing-slots";
+import { clothingSlots, groupClothingItems, slotCategoryOptions, slotForCategory, wearerHintForGender } from "./clothing-slots";
 
 describe("clothing slots", () => {
   it("every mapped category exists in the registry, and none is claimed twice", () => {
@@ -20,6 +20,14 @@ describe("clothing slots", () => {
     expect(slotForCategory("not-a-category")).toBeUndefined();
     expect(slotForCategory(null)).toBeUndefined();
     expect(slotForCategory(undefined)).toBeUndefined();
+  });
+
+  it("keeps saved order and sends unresolved references to Other", () => {
+    const categories = new Map([["jacket", "outerwear"], ["boots", "footwear"], ["dress", "dress"]]);
+    const grouped = groupClothingItems(["missing", "jacket", "boots", "dress"], (id) => categories.get(id));
+    expect(grouped.slotRows.get("tops")).toEqual(["jacket", "dress"]);
+    expect(grouped.slotRows.get("feet")).toEqual(["boots"]);
+    expect(grouped.other).toEqual(["missing"]);
   });
 
   it("slotCategoryOptions keeps registry order and labels", () => {

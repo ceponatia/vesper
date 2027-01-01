@@ -3,26 +3,19 @@ import { z } from "zod";
 import { diag, type DiagnosticSink } from "@/contracts/diagnostics";
 import { emptyPersonaProfile, personaProfileSchema } from "@/contracts/players/persona-profile";
 import { characterProfileSchema, emptyCharacterProfile } from "@/contracts/world/profile";
+import { LIBRARY_TABLE_NAMES, type LibraryKind } from "@/server/library-kinds";
 import { parseOr, parseOrNull } from "@/lib/parse";
 import { currentEmbedder, embedText, toVectorLiteral, type Embedded } from "../ai";
 import { characters, db, items, locations, personas, socialCards, type Db } from "../db";
 import { FUZZY_MIN_SCORE } from "./constants";
 
-export type LibraryKind = "character" | "location" | "item" | "social_card" | "persona";
+export type { LibraryKind } from "@/server/library-kinds";
 
 export interface FuzzyMatch {
   id: string;
   name: string;
   score: number;
 }
-
-const TABLE_NAMES: Record<LibraryKind, string> = {
-  character: "characters",
-  location: "locations",
-  item: "items",
-  social_card: "social_cards",
-  persona: "personas",
-};
 
 const stringArraySchema = z.array(z.string());
 const matchRowSchema = z.object({ id: z.string(), name: z.string() });
@@ -53,7 +46,7 @@ export async function refreshSearchEmbedding(kind: LibraryKind, id: string, sink
   }
 
   await db().execute(
-    sql`update ${sql.identifier(TABLE_NAMES[kind])}
+    sql`update ${sql.identifier(LIBRARY_TABLE_NAMES[kind])}
         set search_embedding = ${toVectorLiteral(embedded.vector)}::vector, embedder = ${embedded.embedder}
         where id = ${id}`,
   );
@@ -98,7 +91,7 @@ export async function fuzzyResolve(
   if (!normalized) return null;
 
   const exactResult = await executor.execute(
-    sql`select id, name from ${sql.identifier(TABLE_NAMES[kind])}
+    sql`select id, name from ${sql.identifier(LIBRARY_TABLE_NAMES[kind])}
         where owner_id = ${ownerId} and lower(name) = ${normalized}${kindFilter}
         limit 1`,
   );
@@ -136,7 +129,7 @@ export async function fuzzyResolve(
   const vec = toVectorLiteral(embedded.vector);
   const result = await executor.execute(
     sql`select id, name, 1 - (search_embedding <=> ${vec}::vector) as score
-        from ${sql.identifier(TABLE_NAMES[kind])}
+        from ${sql.identifier(LIBRARY_TABLE_NAMES[kind])}
         where owner_id = ${ownerId} and embedder = ${embedded.embedder} and search_embedding is not null${kindFilter}
         order by search_embedding <=> ${vec}::vector
         limit 1`,

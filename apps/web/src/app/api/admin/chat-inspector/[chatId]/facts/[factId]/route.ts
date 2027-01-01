@@ -2,8 +2,9 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { jsonError, jsonOk, readBody } from "@/server/api";
 import { db, facts } from "@/server/db";
+import { factRecordColumns } from "@/server/memory";
 import { loadOwnedChat } from "@/app/api/chats/owned";
-import { factReturning, serializeFactRow, tryEmbed } from "../../../shared";
+import { serializeFactRow, tryEmbed } from "../../../shared";
 import { withSelfOwnedChat } from "../../../owned";
 
 type Params = { chatId: string; factId: string };
@@ -42,7 +43,7 @@ export const PATCH = withSelfOwnedChat<Params>(async (user, owned, req, ctx) => 
       ...(edit.status === "active" ? { supersededById: null, supersededAt: null } : {}),
     })
     .where(and(eq(facts.id, factId), eq(facts.chatMemoryGroupId, verified.participant.memoryGroupId)))
-    .returning(factReturning);
+    .returning(factRecordColumns);
   if (!updated) return jsonError("not_found", "fact not found", 404);
 
   return jsonOk({ fact: serializeFactRow(updated), embedDegraded: embed?.degraded ?? false });

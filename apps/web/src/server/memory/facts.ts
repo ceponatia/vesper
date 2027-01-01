@@ -71,6 +71,27 @@ export type FusedFactHit = FactHit & {
   sources: string[];
 };
 
+/** Raw columns shared by the inspector read and PATCH return. */
+export const factRecordColumns = {
+  id: facts.id,
+  kind: facts.kind,
+  subjectKind: facts.subjectKind,
+  subjectId: facts.subjectId,
+  subjectName: facts.subjectName,
+  text: facts.text,
+  tags: facts.tags,
+  confidence: facts.confidence,
+  status: facts.status,
+  pinned: facts.pinned,
+  origin: facts.origin,
+  channel: facts.channel,
+  sourceTurnId: facts.sourceTurnId,
+  sourceMessageId: facts.sourceMessageId,
+  supersededById: facts.supersededById,
+  createdAt: facts.createdAt,
+  supersededAt: facts.supersededAt,
+} as const;
+
 /** Full fact row for the dev inspector's list read. */
 export interface FactRecord {
   id: string;
@@ -526,25 +547,7 @@ export async function listFactsForScope(
     ? memoryScopeWhere(facts, scope)
     : and(memoryScopeWhere(facts, scope), eq(facts.status, "active"));
   const rows = await db()
-    .select({
-      id: facts.id,
-      kind: facts.kind,
-      subjectKind: facts.subjectKind,
-      subjectId: facts.subjectId,
-      subjectName: facts.subjectName,
-      text: facts.text,
-      tags: facts.tags,
-      confidence: facts.confidence,
-      status: facts.status,
-      pinned: facts.pinned,
-      origin: facts.origin,
-      channel: facts.channel,
-      sourceTurnId: facts.sourceTurnId,
-      sourceMessageId: facts.sourceMessageId,
-      supersededById: facts.supersededById,
-      createdAt: facts.createdAt,
-      supersededAt: facts.supersededAt,
-    })
+    .select(factRecordColumns)
     .from(facts)
     .where(where)
     .orderBy(desc(facts.createdAt));

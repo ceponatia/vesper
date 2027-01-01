@@ -10,3 +10,6 @@ export const ambientSchema = z.object({
   light: z.string().max(500).optional(),
 });
 export type Ambient = z.infer<typeof ambientSchema>;
+
+/** Spatial size class shared by Library request validation and display. */
+export const locationScaleSchema = z.enum(["intimate", "room", "hall", "open", "expanse"]);

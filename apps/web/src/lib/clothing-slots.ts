@@ -25,6 +25,26 @@ export function slotForCategory(category: string | null | undefined): ClothingSl
   return clothingSlots.find((slot) => slot.categories.includes(category));
 }
 
+/** Group saved item IDs without dropping missing or uncategorized references. */
+export function groupClothingItems(
+  ids: readonly string[],
+  categoryOf: (id: string) => string | null | undefined,
+): { slotRows: Map<string, string[]>; other: string[] } {
+  const slotRows = new Map<string, string[]>();
+  const other: string[] = [];
+  for (const id of ids) {
+    const slot = slotForCategory(categoryOf(id));
+    if (!slot) {
+      other.push(id);
+      continue;
+    }
+    const rows = slotRows.get(slot.id);
+    if (rows) rows.push(id);
+    else slotRows.set(slot.id, [id]);
+  }
+  return { slotRows, other };
+}
+
 /** Category options (id + label) scoped to one slot, in registry order. */
 export function slotCategoryOptions(slot: ClothingSlot): { id: string; label: string }[] {
   return clothingCategories.filter((c) => slot.categories.includes(c.id)).map((c) => ({ id: c.id, label: c.label }));

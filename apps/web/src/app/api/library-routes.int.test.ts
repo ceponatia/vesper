@@ -4,7 +4,7 @@ import { createReplicateClient } from "@vesper/image-system/server/replicate";
 import type { IntimateProfile } from "@vesper/simulation-core/contracts/intimate";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { characterChats, characterReferenceViews, characters, db, imageGeneratorRuns, imageReferenceViewDefaults, images, items, jobs, locations } from "@/server/db";
+import { characterChats, characterReferenceViews, characters, db, imageGeneratorRuns, imageReferenceViewDefaults, images, items, jobs, locations, socialCards } from "@/server/db";
 import { resetRateLimits } from "@/server/api";
 import { disableSafetyChecker, isDemoMode, replicateClient, type CivitaiWorkflow } from "@/server/ai";
 import {
@@ -97,6 +97,9 @@ import { GET as imageFileRoute } from "./images/[id]/file/route";
 import { POST as itemImagesBatchRoute } from "./items/images/route";
 import { POST as locationImagesBatchRoute } from "./locations/images/route";
 import { POST as cloneCharacterRoute } from "./characters/[id]/clone/route";
+import { POST as cloneItemRoute } from "./items/[id]/clone/route";
+import { POST as cloneLocationRoute } from "./locations/[id]/clone/route";
+import { POST as cloneSocialCardRoute } from "./social-cards/[id]/clone/route";
 import { GET as listPersonasRoute, POST as createPersonaRoute } from "./personas/route";
 import {
   DELETE as deletePersonaRoute,
@@ -490,6 +493,47 @@ describe.skipIf(!ready)("entity visibility", () => {
           deleteCharacterRoute(apiRequest(`/api/characters/${cloneId}`), routeCtx({ id: cloneId })),
         );
       }
+      await purgeOwnerRows([other.id]);
+    }
+  });
+
+  it("keeps resource kind, public-copy and private-denial behavior for each other clone route", async () => {
+    const ownerId = authState.user.id;
+    const other = await seedTestUser("routes-int-other-clones");
+    const cases = [
+      { path: "items", label: "item", route: cloneItemRoute, table: items },
+      { path: "locations", label: "location", route: cloneLocationRoute, table: locations },
+      { path: "social-cards", label: "social card", route: cloneSocialCardRoute, table: socialCards },
+    ] as const;
+    try {
+      for (const { path, label, route, table } of cases) {
+        const name = `Clone seam ${label}`;
+        const [source] = table === items
+          ? await db().insert(items).values({ ownerId, name, kind: "object" }).returning({ id: items.id })
+          : await db().insert(table).values({ ownerId, name }).returning({ id: table.id });
+        if (!source) throw new Error(`failed to seed ${label}`);
+        const clone = () => route(
+          apiRequest(`/api/${path}/${source.id}/clone`, { body: {} }),
+          routeCtx({ id: source.id }),
+        );
+        await withAuthUser(authState, other, async () => {
+          const denied = await expectApiError(await clone(), 404, "not_found");
+          expect(denied.message).toBe(`${label} not found`);
+        });
+
+        await db().update(table).set({ visibility: "public" }).where(eq(table.id, source.id));
+        const copy = await withAuthUser(authState, other, async () =>
+          expectJson<{ id: string }>(await clone(), 201),
+        );
+        const [row] = await db().select({
+          ownerId: table.ownerId,
+          visibility: table.visibility,
+          clonedFromId: table.clonedFromId,
+          name: table.name,
+        }).from(table).where(eq(table.id, copy.id));
+        expect(row).toEqual({ ownerId: other.id, visibility: "private", clonedFromId: source.id, name });
+      }
+    } finally {
       await purgeOwnerRows([other.id]);
     }
   });

@@ -1,18 +1,17 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
-import { clothingCategories, wearerTargets, type ItemDefinition, type OutfitPreset } from "@/contracts";
-import { itemsApi, type ApiResult, type ItemSummary } from "@/lib/client/api";
-import { clothingSlots, slotCategoryOptions, type ClothingSlot } from "@/lib/clothing-slots";
-import { useAsyncData } from "@/components/hooks/use-async";
-import { itemCardChips, itemCardGroup } from "@/components/library/item-facets";
-import { EntityPickerDialog, type EntityPickerEntry, type EntityPickerFacet } from "@/components/library/entity-picker";
+import { useState } from "react";
+import type { ItemDefinition, OutfitPreset } from "@/contracts";
+import { clothingSlots, type ClothingSlot } from "@/lib/clothing-slots";
+import { itemCardChips } from "@/components/library/item-facets";
+import { EntityPickerDialog } from "@/components/library/entity-picker";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { ErrorState } from "@/components/ui/error-state";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/tag";
+import { useWardrobePicker, wardrobeLayerLabels } from "./wardrobe-picker";
 
 export interface OutfitEditorProps {
   /** Named outfit presets (CharacterProfile.outfits) — the FIRST is the default. */
@@ -27,24 +26,6 @@ export interface OutfitEditorProps {
 
 /** Client-minted preset id — unique within one profile is all it needs. */
 const mintPresetId = () => `p-${Math.random().toString(36).slice(2, 8)}`;
-
-const layerLabels = ["underwear", "base", "mid", "outer"] as const;
-
-const wearerFacet: EntityPickerFacet = {
-  id: "wearer",
-  label: "Wearer",
-  options: wearerTargets.map((w) => ({ id: w.id, label: w.label })),
-};
-
-function itemEntry(item: ItemSummary): EntityPickerEntry {
-  return {
-    id: item.id,
-    name: item.name,
-    imageId: item.imageId,
-    chips: itemCardChips(item),
-    group: itemCardGroup(item, "clothing") ?? undefined,
-  };
-}
 
 /**
  * Outfit-preset builder: a **preset switcher** (casual / work / date night /
@@ -85,76 +66,16 @@ export function OutfitEditor({ outfits, onChange, suggestedItems, onChangeSugges
     onChange([selected, ...presets.filter((p) => p.id !== selected.id)]);
   };
 
-  // Resolve the referenced outfit ids directly — bypassing the browse cap — so a
-  // stored reference always renders its real item even after the library grows past
-  // the cap. (The items aren't deleted; they just rank past the most-recent window.)
-  const outfitKey = outfit.join(",");
-  const referenced = useAsyncData<ItemSummary[]>(
-    () =>
-      outfit.length > 0
-        ? itemsApi.listByIds(outfit)
-        : Promise.resolve<ApiResult<ItemSummary[]>>({ ok: true, data: [] }),
-    [outfitKey],
-  );
-  const byId = useMemo(() => {
-    const map = new Map<string, ItemSummary>();
-    for (const item of referenced.data ?? []) map.set(item.id, item);
-    return map;
-  }, [referenced.data]);
-
   const [pickerSlot, setPickerSlot] = useState<ClothingSlot | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-
-  const searchClothing = useCallback(
-    async (q: string, facets: Record<string, string>): Promise<ApiResult<EntityPickerEntry[]>> => {
-      const result = await itemsApi.list({
-        kind: "clothing",
-        q,
-        category: facets.category,
-        wearer: facets.wearer,
-        color: facets.color,
-      });
-      if (!result.ok) return result;
-      // A slot spans several categories; until one is picked in the facet row,
-      // scope the server's kind-wide list down to the slot client-side.
-      const scoped =
-        pickerSlot && !facets.category
-          ? result.data.filter((item) => item.definition.category !== null && pickerSlot.categories.includes(item.definition.category))
-          : result.data;
-      return { ok: true, data: scoped.map(itemEntry) };
-    },
-    [pickerSlot],
-  );
-
-  const pickerFacets: EntityPickerFacet[] = [
-    {
-      id: "category",
-      label: "Category",
-      options: pickerSlot ? slotCategoryOptions(pickerSlot) : clothingCategories.map((c) => ({ id: c.id, label: c.label })),
-    },
-    wearerFacet,
-  ];
+  const { resolved, byId, slotRows, other, searchClothing, pickerFacets } = useWardrobePicker(outfit, pickerSlot);
 
   const openPicker = (slot: ClothingSlot | null) => {
     setPickerSlot(slot);
     setPickerOpen(true);
   };
 
-  if (referenced.loading && referenced.data === null) return <Skeleton className="h-32" />;
-
-  // Outfit rows sorted into wardrobe slots by their item's category; unresolved
-  // or uncategorized references land in the trailing "Other" section.
-  const slotRows = new Map<string, string[]>();
-  const other: string[] = [];
-  for (const itemId of outfit) {
-    const category = byId.get(itemId)?.definition.category;
-    const slot = clothingSlots.find((s) => category && s.categories.includes(category));
-    if (!slot) {
-      other.push(itemId);
-      continue;
-    }
-    slotRows.set(slot.id, [...(slotRows.get(slot.id) ?? []), itemId]);
-  }
+  if (resolved.loading && resolved.data === null) return <Skeleton className="h-32" />;
 
   const renderRow = (itemId: string) => {
     const item = byId.get(itemId);
@@ -178,7 +99,7 @@ export function OutfitEditor({ outfits, onChange, suggestedItems, onChangeSugges
                 {chip.label}
               </Tag>
             ))}
-            {item.definition.layer !== null ? <Tag>{layerLabels[item.definition.layer]}</Tag> : null}
+            {item.definition.layer !== null ? <Tag>{wardrobeLayerLabels[item.definition.layer]}</Tag> : null}
           </>
         ) : (
           <Tag tone="danger">not in library</Tag>
@@ -196,7 +117,7 @@ export function OutfitEditor({ outfits, onChange, suggestedItems, onChangeSugges
 
   return (
     <div className="flex flex-col gap-5">
-      {referenced.error ? <ErrorState error={referenced.error} onRetry={() => referenced.reload()} /> : null}
+      {resolved.error ? <ErrorState error={resolved.error} onRetry={() => resolved.reload()} /> : null}
 
       {/* Preset switcher: pickup skips and schedule day-parts dress by
           preset name; the FIRST preset is the default everywhere. */}
@@ -323,7 +244,7 @@ export function OutfitEditor({ outfits, onChange, suggestedItems, onChangeSugges
               >
                 <span className="text-paper-100">{item.name}</span>
                 <Tag tone="ai">suggested</Tag>
-                {item.layer !== undefined ? <Tag>{layerLabels[item.layer]}</Tag> : null}
+                {item.layer !== undefined ? <Tag>{wardrobeLayerLabels[item.layer]}</Tag> : null}
                 {item.coverage.length > 0 ? (
                   <span className="truncate text-xs text-paper-500">{item.coverage.join(", ")}</span>
                 ) : null}

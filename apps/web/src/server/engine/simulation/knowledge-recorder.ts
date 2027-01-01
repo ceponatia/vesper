@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import {
   assertionSchema,
   beliefSchema,
@@ -14,8 +14,8 @@ import {
   type KnowledgeReplayResult,
   type KnowledgeState,
 } from "@vesper/simulation-core/knowledge";
-import { db, simAssertions, simBeliefs, simEvents, simObservations, type Db } from "@/server/db";
-import { branchEventFromRow } from "./observation-store";
+import { db, simAssertions, simBeliefs, simObservations, type Db } from "@/server/db";
+import { branchEventFromRow, type AppendedEventRows } from "./event-rows";
 import type { SimTx } from "./trigger-projector";
 
 /**
@@ -244,19 +244,10 @@ async function loadKnowledgeSeed(
  */
 export async function recordCommandKnowledge(
   tx: SimTx,
-  branch: { id: string; headSequence: number },
+  branchId: string,
+  appended: AppendedEventRows,
 ): Promise<number> {
-  const eventRows = await tx
-    .select()
-    .from(simEvents)
-    .where(
-      and(
-        eq(simEvents.branchId, branch.id),
-        gt(simEvents.sequence, branch.headSequence),
-        eq(simEvents.type, "disclosure_made"),
-      ),
-    )
-    .orderBy(asc(simEvents.sequence));
+  const eventRows = appended.filter(({ type }) => type === "disclosure_made");
   if (eventRows.length === 0) return 0;
 
   const events = eventRows.map(branchEventFromRow);
@@ -264,7 +255,7 @@ export async function recordCommandKnowledge(
   const observationRows = await tx
     .select()
     .from(simObservations)
-    .where(and(eq(simObservations.branchId, branch.id), inArray(simObservations.sourceEventId, eventIds)))
+    .where(and(eq(simObservations.branchId, branchId), inArray(simObservations.sourceEventId, eventIds)))
     .orderBy(asc(simObservations.observationId));
   const observations: Observation[] = observationRows.map((row) =>
     observationSchema.parse({
@@ -293,7 +284,7 @@ export async function recordCommandKnowledge(
   }
   const listenerActorIds = [...new Set(observations.map((observation) => observation.witnessActorId))];
 
-  let state = await loadKnowledgeSeed(tx, branch.id, {
+  let state = await loadKnowledgeSeed(tx, branchId, {
     referencedAssertionIds,
     claimPropositionKeys,
     listenerActorIds,
@@ -308,8 +299,8 @@ export async function recordCommandKnowledge(
       observations.filter((observation) => observation.sourceEventId === event.id),
     );
     state = update.state;
-    await upsertAssertions(tx, branch.id, update.upsertedAssertions, event.sequence);
-    await upsertBeliefs(tx, branch.id, update.upsertedBeliefs, event.sequence);
+    await upsertAssertions(tx, branchId, update.upsertedAssertions, event.sequence);
+    await upsertBeliefs(tx, branchId, update.upsertedBeliefs, event.sequence);
     written += update.upsertedAssertions.length + update.upsertedBeliefs.length;
   }
   return written;

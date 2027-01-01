@@ -243,8 +243,8 @@ export {
   type DurableRelationshipCrashPoint,
   type RelationshipSubmitOptions,
 } from "./social-store";
+export { branchEventFromRow } from "./event-rows";
 export {
-  branchEventFromRow,
   hasObservationOfEvent,
   insertReplayedObservations,
   loadViewpointObservations,

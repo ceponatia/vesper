@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { repoRelative, sourceFilesUnder } from "@/server/test-support";
+import { repoRelative, sourceFilesUnder, stripComments } from "@/server/test-support";
 import {
   contentChangedPaths,
   RESOURCE_ROUTE,
@@ -215,7 +215,25 @@ describe("resource-route authorization guardrail", () => {
     expect(migratedItemImage?.source).toMatch(/export const GET = withAuthorizedResource/);
     expect(migratedItemImage?.source).toMatch(/export const POST = withAuthorizedResource/);
     expect(migratedItemImage?.source).not.toMatch(BARE_WITH_USER_CALL);
-    expect(candidates.length + 1).toBeGreaterThanOrEqual(30);
+    // The clone routes share one signed-in owner-or-public copy handler.
+    // Each still counts only if the route exports its expected kind and the
+    // shared callback passes the same id/user/result guard as a bare route.
+    const cloneHandlerSource = fs.readFileSync(
+      path.join(process.cwd(), "apps/web/src/server/api/library-clone-route.ts"),
+      "utf8",
+    );
+    expect(stripComments(cloneHandlerSource)).toMatch(BARE_WITH_USER_CALL);
+    const cloneRoutes = { characters: "character", items: "item", locations: "location", "social-cards": "social_card" };
+    for (const [directory, kind] of Object.entries(cloneRoutes)) {
+      const routePath = `apps/web/src/app/api/${directory}/[id]/clone/route.ts`;
+      const route = resources.find(({ path: candidate }) => candidate === routePath);
+      expect(stripComments(route?.source ?? "").split("\n").map((line) => line.trim()))
+        .toContain(`export const POST = libraryCloneHandler("${kind}");`);
+      expect(route?.source).not.toMatch(BARE_WITH_USER_CALL);
+      expect(resourceRouteHasAuthorizationEvidence(routePath, cloneHandlerSource), routePath).toBe(true);
+    }
+
+    expect(candidates.length + 1 + Object.keys(cloneRoutes).length).toBeGreaterThanOrEqual(30);
 
     const unsafe = candidates
       .filter(({ path: routePath, source }) => !resourceRouteHasAuthorizationEvidence(routePath, source))

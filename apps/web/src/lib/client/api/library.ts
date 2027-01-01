@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { CharacterSheetScope } from "@/lib/character-scopes";
 import { portraitExtractionEvidenceSchema } from "@/lib/portrait-extraction";
+import type { LibraryScope } from "@/contracts/library-access";
 
 import {
   type PortraitVariantKind,
@@ -18,6 +19,7 @@ import {
   itemDefinitionSchema,
   itemKindSchema,
   itemSensorySchema,
+  locationScaleSchema,
   socialReactionCardExtrasSchema,
 } from "@/contracts";
 
@@ -151,7 +153,7 @@ export const locationSummarySchema = z.object({
   tags: tagsSchema,
   imageId: optionalId,
   /** Facet columns for the library browse. */
-  scale: z.enum(["intimate", "room", "hall", "open", "expanse"]).catch("room"),
+  scale: locationScaleSchema.catch("room"),
 });
 export type LocationSummary = z.infer<typeof locationSummarySchema>;
 
@@ -342,7 +344,7 @@ export type ListParams = {
   color?: string;
   sort?: "updated" | "name";
   /** Cross-account visibility scope: all | public | owned (auth.md). */
-  scope?: string;
+  scope?: LibraryScope;
 };
 
 export const charactersApi = {

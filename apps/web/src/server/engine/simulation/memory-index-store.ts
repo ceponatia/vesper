@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { SimulationBranchEvent } from "@vesper/simulation-core/contracts/branching";
 import { composeSimulationId, worldBranchIdSchema } from "@vesper/simulation-core/contracts/identity";
@@ -33,7 +33,7 @@ import {
   type Db,
 } from "@/server/db";
 import { assertionFromRow, beliefFromRow } from "./knowledge-recorder";
-import { branchEventFromRow } from "./observation-store";
+import { branchEventFromRow, type AppendedEventRows } from "./event-rows";
 import {
   claimNextOutboxObligation,
   releaseFailedOutboxObligation,
@@ -67,20 +67,16 @@ export type MemoryEmbedder = (
 ) => Promise<{ model: string; vectors: number[][] }>;
 
 /**
- * The command shell hook (also called by the pre-shell space and material
- * stores): enqueue one memory-index obligation per appended event that is
+ * The command shell hook (also called by the pre-shell space
+ * store): enqueue one memory-index obligation per appended event that is
  * knowledge-lane or produced at least one observation. Runs inside the
  * command transaction so obligations are exactly-once with the events.
  */
 export async function enqueueMemoryIndexObligations(
   tx: SimTx,
-  branch: { id: string; worldId: string; headSequence: number },
+  branch: { id: string; worldId: string },
+  eventRows: AppendedEventRows,
 ): Promise<number> {
-  const eventRows = await tx
-    .select({ id: simEvents.id, type: simEvents.type, sequence: simEvents.sequence })
-    .from(simEvents)
-    .where(and(eq(simEvents.branchId, branch.id), gt(simEvents.sequence, branch.headSequence)))
-    .orderBy(asc(simEvents.sequence));
   if (eventRows.length === 0) return 0;
 
   const observedRows = await tx
