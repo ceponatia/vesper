@@ -31,6 +31,7 @@ import { ImageGeneratorEffectiveEvidence } from "./image-generator-effective-evi
 import type { ImageGeneratorPrefill } from "./image-generator-form";
 import { ImageGeneratorRecordedRequest } from "./image-generator-recorded-request";
 import { LayerizeResults, MISSING_IMAGE_TILE, RecordedImage, RecoverableOutputTile } from "./image-generator-run-assets";
+import { runResultViewSchema } from "./image-generator-run-evidence-schemas";
 import { imageModelLabelForSlug } from "@/lib/image-model-option-label";
 
 /**
@@ -141,6 +142,10 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
     );
   }
 
+  // The single-output placeholder and the effective evidence panel both read the
+  // same provider submission result, including the tolerant fallback.
+  const resultView = run.result === null ? null : runResultViewSchema.safeParse(run.result);
+  const submission = resultView?.data?.submission;
   const chip = imageGeneratorStatusChip(run.status);
   const settled = run.status === "succeeded" || run.status === "failed";
   const wiroCleanup = run.wiroCleanup;
@@ -442,7 +447,7 @@ export function ImageGeneratorRunDetail({ runId, models, onBack, onDeleted, onDu
         ) : null}
       </section>
 
-      <ImageGeneratorEffectiveEvidence run={run} multipleOutputs={outputs.length > 1} />
+      <ImageGeneratorEffectiveEvidence run={run} multipleOutputs={outputs.length > 1} resultView={resultView} />
 
       <ConfirmDialog
         open={confirmRemoval !== null}

@@ -1,17 +1,18 @@
 import type { ImageGeneratorRun } from "@/contracts/images/image-generator";
-import { attemptViewSchema, effectiveRequestViewSchema, runResultViewSchema } from "./image-generator-run-evidence-schemas";
+import { attemptViewSchema, effectiveRequestViewSchema, type ImageGeneratorRunResultView } from "./image-generator-run-evidence-schemas";
 
 export function ImageGeneratorEffectiveEvidence({
   run,
   multipleOutputs,
+  resultView,
 }: {
   run: ImageGeneratorRun;
   multipleOutputs: boolean;
+  resultView: ImageGeneratorRunResultView;
 }) {
   const attemptView = run.attempt === null ? null : attemptViewSchema.safeParse(run.attempt);
   const effectiveView =
     run.effectiveRequest === null ? null : effectiveRequestViewSchema.safeParse(run.effectiveRequest);
-  const resultView = run.result === null ? null : runResultViewSchema.safeParse(run.result);
   const submission = resultView?.data?.submission;
   const hasSentEvidence = submission === "confirmed" || (submission === undefined && run.predictionId !== null);
   const effectiveFields = effectiveView?.data?.providerRequest ?? effectiveView?.data?.providerControls ?? {};

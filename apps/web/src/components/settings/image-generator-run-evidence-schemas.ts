@@ -83,6 +83,8 @@ export const runResultViewSchema = z.object({
     .default(() => ({ cropTarget: null })),
 });
 
+export type ImageGeneratorRunResultView = ReturnType<typeof runResultViewSchema.safeParse> | null;
+
 /**
  * One created prediction's display shape, read on the same lenient terms as the
  * records above: the elements ARE the transport's own attempt records, so a
