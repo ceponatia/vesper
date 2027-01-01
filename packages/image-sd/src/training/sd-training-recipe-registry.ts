@@ -1,3 +1,4 @@
+import { latestByIdOf } from "../latest-revision";
 import type { SdModelFamily } from "../recipes/sd-recipes";
 import type { SdTrainingRecipe } from "./training-manifest";
 
@@ -71,16 +72,6 @@ export const sdTrainingRecipes: readonly SdTrainingRecipe[] = [
     batchSize: 4,
   },
 ];
-
-/** The highest revision per id among these entries — the ones an operator may still run. */
-function latestByIdOf(entries: readonly SdTrainingRecipe[]): Map<string, SdTrainingRecipe> {
-  const latest = new Map<string, SdTrainingRecipe>();
-  for (const recipe of entries) {
-    const current = latest.get(recipe.id);
-    if (current === undefined || recipe.revision > current.revision) latest.set(recipe.id, recipe);
-  }
-  return latest;
-}
 
 /** The LIVE training recipe with this id — the highest registered revision — or nothing. */
 export function sdTrainingRecipeById(id: string): SdTrainingRecipe | undefined {

@@ -10,6 +10,7 @@ import {
   type AffordancePreviewDomain,
   type AffordancePreviewResolution,
 } from "@/lib/api-inspector";
+import { Panel, Row, Stage } from "./chat-inspector-display";
 
 /**
  * The READ-ONLY affordance preview, built after the garment domain proved the
@@ -210,40 +211,5 @@ function ResolutionList({ rows, empty }: { rows: readonly AffordancePreviewResol
         </li>
       ))}
     </ul>
-  );
-}
-
-function Row({ term, value, muted }: { term: string; value: string; muted?: boolean }) {
-  return (
-    <>
-      <dt className="text-paper-500">{term}</dt>
-      <dd className={muted ? "break-words text-danger-300" : "break-words text-paper-300"}>{value}</dd>
-    </>
-  );
-}
-
-function Stage({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="mt-3 first:mt-0">
-      <p className="mb-1 text-[11px] tracking-wide text-paper-500 uppercase">{label}</p>
-      {children}
-    </div>
-  );
-}
-
-function Panel({
-  label,
-  children,
-  defaultOpen,
-}: {
-  label: string;
-  children: React.ReactNode;
-  defaultOpen?: boolean;
-}) {
-  return (
-    <details className="rounded-card border border-ink-600 bg-ink-950/40" open={defaultOpen}>
-      <summary className="cursor-pointer px-3 py-2 text-xs text-paper-300 select-none">{label}</summary>
-      <div className="border-t border-ink-600 p-3">{children}</div>
-    </details>
   );
 }

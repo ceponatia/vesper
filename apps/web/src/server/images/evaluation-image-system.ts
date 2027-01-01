@@ -13,7 +13,7 @@ import { disableSafetyChecker, replicateClient } from "../ai";
 import { benchExecutionPolicy } from "./model-adapters";
 import { renderWithModel, type RenderWithModelInput, type RenderWithModelResult } from "./models";
 import { prepareRenderReferences, referencePreparationTarget, type RenderReferenceInput } from "./reference-preparation";
-import { executeImageRenderPlan, prepareImageIntentLora } from "./render-intent";
+import { executeImageRenderPlan, resolveImageSystemLora } from "./render-intent";
 
 type EvaluationDetails = { render: RenderWithModelResult } | { thrown: unknown };
 type EvaluationContext = Pick<ImageRenderIntent, "resolvedLora"> & Pick<RenderWithModelInput, "checkpointCivitai"> & {
@@ -97,19 +97,7 @@ const evaluationImageSystem = createImageSystem<EvaluationDetails, EvaluationCon
   providers: new Map(registryProviders.map((provider) => [provider, profiledTransport])),
   pinnedProviders: new Map(registryProviders.filter((provider) => provider !== "wiro").map((provider) => [provider, executePinned])),
   safetyCheckerDisabled: () => disableSafetyChecker(),
-  async resolveLora(intent, context) {
-    try {
-      const prepared = await prepareImageIntentLora(
-        context?.resolvedLora ? { ...intent, resolvedLora: context.resolvedLora } : intent,
-        context?.sink,
-      );
-      return prepared.ok
-        ? { ok: true, binding: prepared.intent.resolvedLora }
-        : { ok: false, details: { render: { ok: false, error: prepared.error } } };
-    } catch (thrown) {
-      return { ok: false, details: { thrown } };
-    }
-  },
+  resolveLora: resolveImageSystemLora,
 });
 
 function renderResult(details: EvaluationDetails | undefined): RenderWithModelResult | undefined {

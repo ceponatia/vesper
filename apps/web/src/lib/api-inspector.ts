@@ -4,28 +4,9 @@ import {
   type ExchangeTraceJsonOutput,
 } from "@/contracts/turns/chat-exchange-trace";
 import { apiDelete, apiGet, apiPatch, apiPost, withQuery } from "@/lib/client/api";
+import { arrayOf, optionalId, textOr } from "@/lib/client/api/shared";
 
 /** Client data layer for the explicitly self-scoped owner-admin chat inspector. */
-const textOr = (fallback: string) => z.string().catch(fallback);
-const optionalId = z
-  .string()
-  .nullish()
-  .catch(null)
-  .transform((value) => value ?? null);
-
-/** Array where invalid elements are dropped instead of failing the whole list. */
-function arrayOf<T>(item: z.ZodType<T>) {
-  return z
-    .array(z.unknown())
-    .catch([])
-    .transform((items) =>
-      items.flatMap((itemValue) => {
-        const parsed = item.safeParse(itemValue);
-        return parsed.success ? [parsed.data] : [];
-      }),
-    );
-}
-
 export const inspectorFactSchema = z.object({
   id: z.string().min(1),
   kind: textOr("knowledge"),

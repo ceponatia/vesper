@@ -77,6 +77,9 @@ const APPROVED: readonly string[] = [
   "apps/web/src/server/engine/sim-exchange/dialogue.ts",
   "apps/web/src/server/engine/sim-exchange/solo.ts",
   "apps/web/src/server/engine/sim-exchange/retake.ts",
+  // Send/retake share a committed-cut render adapter; it forwards the frozen
+  // source only to renderCommittedCut, never to trace metadata or helper agents.
+  "apps/web/src/server/engine/sim-exchange/render.ts",
   // The successor render loop — rebuilds every hidden retry from the SAME
   // frozen source carried on its context, and records the revision it used.
   "apps/web/src/server/engine/sim-narrator.ts",
@@ -328,16 +331,14 @@ const PINNED_USE_SITES: Readonly<Record<string, readonly string[]>> = {
     "return { > ctx: { :: instructionSource,",
   ],
   "apps/web/src/server/engine/sim-exchange/dialogue.ts": [
-    // The render call now runs inside the exchange trace's `sim.narrator` stage
-    // (`exchangeTrace.time(…, () => renderCommittedCut({…}))`); the source still
-    // reaches only the narrator render, and the trace wrapper reads none of it.
-    "renderCommittedCut( > conversation: { :: instructionSource: ctx.instructionSource,",
+    "const rendered = await renderSimExchangeNarration( :: instructionSource: ctx.instructionSource,",
   ],
   "apps/web/src/server/engine/sim-exchange/retake.ts": [
-    // The render call now runs inside the exchange trace's `sim.narrator` stage
-    // (`exchangeTrace.time(…, () => renderCommittedCut({…}))`); the source still
-    // reaches only the narrator render, and the trace wrapper reads none of it.
-    "renderCommittedCut( > conversation: { :: instructionSource: ctx.instructionSource,",
+    "const rendered = await renderSimExchangeNarration( :: instructionSource: ctx.instructionSource,",
+  ],
+  "apps/web/src/server/engine/sim-exchange/render.ts": [
+    'export async function renderSimExchangeNarration( :: conversation: Pick<SimRenderContext, "instructionSource" | "playerUtterance" | "narratorInput" |',
+    "renderCommittedCut( > conversation: { :: instructionSource: conversation.instructionSource,",
   ],
   "apps/web/src/server/engine/sim-exchange/solo.ts": [
     "const narratorRun = buildNarratorRunProvenance( :: source: ctx.instructionSource,",
