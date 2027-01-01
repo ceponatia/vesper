@@ -1,12 +1,12 @@
-import { and, asc, eq, gt, inArray } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import {
   softCanonEntrySchema,
   softCanonProjectionSchema,
   type SoftCanonEntry,
   type SoftCanonProjection,
 } from "@vesper/simulation-core/contracts/soft-canon";
-import { db, simEvents, simSoftCanon, type Db } from "@/server/db";
-import { branchEventFromRow } from "./observation-store";
+import { db, simSoftCanon, type Db } from "@/server/db";
+import { branchEventFromRow, type AppendedEventRows } from "./event-rows";
 import type { SimTx } from "./trigger-projector";
 
 /**
@@ -104,19 +104,12 @@ async function upsertSoftCanonEntry(
  */
 export async function recordCommandSoftCanon(
   tx: SimTx,
-  branch: { id: string; headSequence: number },
+  branchId: string,
+  appended: AppendedEventRows,
 ): Promise<number> {
-  const eventRows = await tx
-    .select()
-    .from(simEvents)
-    .where(
-      and(
-        eq(simEvents.branchId, branch.id),
-        gt(simEvents.sequence, branch.headSequence),
-        inArray(simEvents.type, ["soft_canon_recorded", "soft_canon_promoted", "soft_canon_demoted"]),
-      ),
-    )
-    .orderBy(asc(simEvents.sequence));
+  const eventRows = appended.filter(({ type }) =>
+    type === "soft_canon_recorded" || type === "soft_canon_promoted" || type === "soft_canon_demoted",
+  );
   if (eventRows.length === 0) return 0;
 
   let written = 0;
@@ -131,7 +124,7 @@ export async function recordCommandSoftCanon(
           ? event.payload.entry
           : undefined;
     if (!entry) continue;
-    await upsertSoftCanonEntry(tx, branch.id, softCanonEntrySchema.parse(entry), event.sequence);
+    await upsertSoftCanonEntry(tx, branchId, softCanonEntrySchema.parse(entry), event.sequence);
     written += 1;
   }
   return written;

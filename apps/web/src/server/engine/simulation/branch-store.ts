@@ -5,7 +5,6 @@ import {
   deriveSnapshotId,
   itemTransferSnapshotProjectionKind,
   itemTransferSnapshotSchemaVersion,
-  simulationBranchEventSchema,
   simulationSnapshotSchema,
   type BranchForkResult,
   type SimulationBranchEvent,
@@ -104,6 +103,7 @@ import {
 } from "./item-condition-store";
 import { commitmentRowInsert, pressureRowInsert } from "./commitment-store";
 import { engagementRowInsert } from "./engagement-store";
+import { branchEventFromRow } from "./event-rows";
 import {
   householdMemberRowInsert,
   householdRestockRoutineRowInsert,
@@ -178,28 +178,6 @@ export async function loadBranchAncestry(
     worldId: root.worldId,
     rootOriginStorySecond: root.originStorySecond,
   };
-}
-
-function branchEventFromRow(row: typeof simEvents.$inferSelect): SimulationBranchEvent {
-  return simulationBranchEventSchema.parse({
-    id: row.id,
-    worldId: row.worldId,
-    branchId: row.branchId,
-    sequence: row.sequence,
-    storySecond: row.storySecond,
-    type: row.type,
-    schemaVersion: row.schemaVersion,
-    rulesetVersion: row.rulesetVersion,
-    ...(row.derivationVersion ? { derivationVersion: row.derivationVersion } : {}),
-    ...(row.commandId ? { commandId: row.commandId } : {}),
-    ...(row.causationId ? { causationId: row.causationId } : {}),
-    correlationId: row.correlationId,
-    actorIds: row.actorIds,
-    entityIds: row.entityIds,
-    ...(row.locationId ? { locationId: row.locationId } : {}),
-    recordedAtWallClock: row.recordedAt.toISOString(),
-    payload: row.payload,
-  });
 }
 
 export interface ReadBranchAncestryEventsOptions {
