@@ -105,9 +105,10 @@ primary_region = 'iad'
   destination = "/app/data"
 
 [[vm]]
-  memory = '2gb'                  # 1gb is the floor; 256mb OOMs immediately
+  memory = '1536mb'               # leave headroom above observed ~1 GiB peaks
   cpu_kind = 'shared'
   cpus = 1
+  memory_mb = 1536
 ```
 
 ## One-time setup
